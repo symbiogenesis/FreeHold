@@ -2,18 +2,22 @@
 """M1.7 client evidence controls, especially frame-save false positives, and the
 lowering's opam reads, which answer no question."""
 
+import argparse
 import copy
+import gzip
 import importlib.util
 import json
 import os
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
+from ci import wasm_oracle_qualification as oracle
 from tests import compiler_fixture, test_simulator_build
 from tests.harness import Case, ensure
 from vos import compiler_provenance, env, receipts
@@ -215,8 +219,118 @@ def _producer_receipts() -> None:
                 raise AssertionError("HELLO confused a partial receipt with complete acceptance")
 
 
+def _refuses(check: Callable[[], object], detail: str) -> None:
+    try:
+        check()
+    except ValueError as error:
+        ensure(detail in str(error), str(error))
+    else:
+        raise AssertionError("expected HELLO refusal: " + detail)
+
+
+def _candidate_mode() -> None:
+    recipe = _module()
+    args = argparse.Namespace(q45_candidate=True, check=True, controls=True, export=False,
+                              ccomp="one/ccomp", config="one/compcert.ini", model_snapshot="model",
+                              simulator=None, model_receipt=None)
+    recipe.check_mode(args)
+    for key, value, error in (("check", False, "--check"), ("controls", False, "--controls"),
+                              ("export", True, "--export"), ("model_snapshot", None, "--model-snapshot"),
+                              ("simulator", "sim", "--model-snapshot"),
+                              ("model_receipt", "test", "--model-snapshot"),
+                              ("q45_candidate", False, "Q39 requires"),
+                              ("config", "two/compcert.ini", "configuration")):
+        with patch.object(args, key, value):
+            _refuses(lambda: recipe.check_mode(args), error)
+    reference = json.loads(gzip.decompress((recipe.ROOT / recipe.BASELINE).read_bytes()))
+    recipe.check_baseline(reference)
+    for field in ("client_c_sha256", "config_sha256", "assembly_sha256", "image_sha256", "member",
+                  "slot_addresses", "output_hex", "controls"):
+        _refuses(lambda field=field: recipe.check_baseline(reference | {field: None}), field)
+
+
+def _candidate_seal() -> None:
+    recipe = _module()
+    with tempfile.TemporaryDirectory(prefix="vos-hello-q45-") as name:
+        root = Path(name).resolve()
+        compiler = compiler_fixture.create(root)
+        lock = root / recipe.Q45_LOCK
+        lock.parent.mkdir(parents=True)
+        lock.write_bytes((root / compiler_provenance.LOCK).read_bytes())
+        result = compiler.parent / "build-result.json"
+        manifest = compiler.parent / "build-inputs.json"
+        check = root / recipe.Q45_BUILD
+        receipts.write(check, {"provenance": compiler_provenance.read(compiler, lock)[0],
+                               "qualified_receipt": receipts.digest(result),
+                               "build_inputs": receipts.digest(manifest),
+                               "native_export": receipts.digest(lock)})
+        with (patch.object(recipe, "ROOT", root), patch.object(recipe, "Q45_BUILD_SHA256", receipts.digest(check))):
+            def read() -> object:
+                return recipe.accepted_compiler(compiler, candidate=True)
+
+            read()
+            _refuses(lambda: recipe.accepted_compiler(compiler), "Q39")
+            for path in (result, manifest, check, lock):
+                original = path.read_bytes()
+                path.write_bytes(original + b"\n")
+                _refuses(read, "Q45" if path != lock else "recorded lock")
+                path.write_bytes(original)
+            record = json.loads(result.read_bytes())
+            compiler.write_bytes(b"independent second compiler")
+            receipts.write(result, record | {"compiler_sha256": receipts.digest(compiler)})
+            _refuses(read, "sealed Q45 build 1")
+
+
+def _hosted_snapshot() -> None:
+    recipe = _module()
+    with tempfile.TemporaryDirectory(prefix="vos-hello-hosted-") as name:
+        root = Path(name)
+        simulator, path, focused = test_simulator_build.fixture(root)
+        directory = path.parent
+        binary = directory / "sail_riscv_sim"
+        binary.write_bytes(simulator.read_bytes())
+        receipt = directory / "model-build.json"
+        log = directory / "model-build.log"
+        log.write_bytes(b"passed")
+        inputs = test_simulator_build._inputs(root)
+        raw = {"schema": 1, "exit_code": 0, "extra_options": [],
+               "stages": {"configure": 0, "build": 0, "ctest": 0},
+               "identity": {"inputs": inputs, "generator_inputs": {"fixture": True},
+                            "tools": {"unavailable-hosted-tool": "5" * 64}},
+               "artifacts": {"c_emulator/sail_riscv_sim": receipts.digest(binary)},
+               "native_inputs": {"fixture": True}, "log_sha256": receipts.digest(log)}
+        revision = "a" * 40
+
+        def read() -> object:
+            return recipe.model_receipt(root, binary, receipt, hosted_revision=revision)
+
+        with (patch.object(receipts, "inputs", side_effect=test_simulator_build._inputs),
+              patch.object(oracle, "model_snapshot", create=True) as verify):
+            receipts.write(receipt, raw)
+            ensure(read() == (raw, inputs), "HELLO refused a complete hosted snapshot")
+            verify.assert_called_once_with(directory, revision, recipe.platform.machine(),
+                                           "https://github.com/symbiogenesis/FreeHold")
+            verify.side_effect = ValueError("snapshot drift")
+            _refuses(read, "snapshot drift")
+            verify.side_effect = None
+            receipts.write(receipt, focused)
+            _refuses(read, "complete model build")
+            receipts.write(receipt, raw | {"stages": {"configure": 0, "build": 0, "ctest": False}})
+            _refuses(read, "complete model build")
+            receipts.write(receipt, raw | {"extra_options": ["candidate"]})
+            _refuses(read, "production model snapshot")
+            receipts.write(receipt, raw)
+            log.write_bytes(b"changed")
+            _refuses(read, "build log")
+            binary.write_bytes(b"changed")
+            _refuses(read, "complete model build")
+
+
 def cases() -> list[Case]:
     return [Case("client slots exclude frame saves and invalidated values", _client_slots),
+            Case("Q45 requires the checked non-exporting route", _candidate_mode),
+            Case("Q45 accepts only the selected sealed compiler", _candidate_seal),
+            Case("Q45 requires complete hosted model evidence", _hosted_snapshot),
             Case("client extraction excludes the external preamble", _preamble_exclusion),
             Case("the lowering's opam reads decline the client's questions",
                  _opam_reads_decline),
