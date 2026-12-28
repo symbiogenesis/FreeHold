@@ -256,14 +256,71 @@ def _ordered_lowering() -> None:
     packet["parser"]["toolchain"]["binary_sha256"]["menhir"] = "0" * 64
     _refuse(baseline, "ordered lowering packet Menhir identity")
 
-    for successor in (holdfast_handoff_census.PACKET_INSTANCE_REVISION, "f" * 40):
+    successor = holdfast_handoff_census.PACKET_INSTANCE_REVISION
+    documents["comparison.json"]["holdfast_revision"] = successor
+    _refuse(baseline, "ordered lowering packet revision")
+    packet["producer_revision"] = successor
+    _refuse(baseline, "original provider lock")
+    result = holdfast_copy._producer(packet, closure, documents["original.lock"])
+    ensure(result["parser_toolchain"]["binary_sha256"] == packet["parser"]["toolchain"]["binary_sha256"],
+           "single-lane provider must use the same Menhir binary as the packet")
+
+    for successor in (holdfast_handoff_census.PACKET_EXECUTION_REVISION, "f" * 40):
         documents["comparison.json"]["holdfast_revision"] = successor
         _refuse(baseline, "ordered lowering packet revision")
         packet["producer_revision"] = successor
-        _refuse(baseline, "original provider lock")
-        result = holdfast_copy._producer(packet, closure, documents["original.lock"])
-        ensure(result["parser_toolchain"]["binary_sha256"] == packet["parser"]["toolchain"]["binary_sha256"],
-               "single-lane provider must use the same Menhir binary as the packet")
+        _refuse(baseline, "parser input inventory")
+
+
+def _native_parser() -> None:
+    baseline = _fixture("5a30781-20261221")
+    documents, _, closure = baseline
+    packet = documents["packet-qualification"]
+    revision = holdfast_handoff_census.PACKET_EXECUTION_REVISION
+    packet["producer_revision"] = documents["comparison.json"]["holdfast_revision"] = revision
+    for path in ("tools/toolchain/elaborate_pairs.py", "tools/toolchain/paired_network.v", "tools/rocq/paired_sort.v"):
+        closure[path] = "1" * 64
+    parser = packet["parser"]
+    toolchain = parser["toolchain"]
+    del toolchain["bytecode_interpreter"]
+    del toolchain["binary_sha256"]["ocamlrun"]
+    toolchain["ocamlopt"] = toolchain["ocamlc"]
+    toolchain["binary_sha256"]["ocamlopt"] = "2" * 64
+    path = "tools/toolchain/native_runtime.py"
+    parser["inputs"][path] = closure[path] = "3" * 64
+    parser.update(schema=2, runtime_sha256="4" * 64)
+    for command in parser["commands"]:
+        if command[0] == "ocamlc":
+            command[0] = "ocamlopt"
+    parser["commands"][-1] = ["ocamlopt", "-o", "holdfast-parser", "ast.cmx", "parser.cmx", "lexer.cmx", "main.cmx"]
+    result = holdfast_copy._producer(packet, closure, documents["original.lock"])
+    ensure("ocamlrun_sha256" not in result and result["parser_runtime_sha256"] == parser["runtime_sha256"],
+           "native parser runtime must reach the provider independently of the compiler digest")
+    _refuse(baseline, "original provider lock")
+    for name in ("original.lock", "reordered.lock"):
+        documents[name]["producer"] = result
+    # Rebuild each outer receipt after changing the parser and its two locks together.
+    for change, reason in (
+        ("schema", "parser build"), ("runtime", "native parser runtime"),
+        ("version", "native parser runtime"), ("bytecode", "parser tool inventory"),
+        ("link", "native parser commands"), ("source", "parser input differs"),
+    ):
+        altered = deepcopy(baseline)
+        build = altered[0]["packet-qualification"]["parser"]
+        tools = build["toolchain"]
+        if change == "schema":
+            build["schema"] = 1
+        elif change == "runtime":
+            build["runtime_sha256"] = None
+        elif change == "version":
+            tools["ocamlopt"] = "other"
+        elif change == "bytecode":
+            tools["binary_sha256"]["ocamlrun"] = tools["binary_sha256"]["ocamlopt"]
+        elif change == "link":
+            build["commands"][-1][-1] = "main.cmo"
+        else:
+            build["inputs"][path] = "0" * 64
+        _refuse(altered, reason)
 
 
 def _evolution() -> None:
@@ -369,6 +426,7 @@ def cases() -> list[Case]:
         Case("holdfast-copy-mapped-frontend", _mapped_frontend),
         Case("holdfast-copy-import-reads", _import_reads),
         Case("holdfast-copy-ordered-lowering", _ordered_lowering),
+        Case("holdfast-copy-native-parser", _native_parser),
         Case("holdfast-copy-package-evolution", _evolution),
         Case("holdfast-copy-release-effects", _release_effects),
         Case("holdfast-copy-package-receipts", _packages),
