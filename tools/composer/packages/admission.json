@@ -36,7 +36,7 @@
     },
     {
       "path": "tools/vos/composition.py",
-      "sha256": "a125c6edbef14a021ba50902da174353eb00f14bb8642fb7810db1431254cc00"
+      "sha256": "ec4f5b9aa4c898b626bfa5503b8c5e55aa9aec2f1b725d07e8f45b67863d596a"
     },
     {
       "path": "tools/composer/composition.schema.json",
@@ -96,7 +96,7 @@
     },
     {
       "path": "tools/vos/config.py",
-      "sha256": "69bb729635462d0ef147f76080e940a268889619e875734221a7534030f01236"
+      "sha256": "56f2b1116d363ea3a5821d50a1ec81d68b60db13fcf903e44defa074d9e7f66f"
     },
     {
       "path": "tools/vos/copy_package_sources.py",
@@ -192,7 +192,11 @@
     },
     {
       "path": "tools/vos/schema.py",
-      "sha256": "9061ff7325927acec6cb4c55910ec959fafdb2c637afe6bd1eaa548274b1077f"
+      "sha256": "a0c06d35a03415f7b3366b609ec3e2f6da2f54d80a969d094d30bd47b5661e62"
+    },
+    {
+      "path": "tools/vos/schema_diagnostics.py",
+      "sha256": "606b53515ae4cc31fe83e646cfcc02805906eb8f8feca6321c9629c6eb126309"
     },
     {
       "path": "tools/vos/socmap.py",

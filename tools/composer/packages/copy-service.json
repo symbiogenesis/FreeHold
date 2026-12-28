@@ -180,7 +180,7 @@
     },
     {
       "path": "tools/vos/composition.py",
-      "sha256": "a125c6edbef14a021ba50902da174353eb00f14bb8642fb7810db1431254cc00"
+      "sha256": "ec4f5b9aa4c898b626bfa5503b8c5e55aa9aec2f1b725d07e8f45b67863d596a"
     },
     {
       "path": "tools/vos/composition_packet.py",
@@ -188,7 +188,7 @@
     },
     {
       "path": "tools/vos/config.py",
-      "sha256": "69bb729635462d0ef147f76080e940a268889619e875734221a7534030f01236"
+      "sha256": "56f2b1116d363ea3a5821d50a1ec81d68b60db13fcf903e44defa074d9e7f66f"
     },
     {
       "path": "tools/vos/copy_envelope.py",
@@ -212,11 +212,11 @@
     },
     {
       "path": "tools/vos/copy_service.py",
-      "sha256": "05ecd35919945df3775d3bb93b3e2d3c4133b820f962829d00c9a89e503b9e17"
+      "sha256": "6249e126126bbed1cb1905356a52d5a762afd601d58025058116b16a7f84d5e9"
     },
     {
       "path": "tools/vos/copy_target.py",
-      "sha256": "70e98d4e28564a2a071053eae4d7874f8c268ca524dd3d3e58e46ca88d4ab6dc"
+      "sha256": "337d36db4bb6a6b22a92c50870fdfeedd6ef5a34a59e01f207ba61da67233bd2"
     },
     {
       "path": "tools/vos/corpus.py",
@@ -364,7 +364,7 @@
     },
     {
       "path": "tools/vos/ring.py",
-      "sha256": "1b2a847b7ac15a5786e9a7a65cb0ab6b76513e69a661658828d81cc33fb083b0"
+      "sha256": "d0e8a832941894ffd4caf5622b89efc6ecb5e5b1b409100e115be237772307a2"
     },
     {
       "path": "tools/vos/rocqterm.py",
@@ -396,7 +396,11 @@
     },
     {
       "path": "tools/vos/schema.py",
-      "sha256": "9061ff7325927acec6cb4c55910ec959fafdb2c637afe6bd1eaa548274b1077f"
+      "sha256": "a0c06d35a03415f7b3366b609ec3e2f6da2f54d80a969d094d30bd47b5661e62"
+    },
+    {
+      "path": "tools/vos/schema_diagnostics.py",
+      "sha256": "606b53515ae4cc31fe83e646cfcc02805906eb8f8feca6321c9629c6eb126309"
     },
     {
       "path": "tools/vos/shared_simulator.py",
