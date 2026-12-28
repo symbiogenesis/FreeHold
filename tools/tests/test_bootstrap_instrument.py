@@ -267,6 +267,7 @@ def _frozen_root(changed: bool) -> None:
         with (patch.object(sys, "platform", "linux"), patch("platform.machine", return_value="x86_64"),
               patch.dict(pins), patch.object(opam_client, "install"),
               patch.object(opam_client, "prepare_frozen_repository"),
+              patch.object(opam_client, "prepare_menhir") as mirror,
               patch.object(bootstrap, "side_revision", return_value="a" * 40),
               patch.object(bootstrap, "declarations", return_value=_decl()),
               patch.object(bootstrap, "missing_packages", return_value=[]),
@@ -275,9 +276,11 @@ def _frozen_root(changed: bool) -> None:
             try:
                 bootstrap.provision(args, runner=run)
             except ValueError as error:
+                mirror.assert_not_called()
                 ensure(changed and "metadata disagrees" in str(error) and launched == list(commands),
                        f"metadata drift must stop before switch creation: {launched}, {error}")
                 return
+            mirror.assert_called_once_with(opam / "download-cache", opam / "repo")
             ensure(not changed and launched == [*commands, *map(tuple, _INSTALL)],
                    f"expected the frozen route before switch creation, got {launched}")
             expected = [{"name": key, "url": url, "stamp": pins[key].revision,
