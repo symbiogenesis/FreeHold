@@ -198,6 +198,8 @@ COMMANDS: tuple[Command, ...] = (
             lane="guest", host_exceptions=frozenset({"list"})),
     Command("ring", "vos.cli.ring",
             "generate or verify the Gallina ring contract"),
+    Command("descriptor-trial", "vos.cli.descriptor_trial",
+            "check generated staging and header validation against the ring declaration", lane="guest"),
     Command("release", "vos.cli.release",
             "generate or verify the release manifest and CycloneDX SBOM"),
     Command("dependency-audit", "vos.cli.dependency_audit",

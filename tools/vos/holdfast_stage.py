@@ -103,12 +103,17 @@ def _receipt(root: Path, raw: bytes, revision: str) -> dict[str, Any]:
     return report
 
 
-def observe(root: Path, directory: Path, raw: bytes, lowered: bytes, *, revision: str) -> dict[str, str]:
-    """Compile each control separately. A failed build never counts as detection."""
+def checked_lowering(root: Path, raw: bytes, lowered: bytes, *, revision: str) -> str:
+    """Bind the exact bytes to the staging source and its reviewed lowering receipt."""
     report = _receipt(root, raw, revision)
     if receipts.digest_bytes(lowered) != report["lowered_c_sha256"]:
         raise ValueError("indexed staging C differs from the lowering receipt")
-    code = lowered.decode("utf-8")
+    return lowered.decode("utf-8")
+
+
+def observe(root: Path, directory: Path, raw: bytes, lowered: bytes, *, revision: str) -> dict[str, str]:
+    """Compile each control separately. A failed build never counts as detection."""
+    code = checked_lowering(root, raw, lowered, revision=revision)
     source, exe = directory / "client.c", directory / "client"
     results = {}
     for name in ("plain", "trace", *_CONTROLS):

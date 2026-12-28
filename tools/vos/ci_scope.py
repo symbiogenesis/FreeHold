@@ -20,7 +20,7 @@ _EXECUTABLE_PROSE = frozenset({
     "docs/spec.md", "docs/requirements-register.md", "docs/assurance/field-bindings.md",
     "docs/implementation/placement-search.md", "rtl/synthesis-provenance.md",
     "docs/implementation/compute-feature-map.md", "docs/assurance/wire-format-inventory.md",
-    "docs/implementation/completion-log.md",
+    "docs/implementation/completion-log.md", "tools/bedrock2-lowering/DIGESTS.md",
     "docs/assurance/crown-jewels.md", "docs/background/static-memory-research.md",
     "docs/background/math-evidence.md", "docs/assurance/differential-corpus.md",
 })

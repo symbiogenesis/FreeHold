@@ -4,8 +4,8 @@ Q2a uses a dedicated Rupicola switch to lower a ring-descriptor header check
 from Gallina to Bedrock2. Its functional refinement ends at Bedrock2, whose
 printer emits the C. The recorded device-side comparison stops at M1.2's
 contained `ccomp` output, using plain RV64 assembly from `-S` and
-capability stubs from `-S -dcapasm`. Q2b owns the device route and its
-Sail execution and measurements. The experiment's checked relation ends
+capability stubs from `-S -dcapasm`. The [staged descriptor trial](#staged-descriptor-trial)
+executes an adapted client on scalar Sail. The experiment's checked relation ends
 before target timing, resource and hardware refinement claims.
 [Ring descriptor](../../proofs/RingContract.v)
 
@@ -181,10 +181,78 @@ The generated C is 5.9 times the hand-written C by bytes and its assembly 2.4 ti
 
 **The maintenance probe, and it is asymmetric.** Two source changes, each regenerated in a stage of its own, and they price the two directions the maintenance cost runs in. **A constant the owner moves is free.** The owner gains a flag, `flag_count` 2 to 3 with `enc_flag_spare_bits` 6 to 5 so that its own well-formedness theorem still holds: two owner lines, **zero lines of the component**, no new hint and no new lemma, the derivation closing at `Qed` with `Closed under the global context`, and the C moving at exactly its six flag tests and nowhere else, `< 4` becoming `< 8`, at the same 7,874 bytes and 202 lines under a different digest, which is the drift `--check` reports. **A hypothesis the specification moves is a proof-engineering act.** The component's own precondition tightened to one slot, `Z.of_nat (length bs) < 2 ^ 64` to `<= Z.of_nat ring_descriptor_size_bytes`, is one component line and no owner line, and the derivation stops: `compile` reports `Compilation incomplete` at **seventeen** sites and `Qed` refuses with *Attempt to save an incomplete proof*, exit 1. Nothing is emitted, so there is no C to compare; closing it again is work on the side-condition tactic and not a regeneration. That asymmetry, and not the code size, is what this route costs to maintain, and it is the answer to the bullet's *expose the maintenance cost* that a single probe would have missed.
 
+## Staged descriptor trial
+
+The [native comparison](../vos/descriptor_trial.py#run) joins the generated
+[staging function](../holdfast/Stage.hf) to the generated header check.
+It checks the staging receipt, source and lowered C against the same
+[bindings](../vos/holdfast_stage.py#checked_lowering) as the development
+client. The header must match the [recorded emission](DIGESTS.md).
+Both generated sources stay in the guest. The native C17 build uses
+address and undefined-behavior sanitizers.
+
+The [wire oracle](../vos/descriptor_trial.py#Profile) derives offsets,
+discriminant bounds and operation shapes from the
+[reference world](../../interfaces/ring-reference.json). It counts the
+optional deadline class only when present. It generates both address
+orders, every header truncation, each unknown tag and boundary cases for
+directions, content types, flags, deadline fields, source and destination
+lengths. Invalid lengths clear the destination without reading the source.
+An admitted length transfers the prefix once, including when the header
+subsequently fails. The observer compares the result and entire backing
+store on the plain build. An instrumented build also exposes the order
+of fill, source reads, destination writes and private header loads.
+
+The [target adapter](../vos/descriptor_target.py#_adapt) selects the
+staging body, span structure and byte reader. It replaces the header's
+integer address argument and constant byte loads with pointer indexing.
+The [target campaign](../vos/descriptor_target.py#run) uses the retained
+Q39 compiler and a focused Sail build. Each case gets a fresh arena and
+returns zero on length refusal or one plus the header status otherwise.
+The ordinary boot observer checks issued words, trace order and HTIF.
+The [effect reader](../vos/descriptor_target.py#_observe) compares every
+non-stack read and write with the oracle, including address, width, tag,
+value and the result store. An omitted fill, changed copy byte, repeated
+source read, external header read or capacity substituted for the admitted
+length must compile, execute, exhibit its predicted effect and differ from
+the clean run. Failure to build or complete a case stops the comparison.
+
+### Reproduction
+
+Set `repo` and `lane_root` as in [build and run](#build-and-run), and
+`holdfast` to a checkout at the [reviewed pin](../holdfast-pin.json).
+Generate the header into `$lane_root/header` with `regenerate.py --check`.
+Run these commands in the guest, starting in the FreeHold worktree.
+Supply the absolute paths of the qualified compiler, simulator and its
+focused build receipt. For a shared build, append `--build-source` with
+the producing worktree's absolute guest path.
+
+```sh
+(
+  cd "$holdfast" || exit 1
+  HOLDFAST_TARGET="$repo/tools/holdfast-target.json" python3 tools/run.py holdfast-parser lower-sync \
+    "$repo/tools/holdfast/Stage.hf" --output "$lane_root/stage.c" > "$lane_root/stage.json"
+)
+set -- --descriptor "$lane_root/header/descriptor_check.c" \
+  --stage "$lane_root/stage.c" --receipt "$lane_root/stage.json"
+python3 tools/run.py descriptor-trial "$@"
+python3 tools/run.py descriptor-trial "$@" --target "$ccomp" "$simulator" "$build_receipt"
+```
+
+The two clients share the oracle and generated input identities. The
+target subset covers all operations in both address orders, deadline
+forms and selected refusals. A shared layout error could affect both
+comparisons. The target gives the harness a writable arena containing
+both spans. The trace checks how this implementation uses it on these
+inputs. Independent capability grants, ownership restoration, stack
+semantics, session validation and the proof of the adapter remain open.
+The mutation controls exercise software behavior. Hardware faults require
+the [separate fault model](../../docs/hardware/protected-sequence-fault-model.md).
+
 ## Not taken, and what each waits on
 
-* [Q2b](../../PLAN.md#q2-wire-parser) owns execution on Sail and the paired
-  target measurements using M1.2f's backend.
+* [Q2b](../../PLAN.md#q2-wire-parser) owns the verified connection and
+  paired target measurements against the manual refinement.
 * The checked relation must extend beyond `Derive` to the actual Clight
   term, including the printer's preamble, and through the purecap compiler
   and final image to Sail. The recorded RV64 output provides no such proof.

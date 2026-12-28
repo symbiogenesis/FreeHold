@@ -46,7 +46,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from vos import env  # noqa: E402  (run by hand, outside run.py's environment)
+from vos import bedrock_emission, env  # noqa: E402  (run by hand, outside run.py's environment)
 
 SWITCH = "verifiedos-rupicola-9.2.1-ocaml-5.4.1"
 SOURCE = HERE / "DescriptorCheck.v"
@@ -73,7 +73,6 @@ LOAD_MNEMONICS = frozenset(("lb", "lbu", "lh", "lhu", "lw", "lwu", "ld", "flw", 
 STORE_MNEMONICS = frozenset(("sb", "sh", "sw", "sd", "fsw", "fsd"))
 CAPABILITY = re.compile(r"^\s+(c[a-z]+)\s", re.MULTILINE)
 TODO_ARM = re.compile(r"TODO: __[A-Za-z0-9_]+__")
-DIGEST_ROW = re.compile(r"^\| `([^`]+\.c)` \| `([0-9a-f]{64})` \| (\d+) \| (\d+) \|", re.MULTILINE)
 WINDOWS_PATH = re.compile(r"^[A-Za-z]:[\\/]")
 
 
@@ -238,8 +237,7 @@ def record_rows(emitted: list[Emitted]) -> list[str]:
 
 def check_digests(emitted: list[Emitted]) -> int:
     """Compare each emitted file with the recorded row; 0 agrees, 1 drifts or is unrecorded."""
-    recorded = {name: (sha, int(nbytes), int(nlines))
-                for name, sha, nbytes, nlines in DIGEST_ROW.findall(DIGESTS.read_text())}
+    recorded = bedrock_emission.records(DIGESTS)
     drift = 0
     for e in emitted:
         row = recorded.get(e.path.name)

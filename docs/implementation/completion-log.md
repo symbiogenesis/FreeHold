@@ -615,6 +615,35 @@ Landed: Tier A. Independent and integrator reads accept the reasoned rejection,
 its required-route correction and preserved implementation obligations. The
 checker cannot decide theorem adequacy or affordability.
 
+<a id="q2d-execute-the-adapted-copy-once-descriptor-on-purecap-sail"></a>
+
+### Q2d · Execute the adapted copy-once descriptor on purecap Sail
+
+**Archived estimate** · Q · 0.16 h actual · agent-parallel
+
+On 2026-12-28 at `d91b9b702`, the [target adapter](../../tools/vos/descriptor_target.py#_adapt)
+combined the pinned staging body and header check. The installed Rupicola
+9.2.0 switch regenerated the [recorded header bytes](../../tools/bedrock2-lowering/DIGESTS.md).
+They also matched the retained 9.2.1 emission. This run supplies no new
+9.2.1 switch qualification. The HoldFast lowering at `c010e0bd` matched
+the reviewed staging receipt.
+
+The retained Q39 `qual-v2-1` compiler and focused Sail build from
+`e9be80dba` passed the [staged descriptor trial](../../tools/bedrock2-lowering/README.md#staged-descriptor-trial).
+The clean image, SHA256 `81bdeac7d4e4f015224ed9c0e039428a6f0832ad78fbd51c138dad7c4607e5d5`,
+contained 5,164 text bytes including the harness. It retired 100,006
+instructions with HTIF 0 and trace digest `f2777fbf1a2be977`.
+Q3d owns the shared behavioral comparison and defects.
+
+Of Q2b's 6–14 h, 1.5–3.5 h covered the bounded pointer adaptation, image
+and execution. The remaining 4.5–10.5 h retains the checked connection
+through Clight and Sail, independent grants, ownership on every exit
+and the manual comparison. The harness supplies one writable arena.
+The pointer substitution has no refinement proof. This split has no
+separate prior estimate for calibration.
+
+Landed: Tier A.
+
 <a id="q3a-connect-the-capability-helper-property-suite-to-the-narrowed-model"></a>
 
 ### Q3a · Connect the capability-helper property suite to the narrowed model
@@ -634,6 +663,34 @@ Transcribed the capability properties for the narrowed model because the pin can
     * **A derived count carried into a note was never any tree's answer, and the half a reader spot-checks agreed.** The lane's report quoted K-63 as resolving 1,689 citations across 98 files.
 
   * Landed: Tier A. The landing edits a licence position (a vendored row, a retained notice, a pin's Use cell), which is the full read whatever else it carries; it also makes a new claim about the format's properties that no rule holds, K-88 holding the bundle and K-80 and K-81 the licence paths and the pin id but nothing holding the census or the verdicts.
+
+<a id="q3d-check-generated-descriptor-cases-and-compiled-mutations"></a>
+
+### Q3d · Check generated descriptor cases and compiled mutations
+
+**Archived estimate** · Q · 0.14 h actual · agent-parallel
+
+On 2026-12-28 at `d91b9b702`, `descriptor-trial` passed 1,268 native
+cases under ASan and UBSan and 41 selected cases in the
+[Q2d image](#q2d-execute-the-adapted-copy-once-descriptor-on-purecap-sail).
+The [oracle](../../tools/vos/descriptor_trial.py#Profile) uses the
+reference declaration and status owner. The native trace transcript had
+SHA256 `262b27002c171dce04445e322718e7412435dbec62e32f862b232e61446845ff`.
+The target matched 3,953 non-stack effects. Both campaigns killed all
+five compiled controls with the predicted behavior. Skipping initialization,
+changing the copied bytes and passing capacity instead of length affected
+the observed results or bytes. Repeating a source read and validating
+the external header required the ordered access check. No control was
+stillborn or survived. The three [reader tests](../../tools/tests/test_descriptor_trial.py)
+and seven CI selection tests passed.
+
+Of Q3b's 10–24 h, 3–7 h covered case generation, observations and the
+compiled controls. There was no separate calibration estimate. The
+remaining 7–17 h retains the functional proof, common-mode assessment
+and reviewed fault-model application. The comparisons share a layout
+interpretation, use stable input and omit stack semantics.
+
+Landed: Tier A.
 
 <a id="q3c-author-the-protected-sequence-fault-model-specification"></a>
 
@@ -4742,6 +4799,44 @@ historical runs use development credentials and trusted reset authorities.
 
 Landed: Tier A.
 
+<a id="m71d-ii-i-export-the-installed-supervisor-and-check-its-authority-and-publications"></a>
+
+#### M7.1d-ii-i · Export the installed supervisor and check its authority and publications
+
+**Archived estimate** · M7 · 0.15 h actual · agent-parallel
+
+On 2026-12-28 at `5ea9cf8e7`, `boot rebuild-roster --export-supervisor`
+reproduced the 2,616,008 signed development payload bytes with Q39.
+The [supervisor export](../../tools/composer/README.md#exporting-the-installed-supervisor)
+checked the 65,536-byte executable, including the separately assembled
+16,680-byte publisher, entry, guard and alignment. It checked five grants
+and the retained lifecycle observations. The reaction account charged
+154,074 of 200,000 steps. Both focused tests passed, including changes
+to adapter instructions, grants, context and clock fields. The export
+digest at that revision was `b9719fb9a90d155a9ab27c5274662187fb2b0873cb1c01c0a2b610d2d9481cca`.
+No fresh lifecycle ran. Production authority, recovery and admission
+retain M7.1b and M7.1d's estimates. No separate calibration estimate.
+
+Landed: Tier A.
+
+<a id="m71d-ii-j-export-the-resident-storage-and-crypto-members-of-the-signed-roster"></a>
+
+#### M7.1d-ii-j · Export the resident storage and crypto members of the signed roster
+
+**Archived estimate** · M7 · 0.09 h actual · agent-parallel
+
+On 2026-12-28 at `3f25c683e`, the [storage export](../../tools/composer/README.md#exporting-the-resident-storage-and-crypto-members)
+recovered the switcher, both banks, the 11,935-instruction client body
+and the 7,415-instruction crypto body from the retained signed image.
+Both focused tests passed, including changed import calls, entry points,
+bank selection, initializers and per-window observations. Both current
+descriptors differ from the capture. The record distinguishes them from
+the historical inputs. The capture uses adapted imports and native lookup.
+It predates the protected extent trial. The production role split and
+admission handoff retain M7.1d's estimate. No separate calibration estimate.
+
+Landed: Tier A.
+
 <a id="m71e-realize-the-copy-based-service"></a>
 
 #### M7.1e · Realize the copy-based service
@@ -5155,6 +5250,29 @@ fetch, an always-ready transmitter and an in-memory backend.
 
 Landed: Tier A.
 
+<a id="r1b-vii-deliver-precise-data-access-faults-at-scalar-retirement"></a>
+
+#### R1b-vii · Deliver precise data access faults at scalar retirement
+
+**Archived estimate** · RTL · 0.30 h actual · agent-parallel
+
+On 2026-12-28 at `d650465ec`, [data access faults](../hardware/core-port-contract.md#data-access-faults)
+matched Sail for five faults and returns over 221 records and 108
+retirements. The denied bitmap store trapped without mutation. Verilator
+5.054 passed 299 adapter checks. The live comparison covered all 64
+service phases, devices, synchronous traps and tag controls. It detected
+premature retirement. Eight focused execution cases passed.
+[Live scalar data fault comparison](retained-evidence/r1b-faults-20261228/manifest.json), SHA256 `11b22645e68dc5bb8470ed20577a675905045b15d4fb91de9a82c02c0be7267b`.
+
+Of R1b-iii's 14–28 h, 2–4 h covered load and unbuffered store faults.
+The remaining 12–24 h retains production grants, late buffered-store
+failure containment, remaining operations, interrupts and CSRs, encoded
+fetch and structural and prediction audits. Late failures stop the adapter
+until reset. R1c-ii-b receives no second reduction. This split has no
+separate prior estimate for calibration.
+
+Landed: Tier A.
+
 <a id="r3a-rehearse-verified-image-loading-and-reset-release"></a>
 
 #### R3a · Rehearse verified image loading and reset release
@@ -5499,6 +5617,31 @@ Landed: Tier A. Local C17 compilation, ASan/UBSan test run, differential trace c
 Calibration: retained estimate 8 h (range 5–11 h); actual execution time recorded as `n/a · agent-parallel` in the agent-parallel series; excluded from the human fit.
 
 Landed: Tier A. Local correspondence proofs, tampered-model rejection, ASan/UBSan execution, and mutant checks passed; hosted proof CI remains user-managed.
+
+<a id="q44-ix-open-authenticated-successor-extents-through-protected-calls-on-purecap"></a>
+
+### Q44-ix · Open authenticated successor extents through protected calls on purecap
+
+**Archived estimate** · Q · 0.26 h actual · agent-parallel
+
+On 2026-12-28 at `1f774f0a6`, [protected extent opening](../../components/storage/resident-reads.md#protected-extent-opening-before-resident-admission)
+ran on Q39 `qual-v2-1` and the shared focused Sail build from `e9be80dba`.
+The authenticated paired run retired 43,880,825 instructions with HTIF 0.
+Each volume refused a one-bit ciphertext change, cleared 39 scratch bytes
+and preserved caller output and length. Retry published the exact 39-byte
+successor without granting the expected plaintext. Each volume delivered
+79 bytes in six reads with 42 private stores and no common stores. The
+pinned user read preserved its 38-byte suffix. The system read refused
+the changed generation. Seven focused storage cases passed.
+[Target evidence](retained-evidence/q44-resident-open-20261228/manifest.json), SHA256 `3b08dbfe331c639a7995f0b2e27e6d6af93feb4347998390dac9ceb9a2c7e396`.
+
+This standalone test stops at quarantine. It uses a native publisher and
+opened tree block, one leaf, public fixture keys and adapted imports.
+The prior sweep used a different input layout. The installed join, actual
+device, general trees, holder coverage and sweep retain the estimates at
+Q44-ii and M5.3d. No separate calibration estimate.
+
+Landed: Tier A.
 
 <a id="q44-viii-authenticate-resident-successor-lookups-and-pinned-reads-on-purecap-sail"></a>
 
