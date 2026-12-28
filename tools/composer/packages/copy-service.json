@@ -388,7 +388,7 @@
     },
     {
       "path": "tools/vos/scalar_join.py",
-      "sha256": "c757cc35b2277d476437cb906a93db222c3aa8fcd630c030a7e534256b06a6fe"
+      "sha256": "04fd49059afaed13169d06d4e6bf7de6cb675fe5cc4fcc829948cab1ddde6f87"
     },
     {
       "path": "tools/vos/scalar_wiring.py",

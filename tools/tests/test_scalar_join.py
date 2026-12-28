@@ -524,6 +524,26 @@ def retained_compiler_selection() -> None:
                     read.assert_called_once_with(compiler)
 
 
+def retained_compiler_drift() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        compiler = compiler_fixture.create(root)
+        provenance = scalar_join.compiler_provenance
+        with (patch.object(provenance, "Q39_COMPILER_SHA256", scalar_join.receipts.digest(compiler)),
+              patch.object(provenance, "q39_lock", return_value=root / provenance.Q39_LOCK),
+              patch.object(provenance, "read", return_value=({"compiler_sha256": "0" * 64}, {}))):
+            try:
+                scalar_join.run(root, root / "out", compiler, [], root / "sim", root / "receipt",
+                                image_manifest=True, focused_simulator_root=root)
+            except ValueError as error:
+                ensure(str(error) == "retained Q39 compiler changed during qualification", "wrong drift refusal")
+            else:
+                raise AssertionError("changed compiler survived focused qualification")
+        report = json.loads((root / "out" / "report.json").read_bytes())
+        ensure(report["status"] == "refused" and report["stage"] == "compiler-provenance"
+               and report["target_execution"] is False, "compiler drift escaped the preflight")
+
+
 def joined_boot_observer() -> None:
     """Exercise the real streaming boot observer and joined receipt on scripted processes."""
     for scenario in ("normal", "stale", "incomplete", "manifest-write", "unexpected-copy",
@@ -782,6 +802,7 @@ def cases() -> list[Case]:
             Case("joined manifest compile and execution drift refuse", generated_drift),
             Case("joined locked compiler refusal precedes target compilation", locked_producer_refusal),
             Case("only focused replay of the exact Q39 compiler selects the retained lock", retained_compiler_selection),
+            Case("focused replay refuses compiler drift during qualification", retained_compiler_drift),
             Case("copy recovery requires exact interrupted and fresh transfers", interrupted_trace_controls),
             Case("two timer visits sample the fresh queue and preserve its registers", scheduled_queue_visits),
             Case("joined manifest, image and assembly drift block launch", image_launch_controls),

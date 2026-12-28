@@ -1089,6 +1089,16 @@ def _focused(root: Path, producer: Path, simulator: Path, receipt: Path) -> dict
             "bundled_model_tests": checked["bundled_model_tests"]}
 
 
+def _compiler(root: Path, ccomp: Path, focused: bool) -> tuple[dict[str, jsonc.Json], dict[str, str]]:
+    """Allow the retained Q39 lock only for focused replay of that exact compiler."""
+    if not focused or receipts.digest(ccomp) != compiler_provenance.Q39_COMPILER_SHA256:
+        return compiler_provenance.read(ccomp)
+    provenance, files = compiler_provenance.read(ccomp, compiler_provenance.q39_lock(root))
+    if provenance["compiler_sha256"] != compiler_provenance.Q39_COMPILER_SHA256:
+        raise ValueError("retained Q39 compiler changed during qualification")
+    return provenance, files
+
+
 def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Path,
         build_receipt: Path, timeout: int = 1800, *,
         generated_manifest: bool = False, image_manifest: bool = False,
@@ -1098,16 +1108,7 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
     receipts.write(out / "report.json", {"ok": False, "status": "incomplete",
                                        "generated_manifest": generated_manifest})
     try:
-        # Only the development probe can replay the retained Q39 producer.
-        # Complete target runs always require the active lock.
-        replay = (focused_simulator_root is not None
-                  and receipts.digest(ccomp) == compiler_provenance.Q39_COMPILER_SHA256)
-        if replay:
-            provenance, provenance_files = compiler_provenance.read(ccomp, compiler_provenance.q39_lock(root))
-            if provenance["compiler_sha256"] != compiler_provenance.Q39_COMPILER_SHA256:
-                raise ValueError("retained Q39 compiler changed during qualification")
-        else:
-            provenance, provenance_files = compiler_provenance.read(ccomp)
+        provenance, provenance_files = _compiler(root, ccomp, focused_simulator_root is not None)
     except (OSError, ValueError, TypeError) as error:
         receipts.write(out / "report.json", {"status": "refused", "ok": False,
             "stage": "compiler-provenance", "reason": str(error),
