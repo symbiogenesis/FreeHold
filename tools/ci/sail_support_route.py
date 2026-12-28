@@ -1309,6 +1309,55 @@ def freeze_sources(campaign: Campaign, found: dict[str, Any], pristine: Path,
         _jobs())
 
 
+def install_support(campaign: Campaign, found: dict[str, Any], imported: Path | None,
+                    metadata_source: Path, extra_files: dict[str, bytes]) -> None:
+    """Import the snapshot independently, then select the reviewed recipe for package tests."""
+    root = campaign.root
+    if imported is None:
+        campaign.opam("base-import", ["switch", "import", str(asset(campaign.side, found["base_lock"])),
+                                      "--switch=" + SWITCH, "--keep-build-dir", "-y"])
+    else:
+        snapshot_metadata(imported.read_text(encoding="utf-8"), extra_files, found["source"]["sha256"])
+        campaign.opam("snapshot-import", ["switch", "import", str(imported), "--switch=" + SWITCH, "--keep-build-dir", "-y"])
+        installed = root / "opam" / SWITCH / ".opam-switch/packages/rocq-sail-stdpp.0.20.3/opam"
+        snapshot_metadata(installed.read_text(encoding="utf-8"), extra_files, found["source"]["sha256"])
+
+    # Reinstall resolves the same package version against the active repositories.
+    # Without the build recipe it can replace the imported Rocq and Dune versions.
+    compatibility = root / "compatibility-repository"
+    package = compatibility / "packages/rocq-sail-stdpp/rocq-sail-stdpp.0.20.3"
+    (package / "files").mkdir(parents=True)
+    (compatibility / "repo").write_text('opam-version: "2.0"\n', encoding="utf-8")
+    upstream_metadata = metadata_source / "rocq-sail-stdpp.opam"
+    if receipts.digest(upstream_metadata) != found["package_metadata_source_sha256"]:
+        raise ValueError("original source package metadata differs")
+    metadata = upstream_metadata.read_text(encoding="utf-8")
+    if any(re.search(r"(?m)^" + field + r"\s*:", metadata)
+           for field in ("patches", "extra-files", "url")):
+        raise ValueError("unsupported upstream package metadata fields")
+    names = [Path(entry["path"]).name for entry in found["patches"]]
+    metadata += '\npatches: [' + ' '.join(json.dumps(name) for name in names) + ']\n'
+    metadata += 'extra-files: [' + ' '.join(
+        '[' + json.dumps(name) + ' ' + json.dumps('sha256=' + hashlib.sha256(extra_files[name]).hexdigest()) + ']'
+        for name in extra_files) + ']\n'
+    metadata += 'url { src: ' + json.dumps(found["source"]["url"]) + ' checksum: ' + json.dumps(
+        'sha256=' + found["source"]["sha256"]) + ' }\n'
+    (package / "opam").write_text(metadata, encoding="utf-8", newline="")
+    (campaign.upload / "package-metadata.txt").write_text(metadata, encoding="utf-8", newline="")
+    for name, contents in extra_files.items():
+        (package / "files" / name).write_bytes(contents)
+    campaign.opam("repository", ["repository", "add", "source-compat", compatibility.as_uri(),
+                                 "--switch=" + SWITCH, "--dont-select", "-y"])
+    campaign.opam("repositories", ["repository", "set-repos", "source-compat", "rocq-released",
+                                   "default", "--switch=" + SWITCH])
+    if imported is None:
+        campaign.opam("package-build-tests", ["install", "--switch=" + SWITCH, "--with-test", "--keep-build-dir",
+                                              "rocq-stdpp-bitvector.1.13.0", "rocq-sail-stdpp.0.20.3", "-y"])
+    else:
+        campaign.opam("imported-package-tests", ["reinstall", "--switch=" + SWITCH, "--with-test", "--keep-build-dir",
+                                                 "rocq-sail-stdpp.0.20.3", "-y"])
+
+
 def qualify(campaign: Campaign, found: dict[str, Any], imported: Path | None) -> None:
     root, side = campaign.root, campaign.side
     os.chdir(root)
@@ -1322,7 +1371,6 @@ def qualify(campaign: Campaign, found: dict[str, Any], imported: Path | None) ->
     for index, command in enumerate(opam_client.frozen_route(opam_root, sources, repositories)):
         campaign.run("root-" + str(index), list(command), root)
     opam_client.verify_frozen_root(opam_root, sources, repositories)
-    base_lock = asset(side, found["base_lock"])
     campaign.opam("create", ["switch", "create", SWITCH, "--empty", "--no-switch",
                             "--repos=rocq-released,default", "-y"])
     patch_files = {Path(entry["path"]).name: asset(side, entry).read_bytes() for entry in found["patches"]}
@@ -1334,41 +1382,7 @@ def qualify(campaign: Campaign, found: dict[str, Any], imported: Path | None) ->
         raise ValueError("original source license differs")
     extra_files = {**patch_files, "Sail-Support-LICENSE": license_path.read_bytes()}
     (campaign.upload / "Sail-Support-LICENSE").write_bytes(license_path.read_bytes())
-    if imported is None:
-        campaign.opam("base-import", ["switch", "import", str(base_lock), "--switch=" + SWITCH, "--keep-build-dir", "-y"])
-        compatibility = root / "compatibility-repository"
-        package = compatibility / "packages/rocq-sail-stdpp/rocq-sail-stdpp.0.20.3"
-        (package / "files").mkdir(parents=True)
-        (compatibility / "repo").write_text('opam-version: "2.0"\n', encoding="utf-8")
-        upstream_metadata = metadata_source / "rocq-sail-stdpp.opam"
-        if receipts.digest(upstream_metadata) != found["package_metadata_source_sha256"]:
-            raise ValueError("original source package metadata differs")
-        metadata = upstream_metadata.read_text(encoding="utf-8")
-        if any(re.search(r"(?m)^" + field + r"\s*:", metadata)
-               for field in ("patches", "extra-files", "url")):
-            raise ValueError("unsupported upstream package metadata fields")
-        names = list(patch_files)
-        metadata += '\npatches: [' + ' '.join(json.dumps(name) for name in names) + ']\n'
-        metadata += 'extra-files: [' + ' '.join(
-            '[' + json.dumps(name) + ' ' + json.dumps('sha256=' + hashlib.sha256(extra_files[name]).hexdigest()) + ']'
-            for name in extra_files) + ']\n'
-        metadata += 'url { src: ' + json.dumps(found["source"]["url"]) + ' checksum: ' + json.dumps(
-            'sha256=' + found["source"]["sha256"]) + ' }\n'
-        (package / "opam").write_text(metadata, encoding="utf-8", newline="")
-        (campaign.upload / "package-metadata.txt").write_text(metadata, encoding="utf-8", newline="")
-        for name, contents in extra_files.items():
-            (package / "files" / name).write_bytes(contents)
-        campaign.opam("repository", ["repository", "add", "source-compat", compatibility.as_uri(),
-                                     "--switch=" + SWITCH, "--dont-select", "-y"])
-        campaign.opam("repositories", ["repository", "set-repos", "source-compat", "rocq-released",
-                                       "default", "--switch=" + SWITCH])
-        campaign.opam("package-build-tests", ["install", "--switch=" + SWITCH, "--with-test", "--keep-build-dir",
-                                              "rocq-stdpp-bitvector.1.13.0", "rocq-sail-stdpp.0.20.3", "-y"])
-    else:
-        snapshot_metadata(imported.read_text(encoding="utf-8"), extra_files, found["source"]["sha256"])
-        campaign.opam("snapshot-import", ["switch", "import", str(imported), "--switch=" + SWITCH, "--keep-build-dir", "-y"])
-        campaign.opam("imported-package-tests", ["reinstall", "--switch=" + SWITCH, "--with-test", "--keep-build-dir",
-                                                 "rocq-sail-stdpp.0.20.3", "-y"])
+    install_support(campaign, found, imported, metadata_source, extra_files)
     campaign.opam("invariant", ["switch", "set-invariant", "--switch=" + SWITCH,
                                "ocaml-base-compiler.5.4.1", "-y"])
     campaign.environment.update(OPAMSWITCH=SWITCH, OPAM_SWITCH_PREFIX=str(root / "opam" / SWITCH))
@@ -1468,11 +1482,11 @@ def qualify(campaign: Campaign, found: dict[str, Any], imported: Path | None) ->
 
 
 def required_labels(phase: str, frozen_count: int, *, has_values_lemmas: bool = False) -> set[str]:
-    phases = {"build": {"base-import", "package-build-tests", "repository", "repositories"},
+    phases = {"build": {"base-import", "package-build-tests"},
               "import": {"snapshot-import", "imported-package-tests"}}
     if phase not in phases:
         raise ValueError("unsupported campaign phase")
-    return {"create", "invariant", "closure", "baseline-build", "dependency-order", "where", "lib",
+    return {"create", "repository", "repositories", "invariant", "closure", "baseline-build", "dependency-order", "where", "lib",
             "native-plugin-build", "native-control-compile", "support-native-census", "control-native-census",
             "native-signature-refusal", "native-unsupported-refusal", "native-hidden-assumptions",
             "kernel-support", "kernel-support-axiom-free",

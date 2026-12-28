@@ -117,6 +117,44 @@ def opam_candidate_selection() -> None:
                        "build receipt and selected lock must follow the plan")
 
 
+def independent_package_reinstall() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-support-import-") as directory, patch.dict(
+        route.os.environ, {"TESTED_REVISION": "a" * 40, "GITHUB_SHA": "a" * 40},
+    ):
+        side = Path(directory)
+        upstream = side / "rocq-sail-stdpp.opam"
+        upstream.write_text('opam-version: "2.0"\n', encoding="utf-8")
+        found = {"source": {"url": "https://example.org/archive", "sha256": "a" * 64},
+                 "patches": [{"path": "patches/sail.patch"}],
+                 "package_metadata_source_sha256": route.receipts.digest(upstream)}
+        extras = {"sail.patch": b"patch", "Sail-Support-LICENSE": b"license"}
+        snapshot = side / "snapshot.lock"
+        snapshot.write_text("extra-files: " + "a" * 64 + "".join(
+            name + hashlib.sha256(data).hexdigest() for name, data in extras.items()), encoding="utf-8")
+        replay = route.Campaign(side / "replay", TOOLS.parent, "import", opam_candidate=True)
+        installed = replay.root / "opam" / route.SWITCH / ".opam-switch/packages/rocq-sail-stdpp.0.20.3/opam"
+        installed.parent.mkdir(parents=True)
+        installed.write_bytes(b"unpatched registry package")
+        with patch.object(replay, "opam") as opam:
+            refuses(lambda: route.install_support(replay, found, snapshot, side, extras))
+            ensure([call.args[0] for call in opam.call_args_list] == ["snapshot-import"],
+                   "a missing patch must fail before adding the test repository")
+            opam.reset_mock()
+            shutil.copyfile(snapshot, installed)
+            route.install_support(replay, found, snapshot, side, extras)
+            steps = [call.args for call in opam.call_args_list]
+        ensure([step[0] for step in steps] == ["snapshot-import", "repository", "repositories",
+                                               "imported-package-tests"]
+               and steps[2][1][:5] == ["repository", "set-repos", "source-compat", "rocq-released", "default"]
+               and steps[3][1][0] == "reinstall" and "--with-test" in steps[3][1],
+               "the independent import must precede recipe selection and the tested reinstall")
+        package = replay.root / "compatibility-repository/packages/rocq-sail-stdpp/rocq-sail-stdpp.0.20.3"
+        route.snapshot_metadata((package / "opam").read_text(encoding="utf-8"), extras, "a" * 64)
+        ensure(all((package / "files" / name).read_bytes() == data for name, data in extras.items())
+               and {step[0] for step in steps} <= route.required_labels("import", 1),
+               "the import must retain the patches, license and repository commands")
+
+
 def archive_guards() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-sail-archive-") as directory:
         root = Path(directory)
@@ -1232,6 +1270,7 @@ def parallel_queries_keep_deterministic_order() -> None:
 def cases() -> list[Case]:
     return [Case("canonical-json-streaming", canonical_json_streaming),
             Case("opam-candidate-selection", opam_candidate_selection),
+            Case("independent-package-reinstall", independent_package_reinstall),
             Case("main-revision-guards", revision_guards), Case("immutable-assets", asset_guards),
             Case("contained-source-symlinks", archive_guards), Case("closure-and-portability", closure_and_portability),
             Case("exact-kernel-context", exact_kernel_context), Case("cold-and-snapshot", cold_and_snapshot_guards),
