@@ -19,24 +19,6 @@
       "sha256": "928522f710edb383e49ba26196232f7d44e03dc6d18be7ae505ff43acb5ec1ee"
     },
     {
-      "kind": "q35",
-      "path": "holdfast-q35-c010e0b-20261228/manifest.json",
-      "revision": "c010e0bda406c413f9c37d86075900be1d0b8254",
-      "sha256": "97069291cc49717e4757d06563a3f85552a20a7b70721f0a44a406aeb3d7dada"
-    },
-    {
-      "kind": "q25bb",
-      "path": "holdfast-q25bb-pin-c010e0b-20261228/manifest.json",
-      "revision": "c010e0bda406c413f9c37d86075900be1d0b8254",
-      "sha256": "9aa9a83838f514e26f4c40c12b68e3f103c6907d895db25eba4354b963e869f9"
-    },
-    {
-      "kind": "q25ba",
-      "path": "holdfast-q25ba-c010e0b-20261228/manifest.json",
-      "revision": "c010e0bda406c413f9c37d86075900be1d0b8254",
-      "sha256": "202de1a14d6d225c7f34b488bf5cdb189a8b8f2f4c5abf037a73b15e97031f59"
-    },
-    {
       "kind": "q25ba",
       "path": "holdfast-q25ba-36bfa91-20261227/manifest.json",
       "revision": "36bfa917324e3dab62120d51f4c0c2745f001fac",
@@ -49,28 +31,10 @@
       "sha256": "edd23fd91b3895ff2169edb1d8259aabbfaf7a9d49b0ccc9cf20cbfc3d3dc84c"
     },
     {
-      "kind": "q25bb",
-      "path": "holdfast-q25bb-pin-36bfa91-20261227/manifest.json",
-      "revision": "36bfa917324e3dab62120d51f4c0c2745f001fac",
-      "sha256": "5c6b8822bf2334b0b3f6f7d746972694ac979cfc8241864c94f9df71a9dcae2d"
-    },
-    {
       "kind": "q35",
       "path": "holdfast-q35-aa48543-20261224/manifest.json",
       "revision": "aa48543fece6fe04ce1ec7507e23d0523fdef050",
       "sha256": "44ba5da827ee5d976879c1da4b63c277c749265d7988f08f35bbefe7060ee857"
-    },
-    {
-      "kind": "q25bb",
-      "path": "holdfast-q25bb-pin-aa48543-20261224/manifest.json",
-      "revision": "aa48543fece6fe04ce1ec7507e23d0523fdef050",
-      "sha256": "ceb4ef35d0a3c2595290ca6415aec4cfdd4f1c7dc7c7e20aca1b1283430b8a6e"
-    },
-    {
-      "kind": "q25ba",
-      "path": "holdfast-q25ba-aa48543-20261224/manifest.json",
-      "revision": "aa48543fece6fe04ce1ec7507e23d0523fdef050",
-      "sha256": "f9db9787eb83e5ee6916d002b34e83b73a9f3daf5ff33d0161648e600495b89f"
     },
     {
       "kind": "q35",
