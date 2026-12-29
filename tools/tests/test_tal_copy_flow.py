@@ -165,6 +165,14 @@ def _controls() -> None:
     ):
         body = bytearray(product.body)
         body[pc - base:pc - base + 4] = dialect.encode(op, args, pc).to_bytes(4, "little")
+        if pc == reload_pc:
+            # Frame inference now rejects the load before the dynamic check.
+            # Exercise both readers independently on the same changed word.
+            _refused(partial(_inputs, product, "lower", bytes(body)), "uninitialized stack load")
+            decoded = tal_copy_decode.extent(bytes(body), base)
+            replay = replace(machine, code=decoded, cells={})
+            _refused(partial(flow.normal, replay, entries, bounds, product.config), reason)
+            continue
         changed = _inputs(product, "lower", bytes(body))
         _refused(partial(flow.normal, *changed, product.config), reason)
     for key, n, reason in (("instructions", len(run.path), "instruction budget"),
