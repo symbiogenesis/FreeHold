@@ -124,12 +124,13 @@ def entry(root: Path, *, interrupt_submission: bool = False, timed_visits: bool 
 
     def visit(stage: str, number: int) -> None:
         if timed_visits:
-            # WFI may return early. Only the timer advances the visit byte
-            # beside the read-only source. Wait for this exact visit.
+            # WFI may return early. In that case keep polling the read-only
+            # visit byte. Repeating WFI near the deadline can add a wakeup
+            # tick to just one of the two otherwise identical timer paths.
             lines.extend(["    ld x5, 8(c2)", "    li x6, 2",
                           f"    bne x5, x6, {p}_{stage}_resume",
                           f"{p}_{stage}_wait:", "    lc c7, 16(c2)", f"    li x5, {number}",
-                          f"{p}_{stage}_poll:", "    wfi", "    lbu x6, 1(c7)",
+                          "    wfi", f"{p}_{stage}_poll:", "    lbu x6, 1(c7)",
                           f"    bne x6, x5, {p}_{stage}_poll",
                           f"{p}_{stage}_resume:"])
 

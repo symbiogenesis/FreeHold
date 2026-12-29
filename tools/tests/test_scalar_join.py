@@ -458,6 +458,10 @@ def generated_pipeline(generated: bool = True, drift: str = "", *,
                    and "client_client_body:" in scheduled and "scalar_client_scrub:" in scheduled
                    and scheduled.count("call scalar_client_dispatch") == 3,
                    "scheduled case lacks queue waits or timer restoration")
+            for stage in ("empty", "live"):
+                poll = f"vos_copy_partition_{stage}_poll"
+                ensure(f"    wfi\n{poll}:\n    lbu x6, 1(c7)\n    bne x6, x5, {poll}\n" in scheduled,
+                       f"{stage} visit must poll the timer byte after an early wake")
         ensure(sorted(executed) == sorted(expected_controls), "joined controls omitted a required path")
         ensure(report["ok"] is True and report["production_admission"] is False and
                report["milestone_acceptance"] == "open", "fixture execution promoted acceptance")
