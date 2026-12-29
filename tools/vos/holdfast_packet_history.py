@@ -2,6 +2,7 @@
 """Join the protected packet histories to the caller, first slice, Sail and proof inputs."""
 
 import json
+import struct
 from collections import Counter
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
@@ -338,11 +339,85 @@ type _Instruction = tuple[str, list[int]]
 
 
 @dataclass
+class _Roundtrip:
+    """Inspect the interpreter's memory before the first validator and resumed caller instructions."""
+
+    call: caller.Invocation
+    raw: int
+    expected: Record
+    truncated: bool
+    phase: str = field(default="setup", init=False)
+    local_transfers: int = field(default=0, init=False)
+
+    def _objects(self, machine: _Execution, *, returned: bool) -> None:
+        bases = self.call.bases
+
+        def require(address: int, data: bytes, label: str) -> None:
+            for at, value in enumerate(data, address):
+                if machine.data.get(at) != value or (at & ~7) in machine.tags:
+                    raise ValueError(f"packet {label} byte or tag differs at {at:#x}")
+
+        # Read the actual stack state, independently of the ordered store projection.
+        destination = bytes.fromhex(self.expected["after" if returned else "before"])
+        source = bytes.fromhex(self.expected["input"])
+        src = 68 if self.expected["case"] == "overlap" else 128
+        for role, start, values in (("destination_descriptor", 64, destination), ("packet_descriptor", src, source)):
+            require(bases[role], struct.pack("<QQQIII", start, start, len(values), 1, 1, 1), role)
+            require(bases["arena"] + start, values, f"{role} backing")
+        if returned:
+            error = self.expected["error"]
+            success = int(error == 0)
+            copied = source[1] if success else 0
+            cursor, length = (68, copied) if success else (64, len(destination))
+            # Include the final write bit even for an empty successful loan.
+            require(bases["result"], struct.pack("<IIQQQQIII", success, error, copied, cursor, cursor, length,
+                                                 success, success, 0), "published result")
+
+    def observe(self, machine: _Execution, effects: list[str]) -> None:
+        if self.phase == "returned":
+            return
+        pc = machine.pc
+        if pc == self.call.guard:
+            if self.phase != "setup":
+                raise ValueError("packet startup repeated the guard")
+            self.phase = "guard"
+        if pc == self.raw:
+            if (self.truncated or self.phase != "guard"
+                    or any(machine.registers.get(r) != self.call.registers[r] for r in (1, 2, 10, 11, 12, 13, 14))):
+                raise ValueError("unexpected packet validator entry or arguments")
+            self._objects(machine, returned=False)
+            self.phase = "validator"
+        if pc == self.call.resume:
+            if self.truncated:
+                if self.phase != "guard" or machine.registers.get(10) != (0, 1):
+                    raise ValueError("packet startup did not refuse the truncated descriptor")
+            else:
+                if self.phase != "validator":
+                    raise ValueError("packet returned without entering the validator")
+                self._objects(machine, returned=True)
+            self.phase = "returned"
+            return
+        for event in effects:
+            if not event.startswith(("R ", "W ")):
+                continue
+            kind, address, width, _, _ = event.split()
+            at = int(address, 16)
+            # The first 256 bytes are reserved for private register saves.
+            base = self.call.stack_base
+            if not base + 256 <= at < at + int(width) <= base + compiler_diff.STACK_BYTES:
+                raise ValueError("packet transfer outside the active stack")
+            if self.phase == "guard" or (self.phase == "setup" and kind != "W"):
+                raise ValueError("packet startup read or guard transfer before validator entry")
+            self.local_transfers += 1
+
+
+@dataclass
 class _Entry:
     """Capture the decoded call site and guard while checking the original Sail trace."""
 
     call: caller.Invocation
     raw: int
+    roundtrip: _Roundtrip | None = None
     registers: memory.Registers = field(default_factory=dict)
     bounds: dict[int, tuple[int, int]] = field(default_factory=dict)
     site: dict[int, _Instruction] = field(default_factory=dict)
@@ -485,9 +560,13 @@ def _replay(records: list[str], call: caller.Invocation | None, *,
         args = [packet._decode_slot(word, slot) for slot in row.slots]
         if entry is not None:
             entry.record(machine, op, args)
+            if entry.roundtrip is not None:
+                entry.roundtrip.observe(machine, effects)
         if machine.pc != int(pc, 16) or machine.step(op, args) != effects:
             raise ValueError(f"packet replay PC or effects differ for {op} at {pc}")
         counts[op] += 1
+    if entry is not None and entry.roundtrip is not None and entry.roundtrip.phase != "returned":
+        raise ValueError("incomplete packet startup or return")
     return dict(counts), authority
 
 
@@ -716,6 +795,8 @@ def _case(name: str, report: Record, call: Record, protected: Record, logs: Mapp
     entry = None
     if entries is not None:
         entry = entries[name] = _Entry(invocation, raw)
+        if linked is not None and linked.roundtrip:
+            entry.roundtrip = _Roundtrip(invocation, raw, call, truncated)
     counts, authority = _replay(records, invocation if linked is not None else None, entry=entry)
     words = (raw - asm.TEXT_BASE) // 4 + 12
     observation = {
@@ -759,7 +840,9 @@ def _identity(report: Record, handoff: Record, protected: Record, receipt: Recor
     ]), "report fields")
     closure = handoff["source_closure"]
     linked = holdfast_handoff_census.requires_packet_execution(handoff["git_revision"])
-    if holdfast_handoff_census.requires_packet_sentry(handoff["git_revision"]):
+    if holdfast_handoff_census.requires_packet_roundtrip(handoff["git_revision"]):
+        sources = holdfast_handoff_census.ROUNDTRIP_SOURCES
+    elif holdfast_handoff_census.requires_packet_sentry(handoff["git_revision"]):
         sources = holdfast_handoff_census.SENTRY_SOURCES
     elif linked:
         sources = holdfast_handoff_census.PACKET_EXECUTION_SOURCES
@@ -826,8 +909,9 @@ def verify(report: Record, handoff: Record, protected: Record, receipt: Record, 
         subjects = []
         declarations = []
         sentry = holdfast_handoff_census.requires_packet_sentry(handoff["git_revision"])
+        roundtrip = holdfast_handoff_census.requires_packet_roundtrip(handoff["git_revision"])
         entries: dict[str, _Entry] | None = {} if sentry else None
-        linked = (execution.Linked(directory, calls, sentry=sentry)
+        linked = (execution.Linked(directory, calls, sentry=sentry, roundtrip=roundtrip)
                   if holdfast_handoff_census.requires_packet_execution(handoff["git_revision"]) else None)
         retired = peak = 0
         for name in ALL_CASES:
@@ -850,6 +934,15 @@ def verify(report: Record, handoff: Record, protected: Record, receipt: Record, 
                           indirect_accesses=sum(linked.indirect.values()))
         if entries is not None:
             result["guard_replay"] = _guard_replay(entries)
+            if roundtrip:
+                checked = [e.roundtrip for e in entries.values() if e.roundtrip is not None]
+                if len(checked) != len(ALL_CASES):
+                    raise ValueError("incomplete packet startup population")
+                result["roundtrip"] = {
+                    "validated": sum(not item.truncated for item in checked),
+                    "refused": sum(item.truncated for item in checked),
+                    "local_transfers": sum(item.local_transfers for item in checked),
+                }
     except (AttributeError, KeyError, IndexError, TypeError, OverflowError, dialect.AsmError) as error:
         raise ValueError(f"invalid protected packet history: {error}") from error
     return result

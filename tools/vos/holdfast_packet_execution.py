@@ -32,6 +32,10 @@ _SENTRY_GENERATED: Final = {
     **_GENERATED,
     "ExecutedPacket.v": "1e1a42141a6c016c559a608c38fc50d6f9b6e4d8f4c634984588286c31856c99",
 }
+_ROUNDTRIP_GENERATED: Final = {
+    **_SENTRY_GENERATED,
+    "ExecutedPacket.v": "e8c72d0412c282c5499e15c6a0d4a68b424475ae94e9a2ef95f6b0d502b4a510",
+}
 _FLOW_UNITS: Final = (
     "span_layout", "entry_exclusion", "entry_bridge", "guard_words", "image_flow",
     "frame_bound", "frame_integrity", "frame_alias", "frame_paths",
@@ -84,7 +88,7 @@ def _caller() -> list[str]:
     return refs
 
 
-def _execution(*, sentry: bool) -> list[str]:
+def _execution(*, sentry: bool, roundtrip: bool) -> list[str]:
     refs = [
         *_laws("PacketSteps", "sound compose"),
         *_laws("PacketExecution", "evaluated object_byte evidence to_memory no_metadata"),
@@ -94,6 +98,13 @@ def _execution(*, sentry: bool) -> list[str]:
             *_laws("PacketGuardExecution", "instruction sequence reject program_legal bounded guard trace raw_inputs"),
             *_laws("PacketSentry", "enter safe prefix dispatch stack progress first_exit before_metadata"),
             *_laws("PacketSentrySwitch", "through_switches stable descriptor restored_metadata all_cuts"),
+        ))
+    if roundtrip:
+        refs.extend((
+            *_laws("PacketStartup", "boot stack_writes first cross description complete initialized switches "
+                                    "at_entry at_raw before_metadata refusal scalar opened"),
+            *_laws("PacketRoundtrip", "read backed reuse access result_fields extend body_local validator "
+                                      "through_validator"),
         ))
     refs.extend((
         *_laws("PacketResidue", "instruction replay continuation progress arbitrary_state"),
@@ -118,9 +129,13 @@ def _execution(*, sentry: bool) -> list[str]:
     for name in _NAMES:
         if sentry:
             refs.extend(_per_case("ExecutedPacket", name, "guard sentry metadata callbacks resumed_metadata"))
+        if roundtrip:
+            refs.extend(_per_case("ExecutedPacket", name, "startup boundary"))
         if name != "truncated":
             refs.extend(_per_case("ExecutedPacket", name,
                                   "view confined private reuse readers dispatch lifetime scratch interrupted"))
+            if roundtrip:
+                refs.extend(_per_case("ExecutedPacket", name, "funded roundtrip"))
         refs.extend(_per_case("ExecutedPacket", name, "execution independent"))
     return refs
 
@@ -135,6 +150,32 @@ def _sentry_subjects(key: str) -> tuple[str, ...]:
         f"PacketSentry.before_metadata {image} s args rows last dst pkt checked_sentry_{key}.",
         f"Theorem callbacks_{key} : PacketSentrySwitch.interruptible {image}.",
         f"PacketSentrySwitch.restored_metadata {image} s args last dst pkt checked_sentry_{key}.",
+    )
+
+
+def _roundtrip_subjects(key: str) -> tuple[str, ...]:
+    """Bind the first raw state and validator return to one call, including its scratch bound."""
+    image = f"LinkedPacket.image_{key}"
+    if key == "truncated":
+        return (
+            f"Lemma startup_{key} : PacketStartup.witness {image} = Some CallerPacket.truncated_args.",
+            f"Theorem boundary_{key} : PacketStartup.refused {image} transcript_{key}\n"
+            "  CallerPacket.truncated_args CallerPacket.truncated_stores.\n"
+            f"Proof. exact (PacketStartup.refusal _ _ _ _ checked_sentry_{key} startup_{key}\n"
+            f"  eq_refl exact_{key}). Qed.",
+        )
+    args = f"ReviewedPacket.call_{key}"
+    stores = f"ReviewedPacket.stores_{key}"
+    return (
+        f"Lemma startup_{key} : PacketStartup.witness {image} = Some {args}.",
+        f"Theorem boundary_{key} : PacketStartup.ready {image} {args} {stores}.\n"
+        f"Proof. apply (PacketStartup.before_metadata _ _ _ _ checked_sentry_{key}\n"
+        f"  startup_{key} CallerPacket.switch_{key} CallerPacket.supplied_{key}).",
+        f"Lemma funded_{key} : PacketScratch.funded {image} {args} {stores} = true.",
+        f"Theorem roundtrip_{key} : PacketRoundtrip.roundtrip erased_run {image}\n"
+        f"  transcript_{key} {args} {stores} ReviewedPacket.trace_{key}.\n"
+        f"Proof. exact (PacketRoundtrip.through_validator _ _ _ _ _ _ _ _ checked_sentry_{key}\n"
+        f"  startup_{key} CallerPacket.switch_{key} execution_{key} funded_{key}). Qed.",
     )
 
 
@@ -258,15 +299,20 @@ class Linked:
     directory: Path | None
     calls: list[dict[str, Any]]
     sentry: bool = False
+    roundtrip: bool = False
     words: dict[str, int] = field(default_factory=dict, init=False)
     indirect: dict[str, int] = field(default_factory=dict, init=False)
     units: dict[str, bytes] = field(default_factory=dict, init=False)
 
     @property
     def generated(self) -> dict[str, str]:
+        if self.roundtrip:
+            return _ROUNDTRIP_GENERATED
         return _SENTRY_GENERATED if self.sentry else _GENERATED
 
     def __post_init__(self) -> None:
+        if self.roundtrip and not self.sentry:
+            raise ValueError("packet startup requires a checked sentry")
         if self.directory is not None:
             self.units = {
                 name: holdfast_packet_entry._read_bound(self.directory / name, expected)
@@ -292,9 +338,12 @@ class Linked:
         transcript = " ++\n    ".join(_rows(list(part), 1) for part in batched(samples, 64, strict=False))
         roots = "; ".join(f"0x{value:016x}" for value in registers)
         args = "truncated_args" if key == "truncated" else f"ReviewedPacket.call_{key}"
-        if self.sentry and any(self.units["ExecutedPacket.v"].count(s.encode("ascii")) != 1
-                               for s in _sentry_subjects(key)):
-            raise ValueError(f"{name} sentry or callback projection differs")
+        if self.sentry:
+            subjects = _sentry_subjects(key)
+            if self.roundtrip:
+                subjects += _roundtrip_subjects(key)
+            if any(self.units["ExecutedPacket.v"].count(s.encode("ascii")) != 1 for s in subjects):
+                raise ValueError(f"{name} sentry, callback or validator projection differs")
         for filename, subject in (
             ("LinkedPacket.v", f"Theorem certified_{key} : certified image_{key}\n  {words} "),
             ("LinkedPacket.v", f"Definition transfers_{key} : list PacketFrameIntegrity.Observation := {_rows(grants, 1)}."),
@@ -317,9 +366,11 @@ class Linked:
 
         flow = _flow()
         units = (*_UNITS, "guard_execution", "sentry", "sentry_switch") if self.sentry else _UNITS
+        if self.roundtrip:
+            units += ("startup", "roundtrip")
         return {
             "axioms": [], "rocq_verified": True,
-            "theorems": [*_histories(), *flow, *_caller(), *_execution(sentry=self.sentry)],
+            "theorems": [*_histories(), *flow, *_caller(), *_execution(sentry=self.sentry, roundtrip=self.roundtrip)],
             "unit_sha256": {**core, **sources(units), **self.generated, "ReviewedPacket.v": digest},
             "linked_control_flow": {
                 "axioms": [], "rocq_verified": True, "theorems": flow,
