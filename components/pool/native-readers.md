@@ -7,7 +7,15 @@ table per root pool and a private range of saved holder IDs disjoint from the
 allocator's register IDs. The serialized owner supplies authenticated holder
 identities, distinct issuer IDs and live disjoint storage for state and outputs.
 No other writer may clear these holders, reset this table or bypass its write
-check. No allocation or reset occurs behind the client's back.
+check. No allocation, subheap construction or reset occurs behind the
+client's back. The [table](include/vos_pool_readers.h) binds a receipt to
+an issuer, a monotonically increasing serial and a table index. The
+[implementation](src/pool_readers.c) reserves holder IDs from
+`VOS_POOL_MAX_SLOTS` through `VOS_POOL_MAX_SLOTS + VOS_POOL_MAX_READERS - 1`.
+These receipts identify borrows inside a trusted client. They confer no
+authority on an external principal. A composition must budget the pool's
+shared holder capacity for retained readers, pending releases and other
+holders. When no holder remains the allocator can refuse release.
 
 Each borrow must acquire a separate receipt and participate in the native
 barrier. Check the issuer, holder and individual borrow on close. Exercise
@@ -22,5 +30,10 @@ Compare every generated prefix's outcome, retained copy, peak and final
 payload, occupied and quarantined bytes with the host reference. A refusal
 must preserve the pool, backing and active loans. Require sanitizer-clean
 execution and controls detecting changed close, write and barrier decisions.
-Report the host layout separately from the abstract budget. The live kernel
+The [fixture](test/test_pool_readers.c) uses two slots and two reader
+entries. The [comparison](../../tools/tests/test_pool_readers.py) records
+`pool-reader-tests/host-layout.json` under the guest build root. The
+client size includes the pool, reader table, backing, saved grants, receipts
+and retained copy. This layout is separate from the model's reservation.
+The live kernel
 and RTL sweep, target authority and stack cost, and proof replay remain open.
