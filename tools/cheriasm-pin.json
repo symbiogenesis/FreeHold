@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/symbiogenesis/CheriAsm",
-  "revision": "5b744148c14b71ef9dd29760f3d0d9b672bd48d4",
+  "revision": "a2552c1ddfd3b15a2058d07aac51f2e27dba00dd",
   "files": {
     "__init__.py": "f9602aa0c2e34f336a039c51a424b9a1b0b3be1bb7a873ca902bdca6369af7b8",
     "__main__.py": "8a4b2479a590439ecb24350bddb73f16cf39161d33272b805c6d41bd93daefcc",

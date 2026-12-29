@@ -163,7 +163,8 @@ def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
     if world["world"] != "ring_reference":
         raise ValueError("missing scalar copy reference world")
     product = copy_replay._load(root, snapshots)
-    sources = (*python_dependencies.sources(root, ("tools/vos/cli/ring_measurement.py",)), assembly_sources.PIN)
+    sources = (*python_dependencies.sources(root, ("tools/vos/cli/ring_measurement.py",)),
+               *assembly_sources.PACKAGE_DATA)
     helpers = file_digests(root, sources)
 
     def member(name: str) -> bytes:

@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.harness import Case, ensure
-from vos import admission_production, composition
+from vos import admission_production, assembly_sources, composition
 from vos import source_bindings as bindings
 from vos.checks import generated
 from vos.cli import composer as cli
@@ -65,13 +65,13 @@ def _views() -> None:
                and path in bindings.sources("admission-production"),
                f"the package and production consumer bind the proof-route input: {path}")
     for path in ("tools/vos/jsonc.py", "tools/vos/__init__.py", "tools/generated/dialect-table.json",
-                 "tools/cheriasm-pin.json", "tools/cheriasm/asm.py", "tools/cheriasm/dialect.py", "tools/cheriasm/image.py",
                  "tools/pyproject.toml", "tools/uv.lock"):
         for role in ("projection", "admission-reference", "copy-service-package"):
             ensure(path in bindings.sources(role), f"{role} dependency is bound: {path}")
     for view in bindings.GROUPS:
         sources = bindings.sources(view)
         ensure(len(sources) == len(set(sources)), f"{view}: repeated joins are deduplicated")
+        ensure(set(assembly_sources.PACKAGE) <= set(sources), f"{view}: incomplete CheriAsm snapshot")
         ensure(bindings.OWNER in sources and "tools/vos/jsonutil.py" in sources,
                f"{view}: declaration and shared parser are bound")
     rows = {row.path: row for row in generated.GENERATED}

@@ -256,7 +256,7 @@ def run(root: Path, lane: Path, build: Path, output: str, *, compiler: Path | No
         selected = _lower(root, lane, output, compiler, selected, inputs)
     for path, expected in selected.record["source_record"]["sources"].items():
         product._capture(inputs, root / path, expected)
-    sources = (*python_dependencies.sources(root, ("tools/vos/cli/boot.py",)), assembly_sources.PIN)
+    sources = (*python_dependencies.sources(root, ("tools/vos/cli/boot.py",)), *assembly_sources.PACKAGE_DATA)
     helpers = {name: digest_bytes(inputs[root / name] if root / name in inputs else
                                   product._capture(inputs, root / name)) for name in sources}
     if compiler is None:

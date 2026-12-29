@@ -32,7 +32,8 @@ from vos import package_artifacts as cas
 from vos.receipts import digest_bytes
 
 _MODEL_SOURCES = (
-    assembly_sources.PIN, sailbundle.BUNDLE, device_registers.DECLARATION, device_registers.SCHEMA, device_registers.PLATFORM,
+    assembly_sources.PIN, "tools/cheriasm/py.typed", sailbundle.BUNDLE,
+    device_registers.DECLARATION, device_registers.SCHEMA, device_registers.PLATFORM,
     "model/model/sys/uart.sail", "model/model/sys/uart_regs.sail",
 )
 
@@ -45,6 +46,8 @@ def _check_model_report(record: dict[str, Any]) -> None:
         "retained": record["target_record"]["assembly_observation"]["dialect_table_sha256"],
         "current": digest_bytes((TOOLS.parent / dialect.TABLE_PATH).read_bytes())}
     preparation = record["current_preparation"]
+    ensure(set(assembly_sources.PACKAGE_DATA) <= preparation["observer_sources"].keys(),
+           "the installation observer must bind the CheriAsm pin and typing marker")
     ensure(preparation["changed_model_inputs"] == expected
            and all(name.endswith(".py") for name in preparation["changed_python_helpers"]),
            "preserve the exact lowering and current model, MMIO and assembler input populations")

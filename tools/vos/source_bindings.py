@@ -26,7 +26,8 @@ PACKAGE_FILES: Final[dict[str, str]] = {
 # Python helpers derive from imports; other inputs remain explicit. Ordered group
 # expansion and sorted Python closures keep source manifests deterministic.
 GROUPS: Final[dict[str, tuple[str, ...]]] = {
-    "shared": (OWNER, "proofs/ProofSupport.v", "tools/pyproject.toml", "tools/uv.lock"),
+    # Loading this declaration verifies the entire offline assembler, including its data files.
+    "shared": (OWNER, "proofs/ProofSupport.v", "tools/pyproject.toml", "tools/uv.lock", *assembly_sources.PACKAGE),
     "composer-reference": ("@shared", "tools/vos/composer.py", "proofs/HandlerGraph.v"),
     "admission-reference": ("@shared", "tools/vos/admission.py", "proofs/AdmissionPath.v",
                             *assembly_sources.INPUTS),

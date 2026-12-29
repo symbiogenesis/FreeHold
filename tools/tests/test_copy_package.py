@@ -73,7 +73,7 @@ def _complete_recipe() -> None:
 
 
 def _source_and_include_refusals() -> None:
-    for defect in ("include", "adapter", "helper"):
+    for defect in ("include", "adapter", "marker", "helper"):
         with _fixture() as (root, output):
             package.prepare(root, output)
             prior = (output / package.RECORD).read_bytes()
@@ -84,6 +84,9 @@ def _source_and_include_refusals() -> None:
             elif defect == "adapter":
                 (root / "components/copy-service/src/notification_target.s").unlink()
                 _refuses(lambda: package.prepare(root, output), "regular file")
+            elif defect == "marker":
+                (root / "tools/cheriasm/py.typed").write_bytes(b"changed")
+                _refuses(lambda: package.check(root, output), "CheriAsm package differs")
             else:
                 path = root / "tools/vos/copy_target.py"
                 path.write_text(path.read_text(encoding="utf-8") + "\n# changed helper\n", encoding="utf-8")

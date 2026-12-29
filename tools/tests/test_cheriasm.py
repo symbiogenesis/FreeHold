@@ -14,8 +14,10 @@ from vos import image as local_image
 def _source_inventory() -> None:
     pin.verify(TOOLS)
     manifest = json.loads((TOOLS.parent / assembly_sources.PIN).read_bytes())
-    expected = {assembly_sources.PIN, *(f"tools/cheriasm/{name}" for name in manifest["files"])}
-    ensure(set(assembly_sources.PACKAGE) == expected, "assembly receipts must cover the complete pinned package")
+    expected = ("tools/cheriasm-pin.json", *(f"tools/cheriasm/{name}" for name in sorted(manifest["files"])))
+    ensure(assembly_sources.PACKAGE == expected, "assembly receipts must cover the complete pinned package")
+    ensure(assembly_sources.PACKAGE_DATA == (assembly_sources.PIN, "tools/cheriasm/py.typed"),
+           "Python import closures also need the pin and typing marker")
 
 
 def _consumer() -> None:
@@ -23,14 +25,17 @@ def _consumer() -> None:
     ensure(isinstance(unit, asm.Assembler) and unit.isa is local_dialect.ISA
            and unit.isa == dialect.load(TOOLS.parent / local_dialect.TABLE_PATH),
            "assembler must use the local Sail table")
-    sections, symbols, entry = unit.assemble()
+    sections, symbols, entry = unit.assemble(record_sites=True)
     site, = unit.sites
     ensure(site == asm.Site("unit#00000", entry, "cjal", 0xEF, 1, ".text"),
            "symbol expansion and site identity")
     ensure(local_image.elf_bytes is image.elf_bytes
            and local_image.read_fixed_loads is image.read_fixed_loads,
            "one shared physical image format")
-    loads = local_image.read_fixed_loads(local_image.elf_bytes(sections, symbols, entry), allow_empty_loads=True)
+    elf = local_image.elf_bytes(sections, symbols, entry)
+    ensure(local_image.elf_bytes(*unit.assemble()) == elf and not unit.sites,
+           "default assembly skips the map, clears prior sites and preserves the ELF")
+    loads = local_image.read_fixed_loads(elf, allow_empty_loads=True)
     ensure(loads.entry == entry and loads.segments[0].data == site.word.to_bytes(4, "little"),
            "physical load agrees with the assembled site")
 
