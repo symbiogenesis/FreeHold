@@ -347,7 +347,6 @@ preflight for the IO route and UART. It predates the corrected IO tests.
 The reader verifies its original preflight and emulator pair separately
 from the [current pair](#paired-emulator-emission).
 [Prior Q35 handoff at `b8b4875`](../implementation/retained-evidence/holdfast-q35-b8b4875-20261229/manifest.json), SHA256 `dbd7c688492c1eb2d47de5c8a8eecb0524f7ee1324700d6a98b0c2f0d9c20204`.
-[Prior Q35 handoff at `c010e0b`](../implementation/retained-evidence/holdfast-q35-c010e0b-20261228/manifest.json), SHA256 `97069291cc49717e4757d06563a3f85552a20a7b70721f0a44a406aeb3d7dada`.
 The private caller and Stage 0 results apply to
 the earlier term. The historical
 prerequisite strings predate the F-480 review act. The named

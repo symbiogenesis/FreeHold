@@ -736,8 +736,6 @@ table digests and the component extent in every protected history.
 Repeating the decode requires the linked bytes and HoldFast's table.
 
 [Previous packet package at `b8b4875`](docs/implementation/retained-evidence/holdfast-packet-package-b8b4875-20261229/manifest.json), SHA256 `2568c5d55e29b67ded6d41b216f89590e7324cc4a941e870a394c5d8056719ef`.
-[Previous packet package at `c010e0b`](docs/implementation/retained-evidence/holdfast-packet-package-c010e0b-20261228/manifest.json), SHA256 `f9dbdb8c9b2a71ba2abab225474c2f47a02cf8abb7b173899661f09e4abfc489`.
-[Previous packet package at `36bfa91`](docs/implementation/retained-evidence/holdfast-packet-package-36bfa91-20261227/manifest.json), SHA256 `200287862094a9adfce60f50132e08e8b2b6a0be60b76751a198240cae38eca4`.
 
 The [development caller check](docs/implementation/contracts/fixed-packages.md#protected-holdfast-packet-call-layout) follows the four stack-derived arguments, their packed bounds and IDL rights through the sealed call and return. It checks the forward and backward sentries and fresh initialization of both descriptors and backing spans. The assembler bounds nested frames at 240 bytes within the caller's 16,064 available bytes. The short and overlapping traces each use 112 bytes. The truncated descriptor reaches no callee frame. The reader checks each observed frame, saved link and tagged return against the caller's authority. Offline readiness reconstructs the ordered instruction words, guard path, fresh result and exit from the report-bound traces. Verifying the loaded ELF and CAS bytes requires the live package. The harness seals its own entry under shared PCC. The [installed call path](docs/implementation/contracts/purecap-abi.md#4-calls-and-returns) still requires the measured switcher, import sentry, installed caller's authority derivation, raw-entry exclusion and exact-image admission.
 
@@ -864,9 +862,6 @@ At `64253b0`, Q25bb reproduces the 9 frozen `498127d6` preparation outputs and p
 <!-- holdfast-pin:q25bb:end -->
 
 [Prior copy-service development replay at `b8b4875`](docs/implementation/retained-evidence/holdfast-q25bb-pin-b8b4875-20261229/manifest.json), SHA256 `928522f710edb383e49ba26196232f7d44e03dc6d18be7ae505ff43acb5ec1ee`.
-[Prior copy-service development replay at `c010e0b`](docs/implementation/retained-evidence/holdfast-q25bb-pin-c010e0b-20261228/manifest.json), SHA256 `9aa9a83838f514e26f4c40c12b68e3f103c6907d895db25eba4354b963e869f9`.
-[Prior copy-service development replay at `36bfa91`](docs/implementation/retained-evidence/holdfast-q25bb-pin-36bfa91-20261227/manifest.json), SHA256 `5c6b8822bf2334b0b3f6f7d746972694ac979cfc8241864c94f9df71a9dcae2d`.
-[Copy-service fixture at `aa48543`](docs/implementation/retained-evidence/holdfast-q25bb-pin-aa48543-20261224/manifest.json), SHA256 `ceb4ef35d0a3c2595290ca6415aec4cfdd4f1c7dc7c7e20aca1b1283430b8a6e`.
 
 The [provider comparison](tools/vos/holdfast_copy.py#verify_providers)
 reconstructs the package and ABI locks before and after the private slot
