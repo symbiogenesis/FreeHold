@@ -535,7 +535,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/storage.json",
-        "sha256": "ff30f8373a5f0259120663f57b1d2b54578b0b44b502119554170fd799038607"
+        "sha256": "e1f78348afba1325d66c49dd4d5b28d8bef2dd0f14021bb5844b5df98e596006"
       },
       "artifact_slot": "storage-artifact",
       "entry": null,
