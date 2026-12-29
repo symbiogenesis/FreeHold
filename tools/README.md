@@ -713,8 +713,22 @@ end of each copy-service link and rejects overlaps between distinct
 copy-source ranges. It requires a kernel-checked report of
 `copy_bounds`, `slot_modulo`, `block_direction` and `packet_extent` with
 no assumptions. A successful comparison establishes local consistency only.
-HoldFast must still replay the lock and proofs. FreeHold does not authenticate
-the producer or check the copy-source locations against the external source.
+HoldFast owns lock and proof replay. FreeHold does not authenticate the producer.
+
+To verify both sides of each link, copy the exact bytes of HoldFast's
+`examples/copy_service.hf` into `out/copy_service.hf` and add
+`--copy-source out/copy_service.hf` to either comparison. The source must be
+a regular UTF-8 file outside the export, at most 65,536 bytes. The
+[comparison](vos/holdfast_interface_review.py#compare) matches its
+digest to the standalone report. The [source reader](vos/holdfast_interface_review.py#_copy_origins)
+checks the typed bounds against the ring.
+It follows the `SlotIndex` mask and guard and checks the opcode order, named
+limits and default in both `SpecPayloadLimit` and `PayloadLimit`. The
+[controls](tests/test_holdfast_interfaces.py#_copy_comparison) redirect a
+mask to a comment and exchange equal-valued limits. Only a source check
+returns `checked_copy_origins`. The reader recognizes the reviewed forms
+with line comments. Quoted literals, block comments and division are
+outside this profile. The full language check stays with HoldFast.
 
 The [lock reader](vos/holdfast_interface_review.py#_producer) checks each
 parser format's [source inventory](vos/holdfast_frontend.py#parser_inputs),
@@ -763,12 +777,18 @@ the Safe policy and the reported assurance engine. This detects claims
 exchanged between equal payload limits even after the claim list is rehashed.
 HoldFast owns proof replay and the bindings for the client's own declarations.
 
-At `c010e0bd`, HoldFast checked the interface laws without assumptions
-and accepted the importing client's Safe report. FreeHold compared the
-locks and reports with a fresh export from `0ddd8772c`. The export and
-both package instances match `36bfa91`. The native producer rejected both
-bytecode locks. The [offline controls](tests/test_holdfast_interfaces.py#_native_comparison)
-also reject stale claims and substitutions of each mapped proof unit.
+At `b8b4875e`, the prepared HoldFast replay reports no assumptions for the
+interface laws and accepts the Safe client. FreeHold compared both locks
+and reports against a fresh export from `9316dd30a` and checked the source
+locations against the same HoldFast revision. The
+[retained comparison](tests/test_holdfast_interfaces.py#_prepared_comparison)
+checks that the export still matches the earlier native package, rejects
+the previous client lock and matches the recorded source locations to the
+report. Rechecking the source requires the external file.
+[HoldFast interface and copy-source comparison at `b8b4875`](../docs/implementation/retained-evidence/holdfast-interfaces-b8b4875-20261229/manifest.json), SHA256 `34eab659a97a5acb1ad0ffff93f3feedd6e5c63ef6a8f454caa7ebf1d9ff43f1`.
+
+The [native parser controls](tests/test_holdfast_interfaces.py#_native_comparison)
+reject stale bytecode claims and substitutions of each mapped proof unit.
 [HoldFast native parser interface comparison and client replay](../docs/implementation/retained-evidence/holdfast-interfaces-c010e0b-20261228/manifest.json), SHA256 `12b9eddb14e8ab7332dbe8406e5e43109c089b81906506f21467baed759fcde2`.
 
 The bytecode fixture includes the UART declarations that moved the block
