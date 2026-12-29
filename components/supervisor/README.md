@@ -379,6 +379,31 @@ The queue held zero requests at the first visit and one at the second.
 The service returned byte 124 once after the second visit.
 [Scheduled copy recovery on focused Sail](../../docs/implementation/retained-evidence/m71b-scheduled-copy-20261228/manifest.json), SHA256 `55bc66487ec8a56408f12ebc08beb793c22d2bc921df0b593320c18050ef6b70`.
 
+### Client observation across target recovery
+
+The scheduled probe must follow the [recovery contract](../../docs/implementation/contracts/supervisor-context.md#copy-service-recovery-across-publication)
+through one separate client. Compile the [client state machine](../copy-service/src/copy_client.c)
+with the same producer as the service. Give it bounded non-ASR code, its
+own stack, persistent scalar state and a private result byte. Let the kernel
+present stable observations while the service is stopped. Check the installed
+grants, the producer and terminal stores and the client's ordered outcomes on
+one trace. Require the following sequence.
+
+1. Acquire the live publication at the first fault and retain its identity
+   and payload across clearing.
+2. Observe exactly one `peer_restarted` after acknowledged retirement.
+   Reopen only at the first empty visit under the new grant.
+3. At the live visit reject the original descriptor and a delayed completion
+   with its byte, despite reuse of the session and request number.
+4. After terminal publication deliver exactly the new byte. Refuse a second
+   delivery and detect a missing, early, stale or duplicate write.
+
+Keep both timer restorations, the private reset and the manifest checks.
+The probe covers a serialized observer under development reset authority.
+The [installed campaign](../../docs/implementation/contracts/supervisor-context.md#copy-service-recovery-across-publication)
+still requires authenticated roster execution, an independent submitting
+endpoint, the other fault cuts and an unaffected peer's measured releases.
+
 ### Native recovery during copy publication
 
 Run `python3 tools/run.py test --only test_supervisor_copy_recovery` in Linux
