@@ -13,6 +13,7 @@
 #define POOL_TRACE(...) ((void)0)
 #endif
 
+#ifndef VOS_POOL_TARGET
 const struct vos_pool_size_class vos_pool_std_classes[VOS_POOL_STD_CLASS_COUNT] = {
   {16u, 16u, 1u},
   {32u, 32u, 1u},
@@ -28,6 +29,7 @@ const struct vos_pool_size_class vos_pool_std_classes[VOS_POOL_STD_CLASS_COUNT] 
   {32768u, 32768u, 512u},
   {65536u, 65536u, 1024u}
 };
+#endif
 
 static int extents_overlap(uint64_t left_base, uint64_t left_len,
                            uint64_t right_base, uint64_t right_len)
