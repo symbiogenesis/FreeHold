@@ -1301,7 +1301,7 @@
     {
       "path": "core/cva6.sv",
       "source_sha256": "ef0401dbbd06fc459445b6093dd8b900036bd79863d54c1175bed03dc3dfe14e",
-      "output_sha256": "54ba9028968f0fd9df1d82d82732b9bb096f48cdcc64c0135150f4fc85542992",
+      "output_sha256": "3e2b0ed21f2758a03db60f5aa38cade94ab116066219b3088e07a4db4f667142",
       "edits": [
         {
           "old": "      logic                             clr_elevate;\n      logic                             clr_cap_level;\n",
@@ -1456,6 +1456,36 @@
         {
           "old": "      .irq_ctrl_i(irq_ctrl_csr_id),",
           "new": "      .irq_ctrl_i(selected_interrupts),",
+          "count": 1
+        },
+        {
+          "old": "      .decoded_instr_i         (issue_entry_id_issue),",
+          "new": "      .decoded_instr_i         (selected_entry),",
+          "count": 1
+        },
+        {
+          "old": "      .decoded_instr_valid_i   (issue_entry_valid_id_issue),",
+          "new": "      .decoded_instr_valid_i   (selected_valid),",
+          "count": 1
+        },
+        {
+          "old": "      .halt_i                (halt_ctrl || fault_halt),",
+          "new": "      .halt_i                (halt_ctrl || fault_halt || wait_head),",
+          "count": 1
+        },
+        {
+          "old": "  issue_stage #(",
+          "new": "  scoreboard_entry_t [CVA6Cfg.NrIssuePorts-1:0] selected_entry;\n  logic [CVA6Cfg.NrIssuePorts-1:0] selected_valid;\n  logic wait_head;\n  `ifdef VOS_FLAT_PORT\n  // Just one issue port. Recheck the timer here because a decoded word\n  // can wait for older instructions. An interrupted word never starts a\n  // functional unit. A WFI already issued must retire before the trap.\n  always_comb begin\n    selected_entry = issue_entry_id_issue;\n    selected_valid = issue_entry_valid_id_issue;\n    // Wait for the result of a direct store before issuing its successor.\n    // An ordinary SRAM store can still issue behind a ready FIFO entry.\n    if (wait_issued_q || (lsu_commit_commit_ex && !lsu_commit_ready_ex_commit))\n      selected_valid = '0;\n    if (!trap_live && (time_irq_i || irq_ctrl_csr_id.mip[riscv::IRQ_M_TIMER])) begin\n      selected_entry[0].valid = 1'b1;\n      selected_entry[0].ex.valid = 1'b1;\n      selected_entry[0].ex.cause = INTERRUPTS.M_TIMER;\n    end\n  end\n\n  assign wait_head = wait_issued_q && commit_instr_id_commit[0].valid &&\n                     !commit_instr_id_commit[0].ex.valid &&\n                     commit_instr_id_commit[0].op == ariane_pkg::WFI &&\n                     !irq_ctrl_csr_id.mip[riscv::IRQ_M_TIMER];\n  always_ff @(posedge clk_i or negedge rst_ni) begin\n    if (!rst_ni) wait_issued_q <= 1'b0;\n    else if (flush_ctrl_id || (commit_ack[0] && commit_instr_id_commit[0].op == ariane_pkg::WFI))\n      wait_issued_q <= 1'b0;\n    else if (selected_valid[0] && issue_instr_issue_id[0] && !flush_unissued_instr_ctrl_id &&\n             !selected_entry[0].ex.valid && selected_entry[0].op == ariane_pkg::WFI)\n      wait_issued_q <= 1'b1;\n  end\n  `else\n  assign selected_entry = issue_entry_id_issue;\n  assign selected_valid = issue_entry_valid_id_issue;\n  assign wait_head = 1'b0;\n  assign wait_issued_q = 1'b0;\n  `endif\n\n  issue_stage #(",
+          "count": 1
+        },
+        {
+          "old": "  logic halt_frontend;",
+          "new": "  logic halt_frontend;\n  logic wait_issued_q;",
+          "count": 1
+        },
+        {
+          "old": "      .halt_frontend_i(halt_frontend),",
+          "new": "      .halt_frontend_i(halt_frontend || wait_issued_q),",
           "count": 1
         }
       ]

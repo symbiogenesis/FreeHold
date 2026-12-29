@@ -210,6 +210,7 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
     prediction = None
     indirect = False
     wrote_status = False
+    expired_on_write = False
     for group in trace.instruction_groups(program.golden):
         record = group[0]
         _, address, bits = record.split()
@@ -244,11 +245,17 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
         expected.append(record)
         prediction = None
         indirect = word & 0x7F == 0x67
-        if group[-1].startswith("T "):
+        # On immediate expiry the interrupted word was already queued
+        # behind the comparator store. A WFI instead halts fetch, so
+        # both the interrupted word and its fall-through arrive on wake.
+        if group[-1].startswith("T ") and not (expired_on_write and group[-1] == "T 1 7"):
             prediction = pc + 4
         elif word & 0x7F in (0x63, 0x67):
             prediction = _target(pc, word) if word & 0x8000007F == 0x80000063 else pc + 4
         wrote_status = word & 0xFFF0707F == 0x30001073
+        expired_on_write = ("C 344 0000000000000080" in group and
+                            any(row.startswith("W ") and program.device_paths.get(int(row.split()[1], 16)) == 6
+                                for row in group))
     # The final self-loop can be fetched while the already committed exit store drains.
     halt = f"I {program.halt:016X} 0000006F"
     if (code.word(program.halt) != 0x6F or fetched[:len(expected)] != expected
@@ -415,6 +422,15 @@ def _observations(program: Program, log: str, forwarded: bool, phase: int | None
 class Capture:
     wire: bytes
     samples: list[capability_observer.Sample]
+    timing: tuple[str, ...] = ()
+
+
+def _capture(program: Program, log: str, wire: bytes, forwarded: bool, phase: int | None = None) -> Capture:
+    timing: tuple[str, ...] = ()
+    if program.name == "wakeup":
+        timing = tuple(line for line in log.splitlines() if line.startswith("Q "))
+        log = "\n".join(line for line in log.splitlines() if not line.startswith("Q "))
+    return Capture(wire, _observations(program, log, forwarded, phase), timing)
 
 
 def _check_control(program: Program, baseline: Capture, changed: Capture, fault: str, order: int) -> str:
@@ -460,8 +476,7 @@ def _simulate(binary: Path, case: Path, program: Program, forwarded: bool,
     (case / "check.log").write_text(log, encoding="utf-8")
     if done.returncode:
         raise ValueError(f"{case.name} simulation failed:\n{log}")
-    samples = _observations(program, log, forwarded, phase)
-    return Capture((case / "rtl.frame").read_bytes(), samples)
+    return _capture(program, log, (case / "rtl.frame").read_bytes(), forwarded, phase)
 
 
 def _sail(lane: env.Environment, output: Path, name: str, assembler: asm.Assembler, *,
@@ -674,6 +689,69 @@ def _check_timer(program: Program, capture: Capture) -> None:
         if i % 2 and (trap != returns[i - 1] + 1 or headers[trap][4] != "00000000"
                       or groups[trap][1] != "C 344 0000000000000000"):
             raise ValueError("pending timer missed the return boundary")
+
+
+def _wakeup_source(clint: int) -> str:
+    """Trigger immediately in normal code, then expire while waiting."""
+    lines = [".text", ".globl _start", "_start:", "cmove c8, c1", "li t0, handler", "csrw mtvec, t0",
+             f"li t0, {clint + 0x4000}", "csetaddr c9, c8, t0",
+             f"li t0, {clint + 0xbff8}", "csetaddr c10, c8, t0",
+             "li s2, 6", "li s3, 0", "li s4, 0", "csrw mie, zero"]
+    for status in (0, 8):
+        for wait in (False, True):
+            lines.extend((f"li t0, {status}", "csrw mstatus, t0"))
+            lines.extend(("sd zero, 0(c10)", "sd s2, 0(c9)", "wfi") if wait else ("sd zero, 0(c9)",))
+            # A late or repeated interrupt leaves the counters unequal.
+            lines.extend(("addi s4, s4, 1", "bne s3, s4, fail"))
+    lines.extend(("li t0, 1", "j exit", "handler:", "bne s3, s4, fail", "csrr t1, mcause", "bge t1, zero, fail",
+                  "csrr t1, mip", "bnez t1, fail", "cspecialrw c14, mepcc, cnull",
+                  "addi s3, s3, 1", "mret", "fail:", "li t0, 3", "exit:", "li t1, tohost",
+                  "csetaddr c31, c8, t1", "sd t0, 0(c31)", "halt:", "j halt",
+                  ".data", ".align 3", "tohost:", ".dword 0"))
+    return "\n".join(lines) + "\n"
+
+
+def _check_wakeup(program: Program, capture: Capture) -> list[tuple[int, int]]:
+    """Bind the physical timer, wait and handler edges to Sail retirement order."""
+    _check_memory(program, capture)
+    headers = [row.split() for row in capture.wire.decode("ascii").splitlines() if row.startswith("P ")]
+    groups = list(trace.instruction_groups(program.golden))
+    traps = [i for i, group in enumerate(groups) if group[-1].startswith("T ")]
+    returns = [i for i, group in enumerate(groups) if group[0].endswith(" 30200073")]
+    waits = [i for i, group in enumerate(groups) if group[0].endswith(" 10500073")]
+    if (len(traps) != 4 or len(returns) != 4 or waits != [trap - 1 for trap in traps[1::2]]
+            or any(groups[i][-1] != "T 1 7" for i in traps)):
+        raise ValueError("wrong wait or interrupt population")
+    vector, = (row.split()[2] for row in program.golden if row.startswith("C 305 "))
+    expected = []
+    for index, (trap, ret) in enumerate(zip(traps, returns, strict=True)):
+        if (trap == 0 or not trap < ret < len(groups) - 1
+                or headers[trap][3] != vector or headers[trap + 1][2] != vector
+                or int(headers[trap][2], 16) != int(headers[trap - 1][2], 16) + 4
+                or headers[trap][4] != "00000000" or headers[ret][3] != headers[trap][2]
+                or groups[trap][0].split()[1] != groups[ret + 1][0].split()[1]
+                or groups[trap][1] != "C 344 0000000000000000"
+                or "C 344 0000000000000080" not in groups[trap - 1]):
+            raise ValueError("wrong wakeup vector, interrupted PC or pending state")
+        if index % 2:
+            expected.append(("W", trap - 1))
+        expected.extend((("E", trap - 1), ("T", trap), ("H", trap + 1)))
+    previous = 0
+    expiry = entry = 0
+    delays = []
+    for (kind, order), line in zip(expected, capture.timing, strict=True):
+        _, event, clock, _ = line.split()
+        edge = int(clock)
+        if line != f"Q {kind} {edge} {order}" or edge <= previous:
+            raise ValueError(f"unexpected wakeup timing: {line}")
+        previous = edge
+        if event == "E":
+            expiry = edge
+        elif event == "T":
+            entry = edge
+        elif event == "H":
+            delays.append((entry - expiry, edge - expiry))
+    return delays
 
 
 def _check_traps(program: Program, capture: Capture) -> None:
@@ -973,6 +1051,14 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
             _check_timer(program, capture)
             record(program.name, program, capture, "matched")
             print(f"PASS timer: {len(program.golden)} records")
+            source = _wakeup_source(clint)
+            (output / "wakeup.s").write_text(source, encoding="ascii")
+            program = replace(_sail(lane, output, "wakeup", asm.Assembler(source, "wakeup.s")),
+                              device_paths={compare: 6, clint + 0xbff8: 6})
+            capture = _simulate(binary, output / program.name, program, False, "+traps", "+timer", "+wake")
+            delays = _check_wakeup(program, capture)
+            record(program.name, program, capture, "matched")
+            print(f"PASS wakeup: {len(program.golden)} records, clocks to trap and handler {delays}")
         members = ["base-integer", "mul-div", "bitmanip"] if integer else []
         if capabilities:
             members.extend(("cap-inspect", "cap-derive", "cap-control"))

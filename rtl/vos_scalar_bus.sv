@@ -11,6 +11,7 @@ module vos_scalar_bus
   parameter int unsigned ReadSteps = 1,
   parameter int unsigned WriteSteps = 1,
   parameter int unsigned FlushSteps = 1,
+  parameter int unsigned TimerDivider = 1,
   parameter logic [63:0] Base = VosRevocationBase,
   parameter int unsigned Rows = 8,
   parameter int unsigned Depth = 4,
@@ -161,15 +162,25 @@ module vos_scalar_bus
   assign timer_read = counter_access ? time_q : compare_q;
   assign timer_write = (timer_read & ~timer_mask) | (data_q & timer_mask);
   assign time_irq_o = !reset_i && armed_q && time_q >= compare_q;
+  // Free-running clock enable. A software counter write replaces the
+  // selected tick and never shifts the phase of later ticks.
+  localparam int PhaseBits = TimerDivider > 1 ? $clog2(TimerDivider) : 1;
+  logic [PhaseBits-1:0] phase_q;
+  logic tick_time;
+  initial if (TimerDivider == 0) $fatal(1, "invalid timer divider");
+  assign tick_time = phase_q == PhaseBits'(TimerDivider - 1);
   always_ff @(posedge clk_i) begin
     if (reset_i) begin
+      phase_q <= '0;
       time_q <= '0;
       compare_q <= '0;
       armed_q <= 1'b0;
     end else begin
       // A counter write replaces this tick. It can expire an armed
       // comparison on the next edge but cannot rearm a consumed one.
-      time_q <= timer_access_o && write_q && counter_access ? timer_write : time_q + 1'b1;
+      phase_q <= tick_time ? '0 : phase_q + 1'b1;
+      if (timer_access_o && write_q && counter_access) time_q <= timer_write;
+      else if (tick_time) time_q <= time_q + 1'b1;
       if (timer_access_o && write_q && !counter_access) begin
         compare_q <= timer_write;
         armed_q <= 1'b1;
