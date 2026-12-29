@@ -32,6 +32,7 @@ _RETURNED = ("out/interfaces.lock", "out/interfaces-report.json")
 _BYTECODE = TOOLS.parent / EVIDENCE / "holdfast-interfaces-36bfa91-20261227"
 _NATIVE = TOOLS.parent / EVIDENCE / "holdfast-interfaces-c010e0b-20261228"
 _PREPARED = TOOLS.parent / EVIDENCE / "holdfast-interfaces-b8b4875-20261229"
+_LINKED = TOOLS.parent / EVIDENCE / "holdfast-interfaces-64253b0-20261229"
 
 
 @contextmanager
@@ -46,9 +47,11 @@ def _fixture() -> Generator[Path]:
 
 
 def _refuses(root: Path, message: str, *, check: bool = False, destination: str = _WORKSPACE,
-             comparison: tuple[str, str] | None = None, copy_source: str | None = None) -> None:
+             comparison: tuple[str, str] | None = None, copy_source: str | None = None,
+             client: tuple[str, str] | None = None, client_build: str | None = None) -> None:
     try:
-        holdfast_interfaces.run(root, destination, check=check, comparison=comparison, copy_source=copy_source)
+        holdfast_interfaces.run(root, destination, check=check, comparison=comparison, copy_source=copy_source,
+                                client=client, client_build=client_build)
     except (ValueError, OSError) as exc:
         ensure(message in str(exc), f"unexpected refusal: {exc}")
     else:
@@ -395,6 +398,79 @@ def _prepared_comparison() -> None:
             raise AssertionError("accepted a different client lock")
 
 
+def _linked_comparison() -> None:
+    """Join the Safe claims to the importing client's build and the standalone comparison."""
+    files, raw, lock, report = _retained_inputs(_LINKED)
+    if not isinstance(report, dict):
+        raise TypeError("missing linked interface report")
+    review = read_record(_LINKED / "review.lock")
+    assurance = json.loads(read_record(_LINKED / "review-assurance.json"), object_pairs_hook=unique_object)
+    build = json.loads(read_record(_LINKED / "review-build.json"), object_pairs_hook=unique_object)
+    receipt = json.loads(read_record(_LINKED / "comparison.json"), object_pairs_hook=unique_object)
+    compare = holdfast_interface_review.compare
+    legacy = compare(files, raw, lock, report, client=(review, assurance))["client"]
+    ensure(isinstance(legacy, dict) and "checked_client_gallina_sha256" not in legacy,
+           "reported checked client bindings without a linked build")
+    result = compare(files, raw, lock, report, client=(review, assurance), client_build=build)
+    ensure(all(receipt[key] == value for key, value in result.items()), "different linked comparison")
+    ensure(receipt["client"]["checked_client_gallina_sha256"] == build["modules"]["Review.Interfaces"]["gallina_sha256"],
+           "wrong client unit")
+    ensure(receipt["files_sha256"] == {"freehold/v1/" + name: receipts.digest_bytes(data)
+                                      for name, data in files.items()}, "different linked package bytes")
+    for name in ("interfaces.lock", "interfaces-report.json", "review.lock", "review-build.json", "review-assurance.json"):
+        ensure(receipt["inputs_sha256"]["out/interface-review/" + name] == receipts.digest_bytes(read_record(_LINKED / name)),
+               f"wrong linked input {name}")
+    ensure(receipt["checked_copy_origins"] == {k: v["copy_span"] for k, v in report["utf8_byte_links"].items()}
+           and receipt["inputs_sha256"]["out/interface-review/copy_service.hf"] == report["copy_source_sha256"],
+           "linked copy source and interface origins differ")
+    previous = _retained_inputs(_PREPARED)
+    ensure(files == previous[0] and lock["packages"] == previous[2]["packages"]
+           and result["frontend_sha256"] != previous[2]["producer"]["frontend_sha256"],
+           "expected unchanged package bytes and a new frontend")
+
+    def refuses(changed: object, reason: str, *, claims: dict[str, Any] = assurance) -> None:
+        try:
+            compare(files, raw, lock, report, client=(review, claims), client_build=changed)
+        except ValueError as error:
+            ensure(reason in str(error), f"unexpected linked comparison refusal: {error}")
+        else:
+            raise AssertionError(f"expected linked comparison refusal: {reason}")
+
+    order = build["build_order"]
+    for invalid in (order[::-1], order[:-1], [order[0], *order], [order[1], *order[1:]], [[], *order[1:]]):
+        refuses(build | {"build_order": invalid}, "build order")
+    refuses(build | {"lock_sha256": receipts.digest_bytes(read_record(_PREPARED / "review.lock"))}, "differs from the lock")
+    refuses(build | {"modules": {}}, "client Gallina digest")
+    for module in order:
+        for key, value in (("dependencies", [module]), ("instance", "1" * 64), ("source_sha256", "2" * 64),
+                           ("file", "../other.v"), ("gallina_sha256", "3" * 64)):
+            changed = deepcopy(build)
+            changed["modules"][module][key] = value
+            own_unit = module == "Review.Interfaces" and key == "gallina_sha256"
+            refuses(changed, "wrong client assurance binding" if own_unit else "differs from the lock")
+    for left, right in (("Slot", "Boundaries"), ("ContainsPermission", "ReadsStatus")):
+        changed = deepcopy(assurance)
+        a, b = (next(row for row in changed["claims"] if row["declaration"] == name) for name in (left, right))
+        a["binding_sha256"], b["binding_sha256"] = b["binding_sha256"], a["binding_sha256"]
+        changed["claims_sha256"] = receipts.digest_bytes(holdfast_interface_review._encoded(changed["claims"]))
+        refuses(build, "wrong client assurance binding for Review.Interfaces.", claims=changed)
+
+
+def _linked_build_inputs() -> None:
+    with _fixture() as root:
+        _return_files(root)
+        client = ("out/review.lock", "out/review-assurance.json")
+        for name in client:
+            (root / name).write_bytes(read_record(_LINKED / Path(name).name))
+        build = "out/review-build.json"
+        _refuses(root, "requires the client", check=True, comparison=_RETURNED, client_build=build)
+        _refuses(root, "outside", check=True, comparison=_RETURNED, client=client, client_build=_WORKSPACE + "/build")
+        for data, reason in ((b"null", "build report object"), (b'{"modules":{},"modules":{}}', "duplicate"),
+                             (b" " * 1_048_577, "exceeds")):
+            (root / build).write_bytes(data)
+            _refuses(root, reason, check=True, comparison=_RETURNED, client=client, client_build=build)
+
+
 def _return_files(root: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     """Pair a real producer with synthetic interface receipts for offline refusal tests."""
     holdfast_interfaces.run(root, _WORKSPACE, check=False)
@@ -666,6 +742,8 @@ def cases() -> list[Case]:
             Case("review-client-moved-register-origins", _moved_registers),
             Case("review-client-native-assurance-bindings", _native_comparison),
             Case("review-client-prepared-comparison", _prepared_comparison),
+            Case("review-client-linked-build", _linked_comparison),
+            Case("review-client-linked-inputs", _linked_build_inputs),
             Case("copy-source-origins", _copy_comparison),
             Case("parser-identities", _parser_identities),
             Case("compare-origins", _compare_origins),
