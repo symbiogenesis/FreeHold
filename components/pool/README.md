@@ -32,3 +32,18 @@ by default, counting later events as dropped. Its build enables capture with
 `VOS_POOL_TEST_TRACE`. The standard pool object has no history, and its build
 omits the capture calls. Capacity telemetry is governed by
 [R-16-028](../../docs/spec.md#r-16-028).
+
+## Purecap pool acceptance
+
+For the executable portion of Q34c-ii-b, compile the service with the
+qualified Q39 compiler, assemble it and exercise a single-slot plan on a
+source-matched Sail build. Use a bounded pool, stack, backing region and
+grant records. Check allocation, writes, release, delayed holder refusal,
+barrier and sweep transitions, exhaustion during quarantine, zeroing on
+reuse and stale release refusal with the new grant intact. Bind the report
+to the service and harness sources, compiler, image, simulator and trace.
+
+Keep the kernel effect pointer unbound. Any kernel effect call must fail
+this exercise. The live M4.4/R2 bitmap and revocation sweep, installed
+authority, Gallina correspondence and cold hosted qualification remain
+open. The exercised grant is the service's checked record.
