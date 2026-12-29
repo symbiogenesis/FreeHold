@@ -39,8 +39,8 @@ def _stage_pilot(directory: Path, expected: Mapping[str, str], work: Path) -> No
         (work / target).write_bytes(raw)
 
 
-def _project_frames(work: Path) -> None:
-    """Recover the proof inputs from the execution bytes without repeating kernel verification."""
+def _project_inputs(work: Path, *, guarded: bool) -> None:
+    """Recover inputs omitted by the CLI and preserve all exported frame certificates."""
     replay._run_holdfast_probe(
         work / "source",
         """import json, sys
@@ -48,14 +48,41 @@ from pathlib import Path
 from toolchain import native_packet_replay as packet, native_service_replay as service
 
 work = Path(sys.argv[1])
-for client, producer in (("first_slice", packet), ("copy_service", service)):
-    program = json.loads((work / (client + "-ir.json")).read_bytes())["erased_ir"]
-    (work / (client + "-frames.v")).write_bytes(producer.frame_certificate(program).unit)
+if sys.argv[2] == "guarded":
+    from toolchain import native_service_observations
+    (work / "extract_service.v").write_bytes(native_service_observations._EXTRACT)
+else:
+    for client, producer in (("first_slice", packet), ("copy_service", service)):
+        program = json.loads((work / (client + "-ir.json")).read_bytes())["erased_ir"]
+        (work / (client + "-frames.v")).write_bytes(producer.frame_certificate(program).unit)
 (work / "observed_packet.v").write_bytes(packet._observations())
 print("{}")
 """,
-        [str(work)], env=replay._holdfast_env(work, build_root=work / "build"),
+        [str(work), "guarded" if guarded else "legacy"], env=replay._holdfast_env(work, build_root=work / "build"),
     )
+
+
+def _qualify_client(
+    work: Path, source: Path, variables: Mapping[str, str], revision: str, kind: str, client: str,
+) -> None:
+    """Keep the exact proof unit checked with each annotated export in the same invocation."""
+    args = ["holdfast-parser", "check-native-ir", f"--{kind}"]
+    export = holdfast_handoff_census.requires_packet_sentry(revision) and kind in ("packet", "service")
+    path = work / f"{client}-frames.v"
+    if export:
+        if path.exists() or path.is_symlink():
+            raise ValueError(f"pre-existing {kind} frame proof")
+        args.extend(("--frames-output", str(path)))
+    result = replay._run_holdfast_cli(source, args, env=variables)
+    if result.returncode:
+        raise ValueError(f"HoldFast {kind} replay failed: {result.stdout}\n{result.stderr}")
+    report = holdfast_native_ir._json(result.stdout.encode(), kind)
+    if export:
+        frames = holdfast_native_ir._obj(report.get("frames"), f"{kind} frame certificate")
+        if (report.get("accepted") is not True or path.is_symlink() or not path.is_file()
+                or receipts.digest(path) != frames.get("proof_sha256")):
+            raise ValueError(f"missing or mismatched {kind} frame proof")
+    replay._write_json(work / f"native-{kind}.json", report)
 
 
 def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path, *, prepared: bool = False) -> None:
@@ -117,12 +144,7 @@ def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path, *
 
     if holdfast_handoff_census.requires_rejections(revision):
         for kind, (client, _) in holdfast_native_ir._projections(revision).items():
-            result = replay._run_holdfast_cli(
-                source, ["holdfast-parser", "check-native-ir", f"--{kind}"], env=variables,
-            )
-            if result.returncode:
-                raise ValueError(f"HoldFast {kind} replay failed: {result.stdout}\n{result.stderr}")
-            replay._write_json(work / f"native-{kind}.json", holdfast_native_ir._json(result.stdout.encode(), kind))
+            _qualify_client(work, source, variables, revision, kind, client)
             # Reapply the producer projection to the exact interpreter input.
             replay._run_holdfast_probe(
                 source,
@@ -178,7 +200,7 @@ def _stage_observations(root: Path, work: Path, inputs: dict[str, Any]) -> dict[
         if receipts.digest(work / "source" / path) != digest:
             raise ValueError(f"native producer input differs from the verified Q25ba handoff: {path}")
     if holdfast_handoff_census.requires_packet_execution(revision):
-        _project_frames(work)
+        _project_inputs(work, guarded=holdfast_handoff_census.requires_packet_sentry(revision))
     report = work / "native-stage0-ir.json"
     clients = {name: (work / f"{name}-ir.json").read_bytes() for name in ("first_slice", "copy_service")}
     observed = holdfast_native_ir.observe_documents(report.read_bytes(), clients, ir_dir=work, inputs=inputs)

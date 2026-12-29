@@ -271,7 +271,10 @@ class _Trial:
         expected_ring = self.ring.copy()
         expected_arena = self.arena.copy()
         fields, events = _effects(call, expected_ring, expected_arena)
-        machine = execution.Machine(self.functions, self.arena)
+        # Keep the source loan fixed through nested calls. Only publish the
+        # private ring and memory once the guarded invocation has returned.
+        ring = self.ring.copy()
+        machine = execution.Machine(self.functions, self.arena.copy(), loaned=range(_SRC.base, _SRC.base + _SRC.length))
         args: tuple[object, ...]
         outputs: tuple[execution.Ref, ...]
         expected: tuple[int, ...]
@@ -285,14 +288,15 @@ class _Trial:
             outputs = (execution.Ref(93), execution.Ref(91))
             args = (_META, _STAGING, _DST, call.extent)
             expected = (len(call.payload), call.request) if call.accepted else (93, 91)
-        result = machine.call(call.name, self.ring, *args, *outputs)
+        result = machine.call(call.name, ring, *args, *outputs)
         label = f"Stage 0 {call.name} {call.case}"
         if result is not call.accepted or any(type(ref.value) is not int or ref.value != value
                                               for ref, value in zip(outputs, expected, strict=True)):
             raise ValueError(f"{label} verdict or scalar output differs")
-        if self.ring != expected_ring or machine.field_writes != fields:
+        if ring != expected_ring or machine.field_writes != fields:
             raise ValueError(f"{label} ring or output stores differ")
         _check_memory(label, machine, expected_arena, events)
+        self.ring, self.arena = ring, machine.arena
         return machine.events
 
 
