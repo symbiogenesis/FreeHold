@@ -229,6 +229,28 @@ then checks its address, width, tag and value against the memory effect.
 These checks cover the tested image with an assembly import adaptation.
 They leave the C-to-machine correspondence obligation open.
 
+The [isolation controls](../../tools/vos/storage_integrity_target.py#_controls)
+replace the first instruction at one entry per image. A byte store to the
+boot root, target, witness, objects or SHA input must raise a store permission
+fault. A read of the switcher's private MTDC register by either service must
+raise a system register access fault. The [terminal trace](../../tools/vos/storage_integrity_target.py#_terminal)
+checks the saved PC, capability fault and register, clears the saved fault
+capability and checks every subsequent effect. Normal and fault exits clear
+both stacks, the switch frame and MTDC before reporting. A write to a special
+register uses a general register holding zero because a `cnull` source
+suppresses the write.
+
+The focused Q39 and Sail run at `0f2b0d6d8` passed all 24 cases on the two
+reopened stores. Both supplied the same object path. The reader returned
+the signed successor's 112-byte payload and reached the same four-byte
+descendant after commit and after fallback. All 18 refusals left length
+and payload untouched. The observer checked 42 protected SHA-256 calls
+over 2,828,900 retirements through HTIF exit 0. Each of the seven separate
+controls trapped at its injected instruction with cause 28 and reached
+the expected HTIF exit 111 after cleanup.
+
+[Isolated integrity reads on both reopened stores](../../docs/implementation/retained-evidence/m53d-integrity-reader-20261229/manifest.json), SHA256 `38f7493ca95bf57779c5cac92b56d8a1c98bac8ae744df605457e552d3cccca2`.
+
 #### Native reader and typed handoff
 
 The [contained extent adapter](src/storage_base_extent.c) opens an
