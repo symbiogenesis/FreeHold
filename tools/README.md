@@ -575,6 +575,9 @@ using the SHA-256 of `<output>/replays.json`. The
 target revisions, location, development claims and all three report digests.
 Replay uses the checked header and histories and verifies the pilot against
 its two source inventories. Keep both per-report options unset in this mode.
+For a pilot prepared in the parent checkout, the [profile check](vos/holdfast_pilot.py#receipt_model)
+accepts its recorded absolute path only when that file and the worktree's
+profile both match the receipt. The portable verification uses the worktree.
 
 If that lane has already run `prepare-freehold` alone, preserve its build directories and pass
 `--prepared-pilot <guest-directory>`. Two reports from that build can be
@@ -605,19 +608,47 @@ to preserve the directory after successful publication.
 After publication, `holdfast-pin native-ir --prepared-pilot <guest-directory>`
 reads both schema 2 clients, the slot proof report and the projected
 Rocq input from the same review. All four digests must match the active
-packet replay before any file is staged. The command still runs the schema 1,
-packet, payload and service checks and the bounded interpreter. The
+packet replay before any file is staged. By default the command runs the
+Stage 0, packet, payload and service qualifications. The
 [service reader](vos/holdfast_native_service.py#verify_projection) compares
 the dispatch table and static calls with the executed program and requires
 the same slot projection. Omitting the option requests fresh exports and a
 new slot proof.
 
+If the same build already ran those qualifications, preserve the JSON
+reports, both schema 2 exports and both frame files together. Review
+the producer revision and these files before computing the inventory
+digest. In the guest, set `SOURCE` to the producer checkout and run this
+command from the directory containing the reports.
+
+```sh
+{
+    git -C "$SOURCE" rev-parse HEAD
+    sha256sum copy-ir.json copy_service-frames.v first_slice-frames.v \
+        native-packet.json native-payload.json native-service.json \
+        native-stage0-ir.json packet-ir.json
+} | sha256sum
+```
+
+Pass `--prepared-native <reports-directory> --prepared-native-sha256 <digest>`
+with `--prepared-pilot`. The [staging check](vos/holdfast_native_replay.py#_stage_native)
+binds the inventory to the active revision and compares the client bytes
+with the checked pilot. Both modes regenerate schema 1 and the projections,
+check the proof reports and run the bounded interpreter. Reusing a report
+provides no new proof execution.
+
+Fresh qualifications request `--frames-output` for each schema 2 client.
 The [native reader](vos/holdfast_native_ir.py#verify_active) checks the
-canonical erased bytes embedded in the frame proofs against the interpreter
-inputs. It compares the packet access proof with the ordered arena effects
-and the extracted service evaluator with both the frozen caller and refusal
+canonical annotated and erased bytes embedded in the frame proofs against
+the export. It reconstructs the erasure sites from the source and checks
+the erased program used by the interpreter. It compares the packet access
+proof with the ordered arena effects and the extracted service evaluator
+with both the frozen caller and refusal
 controls. The [helper probes](vos/holdfast_native_history.py#exercise) also
-check the last stored value of each byte after a trap. Offline readiness
+check the last stored value of each byte after a trap. The
+[guard controls](vos/holdfast_native_history.py#guard_controls) deny a
+late access on a caller loan or at the physical memory boundary and
+check the preceding access sequence and the entire private arena. Offline readiness
 reconstructs the expected histories from the retained inputs. The generated
 proof units and raw exports stay in the native work directory.
 
@@ -634,6 +665,8 @@ and copy workloads.
   allocator's transitions onto `check-pool --rocq`. It checks the state
   at refusal, the retained copy and peak and final memory charges. The host
   fixture owns the reader identities and its barrier and sweep sequence.
+  It rejects duplicate, fabricated and wrong-holder closes and checks that
+  a stale close cannot release a reader after the slot is reused.
 
 Offline `holdfast-pin readiness` reconstructs these expectations from the
 local source and pool model and checks the retained reports and transcript
@@ -713,8 +746,22 @@ end of each copy-service link and rejects overlaps between distinct
 copy-source ranges. It requires a kernel-checked report of
 `copy_bounds`, `slot_modulo`, `block_direction` and `packet_extent` with
 no assumptions. A successful comparison establishes local consistency only.
-HoldFast must still replay the lock and proofs. FreeHold does not authenticate
-the producer or check the copy-source locations against the external source.
+HoldFast owns lock and proof replay. FreeHold does not authenticate the producer.
+
+To verify both sides of each link, copy the exact bytes of HoldFast's
+`examples/copy_service.hf` into `out/copy_service.hf` and add
+`--copy-source out/copy_service.hf` to either comparison. The source must be
+a regular UTF-8 file outside the export, at most 65,536 bytes. The
+[comparison](vos/holdfast_interface_review.py#compare) matches its
+digest to the standalone report. The [source reader](vos/holdfast_interface_review.py#_copy_origins)
+checks the typed bounds against the ring.
+It follows the `SlotIndex` mask and guard and checks the opcode order, named
+limits and default in both `SpecPayloadLimit` and `PayloadLimit`. The
+[controls](tests/test_holdfast_interfaces.py#_copy_comparison) redirect a
+mask to a comment and exchange equal-valued limits. Only a source check
+returns `checked_copy_origins`. The reader recognizes the reviewed forms
+with line comments. Quoted literals, block comments and division are
+outside this profile. The full language check stays with HoldFast.
 
 The [lock reader](vos/holdfast_interface_review.py#_producer) checks each
 parser format's [source inventory](vos/holdfast_frontend.py#parser_inputs),
@@ -763,12 +810,18 @@ the Safe policy and the reported assurance engine. This detects claims
 exchanged between equal payload limits even after the claim list is rehashed.
 HoldFast owns proof replay and the bindings for the client's own declarations.
 
-At `c010e0bd`, HoldFast checked the interface laws without assumptions
-and accepted the importing client's Safe report. FreeHold compared the
-locks and reports with a fresh export from `0ddd8772c`. The export and
-both package instances match `36bfa91`. The native producer rejected both
-bytecode locks. The [offline controls](tests/test_holdfast_interfaces.py#_native_comparison)
-also reject stale claims and substitutions of each mapped proof unit.
+At `b8b4875e`, the prepared HoldFast replay reports no assumptions for the
+interface laws and accepts the Safe client. FreeHold compared both locks
+and reports against a fresh export from `9316dd30a` and checked the source
+locations against the same HoldFast revision. The
+[retained comparison](tests/test_holdfast_interfaces.py#_prepared_comparison)
+checks that the export still matches the earlier native package, rejects
+the previous client lock and matches the recorded source locations to the
+report. Rechecking the source requires the external file.
+[HoldFast interface and copy-source comparison at `b8b4875`](../docs/implementation/retained-evidence/holdfast-interfaces-b8b4875-20261229/manifest.json), SHA256 `34eab659a97a5acb1ad0ffff93f3feedd6e5c63ef6a8f454caa7ebf1d9ff43f1`.
+
+The [native parser controls](tests/test_holdfast_interfaces.py#_native_comparison)
+reject stale bytecode claims and substitutions of each mapped proof unit.
 [HoldFast native parser interface comparison and client replay](../docs/implementation/retained-evidence/holdfast-interfaces-c010e0b-20261228/manifest.json), SHA256 `12b9eddb14e8ab7332dbe8406e5e43109c089b81906506f21467baed759fcde2`.
 
 The bytecode fixture includes the UART declarations that moved the block

@@ -546,6 +546,69 @@ PACKET_EXECUTION_SOURCES: Final = {
 }
 
 
+SENTRY_REVISION: Final = "b8b4875e126526e77fb014498e35766cf37b828e"
+
+# Review the guard and switch together with the assembler pin, the annotated
+# Stage 0 clients, the extracted service evaluator and their proof drivers.
+SENTRY_SOURCES: Final = {
+    **PACKET_EXECUTION_SOURCES,
+    "tools/cheriasm-pin.json": "5de3b7cd5f886a3f308b69fc43bf4be7b1c63732e60ba62bc30f8363e7342e2e",
+    "tools/cheriasm/__init__.py": "f9602aa0c2e34f336a039c51a424b9a1b0b3be1bb7a873ca902bdca6369af7b8",
+    "tools/cheriasm/__main__.py": "91ac115543cee5654f42b69fee90b4d69db2ba88533f3531447e48723f77762f",
+    "tools/cheriasm/asm.py": "8f90288057652c67d66ccc083c21996561cc3d91c54c5f8f1bea4fe8dc5cede9",
+    "tools/cheriasm/dialect.py": "6d3cf66c95eeed337bddfb300cdaee879445a6df020f1e90d731116977287b09",
+    "tools/cheriasm/image.py": "7fd426852a6efb8adfe06a20f6a67970c10a6381eef5ee8df8c05e0205eaef12",
+    "tools/cheriasm/pin.py": "45590fb0f28516645462bf5b6e55f1f6b8afc50eab3822733a21654aa42fbac4",
+    "tools/rocq/counter_history.v": "b630d831ad9f492324b690cfb50e49b11b59ed323954eac41438b08ec1b24b72",
+    "tools/rocq/counter_publication.v": "a6076f132ee4b8aa1133656a862991faacb429d17c43766a8319b45dee10b020",
+    "tools/rocq/counter_word.v": "aa8ac7c43ce39c84e67ade858e1e47eb1d7043f5e39f722bff7fd401df0186fb",
+    "tools/rocq/handler_async_laws.v": "1912de1602fbf85dee823cc0c0eb2a3c9ad433ec680c4f1d9341047f41101485",
+    "tools/rocq/handler_choice.v": "8f705a90eefbe648c768fa72a30c8c3ae5d4d3cd5b2b24c5aa76fb0d3db67038",
+    "tools/rocq/handler_machine.v": "da3fc1b6c81b64287d1ff27618710d45d14fd7a11cf61cf1c295c027632bca24",
+    "tools/rocq/handler_progress.v": "450925fc4fd26564bdd33dda0cb4ef4447ace59ec4efbd414302405b5a689216",
+    "tools/rocq/native_stage0_authority.v": "823570ce4536b3196f8602de30c5c66661cf57c59ffceedd6bdc84e5e94f2704",
+    "tools/rocq/native_stage0_control.v": "ad97d48257859b7ec7453392b0137ff6f22314a44f1c0cf1af041f2ddd29f029",
+    "tools/rocq/native_stage0_depth.v": "6adb993227989b0e92576a3fa9919d908ee81062f49ed234cfab2e029c5a9ccc",
+    "tools/rocq/native_stage0_entry.v": "23dff0beb9a4b7b627a2d548d1a400455bc9a0db686e9d8dd22bcc2acf25bee5",
+    "tools/rocq/native_stage0_erasure.v": "0b3be28276c803eb81008e36d826cd800cd9cb1b8f25b366b2f82bc5c29773f9",
+    "tools/rocq/native_stage0_export.v": "0c80df4d4538041281ce529bfbcc3372bc61b66cedf45a2e054054a129a78b13",
+    "tools/rocq/native_stage0_guard.v": "1e2f8003f802a265a6ac4f6b8c4b521efdf86f6355cdd5df48b7968b58048315",
+    "tools/rocq/packet_consumer.v": "63fa70c63cfe80ae1003dd28bb53b5cf5b185335d65b4421ca691320916fe36c",
+    "tools/rocq/packet_guard_execution.v": "380f1880984d618cddd61c8efb6962475bdc5b1934fb592c383891c62905874d",
+    "tools/rocq/packet_sentry.v": "a5ec37a55af9227c1d4f63e5515b2573d2de0c380eb5d286a826288bfe475b21",
+    "tools/rocq/packet_sentry_switch.v": "123b8cc83d55f4b2fa96bedd6f2dee2ccf51c924fa823c65ead4b2f590f4e50f",
+    "tools/rocq/packet_steps.v": "3728ffbd4e1e49265fcab1238188edfdd48d99c2c9d540f630d581a621675de5",
+    "tools/rocq/publication_order.v": "4860a239f960ee151c07ed1d0659db5c846932c0bfac09cd023d18e706cdba26",
+    "tools/toolchain/asm.py": "aba51db8c254a6aa51b795bba148cd2016b50a7a57ca22a8f2accf07cf675935",
+    "tools/toolchain/cli/holdfast_parser.py": "236a57e69a08ac59689c6d7c03d3f6b8163cc720890935651e5f0da18f53db5e",
+    "tools/toolchain/compiler_diff.py": "b5fa1e8654964c67d819ca33d6792141504951cf82f9056bc48a859c9ba76dd5",
+    "tools/toolchain/counter_probe.py": "f14f8deb08506a433574a7a3cc65c7764b039a8d2a5d1781d432032807e34c41",
+    "tools/toolchain/dialect.py": "b9c75816ab0763465e62e4227fbdecf1bed94dbdf329e34201217b0e1b8393a4",
+    "tools/toolchain/extension_clients.py": "08098cb04220db5355c2901c05610d8b480bdbe2f55e56fc5959941882099df3",
+    "tools/toolchain/first_slice.py": "7e45bf91f3b9dd1c17dc565ce6e4e67b766f22016d9c00506888d457dbacb083",
+    "tools/toolchain/handler_certificate.py": "093a0210851f2afa0f67dce4197123f9568f1a9c43214b65498985aad7c1523f",
+    "tools/toolchain/handler_choice.py": "8a590c6c2c9a579ecf5acea35c6926447d139e1b47036b4cd1c885949b99764d",
+    "tools/toolchain/handler_laws.py": "7188dbced5e5ec9be2e215457a0cfbe85b76ee46c34573d7d3afca536a65affb",
+    "tools/toolchain/handler_machine.c": "5d86827411396ef70295510d7a4ad704117194f3a1d5498cb36e362bb87c4a4e",
+    "tools/toolchain/handler_native.py": "29a4ae0afc29b2e1b804b44afc26eec774a4db4239e44b082ac0aed86123c852",
+    "tools/toolchain/handler_progress.py": "75b017ad7d08053efc49b2c73b6512fd7692a870e687c4a44256fffcea21bf12",
+    "tools/toolchain/handler_source.py": "23703a2580393b543832313856b0bb4923095bda0c8719bc182e914ccf29cfc1",
+    "tools/toolchain/mutation_laws.py": "3376ecfec7d02b91590f08d68e6d7611f5e05b955d085e0bc3ec308442d0882f",
+    "tools/toolchain/native_packet_replay.py": "f7b70d1448b5b8fc154294ad5919136e187cdea2f7e6457f0cabc2a342cab0b3",
+    "tools/toolchain/native_service_observations.py": "9458248d3a09f89b25181ac92dedb0d006cdb251e175ee12cbadfa209233340e",
+    "tools/toolchain/native_service_replay.py": "96ac913e65b45e8f79b51aadacd97c11dd7a49be632f250c241ee2850201cf32",
+    "tools/toolchain/native_stage0_frames.py": "4e4ec872d0e94ffdc6a9c49b1bf1be4cde2ca5d0bbf5e5af2fc85dac863ced12",
+    "tools/toolchain/native_stage0_opt.py": "768e26d296e250d8db220eb6304a55bca3a3263107ac59bfc77bbbbb6af2cdf1",
+    "tools/toolchain/native_stage0_opt_replay.py": "bfb0d83f2a2215dfb1307c9f6654bcddf5f171267a18838be3fd48e9670e6b69",
+    "tools/toolchain/native_stage0_projection.py": "9354fabd644916d2aeae548314faa757bab3816289df8730360c5a2010eceac3",
+    "tools/toolchain/packet_entry_audit.py": "86a051f7da74c05cacc6973c3496232645a3f378fd1ab2d125f3ed16d206cf7f",
+    "tools/toolchain/packet_execution.py": "2527e42ec2bbffe9c7566e95b29a7d7cce970fd9403391784f5e5f8dd5ceda64",
+    "tools/toolchain/packet_flow.py": "61feb9582ca490ce7f00b95a3be5142c14c5875b837d820befd2a0894af5afbf",
+    "tools/toolchain/packet_machine.py": "5abdf8324e19b92d70acee6d0b4a0e0d1a7f7130247ffcdd9a956e2f1d718c49",
+    "tools/toolchain/release_closure.py": "2c78555818a89110257fef7c111af8296d1cac554bec7e216fd5c14a819bf0a7",
+}
+
+
 def requires_clight(revision: str) -> bool:
     """New packet handoffs bind erased span resources and the Q39 replay together."""
     return requires_packet_reconstruction(revision) and revision != RECONSTRUCTION_REVISION
@@ -609,6 +672,11 @@ def requires_packet_instance(revision: str) -> bool:
 def requires_packet_execution(revision: str) -> bool:
     """Require the native parser, checked caller and executed byte histories on subsequent pins."""
     return requires_packet_instance(revision) and revision != PACKET_INSTANCE_REVISION
+
+
+def requires_packet_sentry(revision: str) -> bool:
+    """The guarded entry and the annotated native proof inputs arrived together."""
+    return requires_packet_execution(revision) and revision != PACKET_EXECUTION_REVISION
 
 
 def uses_mapped_frontend(revision: str) -> bool:
@@ -871,7 +939,8 @@ def validate_handoff_census(
         COVERAGE_REVISION: COVERAGE_SOURCES,
         PACKET_SUCCESS_REVISION: PACKET_SUCCESS_SOURCES,
         PACKET_INSTANCE_REVISION: PACKET_INSTANCE_SOURCES,
-    }.get(revision, PACKET_EXECUTION_SOURCES)
+        PACKET_EXECUTION_REVISION: PACKET_EXECUTION_SOURCES,
+    }.get(revision, SENTRY_SOURCES)
     for path, digest in reviewed_sources.items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")

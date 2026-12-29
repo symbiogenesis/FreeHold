@@ -159,7 +159,7 @@ def _reconstruction_census() -> None:
     reject(handoff, "source_closure")
     closure = handoff["source_closure"]
     del closure["tools/toolchain/verifiedos_handoff.py"]
-    closure.update(holdfast_handoff_census.PACKET_EXECUTION_SOURCES)
+    closure.update(holdfast_handoff_census.SENTRY_SOURCES)
     graded = handoff["local_producers"]["Q25fd"]
     graded.update(module_path="tools/toolchain/graded_core_closure.py", optional_sibling_modules={},
                   live_check={"ran": True, "accepted": True, "rocq_replayed": True})
@@ -195,6 +195,10 @@ def _reconstruction_census() -> None:
     changed["local_producers"]["Q25fd"]["live_check"]["rocq_replayed"] = False
     reject(changed, "Q25fd rocq_replayed")
     for path in (
+        "tools/cheriasm-pin.json", "tools/cheriasm/pin.py", "tools/cheriasm/image.py", "tools/toolchain/dialect.py",
+        "tools/rocq/packet_guard_execution.v", "tools/rocq/packet_sentry.v", "tools/rocq/packet_sentry_switch.v",
+        "tools/rocq/native_stage0_guard.v", "tools/rocq/native_stage0_entry.v", "tools/rocq/native_stage0_control.v",
+        "tools/rocq/native_stage0_erasure.v", "tools/rocq/native_stage0_depth.v", "tools/toolchain/native_stage0_frames.py",
         "tools/rocq/packet_execution.v", "tools/rocq/packet_session.v", "tools/rocq/packet_frame_integrity.v",
         "tools/toolchain/native_runtime.py", "tools/toolchain/packet_flow.py", "tools/rocq/native_stage0_frames.v",
         "tools/toolchain/native_service_driver.ml", "tools/rocq/native_service_history.v",
@@ -297,6 +301,10 @@ def _native_export_transition() -> None:
     ensure(not execution(holdfast_handoff_census.PACKET_INSTANCE_REVISION), "instance predates execution")
     for revision in (holdfast_handoff_census.PACKET_EXECUTION_REVISION, "1" * 40):
         ensure(execution(revision), "new pins require checked caller and native trace evidence")
+    sentry = holdfast_handoff_census.requires_packet_sentry
+    ensure(not sentry(holdfast_handoff_census.PACKET_EXECUTION_REVISION), "linked execution predates the sentry laws")
+    for revision in (holdfast_handoff_census.SENTRY_REVISION, "1" * 40):
+        ensure(sentry(revision), "new pins require sentry and pre-erasure evidence")
     for requires in (holdfast_handoff_census.requires_packet_loop, holdfast_handoff_census.requires_slots):
         ensure(not requires(handoff["git_revision"]), "first schema 2 pin predates the new replays")
         ensure(requires("1" * 40), "future pins must retain the caller, loop and slot checks")

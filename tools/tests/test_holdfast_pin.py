@@ -186,6 +186,11 @@ def _live_pin_passes() -> None:
 
 
 def _frontend_impact() -> None:
+    for path in ("tools/cheriasm-pin.json", "tools/cheriasm/image.py", "tools/generated/dialect-table.json"):
+        ensure(path.startswith(holdfast_pin.Q25BA_IMPACT_PREFIXES)
+               and path.startswith(holdfast_pin.Q25BB_IMPACT_PREFIXES), f"missing assembler input {path}")
+        ensure(not holdfast_pin_replay.q25ba_reuse_eligible([path])
+               and not holdfast_pin_replay.q25bb_reuse_eligible([path]), f"assembler input permits reuse: {path}")
     for source in ("parser/parser.mly", "parser.py", "native_runtime.py", "import_reads.py", "elaborate_statements.py", "loans.py"):
         path = f"tools/toolchain/{source}"
         ensure(path.startswith(holdfast_pin.Q25BA_IMPACT_PREFIXES), f"missing packet input {path}")
@@ -1148,6 +1153,12 @@ def _route_selection_and_joined_readiness() -> None:
         if holdfast_handoff_census.requires_packet_execution(pin["revision"]):
             proof = joined["native_ir"]
             executed = joined["native_execution"]
+            if holdfast_handoff_census.requires_packet_sentry(pin["revision"]):
+                ensure("q25dd_guarded_entry_and_erasure" in scorecard["ready_locally"],
+                       "missing guarded native replay")
+                for client in ("packet", "service"):
+                    ensure(proof[f"{client}_frame_theorems"] > 0 and len(proof[f"{client}_annotated_sha256"]) == 64,
+                           f"missing annotated {client} proof input")
             ensure({"q25dd_client_frame_certificates", "q25dd_ordered_packet_and_service_accesses",
                     "q25dd_helper_byte_histories"} <= set(scorecard["ready_locally"]),
                    "frame and ordered access checks must join the active receipts")

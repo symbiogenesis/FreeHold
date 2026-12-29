@@ -358,6 +358,9 @@ _Q25BA_NON_INPUT_DOCS: Final[frozenset[str]] = frozenset({
 })
 _Q25BA_FROZEN_GIT_PATHS: Final[tuple[str, ...]] = (
     "examples",
+    "tools/cheriasm",
+    "tools/cheriasm-pin.json",
+    "tools/generated/dialect-table.json",
     "tools/toolchain",
     "tools/rocq",
     "tools/parser",
@@ -375,6 +378,9 @@ _Q25BA_FROZEN_GIT_PATHS: Final[tuple[str, ...]] = (
 )
 _Q25BB_FROZEN_GIT_PATHS: Final[tuple[str, ...]] = (
     "examples/copy_service.hf",
+    "tools/cheriasm",
+    "tools/cheriasm-pin.json",
+    "tools/generated/dialect-table.json",
     "examples/copy_service.cases.toml",
     "tools/rocq/copy_service_laws.v",
     "tools/tests/test_holdfast_copy_service_trial.py",
@@ -1687,6 +1693,11 @@ def _q25ba_reuse_check(
     if (holdfast_handoff_census.requires_packet_success(target_revision)
             and not holdfast_handoff_census.requires_packet_success(baseline_rev)):
         return None
+    for requires in (holdfast_handoff_census.requires_packet_instance,
+                     holdfast_handoff_census.requires_packet_execution,
+                     holdfast_handoff_census.requires_packet_sentry):
+        if requires(target_revision) and not requires(baseline_rev):
+            return None
     if not _git_is_ancestor(source, baseline_rev, target_revision):
         return None
     changed = _git_changed_files(source, baseline_rev, target_revision)
@@ -1828,7 +1839,7 @@ def _development_clients(
             _require(path.read_bytes() == original, "pool specification changed during replay")
             return holdfast_readiness._json_object(path, result, None)
 
-        specs = holdfast_pool.specs()
+        specs = holdfast_pool.specs(revision=revision)
         with ThreadPoolExecutor(max_workers=2) as pool:
             reports = list(pool.map(replay, specs))
         return receipt, _write_json(work / "clients.json", {
@@ -2089,15 +2100,15 @@ def replay_q25ba(
         *(m for m in focused_modules if m not in _HEAVY_Q25BA_MODULES),
     ]
     sim_path = simulator_build_dir / "c_emulator/sail_riscv_sim"
-    profile_path = root / "model/config/verifiedos.json"
     has_entry_audit = (source / "tools/toolchain/packet_entry_audit.py").is_file()
     has_source_core = (source / "tools/toolchain/packet_source_core.py").is_file()
     has_smt_trial = (source / "tools/toolchain/smt_trial.py").is_file()
 
-    def _run_entry_audit() -> tuple[dict[str, Any], bytes] | None:
+    def _run_entry_audit(local: Mapping[str, str]) -> tuple[dict[str, Any], bytes] | None:
         if not has_entry_audit:
             return None
-        ea_env = dict(env)
+        ea_env = dict(local)
+        profile_path = Path(local["VOS_MODEL"]) / "config/verifiedos.json"
         ea_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "entry-audit")
         # The compiler-backed audit needs HoldFast's component export localization.
         ccomp_args = ["--ccomp", str(compiler)] if _git_is_ancestor(
@@ -2144,7 +2155,6 @@ def replay_q25ba(
         f_pilot = pool.submit(_prepare_pilot)
         f_core = pool.submit(_run_core)
         f_fe = pool.submit(_run_frontend)
-        f_entry_audit = pool.submit(_run_entry_audit)
         f_source_core = pool.submit(_run_source_core)
         f_smt_trial = pool.submit(_run_smt_trial)
         f_rel = pool.submit(_run_release_maint)
@@ -2176,9 +2186,14 @@ def replay_q25ba(
         )
         receipt_raw = receipt_path.read_bytes()
         receipt = json.loads(receipt_raw)
+        # Local receipt checks bind absolute paths. Portable checks still use the lane's own model.
+        local_env = dict(env)
+        if prepared_pilot is not None:
+            local_env["VOS_MODEL"] = str(holdfast_pilot.receipt_model(root, receipt))
+        f_entry_audit = pool.submit(_run_entry_audit, local_env)
 
         def _run_verify() -> tuple[dict[str, Any], bytes]:
-            v_env = dict(env)
+            v_env = dict(local_env)
             v_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "verify")
             proc = _run_holdfast_cli(
                 source, ["holdfast-parser", handoff_command, "--verify", str(handoff_path)], env=v_env,
@@ -2218,7 +2233,7 @@ def replay_q25ba(
             }
 
         def _run_bindings() -> tuple[dict[str, Any], bytes]:
-            b_env = dict(env)
+            b_env = dict(local_env)
             b_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "bindings")
             proc = _run_holdfast_cli(
                 source, ["holdfast-parser", "first-slice-bindings", str(receipt_path)], env=b_env,
@@ -2227,7 +2242,7 @@ def replay_q25ba(
             return json.loads(proc.stdout), proc.stdout.encode("utf-8")
 
         def _run_proof_probe() -> dict[str, Any]:
-            pr_env = dict(env)
+            pr_env = dict(local_env)
             pr_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "proof-probe")
             return _run_holdfast_probe(
                 source,
@@ -2241,7 +2256,7 @@ def replay_q25ba(
         def _run_clight(command: str) -> bytes:
             if command == header_command and prepared_header_sha256 is not None:
                 return _prepared_report(pilot_dir, prepared_header_sha256, "packet-header.json")
-            clight_env = dict(env)
+            clight_env = dict(local_env)
             clight_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / command)
             # The immutable switch lives outside the isolated HoldFast build root.
             clight_env.setdefault("HOLDFAST_Q39_SWITCH", str(proofenv.build_root() / _Q39_SWITCH))
@@ -2268,7 +2283,7 @@ def replay_q25ba(
         f_portable = pool.submit(_run_portable)
         f_bindings = pool.submit(_run_bindings)
         f_probe = pool.submit(_run_proof_probe)
-        f_controls = pool.submit(_check_q25ba_refusals, source, handoff, previous_rev, q_lane, env)
+        f_controls = pool.submit(_check_q25ba_refusals, source, handoff, previous_rev, q_lane, local_env)
 
         core_proc = f_core.result()
         core = json.loads(core_proc.stdout)
@@ -2532,6 +2547,9 @@ def replay_q25ba(
         ))
     if entry_audit_res is not None:
         ea_doc, ea_raw = entry_audit_res
+        entry_tools = holdfast_readiness._verify_entry_tools(handoff, handoff[f"{project}_tools"], target_revision)
+        if entry_tools is not None:
+            holdfast_readiness.verify_audit_tools(ea_doc, entry_tools, verified, project, handoff["manifest_sha256"])
         _require(
             ea_doc.get("schema") == 1
             and ea_doc.get("item") == "Q25ap"

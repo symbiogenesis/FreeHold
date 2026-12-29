@@ -76,6 +76,7 @@ _ORACLE_READERS: Final = "ce4e5e6af4d0487057835044b31ea8fcabf06c82f7e2eef107f5ba
 # Only the selected Rocq patch release in [proofenv](proofenv.py) changed.
 _Q45_READERS: Final = "f3de18aa875b0532d7c4976a9ff21e996930a2f481dfd46ce260f6896043bbe6"
 _COFIX_DRIVER: Final = "faca288d2371c3b5da5196ec7dddca1acea6f81a24f961bdf683467597364b74"
+_EXECUTION_DRIVER: Final = "2669a23de5b705f9e6676dce7ae8e4645c0597f90d06a20372c9b06908b54bcd"
 _OPT_IN_DRIVER: Final = "ac225a9f90cb1a4dcc2e994c347736b9530cc1422eb834615dc86067af3433d0"
 _ISOLATED_DRIVER: Final = "58cc97e6c53543f4b27c13fdbc5c5e329610218c9fbe6a40c8206e25fe7b3e30"
 # The BF16 handoff used the indexed readers and the driver preserved at 1aba64d8b.
@@ -220,6 +221,7 @@ def _caller(root: Path, evidence: Path, report: Mapping[str, Any]) -> dict[str, 
         _BF16_HANDOFF_REVISION: (_INDEXED_DRIVER, _INDEXED_READERS, "indexed"),
         _VECTOR_HANDOFF_REVISION: (_DECEMBER_HANDOFF_DRIVER, _INDEXED_READERS, "indexed"),
         _COFIX_HANDOFF_REVISION: (_COFIX_DRIVER, _COFIX_GUARD_READERS, "cofix"),
+        holdfast_handoff_census.PACKET_EXECUTION_REVISION: (_EXECUTION_DRIVER, _Q45_READERS, "linked execution"),
     }.get(report["holdfast"]["revision"])
     if retained_reading is not None:
         driver, inventory, label = retained_reading

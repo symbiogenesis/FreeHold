@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import shutil
+import subprocess
 import tempfile
 from collections.abc import Callable
 from copy import deepcopy
@@ -208,6 +209,23 @@ def _profile_editions() -> None:
             _refuse(root, manifest, forged, "source/target/receipt binding")
 
 
+def _abi_references() -> None:
+    reader = holdfast_native_ir
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        manifest = _fixture(root)
+        live = reader.active_inputs(root)["reviewed_verifiedos_inputs_sha256"]
+        old = _read(manifest.parent / "input-bindings.json")["reviewed_verifiedos_inputs_sha256"]
+        abi = reader._ABI
+        ensure(live[abi] == reader._CHERIASM_ABI and old[abi] == reader._PRE_CHERIASM_ABI, "ABI fixtures changed")
+        ensure(reader._reviewed_target(_REVISION, live, old) == old, "reviewed assembler references rejected")
+        for rev in (holdfast_handoff_census.SENTRY_REVISION, "f" * 40):
+            ensure(reader._reviewed_target(rev, live, old)[abi] == live[abi], "unreviewed ABI substitution")
+        path = root / abi
+        path.write_bytes(path.read_bytes() + b"\n")
+        _refuse(root, manifest, _NATIVE_SHA, "source/target/receipt binding")
+
+
 def _staging_rejects_mixed_source() -> None:
     from vos import holdfast_native_replay as replay
 
@@ -217,8 +235,10 @@ def _staging_rejects_mixed_source() -> None:
         pin_path = root / holdfast_pin.PIN_FILE
         _write(pin_path, _read(pin_path) | {"menhir_fork_revision": "a" * 40})
 
-        def emit_other_source(_repo: Path, _revision: str, _menhir: str, work: Path, *, prepared: bool) -> None:
-            ensure(not prepared, "fresh export unexpectedly skipped clients")
+        def emit_other_source(
+            _repo: Path, _revision: str, _menhir: str, work: Path, *, prepared: bool, native_staged: bool,
+        ) -> None:
+            ensure(not prepared and not native_staged, "fresh export unexpectedly skipped clients")
             source = work / "source/examples"
             source.mkdir(parents=True)
             (source / "first_slice.hf").write_text("substituted source", encoding="utf-8")
@@ -634,6 +654,127 @@ def _trace_inputs() -> None:
         _reject_execution(lambda bad=altered: holdfast_native_ir._packet_equations(bad, [call], events), "equation")
 
 
+def _prepared_native() -> None:
+    revision = holdfast_handoff_census.SENTRY_REVISION
+    producer = holdfast_native_replay.replay
+    take = holdfast_native_replay._stage_native
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        work = directory / "work"
+        work.mkdir()
+        stage = holdfast_native_replay.stage
+        _reject_execution(lambda: stage(work, work, prepared_native=directory), "--prepared-native-sha256")
+        _reject_execution(lambda: stage(work, work, prepared_native_sha256="a" * 64), "--prepared-native")
+        _reject_execution(lambda: stage(work, work, prepared_native=directory, prepared_native_sha256="a" * 64),
+                          "--prepared-pilot")
+        inventory = (
+            "copy-ir.json", "copy_service-frames.v", "first_slice-frames.v", "native-packet.json",
+            "native-payload.json", "native-service.json", "native-stage0-ir.json", "packet-ir.json",
+        )
+        body = "".join(f"{_sha(name.encode())}  {name}\n" for name in inventory)
+        digest = _sha(f"{revision}\n{body}".encode())
+        _reject_execution(lambda: take(directory, digest, revision, work), "missing or redirected")
+        for name in inventory:
+            (directory / name).write_bytes(name.encode())
+        for client, name in (("first_slice", "packet-ir.json"), ("copy_service", "copy-ir.json")):
+            (work / f"{client}-ir.json").write_bytes(name.encode())
+        _reject_execution(lambda: take(directory, digest, holdfast_handoff_census.PACKET_EXECUTION_REVISION, work),
+                          "annotated frame proofs")
+        _reject_execution(lambda: take(directory, _sha(body.encode()), revision, work), "reviewed digest")
+        for name in inventory:
+            (directory / name).write_bytes(b"changed")
+            expected = "differs from pilot" if name in ("copy-ir.json", "packet-ir.json") else "reviewed digest"
+            _reject_execution(lambda: take(directory, digest, revision, work), expected)
+            (directory / name).write_bytes(name.encode())
+        ensure(len(list(work.iterdir())) == 2, "partial prepared proofs after refusal")
+        take(directory, digest, revision, work)
+        for name in inventory[1:-1]:
+            ensure((work / name).read_bytes() == name.encode(), "prepared native bytes changed")
+        with (
+            patch.object(producer, "prepare_holdfast_clone", return_value=(work, work)),
+            patch.object(producer, "_run_holdfast_cli") as cli,
+            patch.object(producer, "_run_holdfast_probe", return_value={}) as probe,
+        ):
+            holdfast_native_replay.emit(work, revision, "unused", work, prepared=True, native_staged=True)
+            ensure(not cli.called, "prepared native replay repeated a qualification")
+            ensure(probe.call_count == 5, "prepared native replay lost a schema 1 export or projection")
+
+
+def _frame_export() -> None:
+    producer = holdfast_native_replay.replay
+    current = holdfast_handoff_census.SENTRY_REVISION
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        raw = b"annotated and erased"
+        response = {"accepted": True, "frames": {"proof_sha256": _sha(raw)}}
+        output: bytes | None = raw
+
+        def run(_source: Path, args: list[str], *, env: object) -> subprocess.CompletedProcess[str]:
+            if "--frames-output" in args and output is not None:
+                Path(args[-1]).write_bytes(output)
+            return subprocess.CompletedProcess(args, 0, stdout=json.dumps(response), stderr="")
+
+        def qualify(kind: str, client: str, revision: str = current) -> None:
+            holdfast_native_replay._qualify_client(work, work / "source", {}, revision, kind, client)
+
+        with patch.object(producer, "_run_holdfast_cli", side_effect=run) as invoke:
+            qualify("packet", "first_slice")
+            qualify("payload", "copy_service")
+            qualify("service", "copy_service")
+            ensure([call.args[1][2:] for call in invoke.call_args_list] == [
+                ["--packet", "--frames-output", str(work / "first_slice-frames.v")], ["--payload"],
+                ["--service", "--frames-output", str(work / "copy_service-frames.v")],
+            ], "each checked frame input must be exported once")
+            _reject_execution(lambda: qualify("packet", "first_slice"), "pre-existing")
+            qualify("packet", "first_slice", holdfast_handoff_census.PACKET_EXECUTION_REVISION)
+            ensure(invoke.call_args.args[1][2:] == ["--packet"], "legacy command changed")
+            output = None
+            _reject_execution(lambda: qualify("packet", "missing"), "mismatched")
+            output = b"erased only"
+            _reject_execution(lambda: qualify("service", "substituted"), "mismatched")
+
+
+def _erasure_inputs() -> None:
+    source = b"public Unit Step()\n{\n    invariant a\n    decreases b\n}\n"
+    markers = []
+    sites = []
+    for index, kind in enumerate(("invariant", "decreases"), start=1):
+        start = source.index(kind.encode())
+        stop = source.index(b"\n", start)
+        sites.append({"kind": kind, "declaration": "Step", "span": [start, stop]})
+        markers.append({"op": "proof_ghost", "rule_family": "sequence", "ghost_kind": kind, "span": [start, stop],
+                        "site_id": f"Client.Step@{start}:{stop}#ghost_{kind}:g{index}"})
+    body = {"op": "seq", "stmts": markers}
+    fn = {"name": "Step", "span": [0, len(source)], "frame": {"body": body}}
+    before = {"functions": [fn]}
+    doc = {"module": "Client", "pre_erasure_ir": before, "erased_proof_sites": sites}
+    names = holdfast_native_ir._erasure_sites(doc, source)
+    ensure(names.count(b"Object [") == 2 and b"#ghost_decreases:g2" in names, "missing ordered erasure sites")
+    ensure(holdfast_native_ir._erase(body) == {"op": "seq", "stmts": []}, "statement erasure")
+    _reject_execution(lambda: holdfast_native_ir._erase({"args": markers}), "outside instruction list")
+    _reject_execution(lambda: holdfast_native_ir._erasure_sites(doc, source.replace(b"decreases", b"invariant")),
+                      "authored proof markers")
+    _reject_execution(lambda: holdfast_native_ir._erasure_sites(doc | {"erased_proof_sites": sites[::-1]}, source),
+                      "ordered erasure sites")
+    annotated = holdfast_native_ir._canonical(before)
+    chunks = [b'"' + annotated[i:i + 256].replace(b'"', b'""') + b'"' for i in range(0, len(annotated), 256)]
+    unit = (b'Definition annotated_json := String.concat "" [\n' + b";\n".join(chunks)
+            + b"].\nImport StageJSON.\nTheorem client_erasure :\n  StageErasure.matches annotated_json client_json ["
+            + names + b"].\n")
+
+    def check(raw: bytes) -> None:
+        holdfast_native_ir._guarded_frame_input(raw, "first_slice", doc, source)
+
+    with patch.object(holdfast_native_ir, "_ANNOTATED_CLIENTS", {"first_slice": _sha(annotated)}):
+        check(unit)
+        for mutant in (b"", unit + unit, unit.replace(names, b""), unit.replace(b"g2", b"g1", 1),
+                       unit.replace(b"annotated_json client_json", b"client_json client_json")):
+            _reject_execution(lambda bad=mutant: check(bad), "embed different")
+        markers.reverse()
+        _reject_execution(lambda: check(unit), "annotated module")
+        _reject_execution(lambda: holdfast_native_ir._erasure_sites(doc, source), "authored proof markers")
+
+
 def _trace_proofs() -> None:
     # The independent client bytes and frame bounds predate the new proof reports.
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
@@ -681,6 +822,34 @@ def _trace_proofs() -> None:
         ("service", lambda r: r["ordered_accesses"].update(extracted_ml_sha256="b" * 64)),
         ("service", lambda r: r["ordered_accesses"]["frozen"].update(calls=1199)),
         ("service", lambda r: r["ordered_accesses"]["controls"].update(arena_accesses_sha256="c" * 64)),
+    ):
+        altered = deepcopy(reports)
+        change(altered[kind])
+        _reject_execution(lambda bad=altered: check(bad), f"native {kind} proof")
+
+    revision = holdfast_handoff_census.SENTRY_REVISION
+    sources = holdfast_handoff_census.SENTRY_SOURCES
+    _reject_execution(lambda: check(reports), "native packet proof")
+    packet["ordered_accesses"]["proof_sha256"] = holdfast_native_ir._GUARDED_PACKET_ACCESSES
+    service["ordered_accesses"] = holdfast_native_ir._service_accesses(development["copy_trial"], sources, guarded=True)
+    for proof, client in ((packet, "first_slice"), (service, "copy_service")):
+        proof["frames"].update(annotated_sha256=holdfast_native_ir._ANNOTATED_CLIENTS[client],
+                               proof_sha256=holdfast_native_ir._GUARDED_FRAME_INPUTS[client],
+                               theorems=list(holdfast_native_ir._GUARDED_FRAME_THEOREMS))
+    summary = check(reports)
+    ensure(summary["packet_frame_theorems"] == summary["service_frame_theorems"] == 29,
+           "guard, entry, depth or erasure proofs missing")
+    for kind, change in (
+        ("packet", lambda r: r["frames"].update(annotated_sha256=r["erased_ir_sha256"])),
+        ("service", lambda r: r["frames"].pop("annotated_sha256")),
+        ("packet", lambda r: r["frames"]["theorems"].remove("StageEntry.initialized_roots")),
+        ("service", lambda r: r["frames"]["theorems"].remove("StageDepth.refusal")),
+        ("packet", lambda r: r["frames"]["theorems"].remove("StageGuard.exact_run")),
+        ("service", lambda r: r["frames"]["theorems"].remove("StageErasure.execution")),
+        ("packet", lambda r: r["frames"]["theorems"].remove("client_erasure")),
+        ("service", lambda r: r["frames"].update(proof_sha256=holdfast_native_ir._FRAME_INPUTS["copy_service"])),
+        ("packet", lambda r: r["ordered_accesses"].update(proof_sha256=holdfast_native_ir._PACKET_ACCESSES)),
+        ("service", lambda r: r.update(ordered_accesses=holdfast_native_ir._service_accesses(development["copy_trial"], sources))),
     ):
         altered = deepcopy(reports)
         change(altered[kind])
@@ -1039,6 +1208,42 @@ def _client_history_controls() -> None:
     _reject_execution(run, "history exit")
 
 
+def _guarded_histories() -> None:
+    dst = {"op": "var", "name": "dst"}
+    src = {"op": "var", "name": "src"}
+    arg = {"name": "dst", "mode": "ref"}
+    writes = [{"op": "mem_write", "cap": dst, "index": _literal(i), "value": _literal(i + 1)} for i in range(8)]
+    writer: dict[str, Any] = {
+        "parameters": [arg], "result_type": "Unit", "frame": {"body": {"op": "seq", "stmts": writes}},
+    }
+    outer = {"parameters": [arg, *({"name": f"value{i}", "mode": "byval"} for i in range(8))],
+             "result_type": "Unit", "frame": {"body": {"op": "eval_stmt",
+                 "expr": {"op": "call_static", "callee": "nested", "args": [dst]}}}}
+    narrowed = {"op": "cap_narrow", "cap": src, "args": [_literal(1), _literal(2)],
+                "bounds_checked": True, "widens_bounds": False}
+    copier = {"parameters": [arg, {"name": "src", "mode": "in"}, {"name": "off", "mode": "byval"},
+                             {"name": "n", "mode": "byval"}], "result_type": "Unit",
+              "frame": {"body": {"op": "eval_stmt", "expr": {
+                  "op": "mem_copyprefix", "cap": dst, "args": [narrowed, _literal(2)]}}}}
+    programs = {"first_slice": {"WritePacket8": outer, "nested": writer}, "copy_service": {"CopyStagedPrefix": copier}}
+    controls = holdfast_native_history.guard_controls
+    ensure(controls(programs) == controls(None), "live and offline byte-guard control inventories differ")
+    writes[0]["value"] = _literal(3)
+    _reject_execution(lambda: controls(programs), "wrong access")
+    writes[0]["value"] = _literal(1)
+    last = writes.pop()
+    _reject_execution(lambda: controls(programs), "did not refuse")
+    writes.append(last)
+    machine = execution.Machine(programs["first_slice"], bytearray(8), origin=(1 << 36) - 8)
+    machine.call("nested", execution.Span(0, 8, True))
+    ensure(machine.arena == bytes(range(1, 9)), "last address in physical memory should remain writable")
+    # Capability faults precede the policy check. The failed invocation
+    # leaves only the first seven writes visible to the trapped machine.
+    machine = execution.Machine(programs["first_slice"], bytearray(8), loaned=range(7, 8))
+    _reject_execution(lambda: machine.call("nested", execution.Span(0, 7, True)), "bounds exceeded")
+    ensure(machine.arena == bytes(range(1, 8)) + b"\0", "trap history changed")
+
+
 def _packet_memory() -> None:
     inputs = {
         "empty": "56005a01", "full": "56041e0110203040", "partial": "56026b011122dead",
@@ -1253,6 +1458,7 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-exact-replay", _exact_replay),
         Case("holdfast-native-ir-refuses-stale-and-substituted-identities", _identity_refusals),
         Case("holdfast-native-ir-profile-editions", _profile_editions),
+        Case("holdfast-native-ir-assembler-references", _abi_references),
         Case("holdfast-native-ir-staging-refuses-substituted-source", _staging_rejects_mixed_source),
         Case("holdfast-native-ir-refuses-inventory-and-acceptance-overclaims", _summary_refusals),
         Case("holdfast-native-ir-refuses-consistent-but-invalid-observation-drift", _observation_refusals),
@@ -1266,6 +1472,9 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-packet-and-payload-proof-identity", _client_proof_identity),
         Case("holdfast-native-ir-service-proof-identity", _service_identity),
         Case("holdfast-native-ir-frame-and-packet-inputs", _trace_inputs),
+        Case("holdfast-native-ir-checked-frame-exports", _frame_export),
+        Case("holdfast-native-ir-prepared-qualifications", _prepared_native),
+        Case("holdfast-native-ir-annotated-frame-inputs", _erasure_inputs),
         Case("holdfast-native-ir-trace-certificates", _trace_proofs),
         Case("holdfast-native-ir-service-dispatch", _service_dispatch),
         Case("holdfast-native-ir-retained-execution", _execution_receipts),
@@ -1274,6 +1483,7 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-packet-differential", _packet_differential),
         Case("holdfast-native-ir-packet-memory", _packet_memory),
         Case("holdfast-native-ir-byte-history-controls", _client_history_controls),
+        Case("holdfast-native-ir-guarded-byte-histories", _guarded_histories),
         Case("holdfast-native-ir-copy-guard-refusals", _copy_guard_refusals),
         Case("holdfast-native-ir-copy-entry-authority", _copy_entry_authority),
         Case("holdfast-native-ir-authored-module-constants", _native_constants),

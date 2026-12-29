@@ -440,11 +440,14 @@ generated proof units stay in that toolchain. FreeHold owns the
 The replay retains the lowering receipt and transcript digests. The
 generated C and test binaries stay in temporary native storage.
 The [CIC credit trial](docs/assurance/cic-checker-qualification.md#native-wire-differential)
-optionally compiles [the pinned resource laws](https://github.com/symbiogenesis/HoldFast/blob/c010e0bda406c413f9c37d86075900be1d0b8254/tools/rocq/resource_credits.v)
+optionally compiles [the pinned resource laws](https://github.com/symbiogenesis/HoldFast/blob/b8b4875e126526e77fb014498e35766cf37b828e/tools/rocq/resource_credits.v)
 in temporary native storage. FreeHold distributes the client only.
-That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/c010e0bda406c413f9c37d86075900be1d0b8254/REUSE.toml)
+That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/b8b4875e126526e77fb014498e35766cf37b828e/REUSE.toml)
 assigns Apache-2.0 to the tools and examples. The license texts match the
-previous pilot revision. The GitHub mark in `docs/github.svg` and the web
+previous pilot revision. HoldFast's tracked CheriAsm snapshot supplies
+the assembler inputs for the protected-entry replay. Its sources stay in
+the external toolchain. The FreeHold handoff records their digests.
+The GitHub mark in `docs/github.svg` and the web
 assets stay in the external checkout. HoldFast builds its parser generator and checked
 parser support from the same [Menhir fork revision](https://github.com/symbiogenesis/Menhir/tree/3f178a1fe1fb22edde7fc8333864d1dcf4997256).
 The [generator license](https://github.com/symbiogenesis/Menhir/blob/3f178a1fe1fb22edde7fc8333864d1dcf4997256/LICENSE)
@@ -462,27 +465,27 @@ The native IR bundles retain digests, structural counts, proof inventories,
 frame bounds and ordered access observations. Both generations of raw IR,
 the projected Rocq units, the extracted service evaluator and its OCaml
 driver stay in native build storage. The
-[representation replay](https://github.com/symbiogenesis/HoldFast/blob/c010e0bda406c413f9c37d86075900be1d0b8254/THIRD-PARTY.md#freehold-clight-proof-replay)
+[representation replay](https://github.com/symbiogenesis/HoldFast/blob/b8b4875e126526e77fb014498e35766cf37b828e/THIRD-PARTY.md#freehold-clight-proof-replay)
 builds a private copy of the Q39 compiler with an observer at the typed
-Clight print site. The [checksum call replay](https://github.com/symbiogenesis/HoldFast/blob/c010e0bda406c413f9c37d86075900be1d0b8254/tools/README.md#packet-clight-call)
-observes the helper body and call. The [caller and loop replays](https://github.com/symbiogenesis/HoldFast/blob/c010e0bda406c413f9c37d86075900be1d0b8254/tools/README.md#packet-clight-loop)
-extend the same observer through the checksum return. The [decision replay](https://github.com/symbiogenesis/HoldFast/blob/c010e0bda406c413f9c37d86075900be1d0b8254/tools/README.md#packet-clight-decision)
+Clight print site. The [checksum call replay](https://github.com/symbiogenesis/HoldFast/blob/b8b4875e126526e77fb014498e35766cf37b828e/tools/README.md#packet-clight-call)
+observes the helper body and call. The [caller and loop replays](https://github.com/symbiogenesis/HoldFast/blob/b8b4875e126526e77fb014498e35766cf37b828e/tools/README.md#packet-clight-loop)
+extend the same observer through the checksum return. The [decision replay](https://github.com/symbiogenesis/HoldFast/blob/b8b4875e126526e77fb014498e35766cf37b828e/tools/README.md#packet-clight-decision)
 follows the comparison in the calling validator and checks the scrubbed
-memory at entry to the checksum rejection block. The [header replay](https://github.com/symbiogenesis/HoldFast/blob/c010e0bda406c413f9c37d86075900be1d0b8254/tools/README.md#packet-clight-header)
+memory at entry to the checksum rejection block. The [header replay](https://github.com/symbiogenesis/HoldFast/blob/b8b4875e126526e77fb014498e35766cf37b828e/tools/README.md#packet-clight-header)
 covers the length and disjointness checks, scrub, header reads, guards
-and all four error returns. The [compiler instance](https://github.com/symbiogenesis/HoldFast/blob/c010e0bda406c413f9c37d86075900be1d0b8254/tools/README.md#packet-compiler-instance)
+and all four error returns. The [compiler instance](https://github.com/symbiogenesis/HoldFast/blob/b8b4875e126526e77fb014498e35766cf37b828e/tools/README.md#packet-compiler-instance)
 specializes `common/Events.v` in a private CompCert build. FreeHold retains
 the observed operation and instruction inventories, excluded sites, source
 and proof identities, assumptions and refusal results. The
-[protected histories](https://github.com/symbiogenesis/HoldFast/blob/c010e0bda406c413f9c37d86075900be1d0b8254/tools/README.md#protected-packet-histories)
+[protected histories](https://github.com/symbiogenesis/HoldFast/blob/b8b4875e126526e77fb014498e35766cf37b828e/tools/README.md#protected-packet-histories)
 include the development simulator traces and their proof report. The
 modified compiler sources, instrumented executable, linked
 libraries and CompCert proof dependencies stay in native build storage
 under the [contained evaluation terms](#compcert-and-secomp).
-The [native parser identity](https://github.com/symbiogenesis/HoldFast/blob/c010e0bda406c413f9c37d86075900be1d0b8254/tools/toolchain/native_runtime.py)
+The [native parser identity](https://github.com/symbiogenesis/HoldFast/blob/b8b4875e126526e77fb014498e35766cf37b828e/tools/toolchain/native_runtime.py)
 binds the host loader and its selected libraries alongside the executable.
 The full HoldFast sources, compiled parser, generated proofs and executables
-stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/HoldFast/blob/c010e0bda406c413f9c37d86075900be1d0b8254/THIRD-PARTY.md#development-parser-generator)
+stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/HoldFast/blob/b8b4875e126526e77fb014498e35766cf37b828e/THIRD-PARTY.md#development-parser-generator)
 
 ### GMP, linked into the golden emulator
 

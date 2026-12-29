@@ -89,12 +89,20 @@ class _UnboundNameError(ValueError):
         self.name = name
 
 
+class PolicyRefusalError(ValueError):
+    """The caller must discard the private execution state on policy denial."""
+
+
 class Machine:
     """Execute only the operations needed for the bounded comparisons."""
 
-    def __init__(self, functions: Mapping[str, Node], arena: bytearray) -> None:
+    def __init__(
+        self, functions: Mapping[str, Node], arena: bytearray, *, origin: int = 4096, loaned: range = range(0),
+    ) -> None:
         self.functions = functions
         self.arena = arena
+        self.origin = _uint(origin, 36)
+        self.loaned = loaned
         self.events: list[ByteEvent] = []
         self.descriptor_reads: list[tuple[Span, str]] = []
         self.field_writes: list[str] = []
@@ -129,11 +137,17 @@ class Machine:
         return range(span.base, span.base + span.length)
 
     def _load(self, offset: int) -> int:
+        if self.origin + offset >= 1 << 36:
+            raise PolicyRefusalError("Stage 0 read leaves physical memory")
         byte = self.arena[offset]
         self.events.append(("R", offset, byte))
         return byte
 
     def _store(self, offset: int, byte: int) -> None:
+        if self.origin + offset >= 1 << 36:
+            raise PolicyRefusalError("Stage 0 write leaves physical memory")
+        if offset in self.loaned:
+            raise PolicyRefusalError("Stage 0 write conflicts with a caller loan")
         self.arena[offset] = byte
         self.events.append(("W", offset, byte))
 
@@ -388,7 +402,7 @@ def _packet_case(
     dst = Span(64, len(before), True)
     packet = Span(68 if name == "overlap" else 128, len(data), False)
     arena = bytearray(136)
-    machine = Machine(functions, arena)
+    machine = Machine(functions, arena, loaned=range(packet.base, packet.base + packet.length))
     dst_slice = machine.bounds(dst)
     pkt_slice = machine.bounds(packet)
     arena[dst_slice], arena[pkt_slice] = before, data

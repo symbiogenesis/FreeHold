@@ -5,7 +5,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from vos.holdfast_native_execution import Machine, Span
+from vos.holdfast_native_execution import Machine, PolicyRefusalError, Span
 
 if TYPE_CHECKING:
     from vos.holdfast_native_execution import ByteEvent, Node
@@ -100,3 +100,34 @@ def exercise(programs: Mapping[str, Mapping[str, Node]] | None) -> dict[str, lis
             "bounds_trap": probe.trap, "accesses": len(probe.events), "after": after.hex(),
         })
     return histories
+
+
+def guard_controls(programs: Mapping[str, Mapping[str, Node]] | None) -> dict[str, dict[str, object]]:
+    """Deny one byte before access and check the private prefix preceding each refusal."""
+    probes = {p.function: p for p in _probes() if not p.trap and p.function in ("WritePacket8", "CopyStagedPrefix")}
+    results: dict[str, dict[str, object]] = {}
+    for client, function, loaned, origin, reason, index in (
+        ("first_slice", "WritePacket8", range(9, 10), 4096, "caller loan", 7),
+        ("first_slice", "WritePacket8", range(0), (1 << 36) - 9, "write leaves physical memory", 7),
+        ("copy_service", "CopyStagedPrefix", range(1, 2), 4096, "caller loan", 3),
+        ("copy_service", "CopyStagedPrefix", range(0), (1 << 36) - 4, "read leaves physical memory", 2),
+    ):
+        probe = probes[function]
+        prefix = probe.events[:index]
+        after = _record(probe.before, prefix, probe.destination, origin=origin)
+        if programs is not None:
+            private = Machine(programs[client], bytearray(probe.before), origin=origin, loaned=loaned)
+            try:
+                private.call(function, probe.destination, *probe.args)
+            except PolicyRefusalError as error:
+                if reason not in str(error):
+                    raise
+            else:
+                raise ValueError(f"{function} guard did not refuse {reason}")
+            if private.events != prefix or private.arena != after or private.field_writes:
+                raise ValueError(f"{function} guard stopped at the wrong access")
+        op, offset, _ = probe.events[index]
+        results[f"{function}.{'loan' if loaned else 'physical'}"] = {
+            "denied_operation": op, "denied_offset": offset, "prior_accesses": index,
+        }
+    return results
