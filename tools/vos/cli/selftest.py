@@ -47,7 +47,16 @@ from pathlib import Path
 from queue import Queue
 from typing import cast
 
-from vos import checkregistry, memplan, proofcites, proofheaders, proofs, sharding, timings
+from vos import (
+    checkregistry,
+    markguard_pin,
+    memplan,
+    proofcites,
+    proofheaders,
+    proofs,
+    sharding,
+    timings,
+)
 from vos import corpus as corpus_mod
 from vos.checks import Context, generated, headers
 from vos.checks.ledger import ARTIFACT as PROOF_LEDGER
@@ -1184,9 +1193,9 @@ CASES: list[Case] = [
       for kind in (".json", ".lock", ".ml.in", ".ys", ".ml", ".patch", ".json.archive.gz")),
     ("K-53", "an exemption no tracked file uses",
      _literal("licensing.toml", "[exempt]", '[exempt]\n".unused" = "obsolete exemption"')),
-    ("K-53", "a pinned MarkGuard source changed",
-     _literal("tools/markguard/__init__.py", "# SPDX-License-Identifier: Apache-2.0\n",
-              "# SPDX-License-Identifier: Apache-2.0\n# unexpected edit\n")),
+    ("K-53", "a MarkGuard module digest disagrees with the verified package",
+     _first_match(markguard_pin.MANIFEST, r'^( +"__init__\.py": ")([0-9a-f])',
+                  lambda match: match[1] + ("1" if match[2] == "0" else "0"))),
 
     ("K-54", "the tag granule moved out from under every figure derived from it",
      _renumber(REGISTER, r"one validity tag per \*\*(\d+)-bit\*\* granule", 1, "128")),
@@ -1817,9 +1826,15 @@ def main(argv: list[str] | None = None) -> int:
     record = timings.claim()
     clock = timings.Clock(snapshot=record)
 
+    repo = corpus_mod.find_root()
+    # The temporary checkouts cannot discover sibling repositories.
+    try:
+        markguard_pin.prepare(repo)
+    except (OSError, ValueError) as exc:
+        print(f"Cannot prepare MarkGuard: {exc}", file=sys.stderr)
+        return 1
     sandbox = args.sandbox or Path(tempfile.mkdtemp(prefix="freehold-selftest-"))
 
-    repo = corpus_mod.find_root()
     width = max(1, args.jobs)
     repairable = _needs_repair(selected, args.shard, args.repair_only)
     # A focused repair runs five whole checks. Give its private copy first

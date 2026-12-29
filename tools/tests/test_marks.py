@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""FreeHold's policy declaration, opening window, scope and offline MarkGuard snapshot."""
+"""FreeHold's policy declaration, opening window, scope and external MarkGuard pin."""
 
 import io
 import json
@@ -10,9 +10,8 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-import markguard
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
-from vos import corpus
+from vos import corpus, markguard_pin
 from vos.checks import Context, marks
 from vos.cli import licensing
 from vos.register import Artifacts, Register
@@ -27,15 +26,15 @@ DECLARATION = f"{FENCE}text\n{MARK}\n{FENCE}\n"
 
 
 def _fixture(root: Path) -> list[str]:
-    """Provide each tracked ruling with a witness and copy the real offline package."""
+    """Provide each tracked ruling with a witness, keeping the package external."""
+    markguard_pin.activate(TOOLS.parent)
+    import markguard
+
+    (root / "tools").mkdir()
+    shutil.copyfile(TOOLS.parent / markguard_pin.MANIFEST, root / markguard_pin.MANIFEST)
     shutil.copyfile(TOOLS.parent / marks.POLICY, root / marks.POLICY)
     policy = markguard.load(root)
-    files = [marks.POLICY, marks.LICENSE_MAP]
-    for source in (TOOLS / "markguard-pin.json", *(TOOLS / "markguard").glob("*.py")):
-        rel = source.relative_to(TOOLS.parent).as_posix()
-        (root / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, root / rel)
-        files.append(rel)
+    files = [marks.POLICY, marks.LICENSE_MAP, markguard_pin.MANIFEST]
     for kind, formats in policy.syntax.items():
         rel = kind if kind in {"Dockerfile", ".editorconfig"} else f"sample{kind}"
         (root / rel).write_text(formats[0].format(MARK[2:]) + "\n", encoding="utf-8")
@@ -120,8 +119,7 @@ def _coverage() -> None:
         ensure(expected <= marked and not any(p.startswith(("model/", corpus.COMPRESSED_EVIDENCE,
                                                              "data.")) for p in marked),
                "markable floor must count templates and skip exempt paths")
-        for missing in (marks.POLICY, marks.LICENSE_MAP, "tools/markguard-pin.json",
-                        "tools/markguard/__init__.py"):
+        for missing in (marks.POLICY, marks.LICENSE_MAP, markguard_pin.MANIFEST):
             ctx = _check(root, files, omit=missing)
             ensure(ctx.reporter.findings > 0, f"untracked input accepted: {missing}")
 
@@ -144,8 +142,38 @@ def _coverage() -> None:
                    f"broken or weakened licensing policy escaped detection: {changed}")
 
 
+def _pin() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-marks-pin-") as temp:
+        root = Path(temp).resolve() / "checkout"
+        root.mkdir()
+        files = _fixture(root)
+        manifest = root / markguard_pin.MANIFEST
+        record = json.loads(manifest.read_bytes())
+        source = markguard_pin.prepare(root)
+        target = root.parent / "cache" / record["revision"]
+        shutil.copytree(source, target)
+        with (patch.dict(os.environ, MARKGUARD_OFFLINE="1", MARKGUARD_CACHE=str(target.parent)),
+              patch("subprocess.run", side_effect=AssertionError("warm cache must not invoke Git"))):
+            ensure(markguard_pin.prepare(root) == target, "warm cache must work offline")
+            path = target / "markguard" / "__init__.py"
+            path.write_bytes(path.read_bytes() + b"# unexpected edit\n")
+            try:
+                markguard_pin.prepare(root)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("a changed module escaped cache verification")
+        record["files"]["__init__.py"] = "0" * 64
+        manifest.write_text(json.dumps(record), encoding="utf-8")
+        ctx = _check(root, files)
+        ensure(any(line.startswith("FAIL K-53:") for line in ctx.reporter.out),
+               "changed digest escaped K-53 after a successful import")
+
+
 def _cli() -> None:
+    markguard_pin.prepare(TOOLS.parent)
     inputs = {
+        markguard_pin.MANIFEST: (TOOLS.parent / markguard_pin.MANIFEST).read_text(encoding="utf-8"),
         marks.POLICY: (TOOLS.parent / marks.POLICY).read_text(encoding="utf-8"),
         marks.LICENSE_MAP: DECLARATION,
         "sample.ml.in": f"(* {MARK[2:]} *)",
@@ -154,6 +182,8 @@ def _cli() -> None:
         f"{corpus.COMPRESSED_EVIDENCE}example.py": "preserved bytes",
     }
     with sandbox_tree(inputs) as root, patch.object(licensing, "find_root", return_value=root):
+        # A checkout that previously tracked the package can retain ignored bytecode.
+        (root / "tools" / "markguard" / "__pycache__").mkdir(parents=True)
         for rel, wanted, expected in (
             ("sample.ml.in", "marked", LICENSE),
             ("README.md", "exempt", None),
@@ -179,10 +209,14 @@ def _cli() -> None:
             ensure(licensing.main(["explain", "README.md"]) != 0, "CLI must bind the same policy")
             for option in (["--root", "."], ["--root=."]):
                 ensure(licensing.main([*option, "check"]) == 2, "the checkout root must be fixed")
+            (root / marks.POLICY).write_text(inputs[marks.POLICY], encoding="utf-8")
+            (root / markguard_pin.MANIFEST).write_text("{}", encoding="utf-8")
+            ensure(licensing.main(["explain", "README.md"]) == 2, "CLI must reject a broken pin")
 
 
 def cases() -> list[Case]:
     return [Case("canonical-license-declaration", _license_declaration),
             Case("bounded-opening-mark-window", _opening_window),
             Case("licensing-coverage-and-pin", _coverage),
+            Case("external-markguard-verification", _pin),
             Case("licensing-command", _cli)]

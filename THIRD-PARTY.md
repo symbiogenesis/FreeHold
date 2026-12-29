@@ -26,13 +26,12 @@ Contents: [Vendored](#vendored-and-redistributed-here) · [Fetched](#fetched-at-
 
 ## Vendored, and redistributed here
 
-Each component retains its upstream license file unmodified. ArenaPlan, CheriAsm
-and MarkGuard share the identical root license text.
+Each component retains its upstream license file unmodified. ArenaPlan and CheriAsm
+share the identical root license text.
 
 | Component | Version or pin | Upstream | License | License text |
 | --- | --- | --- | --- | --- |
 | [CheriAsm Python package](tools/cheriasm/) | [Git commit and file hashes](tools/cheriasm-pin.json) | [symbiogenesis/CheriAsm](https://github.com/symbiogenesis/CheriAsm) | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
-| [MarkGuard Python package](tools/markguard/) | [Git commit and file hashes](tools/markguard-pin.json) | symbiogenesis/MarkGuard | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
 | [ArenaPlan Rocq models](tools/README.md#updating-arenaplan) | [Git commit and file hashes](tools/memory-planner/arenaplan.json) | [symbiogenesis/ArenaPlan](https://github.com/symbiogenesis/ArenaPlan) | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
 | [CycloneDX 1.5 and referenced JSON schemas](tools/cyclonedx/) | [`840bcd79`](https://github.com/CycloneDX/specification/tree/840bcd79c9a190ed51d1eda2db904abc85f78f32/schema) | OWASP Foundation | `Apache-2.0` | [LICENSE.md](tools/cyclonedx/LICENSE.md) |
 | Curated Sail model, `model/` | `8f91355e` | `riscv/sail-riscv` | `BSD-2-Clause` | [model/LICENCE](model/LICENCE) |
@@ -47,13 +46,6 @@ unchanged for offline assembly and ELF processing. Its upstream notice reads
 > CheriAsm\
 > Copyright 2026 Edward Miller\
 > Adapted from FreeHold and HoldFast.
-
-FreeHold redistributes the [MarkGuard snapshot](tools/README.md#updating-markguard)
-unchanged for offline checks of license marks and file kinds. Its upstream notice reads
-
-> MarkGuard\
-> Copyright 2026 Edward Miller\
-> Adapted from HoldFast and FreeHold.
 
 FreeHold redistributes ArenaPlan's [contract](proofs/MemoryPlannerContracts.v),
 [resource](proofs/MemoryPlannerResources.v) and [encoding](proofs/MemoryPlannerCertificates.v)
@@ -596,6 +588,16 @@ The [development tools inventory](#development-tools-contained-by-use) records t
 [rumdl](#development-tools-contained-by-use) checks Markdown table syntax. The adapter verifies the release archive and extracted executable in the managed host environment. Windows ARM64 runs the published x64 executable through Windows emulation.
 
 Lychee 0.24.2, release commit `2bba271688c1abb1503097a064e6c3bc1d1b6a9b`, supplies offline local-file and fragment checking. Its [MIT licence](https://github.com/lycheeverse/lychee/blob/2bba271688c1abb1503097a064e6c3bc1d1b6a9b/LICENSE-MIT), SHA-256 `7175e5dd1db3111bbab4e5bafcab2544780452bb6ca8f347b0187446498630d1`, and [Apache licence](https://github.com/lycheeverse/lychee/blob/2bba271688c1abb1503097a064e6c3bc1d1b6a9b/LICENSE-APACHE), SHA-256 `992df51ac0d6b07c1d7cb310dbeb60ed72b03a6a937779b273f82bdb6a757f6f`, were read on 2026-10-29. The release offers `MIT OR Apache-2.0`; its notices credit the lychee maintainers. The adapter downloads verified release archives into the managed host environment and extracts only the hash-bound executable. Windows ARM64 uses the published x64 executable through Windows emulation. No Lychee source, archive or executable is redistributed here; this development check supplies no platform proof assumption.
+
+### MarkGuard
+
+FreeHold uses [MarkGuard](https://github.com/symbiogenesis/MarkGuard) to check
+license marks and file kinds on the host. The [pin](tools/markguard.json)
+records the reviewed commit and package hashes. The [loader](tools/vos/markguard_pin.py)
+verifies the package outside the checkout. FreeHold does not redistribute it.
+MarkGuard uses the Apache-2.0 license. Its notice credits Edward Miller,
+copyright 2026, and identifies HoldFast and FreeHold as the original projects.
+[Update procedure](tools/README.md#updating-markguard)
 
 ### Optional REUSE audit
 

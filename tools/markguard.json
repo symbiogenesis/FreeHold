@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/symbiogenesis/MarkGuard",
-  "revision": "9ce4fb9eff5a8210bf69c4dad9b2d5df28f167fd",
+  "revision": "7d4d628e4f6936a4fce71de530641ed00f7042f3",
   "files": {
     "__init__.py": "b18be600d7cca4e12cb5aea3aa7ae9ca65925e0251530b93eb8947129e03a246",
-    "__main__.py": "5a174b1da63f22bcedfdb86197fd0d88a5b1199343a9e85962cdc1064b4084d9",
+    "__main__.py": "0cf3e53fad6a92eaa755b09a0b727d944d2f6b49802f1fa7481b21e218bf0f61",
     "audit.py": "7a5b9adfcd4914c6224c92cdecb32dda38f7f0882b5f3cc8b7a9c6cd72aced29",
     "distribution.py": "d539b371ccba1341e40b13351ba123c592891085ad32f4067eb39be43a26b2e9",
     "manifest.py": "03759351d43c3fdc5a5eca517796cc417e04d2747772d44ff8424a94dff1b8a7",
