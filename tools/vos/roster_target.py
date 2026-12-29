@@ -315,7 +315,7 @@ def run(root: Path, lane: Path, build: Path, compiler: Path, output: str, *,
         executable = _inventory(blob, sections, entries, probe.tohost)
         copy_entry = member.details["entry"]
         copy_bytes = next(s.data for s in image.read_fixed_loads(blob).segments if s.address == copy_entry)
-        structural = tal_copy_checker.check_installed_bytes(
+        structural = tal_copy_checker.check_member(
             copy_bytes, copy_entry, {"_start": copy_entry, **member.details["public_abi_addresses"]})
         print(f"Capturing {len(entries)} first entries from {len(blob):,} ELF bytes", flush=True)
         observed = _execute(work, simulator, profile_bytes, blob, payload, executable, entries,

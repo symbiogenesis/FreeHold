@@ -3,19 +3,23 @@
 
 Supplies the first-member instruction-population census and concrete structural CFG
 checks requested by [the production admission contract](../../docs/implementation/contracts/production-admission.md#first-case-eligibility-and-consumer-disposition)
-for `R-18-018(b)`. Decodes raw executable bytes directly via [encoding_sites.py](encoding_sites.py)
-without trusting assembler text. Keeps `production_admission: false` and
+for `R-18-018(b)`. Checks the producer's [encoding sites](encoding_sites.py) against the
+[independent reader](tal_copy_certificate.py#verify). Keeps `production_admission: false` and
 `tal_metatheory_proved: false` until the full pinned TAL judgment and soundness theorem land.
 """
 
 from collections import Counter, deque
 from collections.abc import Mapping
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Final
 
-from vos import composition_copy_member, dialect, encoding_sites
+from vos import composition_copy_activation as activation
+from vos import composition_copy_member, copy_envelope, dialect, encoding_sites, tal_copy_stack
+from vos import tal_copy_certificate as cert
 from vos.receipts import digest_bytes
+from vos.tal_copy_certificate import ABI_CALL_RETURN_REGS, ABI_ENTRY_INIT_REGS
 
 SCOPE: Final = "structural-tal-copy-preflight"
 
@@ -52,13 +56,6 @@ CAPABILITY_OPS: Final = frozenset({
     "candperm", "cmove", "csealentry", "ccleartag", "cjal", "cjalr", "lc", "sc",
     "clc", "csc", "csub", "ctestsubset", "cseqx", "csetequalexact",
     "croundrepresentablelength", "crepresentablealignmentmask", "cspecialrw",
-})
-
-ABI_ENTRY_INIT_REGS: Final = frozenset({
-    0, 1, 2, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
-})
-ABI_CALL_RETURN_REGS: Final = frozenset({
-    0, 1, 2, 8, 9, 10, 11, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
 })
 
 
@@ -130,12 +127,73 @@ def _successors(pc: int, name: str, operands: tuple[int, ...]) -> tuple[int, ...
     return (nxt,)
 
 
+def _certificate(
+    text: bytes, base: int, entries: Mapping[str, int], sites: dict[int, encoding_sites.Instruction],
+) -> cert.Certificate:
+    """Propose one set of entry facts across all exports and private routines."""
+    roots = set(entries.values())
+    roots.update(pc for pc, (op, args) in sites.items() if op == "cmove" and args[1] == 2)
+    heads = roots | {base, base + len(text)}
+    kinds: dict[int, str] = {}
+    edges: dict[int, tuple[int, ...]] = {}
+    writes: dict[int, frozenset[int]] = {}
+    for pc, (op, args) in sites.items():
+        writes[pc] = _classify_reg_use(op, args).writes
+        targets = _successors(pc, op, args)
+        if any(addr not in sites for addr in targets):
+            raise TalCheckError(f"{pc:#x}: transfer escapes installed text")
+        edges[pc] = targets
+        if op in BRANCH_OPS:
+            kinds[pc] = "branch"
+        elif op in JUMP_OPS:
+            kinds[pc] = "call" if args[0] else "jump"
+        elif op in INDIRECT_JUMP_OPS:
+            kinds[pc] = "return"
+        elif op == "ebreak":
+            kinds[pc] = "guard"
+            heads.add(pc)
+        else:
+            continue
+        heads.update(targets)
+        heads.add(pc + 4)
+
+    if not roots <= sites.keys():
+        raise TalCheckError("copy entry lies outside the instruction population")
+    incoming = dict.fromkeys(roots, ABI_ENTRY_INIT_REGS)
+    pending = deque(roots)
+    while pending:
+        pc = pending.popleft()
+        after = incoming[pc] | writes[pc]
+        for index, target in enumerate(edges[pc]):
+            live = after
+            if kinds.get(pc) == "call" and index == 1:
+                live = live & ABI_CALL_RETURN_REGS
+            meet = incoming.get(target, live) & live
+            if incoming.get(target) != meet:
+                incoming[target] = meet
+                pending.append(target)
+
+    blocks: list[cert.Block] = []
+    for start, end in pairwise(sorted(heads)):
+        last = end - 4
+        before = incoming.get(start, frozenset({0}))
+        after = incoming.get(last, before) | writes[last]
+        blocks.append(cert.Block(start, end, before, after, kinds.get(last, "next"), edges[last]))
+    return cert.Certificate(base, digest_bytes(text), tuple(sorted(entries.items())), tuple(blocks))
+
+
+def produce(text: bytes, base: int, entries: Mapping[str, int]) -> cert.Certificate:
+    """Generate offline structural evidence. Call the independent reader to check it."""
+    return _certificate(text, base, entries, encoding_sites.inspect_text(text, base, {}))
+
+
 def check_installed_bytes(
     text: bytes,
     base: int,
     entries: Mapping[str, int],
     *,
     allow_unreachable_ebreak: bool = True,
+    stack_bytes: int | None = None,
 ) -> dict[str, Any]:
     """Independently decode raw installed bytes and verify structural CHERI-TAL invariants."""
     if not text or len(text) % 4 != 0 or base % 4 != 0:
@@ -248,6 +306,17 @@ def check_installed_bytes(
             "dataflow_iterations": iterations,
         }
 
+    # Preserve the retained per-entry measurements. The certificate additionally
+    # covers the private routines and joins shared by distinct public entries.
+    try:
+        checked = cert.verify(text, base, entries, _certificate(text, base, entries, sites))
+        if stack_bytes is not None:
+            tal_copy_stack.check(checked, dict(entries), stack_bytes)
+    except ValueError as error:
+        raise TalCheckError(f"copy certificate: {error}") from error
+    for pc, word in checked.items():
+        if sites[pc] != (word.op, word.args):
+            raise TalCheckError(f"{pc:#x}: producer and independent copy decoder disagree")
     mnemonic_counts = Counter(name for name, _ in sites.values())
     reachable_counts = Counter(sites[pc][0] for pc in reachable)
     return {
@@ -272,6 +341,14 @@ def check_installed_bytes(
     }
 
 
+def check_member(text: bytes, base: int, entries: Mapping[str, int]) -> dict[str, Any]:
+    """Require the complete roster ABI and the protected caller's stack convention."""
+    if (entries.keys() != {"_start", *copy_envelope.PUBLIC_ENTRIES}
+            or entries["_start"] != base or len(set(entries.values())) != len(entries)):
+        raise TalCheckError("copy member requires distinct exports and its entry prefix")
+    return check_installed_bytes(text, base, entries, stack_bytes=activation._STACK_BYTES)
+
+
 def check_copy_service(root: Path, placement: str = "lower") -> dict[str, Any]:
     """Recover the qualified standalone copy-service bytes and run the structural TAL check."""
     inputs: dict[Path, bytes] = {}
@@ -280,7 +357,7 @@ def check_copy_service(root: Path, placement: str = "lower") -> dict[str, Any]:
     entry = int(member.details["entry"])
     public = {name: int(addr) for name, addr in member.details["public_abi_addresses"].items()}
     entries = {"_start": entry, **public}
-    result = check_installed_bytes(member.text, entry, entries)
+    result = check_member(member.text, entry, entries)
     result["member"] = "copy-service"
     result["placement"] = placement
     return result
