@@ -670,7 +670,8 @@ def _fanout_never_runs_the_route() -> None:
 
     package = Path(fanout_ci.__file__).resolve().parents[1]
     modules = {path.relative_to(package).as_posix(): path for path in (package / "vos").rglob("*fanout*.py")}
-    modules["gitfanout_bootstrap.py"] = package / "gitfanout_bootstrap.py"
+    for name in ("gitfanout_bootstrap.py", "vos/git_source.py"):
+        modules[name] = package / name
     modules.update(gitfanout_sources())
     named = set(modules)
     ensure({"vos/fanout_ci.py", "vos/fanout_retire.py", "vos/cli/fanout.py",

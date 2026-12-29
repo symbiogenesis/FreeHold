@@ -1467,13 +1467,16 @@ integrates batches and retires lanes. FreeHold supplies the
 and [guest output policy](vos/fanout_retire.py).
 
 The [pin](gitfanout-pin.json) records a full Git commit and the SHA-256 of
-each Python module. On first use, `worktree`, `compiler-build`, `test` and
-`typecheck` [prepare the package](gitfanout_bootstrap.py#prepare) under
-`out/gitfanout/<commit>/`. The runner reads committed objects from a sibling
-GitFanout checkout or fetches the pinned commit from GitHub if unavailable.
-Set `GITFANOUT_REPO` to select another local clone or `GITFANOUT_OFFLINE=1`
-to forbid fetching. Subsequent runs verify the cache offline and refuse
-missing, extra or altered modules. Windows and WSL share the verified source.
+each Python module. The [launcher](gitfanout_bootstrap.py#prepare) checks
+the digest of GitFanout's standalone loader before running it. That loader
+prepares and verifies the package under `out/gitfanout/<commit>/`. Windows
+and WSL share this cache. Each run checks it offline and refuses missing,
+extra or altered modules.
+
+On first use, `worktree`, `compiler-build`, `test` and `typecheck` use committed
+objects from a sibling GitFanout checkout or fetch the pinned commit from
+GitHub if unavailable. Set `GITFANOUT_REPO` to select another local clone or
+`GITFANOUT_OFFLINE=1` to forbid fetching.
 
 `fanout` and its preparation checks always keep GitFanout offline.
 Before integrating a pin change, make the new commit available locally.

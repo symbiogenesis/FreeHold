@@ -2,9 +2,7 @@
 """Load the reviewed MarkGuard commit from an external, verified cache."""
 
 import hashlib
-import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -12,33 +10,14 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
-from vos.jsonutil import unique_object
+from vos.git_source import git, read_pin, repository
 
 MANIFEST = "tools/markguard.json"
 REPOSITORY = "https://github.com/symbiogenesis/MarkGuard"
 
 
 def _read(root: Path) -> tuple[str, dict[str, str]]:
-    path = root / MANIFEST
-    if path.is_symlink() or path.parent.is_symlink() or path.parent.is_junction():
-        raise ValueError(f"redirected MarkGuard pin: {path}")
-    pin = json.loads(path.read_bytes(), object_pairs_hook=unique_object)
-    if (not isinstance(pin, dict) or pin.keys() != {"repository", "revision", "files"}
-            or pin["repository"] != REPOSITORY):
-        raise ValueError(f"invalid MarkGuard pin: {path}")
-    revision, files = pin["revision"], pin["files"]
-    if not isinstance(revision, str) or not re.fullmatch("[0-9a-f]{40}", revision):
-        raise ValueError("expected a full MarkGuard commit ID")
-    if not isinstance(files, dict) or not {"__init__.py", "__main__.py", "pin.py"} <= files.keys():
-        raise ValueError(f"incomplete MarkGuard manifest: {path}")
-    hashes: dict[str, str] = {}
-    for name, value in files.items():
-        if (not isinstance(name, str) or not re.fullmatch(r"[a-z_][a-z_0-9]*\.py", name)
-                or re.fullmatch(r"(?:con|aux|prn|nul|(?:com|lpt)[1-9])\.py", name)
-                or not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value)):
-            raise ValueError(f"invalid MarkGuard file or digest in {path}")
-        hashes[name] = value
-    return revision, hashes
+    return read_pin(root / MANIFEST, REPOSITORY, {"__init__.py", "__main__.py", "pin.py"})
 
 
 def _verify(directory: Path, files: dict[str, str]) -> None:
@@ -61,26 +40,8 @@ def _verify(directory: Path, files: dict[str, str]) -> None:
 
 
 def _archive(scratch: Path, revision: str) -> bytes:
-    # Git hooks may select a different checkout or object database.
-    env = os.environ.copy()
-    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_NAMESPACE",
-                "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"):
-        env.pop(key, None)
-    env.update(GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0")
-
-    def git(*args: str) -> bytes:
-        return subprocess.run(["git", "--no-replace-objects", *args], check=True, env=env,
-                              capture_output=True, timeout=90).stdout
-
     try:
-        if configured := env.get("MARKGUARD_REPO", ""):
-            repo = Path(configured)
-        else:
-            if env.get("MARKGUARD_OFFLINE") == "1":
-                raise ValueError("missing MarkGuard cache, set MARKGUARD_REPO to a local checkout")
-            repo = scratch / "git"
-            git("init", "--bare", str(repo))
-            git("-C", str(repo), "fetch", "--depth=1", "--no-tags", REPOSITORY, revision)
+        repo = repository(REPOSITORY, revision, scratch)
         if git("-C", str(repo), "cat-file", "-t", revision).strip() != b"commit":
             raise ValueError("the MarkGuard pin must name a commit")
         return git("-C", str(repo), "-c", "core.autocrlf=false", "archive", "--format=zip",

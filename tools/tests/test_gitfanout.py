@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import gitfanout
+from gitfanout import bootstrap
 
 import gitfanout_bootstrap as pin
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
@@ -22,8 +23,9 @@ def gitfanout_sources() -> dict[str, Path]:
 
 def _identity() -> None:
     root = TOOLS.parent
-    revision, files = pin.read(root)
-    pin.verify(root)
+    revision, files = bootstrap.read(root)
+    bootstrap.verify(root)
+    ensure(pin.read(root) == (revision, files), "lookup differs from the verified pin")
     package = root / "out" / "gitfanout" / revision / "gitfanout"
     ensure(gitfanout_sources() == {f"gitfanout/{name}": package / name for name in files},
            "the imported package must come from the verified checkout cache")
@@ -42,7 +44,7 @@ def _prepare() -> None:
     sources = {f"src/{name}": path.read_text(encoding="utf-8") for name, path in gitfanout_sources().items()}
     with sandbox_tree(sources) as repo, tempfile.TemporaryDirectory() as directory:
         revision = _commit(repo)
-        (repo / "src/gitfanout/manager.py").write_bytes(b"uncommitted edits")
+        (repo / "src/gitfanout/bootstrap.py").write_bytes(b"uncommitted edits")
         root = Path(directory).resolve() / "consumer"
         manifest = root / "tools/gitfanout-pin.json"
         manifest.parent.mkdir(parents=True)
@@ -51,14 +53,20 @@ def _prepare() -> None:
         manifest.write_text(json.dumps(record), encoding="utf-8")
         with patch.dict(os.environ, GITFANOUT_REPO="", GITFANOUT_OFFLINE="1"):
             _refused(root)
-            directory_path = pin.prepare(root, repo)
-            with patch.object(pin.subprocess, "run", side_effect=AssertionError("offline cache invoked Git")):
+            with patch.dict(os.environ, GITFANOUT_REPO=str(repo), GIT_DIR=str(root / ".git")):
+                directory_path = pin.prepare(root)
+            with patch("subprocess.run", side_effect=AssertionError("offline cache invoked Git")):
                 ensure(pin.prepare(root) == directory_path, "cache must work without any repository")
                 package = directory_path / "gitfanout"
                 extra = package / "extra.py"
                 extra.write_bytes(b"")
                 _refused(root)
                 extra.unlink()
+                (package / "bootstrap.py").unlink()
+                _refused(root)
+                (package / "bootstrap.py").write_bytes(b"raise AssertionError('ran unverified loader')")
+                _refused(root)
+                (package / "bootstrap.py").write_bytes(sources["src/gitfanout/bootstrap.py"].encode())
                 (package / "manager.py").write_bytes(b"drift")
                 _refused(root)
                 record["revision"] = "main"
