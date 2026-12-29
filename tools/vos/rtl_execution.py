@@ -703,6 +703,71 @@ def _check_memory(program: Program, capture: Capture) -> None:
             raise capability_observer.LoadMismatchError(order, "register delivery")
 
 
+def _stop_prefix(program: Program, mode: str) -> tuple[list[str], str, list[str]]:
+    """The first buffered store or first handler entry ends the matched Sail prefix."""
+    if mode not in ("late", "nested"):
+        raise ValueError("unknown scalar stop control")
+    groups = list(trace.instruction_groups(program.golden))
+    prefix: list[str] = []
+    for current, successor in pairwise(groups):
+        prefix.extend(current)
+        pc = successor[0].split()[1]
+        if mode == "late" and len(current) == 2 and current[1].startswith("W "):
+            _, address, width, tag, _ = current[1].split()
+            if (width, tag) != ("8", "1") or int(address, 16) == program.tohost:
+                raise ValueError("expected a tagged SRAM store")
+            return prefix, pc, [current[1], f"STOP LATE {address}"]
+        if mode == "nested" and current[-1] == "T 0 28":
+            return prefix, pc, []
+    raise ValueError(f"missing {mode} boundary")
+
+
+def _check_stop(prefix: list[str], successor: str, expected: list[str], log: str, wire: bytes) -> None:
+    """Check the complete pre-stop frame, final successor and physical transfer disposition."""
+    events = [row for row in log.upper().splitlines() if not row.startswith(("F ", "REPLAY ", "- "))]
+    if events != expected:
+        raise ValueError(f"unexpected stop events: {events}")
+    frame = rtltrace.decode_v2(wire)
+    if frame.hart != 0 or frame.records != prefix:
+        raise ValueError("unexpected retirement before fail-stop")
+    headers = [row.split() for row in wire.decode("ascii").splitlines() if row.startswith("P ")]
+    if headers[-1][3] != successor:
+        raise ValueError("wrong successor at fail-stop")
+
+
+def _stop_control(binary: Path, output: Path, program: Program, mode: str, *,
+                  source: str = "", word: str = "") -> dict[str, object]:
+    prefix, pc, expected = _stop_prefix(program, mode)
+    case = output / f"{program.name}-{mode}{word}"
+    case.mkdir()
+    args = [str(binary), f"+{mode}"]
+    if mode == "nested":
+        # Replace only the first handler instruction by a faulting word
+        # already witnessed on the live, non-nested Sail path.
+        marker = "handler:\n        csrr    t4, mstatus\n"
+        if source.count(marker) != 1:
+            raise ValueError("missing trap handler entry")
+        variant = source.replace(marker, f"handler:\n        .word   0x{word}\n")
+        changed = asm.Assembler(variant, "nested.s")
+        sections, symbols, entry = changed.assemble()
+        if symbols["handler"][1] != int(pc, 16):
+            raise ValueError("nested control moved the trap vector")
+        program = replace(program, elf=image.elf_bytes(sections, symbols, entry))
+        expected = [f"STOP NESTED {pc} {int(word, 16):016X}"]
+        args.append("+traps")
+    _install(program, case)
+    done = subprocess.run(args, cwd=case, capture_output=True, text=True, check=False, timeout=30)
+    log = done.stdout + done.stderr
+    (case / "check.log").write_text(log, encoding="utf-8")
+    if done.returncode:
+        raise ValueError(f"{case.name} simulation failed:\n{log}")
+    wire = (case / "rtl.frame").read_bytes()
+    _check_stop(prefix, pc, expected, log, wire)
+    return {"elf_sha256": receipts.digest_bytes(program.elf), "frame_sha256": receipts.digest_bytes(wire),
+            "frame": wire.decode("ascii").splitlines(), "stop": expected[-1],
+            "bus": [line for line in log.splitlines() if not line.startswith("- ")]}
+
+
 def _device_controls(binary: Path, output: Path, program: Program) -> dict[str, str]:
     """Exercise the live pipeline at the first mapped store in the reference."""
     events = _expected_transfers(program, False)
@@ -736,6 +801,7 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
     output = Path(tempfile.mkdtemp(prefix="execution-", dir=work))
     print(f"Scalar execution under {output}")
     results: dict[str, object] = {}
+    stops: dict[str, object] = {}
 
     def record(name: str, program: Program, capture: Capture, diagnosis: str) -> None:
         results[name] = {
@@ -753,6 +819,9 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
 
     for name in ("tagged", "filtered", "adjacent"):
         program = _program(root, name)
+        if name == "tagged":
+            stops["late"] = _stop_control(binary, output, program, "late")
+            print("PASS fail-stop: denied retired capability store")
         for route in ("bank", "forwarded"):
             label = f"{name}-{route}"
             forwarded = route == "forwarded"
@@ -813,6 +882,13 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
             _check_traps(program, capture)
             record(program.name, program, capture, "matched")
             print(f"PASS traps: {len(program.golden)} records")
+            words = [group[0].split()[2] for group in trace.instruction_groups(program.golden)
+                     if group[-1] == "T 0 2"]
+            if len(set(words)) != 2:
+                raise ValueError("missing distinct illegal CSR and instruction controls")
+            for word in words:
+                stops[f"nested-{word}"] = _stop_control(binary, output, program, "nested", source=source, word=word)
+                print(f"PASS nested trap {word}: first trap preserved, core stopped")
             authority = _authority_source(source)
             (output / "authority.s").write_text(authority, encoding="utf-8")
             program = _sail(lane, output, "authority", asm.Assembler(authority, "authority.s"))
@@ -871,5 +947,5 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
         "schema": "vos.scalar-execution/1", "simulator_sha256": simulator, "binary_sha256": binary_hash,
         "reference": _CAPTURE, "report_sha256": receipts.digest(root / _CAPTURE / "report.json"),
         "runs": results, "model_comparison": model_comparison, "prediction_scan": scan,
-        "store_controls": store_controls, "device_inputs": device_inputs,
+        "store_controls": store_controls, "device_inputs": device_inputs, "fail_stop": stops,
     }

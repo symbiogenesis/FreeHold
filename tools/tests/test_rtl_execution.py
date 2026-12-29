@@ -305,12 +305,45 @@ def _authority_replay() -> None:
         raise AssertionError(f"changed trap authority accepted: {before!r}")
 
 
+def _fail_stop() -> None:
+    tagged = execution._program(TOOLS.parent, "tagged")
+    source = execution._trap_source((TOOLS.parent / "corpus/cap-trap.s").read_text(encoding="utf-8"))
+    traps, _, _ = _replay("traps", source)
+    for program, mode in ((tagged, "late"), (traps, "nested")):
+        prefix, pc, expected = execution._stop_prefix(program, mode)
+        if mode == "nested":
+            ensure(prefix[-1] == "T 0 28" and not expected, "wrong first trap")
+            expected = [f"STOP NESTED {pc} 0000000000100290"]
+        else:
+            ensure(expected[0] == prefix[-1] and expected[0].startswith("W "), "missing buffered write")
+        log = "\n".join(expected)
+        wire = rtltrace.carry_normalized_v2(prefix)
+        # The transport helper repeats the last PC when input ends.
+        lines = wire.decode("ascii").splitlines()
+        last = max(i for i, line in enumerate(lines) if line.startswith("P "))
+        fields = lines[last].split()
+        fields[3] = pc
+        lines[last] = " ".join(fields)
+        fixed = ("\n".join(lines) + "\n").encode("ascii")
+        execution._check_stop(prefix, pc, expected, log, fixed)
+        for events, frame in ((log, wire), (log, rtltrace.carry_normalized_v2(program.golden)),
+                              (log, fixed.replace(b" 0000000000000000\n", b" 0000000000000001\n", 1)),
+                              ("", fixed), (log + "\nB 0000000080008010", fixed),
+                              (log.replace("STOP", "FAULT"), fixed)):
+            try:
+                execution._check_stop(prefix, pc, expected, events, frame)
+            except ValueError:
+                continue
+            raise AssertionError(f"{mode} control accepted altered stop evidence")
+
+
 def cases() -> list[Case]:
     return [Case("observed-bus-and-load-controls", _observations),
             Case("static-prediction-displacements", _displacements),
             Case("static-prediction-replay", _prediction_replay),
             Case("synchronous-trap-replay", _trap_replay),
             Case("machine-trap-capability-replay", _authority_replay),
+            Case("late-store-and-nested-fail-stop", _fail_stop),
             Case("device-access-faults", _access_faults),
             Case("scheduled-issue-grants", _scheduled_grants),
             Case("live-device-paths-and-effects", _device_effects),

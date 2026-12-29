@@ -475,9 +475,8 @@ faults use the original address for `mtval`.
 The adapter checks the pending store's request, address, size, lanes,
 data and tag again on the response. A changed store, wrong response ID,
 missing final read beat or unexpected exclusive response stops the data
-path until reset. A failure after buffered retirement also stops the
-adapter. The core cannot assign that error to the current instruction.
-Production containment of such failures remains open.
+path until reset. The [scalar fail-stop](#scalar-fail-stop) also halts
+commit on a failed buffered-store response.
 
 The [access program](../../tools/vos/rtl_execution.py#_access_fault_source)
 reads the UART transmit register, writes the status register and issues
@@ -498,14 +497,45 @@ early retirement control failed as required. The successful device,
 scheduled memory, synchronous trap and tag comparisons also passed.
 [Live scalar data fault comparison](../implementation/retained-evidence/r1b-faults-20261228/manifest.json), SHA256 `11b22645e68dc5bb8470ed20577a675905045b15d4fb91de9a82c02c0be7267b`.
 
+### Scalar fail-stop
+
+The [fault guard](../../rtl/vos_scalar_fault_guard.sv) drives `fail_stop_o`
+on the staged flat core. A failed AXI reply to a retired SRAM store
+inhibits commit on the response edge. The adapter uses the latched
+address and size for this decision. A wrong ID, missing last read beat
+or exclusive response also stops the core, including on a discarded
+fetch. A changed pending store latches a failure at the reply edge.
+The adapter honors backpressure on a fetch already offered to AXI and
+discards its result after a stop.
+
+A successful trap entry sets one private bit. A retiring `mret` clears
+it. A second synchronous fault while the bit is set raises the same
+stop output and suppresses the second trap before vectoring or saving
+state. The latch holds until reset. [Nested trap rule](../spec.md#r-15-073c)
+
+The [live bench](../../tools/cheri-equiv/vos_scalar_core_tb.sv) denies
+the first tagged SRAM store after retirement. Require a slave error,
+no FIFO insertion, unchanged SRAM data and tag, and no grant or
+attribution of that failure to another instruction. With `--traps`,
+the [driver](../../tools/vos/rtl_execution.py#_stop_control) substitutes
+the two illegal words from the trap workload in turn at the first
+handler instruction. Check the first trap's saved capability, status,
+cause, value, vector and scratch capability across the second fault.
+Each stop must retain the integer and capability registers and suppress
+retirement and visible writes for a complete service period. Check
+the terminal frame against the corresponding prefix of the successful
+Sail execution, including the final successor. Reset must release the latch.
+These controls end at the core output. They do not establish watchdog
+delivery, die-wide containment of in-flight transactions or recovery.
+
 ## What stays owed at the boundary
 
 The [staged core](scalar-width-transform-contract.md#acceptance-evidence)
 uses the cursor for boot, commit, exception return, trap vector and data
-addresses. Cover interrupt delivery, nested trap containment, the remaining
+addresses. Cover interrupt delivery, die-wide fault containment, the remaining
 CSRs and instructions, and static prediction under encoded fetch. Bind composition
 authority, encoded fetch, the production scheduler in both classes and
-late store failure handling. Cover the
+the core fail-stop output to the watchdog. Cover the
 remaining `cloadtags` and `cbo.zero` phase of the full program.
 R1c-ii and the fabric own the AXI tag plane.
 Whole-SoC elaboration needs these connections.

@@ -1291,7 +1291,7 @@
     {
       "path": "core/cva6.sv",
       "source_sha256": "ef0401dbbd06fc459445b6093dd8b900036bd79863d54c1175bed03dc3dfe14e",
-      "output_sha256": "0798f7c092b9cf2eb8c6b9ea967b7729a899104634f6ae75d68f8136f0197893",
+      "output_sha256": "de874bcb195dcf8367c3381c0138cb53ce1d0b56464f46bc9235d17a7112a6ca",
       "edits": [
         {
           "old": "      logic                             clr_elevate;\n      logic                             clr_cap_level;\n",
@@ -1386,6 +1386,41 @@
         {
           "old": "dcache_req_ports_cache_ex[2]  = dcache_req_from_cache[3];",
           "new": "dcache_req_ports_cache_ex[2]  = core_response(dcache_req_from_cache[3]);",
+          "count": 1
+        },
+        {
+          "old": "    input logic time_irq_i,\n",
+          "new": "    input logic time_irq_i,\n    `ifdef VOS_FLAT_PORT\n    output logic fail_stop_o,\n    `endif\n",
+          "count": 1
+        },
+        {
+          "old": "  logic halt_ctrl;\n",
+          "new": "  logic halt_ctrl;\n  logic fault_halt;\n  `ifdef VOS_FLAT_PORT\n  logic memory_failure, stopped, take_trap;\n  exception_t pending_trap;\n  `else\n  assign fault_halt = 1'b0;\n  `endif\n",
+          "count": 1
+        },
+        {
+          "old": "      .halt_i(halt_ctrl),",
+          "new": "      .halt_i(halt_ctrl || fault_halt),",
+          "count": 1
+        },
+        {
+          "old": "      .halt_i                (halt_ctrl),",
+          "new": "      .halt_i                (halt_ctrl || fault_halt),",
+          "count": 1
+        },
+        {
+          "old": "      .exception_o           (ex_commit),",
+          "new": "      `ifdef VOS_FLAT_PORT\n      .exception_o           (pending_trap),\n      `else\n      .exception_o           (ex_commit),\n      `endif",
+          "count": 1
+        },
+        {
+          "old": "  assign commit_ack = commit_macro_ack & ~commit_drop_id_commit;\n",
+          "new": "  assign commit_ack = commit_macro_ack & ~commit_drop_id_commit;\n\n  `ifdef VOS_FLAT_PORT\n  vos_scalar_fault_guard i_fault_guard (\n      .clk_i, .rst_ni, .memory_failure_i(memory_failure),\n      .trap_i(pending_trap.valid), .interrupt_i(pending_trap.cause[CVA6Cfg.XLEN-1]),\n      .mret_i(eret && commit_ack[0]), .take_trap_o(take_trap),\n      .halt_o(fault_halt), .stopped_o(stopped), .fail_stop_o\n  );\n  assign ex_commit = take_trap ? pending_trap : '0;\n  `endif\n",
+          "count": 1
+        },
+        {
+          "old": "        .wbuffer_not_ni_o  (dcache_commit_wbuffer_not_ni),",
+          "new": "        .wbuffer_not_ni_o  (dcache_commit_wbuffer_not_ni),\n        `ifdef VOS_FLAT_PORT\n        .stopped_i         (stopped),\n        .memory_failure_o  (memory_failure),\n        `endif",
           "count": 1
         }
       ]
