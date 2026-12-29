@@ -341,10 +341,10 @@ def render(root: Path) -> str:
         lines += ["", f"Canonical parsed fixture SHA-256: `{shape['fixture_sha256']}`.", "",
                   f"Sorted reference payload SHA-256: `{shape['sorted_payload_sha256']}`.", "",
                   "| Bound input or implementation | SHA-256 |", "| --- | --- |"]
-        for name, digest in shape["sources_sha256"].items():
+        for name, source_digest in shape["sources_sha256"].items():
             # The pin is tracked, but its verified files exist only in prepared checkouts.
             source = f"`{name}`" if name.startswith("tools/cheriasm/") else _link(name)
-            lines.append(f"| {source} | `{digest}` |")
+            lines.append(f"| {source} | `{source_digest}` |")
         lines += ["", "Before adopting a compact dictionary, name a real consumer, record its table shapes "
                   "and access trace or justified query distribution, compare sorted arrays and generated "
                   "perfect hashing, and declare finite byte/work thresholds. Construction and any randomized "
