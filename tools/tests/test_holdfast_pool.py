@@ -38,7 +38,7 @@ def _reports(*, extended: bool = False) -> list[dict[str, Any]]:
     return [{
         "name": name, "module_name": "BoundedPoolTrace_" + name, "accepted": True,
         "expected_accepted": code is None, "observed_accepted": code is None,
-        "refusal_reason": code, "errors": [f"{name}: {reason}"] if code else [],
+        "refusal_reason": code, "errors": [f"{name}: {reason}"] if code is not None else [],
         "unchanged_inputs": True, "rocq_verified": True, "owned_bytes": [7, 8, 9],
         "memory": {"peak_bytes": usage(6, 32, 16), "final_bytes": final, "owned_capacity_bytes": 3,
                    "pool_backing_bytes": 32, "metadata_bytes": 176, "reservation_bytes": 211, "budget_bytes": 211},

@@ -221,16 +221,19 @@ def _copy_origins(source: bytes, ring: bytes, links: Origins) -> Origins:
         start = locate(name, [*head, f"{value}{kind}", ";"])
         origins[name] = list(tokens[start + len(head)].span())
 
-    head = "public u32 SlotIndex ( u32 index ) ~> none ensures result < CAPACITY { let raw =".split()
+    head = ["public", "u32", "SlotIndex", "(", "u32", "index", ")", "~>", "none",
+            "ensures", "result", "<", "CAPACITY", "{", "let", "raw", "="]
     mask = ["index", "&", f"{capacity - 1}u32"]
-    tail = "; if ( raw < CAPACITY ) { return raw ; } return 0u32 ; }".split()
+    tail = [";", "if", "(", "raw", "<", "CAPACITY", ")", "{", "return", "raw", ";", "}", "return", "0u32", ";", "}"]
     begin = locate("SlotIndex", head + mask + tail) + len(head)
     origins["SlotIndex"] = [tokens[begin].start(), tokens[begin + len(mask) - 1].end()]
 
     # Equal limits need distinct bindings even if a reordering would preserve every number.
-    table = "public definition usize SpecPayloadLimit ( u32 op ) =>".split()
-    body = ("public usize PayloadLimit ( u32 op ) ~> none ensures result <= MAX_PAYLOAD "
-            "ensures result == SpecPayloadLimit ( op ) {").split()
+    table: list[str] = ["public", "definition", "usize", "SpecPayloadLimit", "(", "u32", "op", ")", "=>"]
+    body: list[str] = [
+        "public", "usize", "PayloadLimit", "(", "u32", "op", ")", "~>", "none",
+        "ensures", "result", "<=", "MAX_PAYLOAD", "ensures", "result", "==", "SpecPayloadLimit", "(", "op", ")", "{",
+    ]
     for i, op in enumerate(operations):
         condition = ["if", "(", "op", "==", f"{i}u32", ")"]
         limit = "LIMIT_" + op["name"].upper()

@@ -402,7 +402,7 @@ class _Entry:
         """Check the first outgoing PC, exact refusal edge and both sentries."""
         call = self.call
         branch = None
-        for count in range(1, _DISPATCH_BOUND + 1):
+        for step in range(1, _DISPATCH_BOUND + 1):
             pc = machine.pc
             op, args = self.site[pc] if pc in self.site else guard[pc - call.guard]
             if op in _WIDTH or op == "cspecialrw":
@@ -411,6 +411,7 @@ class _Entry:
             if machine.pc == call.refusal:
                 branch = pc - call.guard
             if machine.pc in (self.raw, call.resume):
+                count = step
                 break
         else:
             raise ValueError("packet guard exceeded the sentry step bound")
