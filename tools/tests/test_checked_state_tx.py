@@ -260,8 +260,27 @@ def _restaging_invalidates_handles() -> None:
         ensure(anchor.reboot_recover() == record, "restaging altered committed generation")
 
 
+def _ordinary_slot_required() -> None:
+    with tempfile.TemporaryDirectory(prefix="checked-path-") as tmp:
+        root = Path(tmp)
+        slots = CheckedSlots(root, b"host-test-boot-key", _Boot())
+        first = slots.initialize(b"initial", b"boot")
+        live = root / "checked-a"
+        spare = root / "checked-b"
+        live.rename(spare)
+        try:
+            live.symlink_to(spare)
+        except OSError as error:
+            if getattr(error, "winerror", None) != 1314:
+                raise
+            # Windows hosts without link creation rights still exercise a non-file.
+            live.mkdir()
+        pa_fixtures._refused(lambda: slots.restore(first), "ordinary file")
+
+
 def cases() -> list[Case]:
     return [
+        Case("checked_state_tx_ordinary_live_slot", _ordinary_slot_required),
         Case("checked_state_tx_disk_reopen_and_publication_cuts", _persistent_publication),
         Case("checked_state_tx_restage_and_refusal", _restaging_invalidates_handles),
         Case("checked_state_tx_lifecycle_and_refusals", _lifecycle_reuse_and_refusals),

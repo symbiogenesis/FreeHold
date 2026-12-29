@@ -280,7 +280,10 @@ class CheckedSlots:
         return self._directory / ("checked-a" if generation % 2 else "checked-b")
 
     def _read(self, expected: Selection) -> AuthenticatedGenerationAnchor:
-        with self._path(expected.generation).open("rb") as stream:
+        path = self._path(expected.generation)
+        if not path.is_file(follow_symlinks=False):
+            raise CheckedStateTxError("selected slot must be an ordinary file")
+        with path.open("rb") as stream:
             raw = stream.read(_SLOT_LIMIT + 1)
         if len(raw) > _SLOT_LIMIT or len(raw) < _PAYLOAD.size + _DIGEST:
             raise CheckedStateTxError("invalid checked slot extent")
