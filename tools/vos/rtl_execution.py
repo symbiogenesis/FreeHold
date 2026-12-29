@@ -152,7 +152,7 @@ def _prediction_events(program: Program) -> list[str]:
         opcode = word & 0x7F
         if opcode not in (0x63, 0x67, 0x6F):
             continue
-        taken = actual != pc + 4
+        taken = opcode != 0x63 or actual != pc + 4
         valid = opcode == 0x6F or (opcode == 0x63 and bool(word >> 31))
         target = _target(pc, word) if valid else 0
         if opcode == 0x63:
@@ -165,7 +165,7 @@ def _prediction_events(program: Program) -> list[str]:
             jumps.add("direct")
         else:
             jumps.add("return" if word >> 15 & 31 == 1 else "indirect")
-        redirect = actual != (target if valid else pc + 4)
+        redirect = opcode == 0x67 or actual != (target if valid else pc + 4)
         expected.extend((f"P {address} {bits} {int(valid)} {target:016X}",
                          f"A {address} {successor} {int(taken)} {int(redirect)}"))
     covered = {(word >> 12 & 7, word >> 31) for (_, word), seen in outcomes.items() if len(seen) == 2}
@@ -208,11 +208,14 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
         if segment.flags & image.PF_X)))
     expected: list[str] = []
     prediction = None
+    indirect = False
     for group in trace.instruction_groups(program.golden):
         record = group[0]
         _, address, bits = record.split()
         pc, word = int(address, 16), int(bits, 16)
-        if prediction is not None and pc != prediction:
+        # An indirect transfer always redirects, even to the sequential
+        # address. The same word can have different executing authority.
+        if prediction is not None and (indirect or pc != prediction):
             predicted = code.word(prediction)
             # [cap-control](../../corpus/cap-control.s) ends with a return.
             # Only its discarded fall-through may sample the first untouched
@@ -228,6 +231,7 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
             expected.append(f"I {prediction:016X} {predicted:08X}")
         expected.append(record)
         prediction = None
+        indirect = word & 0x7F == 0x67
         if group[-1].startswith("T "):
             prediction = pc + 4
         elif word == 0x30200073:
@@ -558,6 +562,43 @@ def _trap_source(source: str) -> str:
             .replace("        bnez    t5, fail", "        csrr    t4, mstatus\n        bnez    t5, fail"))
 
 
+def _authority_source(source: str) -> str:
+    """Enter a bounded handler from a caller without system-register authority."""
+    lines = [
+        ".text", ".globl _start", "_start:", "cmove c8, c1",
+        # Check reset, swaps, the zero source and an explicitly untagged write.
+        "cspecialrw c10, mtdc, c8", "cspecialrw c11, mtdc, cnull",
+        "cspecialrw c11, mtdc, c10", "cspecialrw c10, mtdc, cnull",
+        "cspecialrw cnull, mtdc, c8",
+        # MEPCC stores the raw capability. Only the read view aligns its cursor.
+        "la c12, restricted", "csealentry c13, c12",
+        "cspecialrw c14, mepcc, c13", "cspecialrw c14, mepcc, cnull",
+        "cincoffsetimm c13, c12, 1", "cspecialrw c14, mepcc, c13",
+        "cspecialrw c14, mepcc, cnull", "csealentry c13, c13",
+        "cspecialrw c14, mepcc, c13", "cspecialrw c14, mepcc, cnull",
+        # MTCC aligns when written. Return to the restricted caller on every trap.
+        "la c9, handler", "csetboundsimm c9, c9, 128", "cincoffsetimm c9, c9, 1",
+        "cspecialrw c14, mtcc, c9", "cspecialrw c14, mtcc, cnull",
+        "li t0, 0x1cb", "candperm c12, c12, t0", "cjr c12", "restricted:",
+        "cspecialrw c15, pcc, cnull",
+    ]
+    for index, name in enumerate(("mtcc", "mtdc", "mepcc"), 1):
+        # The reported index names the special register, including its bank bit.
+        tval = ((32 + dialect.SCRS[name]) << 5) | 24
+        for operand in ("cnull", "c8"):
+            lines.extend((f"li gp, {index}", "li t5, 28", f"li t6, {tval}",
+                          f"cspecialrw c16, {name}, {operand}", "bnez t5, fail"))
+    marker = "        li      gp, 0\n"
+    if source.count(marker) != 1:
+        raise ValueError("unexpected trap handler boundary")
+    tail = source[source.index(marker):].replace("handler:\n", """handler:
+        cspecialrw c17, pcc, cnull
+        cspecialrw c18, mepcc, cnull
+        cspecialrw c19, mtdc, cnull
+""")
+    return "\n".join(lines) + "\n" + tail
+
+
 def _access_fault_source(source: str, uart: int, size: int) -> tuple[str, tuple[AccessFault, ...]]:
     """Exercise slave and decode errors through the checked trap handler."""
     hole = uart + size
@@ -586,9 +627,12 @@ def _check_traps(program: Program, capture: Capture) -> None:
     headers = [row.split() for row in capture.wire.decode("ascii").splitlines() if row.startswith("P ")]
     expected = [line for line in program.golden if line.startswith("T ")]
     causes = [fault.cause for fault in program.faults] if program.faults else [28] * 6 + [4, 2, 2]
+    if program.name == "authority":
+        causes = [28] * 6
     if expected != [f"T 0 {cause}" for cause in causes]:
         raise ValueError("unexpected trap population")
-    vector, = (row.split()[2] for row in program.golden if row.startswith("C 305 "))
+    grant, = (row.split()[3] for row in program.golden if row.startswith("S 28 1 "))
+    vector = f"{int(grant, 16) & ((1 << 36) - 1):016X}"
     resume = None
     returns = 0
     for current, successor in pairwise(headers):
@@ -756,7 +800,11 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
             print(f"PASS prediction: {len(program.golden)} records, "
                   f"{len(_prediction_events(program)) // 2} predictions and resolutions")
         if traps:
-            _member(lane, output, "cap-trap")
+            program = _member(lane, output, "cap-trap")
+            capture = _simulate(binary, output / program.name, program, False, "+traps")
+            _check_traps(program, capture)
+            record(program.name, program, capture, "matched")
+            print(f"PASS cap-trap: {len(program.golden)} records")
             source = _trap_source((root / "corpus/cap-trap.s").read_text(encoding="utf-8"))
             (output / "traps.s").write_text(source, encoding="utf-8")
             program = _sail(lane, output, "traps", asm.Assembler(source, "traps.s"))
@@ -764,6 +812,13 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
             _check_traps(program, capture)
             record(program.name, program, capture, "matched")
             print(f"PASS traps: {len(program.golden)} records")
+            authority = _authority_source(source)
+            (output / "authority.s").write_text(authority, encoding="utf-8")
+            program = _sail(lane, output, "authority", asm.Assembler(authority, "authority.s"))
+            capture = _simulate(binary, output / program.name, program, False, "+traps")
+            _check_traps(program, capture)
+            record(program.name, program, capture, "matched")
+            print(f"PASS authority: {len(program.golden)} records")
             uart = config.integer(lane.profile, "platform", "uart", "base")
             size = config.integer(lane.profile, "platform", "uart", "size")
             if uart is None or size is None:
@@ -777,7 +832,7 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
             print(f"PASS access: {len(program.golden)} records, {len(faults)} access faults")
         members = ["base-integer", "mul-div", "bitmanip"] if integer else []
         if capabilities:
-            members.extend(("cap-derive", "cap-control"))
+            members.extend(("cap-inspect", "cap-derive", "cap-control"))
         for name in members:
             program = _member(lane, output, name)
             capture = _simulate(binary, output / name, program, False)

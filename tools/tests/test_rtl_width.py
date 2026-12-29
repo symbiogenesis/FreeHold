@@ -240,6 +240,20 @@ def _reset_grants_follow_the_model() -> None:
     ensure("ariane_pkg::REG_RESET_FILE" in iro, "the register file takes the reset grants")
 
 
+def _csr_root_grants() -> None:
+    text = "mtvec_q <= REG_ROOT_CODE;\nmepc_q <= REG_ROOT_CODE;\nextra"
+    for candidate in ("", "csr_update_cap_prelegal = REG_ROOT_CODE;",
+                      "trap_vector_base_o = set_cap_reg_addr(REG_ROOT_CODE, addr);",
+                      "if (RVFI_DII) mtvec_d = REG_ROOT_CODE;"):
+        expected = _NOTICE + text.replace("extra", candidate)
+        source = width.Source("core/csr_regfile.sv", width.digest(text), width.digest(expected),
+                              (width.Edit("extra", candidate, 1),))
+        if candidate:
+            _refused(source, text)
+        else:
+            ensure(width.transform(text, source, _NOTICE) == expected, "reset grant refused")
+
+
 def _decoder_reference_follows_dialect_and_rejects_drift() -> None:
     candidates = rtl_decode.csr_reference()
     ensure("12'h008" not in candidates and "12'h340" in candidates and "12'h3b0" not in candidates,
@@ -255,6 +269,15 @@ def _decoder_reference_follows_dialect_and_rejects_drift() -> None:
         ensure(expected != rtl_decode.reference(), "decoder oracle ignored a new opcode")
     ensure(f"32'h{table['cspecialrw'].word:08x}" in expected and "ariane_pkg::AUIPCC" in expected,
            "PCC read missing")
+    for name in ("mtcc", "mtdc", "mepcc"):
+        word = dialect.encode("cspecialrw", [0, dialect.SCRS[name], 0], 0)
+        ensure(f"32'h{word:08x}" in expected, "trap capability missing")
+        with patch.dict(dialect.CSRS, mtvec=word >> 20):
+            try:
+                rtl_decode.reference()
+            except ValueError:
+                continue
+            raise AssertionError("ordinary CSR aliased a special register")
     for change in ({"extra": bounds}, {"csetboundsimm": table["cincoffsetimm"]},
                    {"cspecialrw": replace(table["cspecialrw"], mask=0)},
                    {"csetaddr": table["cmovz"]},
@@ -274,6 +297,6 @@ def cases() -> list[Case]:
         _staging_requires_one_member_and_exact_pin, _registry_rejects_unsafe_and_duplicate_sources,
         _recorded_pin_is_exact_or_refused, _checked_in_registry_loads_with_exact_identities, _no_edit_reintroduces_a_retired_name,
         _no_edit_reads_an_absent_member, _every_frozen_name_an_edit_uses_is_declared,
-        _excluded_operations_decode_as_illegal, _reset_grants_follow_the_model,
+        _excluded_operations_decode_as_illegal, _reset_grants_follow_the_model, _csr_root_grants,
         _decoder_reference_follows_dialect_and_rejects_drift,
     )]

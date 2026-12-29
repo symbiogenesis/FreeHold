@@ -222,8 +222,8 @@ def _access_faults() -> None:
         raise AssertionError("missing, changed or effectful access fault accepted")
 
 
-def _replay(name: str, source: str) -> tuple[execution.Program, list[str], bytes]:
-    path = TOOLS.parent / f"docs/implementation/retained-evidence/r1b-{name}-20261227/{name}.json"
+def _replay(name: str, source: str, date: str = "20261227") -> tuple[execution.Program, list[str], bytes]:
+    path = TOOLS.parent / f"docs/implementation/retained-evidence/r1b-{name}-{date}/{name}.json"
     arm = json.loads(retained_evidence.read_record(path))["runs"][name]
     frame = [str(row) for row in arm["frame"]]
     bus = [str(row) for row in arm["bus"]]
@@ -275,11 +275,42 @@ def _trap_replay() -> None:
     raise AssertionError("missing mret refetch accepted")
 
 
+def _authority_replay() -> None:
+    base = (TOOLS.parent / "corpus/cap-trap.s").read_text(encoding="utf-8")
+    source = execution._authority_source(execution._trap_source(base))
+    program, bus, wire = _replay("authority", source, "20261228")
+    execution._check_traps(program, execution.Capture(wire, []))
+    read_pcc = dialect.encode("cspecialrw", [15, dialect.SCRS["pcc"], 0], 0)
+    first = next(line for line in bus if line.upper().endswith(f" {read_pcc:08X}"))
+    ensure(bus.count(first) == 2, "missing redirected fetch under restricted authority")
+    bus.remove(first)
+    try:
+        execution._observations(program, "\n".join(bus), False)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("missing indirect transfer refetch accepted")
+    # Alter each grant and the saved caller as observed inside the handler.
+    # Include both an untagged MTDC write and the misaligned sentry read.
+    for before, after in ((b"S 28 1", b"S 28 0"), (b"S 29 1", b"S 29 0"),
+                          (b"S 29 0", b"S 29 1"), (b"X 17 1", b"X 17 0"),
+                          (b"X 18 1", b"X 18 0"), (b"X 19 1", b"X 19 0"),
+                          (b"X 14 0", b"X 14 1")):
+        changed = wire.replace(before, after, 1)
+        ensure(changed != wire, f"authority probe missed {before!r}")
+        try:
+            execution._check_traps(program, execution.Capture(changed, []))
+        except ValueError:
+            continue
+        raise AssertionError(f"changed trap authority accepted: {before!r}")
+
+
 def cases() -> list[Case]:
     return [Case("observed-bus-and-load-controls", _observations),
             Case("static-prediction-displacements", _displacements),
             Case("static-prediction-replay", _prediction_replay),
             Case("synchronous-trap-replay", _trap_replay),
+            Case("machine-trap-capability-replay", _authority_replay),
             Case("device-access-faults", _access_faults),
             Case("scheduled-issue-grants", _scheduled_grants),
             Case("live-device-paths-and-effects", _device_effects),

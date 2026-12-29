@@ -49,6 +49,11 @@ def transform(text: str, source: Source, notice: str) -> str:
     text = notice + text
     if digest(text) != source.output_sha256:
         raise ValueError(f"{source.path}: output SHA-256 disagrees with {REGISTRY}")
+    if source.path == "core/csr_regfile.sv":
+        # Inspect even branches eliminated by DebugEn=0 or RVFI_DII=0.
+        grants = [line.strip() for line in text.splitlines() if "REG_ROOT" in line]
+        if grants != ["mtvec_q <= REG_ROOT_CODE;", "mepc_q <= REG_ROOT_CODE;"]:
+            raise ValueError(f"{source.path}: unexpected CSR reset or runtime root grant")
     return text
 
 

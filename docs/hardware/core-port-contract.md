@@ -262,14 +262,16 @@ With a built Sail simulator, select any combination of these comparisons.
 * `--prediction` checks the [static prediction path](#static-prediction) and
   compares a generated program with live Sail.
 * `--traps` compares [synchronous traps](#synchronous-traps),
+  [machine trap capabilities](#machine-trap-capabilities),
   [data access faults](#data-access-faults), the handler and return path
   with live Sail.
-* `--capabilities` runs [cap-derive](../../corpus/cap-derive.s) and
+* `--capabilities` runs [cap-inspect](../../corpus/cap-inspect.s),
+  [cap-derive](../../corpus/cap-derive.s) and
   [cap-control](../../corpus/cap-control.s) against their Sail manifest.
   The final return in the bounded callee falls at the end of the executable.
   Its discarded fall-through reads the first untouched zero word of
   [reset SRAM](../../rtl/vos_sram_path.sv). It must not retire.
-  Both complete frames matched at 210 and 120 records respectively.
+  The derivation and control frames matched at 210 and 120 records respectively.
   [PCC reads through capability derivation and control](../implementation/retained-evidence/r1b-pcc-read-20261227/manifest.json), SHA256 `9cf675702b4ec729d73cfd6dfeda33b4945982f17257d5e6525f827a56f79f37`.
 
 For a focused development comparison, pass `--focused-build DIR` with the
@@ -352,10 +354,45 @@ the fault. The fetch comparison includes the discarded sequential word
 and the repeated fetch of `mret` after writing `mepc`.
 
 Verilator 5.054 matched all 396 Sail records over 189 retirements,
-including nine handler entries and returns. The comparison leaves
-capability writes to MTCC, different handler authority, interrupt delivery
-and the full CSR bank open.
+including nine handler entries and returns. Interrupt delivery and the
+full CSR bank remain open.
 [Synchronous scalar trap and return comparison](../implementation/retained-evidence/r1b-traps-20261227/manifest.json), SHA256 `fd2f0301d66b087dc00064880edc1c0eb5e1749df2312b5371ac904187c635df`.
+
+### Machine trap capabilities
+
+The [staged decoder](scalar-width-transform-contract.md#canonical-capability-decode)
+uses the single-entry CSR buffer for `cspecialrw` to MTCC, MTDC and MEPCC.
+The [live bench](../../tools/cheri-equiv/vos_scalar_core_tb.sv) checks
+the three reset grants, samples the old register value before the
+special-register write and compares the latched state after commit.
+MTDC starts null. The integer scratch CSR has separate storage.
+[Architectural state](../../model/model/core/cap_regs.sail) ·
+[Special-register semantics](../../model/model/extensions/CHERI/cheri_insts.sail)
+
+Compare the original [trap program](../../corpus/cap-trap.s) through
+return alongside the integer-view variant. The
+[authority program](../../tools/vos/rtl_execution.py#_authority_source)
+exchanges tagged and untagged values with MTDC, writes aligned and
+misaligned saved capabilities to MEPCC and reads them back. An aligned
+sentry must retain its tag. Moving the sealed cursor must clear it.
+The handler has a bounded code grant aligned on write to MTCC.
+
+The caller jumps indirectly to the next sequential address, dropping its
+access-system-registers permission. Require the frontend to refetch the
+same instruction after the authority change. Reading PCC still succeeds.
+Both the read and swap of each trap capability must fault with its own
+register index. The handler reads its current PCC,
+the interrupted capability and the data grant on every entry. Require
+the same complete frame as Sail through each return and the exit store.
+
+At `cac38f4c2` on 2026-12-28, Verilator 5.054 matched the focused Sail
+simulator on the authority program through six faults and returns
+(314 records, 149 retirements). The original trap and inspection programs
+matched their full frames (357 and 159 records). The integer-view,
+data-fault and prediction comparisons passed on the same build.
+[Replay controls](../../tools/tests/test_rtl_execution.py#_authority_replay)
+detected a missing refetch and altered tags on writes and reads.
+[Scalar trap capability and authority comparison](../implementation/retained-evidence/r1b-authority-20261228/manifest.json), SHA256 `865b4d26d6f6ef5486f13510148b9e629aabf6979b6acdb2e96f8479bcc50bce`.
 
 ### Static prediction
 
@@ -465,8 +502,8 @@ scheduled memory, synchronous trap and tag comparisons also passed.
 
 The [staged core](scalar-width-transform-contract.md#acceptance-evidence)
 uses the cursor for boot, commit, exception return, trap vector and data
-addresses. Extend exception and CSR checks to authority changes, verify
-the remaining instructions and static prediction under encoded fetch. Bind composition
+addresses. Cover interrupt delivery, nested trap containment, the remaining
+CSRs and instructions, and static prediction under encoded fetch. Bind composition
 authority, encoded fetch, the production scheduler in both classes and
 late store failure handling. Cover the
 remaining `cloadtags` and `cbo.zero` phase of the full program.

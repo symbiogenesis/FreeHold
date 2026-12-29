@@ -152,9 +152,13 @@ architectural CSR behavior remain open.
 store-side root in `c1`, the seal and unseal bootstrap authorities in `c2` and
 `c3`, and the null capability in `MTDC` and every other register
 (`model/model/postlude/step_ext.sail`, R-15-007l, R-15-007p). The ariane
-package's single root becomes `REG_ROOT_CODE`, which every code-side site takes:
-the reset values of `PCC`, `mtvec` and `mepc`, and the reset and debug paths
-for `sepc`, `stvec`, `vsepc`, `vstvec` and `dpc` behind disabled parameters.
+package supplies `REG_ROOT_CODE` only to the reset assignments for `PCC`,
+`mtvec` and `mepc`. The disabled supervisor,
+virtual supervisor and debug registers reset to null. The debug DPC write
+and debug trap vector use a null capability. The [staging guard](../../tools/vos/rtl_width.py#transform)
+checks that the only `REG_ROOT` references in the transformed CSR source
+are the two machine reset assignments. This includes the inactive debug
+and injection branches.
 The register file takes a per-register
 reset file, `REG_RESET_FILE`, which grants `REG_ROOT_DATA_CAP`,
 `REG_ROOT_SEAL_CAP` and `REG_ROOT_UNSEAL_CAP` to `c1`, `c2` and `c3` and null
@@ -275,8 +279,14 @@ table. It refuses an unclassified operation or overlap with an implemented
 row. The read-only `cspecialrw cd, pcc, cnull` uses `AUIPCC` with zero
 offset. Both read the current PCC at the architectural PC. This read
 requires no system-register permission. A nonzero source is an illegal
-write. Other special register forms, conditional moves (`cmovz`, `cmovn`),
-`cloadtags` and `creclaim` remain pending.
+write. For `mtcc`, `mtdc` and `mepcc`, the decoder routes the high twelve
+bits to the existing CSR buffer. The ordinary CSR decoder rejects all three
+internal selectors. At commit the bank checks the executing PCC's
+system-register permission. A refusal identifies the addressed special
+register and suppresses both writes. A zero source reads without writing.
+The [authority comparison](core-port-contract.md#machine-trap-capabilities)
+covers these operations. Conditional moves (`cmovz`, `cmovn`), `cloadtags`
+and `creclaim` remain pending.
 
 The [model instructions](../../model/model/extensions/CHERI/cheri_insts.sail)
 share `narrow_bounds` between the register and immediate forms (R-15-007k).
