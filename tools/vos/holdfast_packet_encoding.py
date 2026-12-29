@@ -55,6 +55,40 @@ def _compare_tables(local: bytes, table: Path, rx: bytes, base: int) -> int:
     return _compare_words(rx, base, producer)
 
 
+def _matched_words(
+    receipt: Mapping[str, Any], handoff: Mapping[str, Any], history: Mapping[str, Any],
+    local: bytes, encoding_table: Path | None, rx: bytes | None,
+) -> int:
+    """Check the retained extent in every history and replay the words when both inputs are available."""
+    if (handoff["git_revision"] != receipt["producer_revision"]
+            or history["producer_revision"] != receipt["producer_revision"]
+            or history["component_assembly_sha256"] != receipt["component_assembly_sha256"]
+            or history["source_closure_sha256"] != package_artifacts.digest(
+                holdfast_packet_history._canonical(handoff["source_closure"]))):
+        raise ValueError("protected history differs from the packet inputs")
+    size = receipt["rx_bytes"]
+    if (receipt["rx_sha256"] != holdfast_packet_history._COMPONENT
+            or type(size) is not int or size <= 0 or size % 4):
+        raise ValueError("packet RX differs from the reviewed component")
+    cases = history["cases"]
+    if sorted(cases) != sorted(holdfast_packet_history.ALL_CASES):
+        raise ValueError("incomplete protected history cases")
+    for name, case in cases.items():
+        count, guard = case["scalar_words"], case["guard_pc"]
+        if (type(count) is not int or type(guard) is not int or guard < asm.TEXT_BASE
+                or asm.TEXT_BASE + 4 * count - guard != size):
+            raise ValueError(f"{name} protected history differs from the packet RX extent")
+    if rx is None and encoding_table is None:
+        return size // 4
+    if (rx is None or encoding_table is None or len(rx) != size
+            or package_artifacts.digest(rx) != receipt["rx_sha256"]):
+        raise ValueError("live comparison requires the table and exact packet RX")
+    matched = _compare_tables(local, encoding_table, rx, receipt["checked_code_bases"][0])
+    if matched * 4 != size:
+        raise ValueError("incomplete packet encoding comparison")
+    return matched
+
+
 def projection(
     root: Path, receipt: Mapping[str, Any], handoff: Mapping[str, Any],
     qualification: Mapping[str, Any], history: Mapping[str, Any], *,
@@ -63,33 +97,8 @@ def projection(
     """Bind a live comparison or reconstruct its metadata from the reviewed development histories."""
     try:
         holdfast_q25ba.validate_packet_inputs(handoff, qualification)
-        if (handoff["git_revision"] != receipt["producer_revision"]
-                or history["producer_revision"] != receipt["producer_revision"]
-                or history["component_assembly_sha256"] != receipt["component_assembly_sha256"]
-                or history["source_closure_sha256"] != package_artifacts.digest(
-                    holdfast_packet_history._canonical(handoff["source_closure"]))):
-            raise ValueError("protected history differs from the packet inputs")
-        size = receipt["rx_bytes"]
-        if (receipt["rx_sha256"] != holdfast_packet_history._COMPONENT
-                or type(size) is not int or size <= 0 or size % 4):
-            raise ValueError("packet RX differs from the reviewed component")
-        cases = history["cases"]
-        if sorted(cases) != sorted(holdfast_packet_history.ALL_CASES):
-            raise ValueError("incomplete protected history cases")
-        for name, case in cases.items():
-            count, guard = case["scalar_words"], case["guard_pc"]
-            if (type(count) is not int or type(guard) is not int or guard < asm.TEXT_BASE
-                    or asm.TEXT_BASE + 4 * count - guard != size):
-                raise ValueError(f"{name} protected history differs from the packet RX extent")
         local = package_artifacts._ordinary_file(root / dialect.TABLE_PATH)
-        matched = size // 4
-        if rx is not None or encoding_table is not None:
-            if (rx is None or encoding_table is None or len(rx) != size
-                    or package_artifacts.digest(rx) != receipt["rx_sha256"]):
-                raise ValueError("live comparison requires the table and exact packet RX")
-            matched = _compare_tables(local, encoding_table, rx, receipt["checked_code_bases"][0])
-            if matched * 4 != size:
-                raise ValueError("incomplete packet encoding comparison")
+        matched = _matched_words(receipt, handoff, history, local, encoding_table, rx)
         return {
             "scope": "development-protected-packet-rx",
             "holdfast_table_sha256": holdfast_q25ba._DIALECT_SHA256,
