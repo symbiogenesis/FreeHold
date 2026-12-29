@@ -90,6 +90,7 @@ DEVICE_SOURCES = (
 )
 SRAM_SOURCES = ("rtl/vos_sram_fifo.sv", "rtl/vos_sram_path.sv")
 SCALAR_BUS = "rtl/vos_scalar_bus.sv"
+FAULT_GUARD = "rtl/vos_scalar_fault_guard.sv"
 
 # Standalone-lintable authored sources in dependency order.
 AUTHORED: tuple[str, ...] = (
@@ -100,6 +101,7 @@ AUTHORED: tuple[str, ...] = (
     *DEVICE_SOURCES,
     *SRAM_SOURCES,
     SCALAR_BUS,
+    FAULT_GUARD,
     "rtl/vos_scalar_soc_top.sv",
 )
 
@@ -140,7 +142,7 @@ FLAT_PORT = Substitution(
     imported=tuple(f"core/cache_subsystem/{module}.sv" for module in (
         "wt_dcache_ctrl", "wt_dcache_mem", "wt_dcache_missunit", "wt_dcache_wbuffer",
         "wt_dcache", "cva6_icache", "wt_cache_subsystem", "wt_axi_adapter")),
-    authored="rtl/wt_cache_subsystem.sv")
+    authored="rtl/wt_cache_subsystem.sv", requires=(FAULT_GUARD,))
 
 HARNESS = "tools/cheri-equiv/vos_cheri_vectors_tb.sv"
 HARNESS_TOP = "vos_cheri_vectors_tb"
@@ -1092,7 +1094,7 @@ def _elaborate(binary: str, root: Path, files: FileList, ast: Path,
 def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]:
     """Identify the selected trees, curated sources and ABI of the simulated core."""
     owners = (*sources, socmap.ARTIFACT, FORMAT_PACKAGE, ADAPTER_PACKAGE, WIDTH_PACKAGE, provenance.CONFIG,
-              FLAT_PORT.authored, rtl_width.REGISTRY, "tools/vos/rtl_width.py",
+              *FLAT_PORT.placed, rtl_width.REGISTRY, "tools/vos/rtl_width.py",
               "tools/vos/cli/rtl.py", "tools/vos/rtl_execution.py", "tools/vos/rtltrace.py",
               "tools/vos/capability_traffic.py", "tools/vos/capability_observer.py",
               "tools/vos/io_compare.py", "tools/vos/block_authority.py",
@@ -1228,7 +1230,8 @@ def _flatcheck(root: Path, work: Path, binary: str) -> int:
     inventory = _inventory(ast)
     authored, imported = _substitution_modules(root, (FLAT_PORT,))
     residue = inventory.kinds & ((imported.keys() - authored.keys()) | set(ARRAY_KINDS))
-    if set(authored) != {"wt_cache_subsystem"} or not authored.keys() <= inventory.kinds or residue:
+    if (set(authored) != {Path(name).stem for name in FLAT_PORT.placed}
+            or not authored.keys() <= inventory.kinds or residue):
         raise ValueError(f"missing flat adapter or residual caches and arrays: {sorted(residue)}")
     diagnostics = ast.with_suffix(".log").read_text(encoding="utf-8", errors="replace")
     warnings = Counter(re.findall(r"^%Warning-(\w+):", diagnostics, re.MULTILINE))
@@ -1655,7 +1658,7 @@ def _flags(name: str, sub: argparse.ArgumentParser) -> None:
         sub.add_argument("--capabilities", action="store_true",
                          help="compare cap-inspect, cap-derive and cap-control against live Sail")
         sub.add_argument("--traps", action="store_true",
-                         help="compare capability and device faults, handler CSRs and mret with live Sail")
+                         help="compare faults, timer interrupts, handler CSRs and mret with live Sail")
         sub.add_argument("--models", action="store_true",
                          help="also execute the replacement RVFI model vectors on the staged core and Sail")
         sub.add_argument("--memory", action="store_true",

@@ -17,7 +17,7 @@ module vos_scalar_shim_tb;
   bus_req_t req;
   bus_resp_t rsp;
   logic clk = 0, reset = 1, slot = 0;
-  logic wr = 0, rd = 0, ready = 0, authorized = 1;
+  logic wr = 0, rd = 0, ready = 0, authorized = 1, wrong_lane = 0;
   addr_t addr;
   id_t id = 0, rid, bid;
   data_t data, rdata;
@@ -25,6 +25,12 @@ module vos_scalar_shim_tb;
   logic [2:0] size;
   logic rgnt, wgnt, rvalid, bvalid, rlast, rex, bex;
   logic issued, accepted, bitmap, tx;
+  logic timer_access, time_irq;
+  int accesses = 0, pulses = 0;
+  always @(posedge clk) begin
+    if (time_irq) pulses <= pulses + 1;
+    if (timer_access) accesses <= accesses + 1;
+  end
   logic [7:0] tx_byte;
 
   axi_shim #(.CVA6Cfg(Cfg), .AxiNumWords(2), .axi_req_t(bus_req_t), .axi_rsp_t(bus_resp_t))
@@ -34,7 +40,7 @@ module vos_scalar_shim_tb;
     .rd_id_i(id), .rd_lock_i(1'b0), .rd_rdy_i(ready), .rd_last_o(rlast), .rd_valid_o(rvalid),
     .rd_data_o(rdata), .rd_user_o(rtag), .rd_id_o(rid), .rd_exokay_o(rex),
     .wr_req_i(wr), .wr_gnt_o(wgnt), .wr_addr_i(addr), .wr_data_i({64'b0, data}),
-    .wr_user_i({1'b0, tag_bit}), .wr_be_i({8'b0, size == 2 ? 8'hf0 : 8'hff}),
+    .wr_user_i({1'b0, tag_bit}), .wr_be_i({8'b0, size == 2 ? (addr[2] || wrong_lane ? 8'hf0 : 8'h0f) : 8'hff}),
     .wr_blen_i('0), .wr_size_i(size), .wr_id_i(id), .wr_lock_i(1'b0), .wr_atop_i('0),
     .wr_rdy_i(ready), .wr_valid_o(bvalid), .wr_id_o(bid), .wr_exokay_o(bex),
     .axi_req_o(req), .axi_resp_i(rsp));
@@ -58,6 +64,7 @@ module vos_scalar_shim_tb;
     .dtb_read_o(), .dtb_addr_o(), .dtb_present_i(1'b0), .dtb_data_i('0),
     .route_uart_o(), .route_block_o(), .route_revocation_o(), .uart_valid_o(),
     .block_valid_o(), .revocation_valid_o(bitmap), .memory_grant_o(), .device_accept_o(accepted),
+    .timer_access_o(timer_access), .time_irq_o(time_irq),
     .raw_data_o(), .raw_tag_o(), .forwarded_o(), .issue_o(issued), .issue_row_o(),
     .issue_be_o(), .issue_data_o(), .issue_tags_o(),
     .rx_valid_i(1'b0), .rx_data_i('0), .rx_ready_o(), .tx_valid_o(tx), .tx_data_o(tx_byte),
@@ -73,7 +80,7 @@ module vos_scalar_shim_tb;
   endtask
   task automatic transfer(input logic write, input addr_t address, input data_t bits,
                           input logic tagged_word, input logic [2:0] width = 3,
-                          input logic deny = 0, input logic publish = 0);
+                          input logic deny = 0, input logic publish = 0, input logic invalid = 0);
     addr = address;
     wr = write;
     rd = !write;
@@ -111,7 +118,7 @@ module vos_scalar_shim_tb;
     repeat (3) begin
       check(bvalid == write && rvalid == !write && !accepted, "response or reissue");
       if (write)
-        check(bid == id && !bex && rsp.b.resp == (deny ? 2'b10 : 2'b00), "write outcome");
+        check(bid == id && !bex && rsp.b.resp == (deny || invalid ? 2'b10 : 2'b00), "write outcome");
       else
         check(rid == id && !rex && rlast && rsp.r.resp == (deny ? 2'b10 : 2'b00)
               && rdata == bits && rtag == tagged_word, "load outcome");
@@ -126,6 +133,7 @@ module vos_scalar_shim_tb;
 
   localparam addr_t Base = VosRevocationBase;
   localparam addr_t Bitmap = VosApertures[VosApRevocation].base;
+  localparam addr_t Compare = VosApertures[VosApClint].base + 64'h4000;
   localparam addr_t Tx = VosApertures[VosApUart].base + vos_device_regs_pkg::UART_WDATA;
   localparam data_t Payload = (64'd1 << 59) | (64'd31 << 50) | ((Base & 255) << 42)
                                | (((Base + 16) & 63) << 36) | (Base + 8);
@@ -146,7 +154,28 @@ module vos_scalar_shim_tb;
     check(!tx, "denied UART store");
     transfer(1, Tx, 64'h6600000000, 0, 2);
     check(tx && tx_byte == 8'h66, "UART lane");
-    $display("PASS imported scalar AXI shim: tagged forwarding, ordered bitmap, SRAM, UART, error RESP");
+    transfer(1, Compare, '1, 0);
+    transfer(1, Compare, 0, 0, 3, 1);
+    transfer(1, Compare, 0, 1, 3, 0, 0, 1);
+    wrong_lane = 1;
+    transfer(1, Compare, 0, 0, 2, 0, 0, 1);
+    wrong_lane = 0;
+    transfer(1, Compare, 0, 0, 1, 0, 0, 1);
+    transfer(0, Compare, '1, 0);
+    check(accesses == 2 && pulses == 0, "invalid write changed comparator");
+    transfer(1, Compare, 64'h55555555AAAA5555, 0, 2);
+    transfer(1, Compare + 4, 64'h1234567800000000, 0, 2);
+    transfer(0, Compare, 64'h12345678AAAA5555, 0);
+    transfer(0, Compare, 64'h00000000AAAA5555, 0, 2);
+    transfer(0, Compare + 4, 64'h1234567800000000, 0, 2);
+    check(accesses == 7 && pulses == 0, "comparator half access");
+    transfer(1, Compare + 4, 0, 0, 2);
+    transfer(1, Compare, 0, 0, 2);
+    transfer(0, Compare, 0, 0);
+    check(accesses == 10 && pulses == 1, "timer pulse under backpressure");
+    transfer(1, Compare, 0, 0);
+    check(accesses == 11 && pulses == 2, "timer rearm");
+    $display("PASS imported scalar AXI shim: tagged forwarding, ordered bitmap, SRAM, UART, timer, error RESP");
     $finish;
   end
 endmodule

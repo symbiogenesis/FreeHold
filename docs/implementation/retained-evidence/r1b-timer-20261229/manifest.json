@@ -1,0 +1,12 @@
+{
+  "files": {
+    "timer.json.gz": {
+      "bytes": 5378981,
+      "encoding": "gzip",
+      "path": "timer.json.gz",
+      "sha256": "ee9b91e1cc0035e1ec70492d21f34260424afcd0f685b5528edc504d35788769",
+      "stored_bytes": 292168,
+      "stored_sha256": "fd139a4c08357b21301504f65dc4ca30fcf3f76e67314eecd89d7300b9aa2d79"
+    }
+  }
+}

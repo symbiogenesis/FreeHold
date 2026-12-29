@@ -209,6 +209,7 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
     expected: list[str] = []
     prediction = None
     indirect = False
+    wrote_status = False
     for group in trace.instruction_groups(program.golden):
         record = group[0]
         _, address, bits = record.split()
@@ -229,22 +230,32 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
             if predicted is None:
                 raise ValueError("predicted fetch out of bounds")
             expected.append(f"I {prediction:016X} {predicted:08X}")
+        if group[-1] == "T 1 7":
+            # The packet at the preempted PC carries a zero word. The
+            # discarded fetch still supplied the actual instruction.
+            fetched_word = code.word(pc)
+            if word or fetched_word is None:
+                raise ValueError("invalid interrupt boundary")
+            record = f"I {pc:016X} {fetched_word:08X}"
+        if wrote_status or word == 0x30200073:
+            # A write to mstatus discards the first following fetch.
+            # The front end also refetches each mret before returning.
+            expected.append(record)
         expected.append(record)
         prediction = None
         indirect = word & 0x7F == 0x67
         if group[-1].startswith("T "):
             prediction = pc + 4
-        elif word == 0x30200073:
-            # Writing mepc flushes the first mret fetch. It is refetched
-            # before control transfers back to the interrupted program.
-            expected.append(record)
         elif word & 0x7F in (0x63, 0x67):
             prediction = _target(pc, word) if word & 0x8000007F == 0x80000063 else pc + 4
+        wrote_status = word & 0xFFF0707F == 0x30001073
     # The final self-loop can be fetched while the already committed exit store drains.
     halt = f"I {program.halt:016X} 0000006F"
     if (code.word(program.halt) != 0x6F or fetched[:len(expected)] != expected
             or any(line != halt for line in fetched[len(expected):])):
-        raise ValueError("fetched words differ from the canonical success path")
+        first = next((i for i, (want, got) in enumerate(zip_longest(expected, fetched)) if want != got), 0)
+        raise ValueError(f"fetched words differ from the canonical success path at {first}: "
+                         f"expected {expected[first:first+3]}, observed {fetched[first:first+3]}")
 
 
 _GRANT_PERIOD = 64
@@ -622,6 +633,49 @@ def _access_fault_source(source: str, uart: int, size: int) -> tuple[str, tuple[
     return "\n".join(lines) + "\n" + source[source.index(marker):], cases
 
 
+def _timer_source(compare: int) -> str:
+    """Arm the comparator inside a synchronous handler with every enable setting."""
+    lines = [".text", ".globl _start", "_start:", "cmove c8, c1", "li t0, handler", "csrw mtvec, t0",
+             f"li t0, {compare}", "csetaddr c9, c8, t0", "li s2, 128", "li s3, 0", "li s4, -1"]
+    for status in (0, 8):
+        for enable in (0, -1):
+            lines.extend((f"li t0, {enable}", "csrw mie, t0", "csrr t1, mie", "bne t1, s2, fail",
+                          "csrw mip, s4", "csrr t1, mip", "bnez t1, fail",
+                          f"li t0, {status}", "csrw mstatus, t0", ".word 0x00100290",
+                          "csrr t1, mip", "bnez t1, fail"))
+    lines.extend(("li t0, 4", "bne s3, t0, fail", "li t0, 1", "j exit",
+                  "handler:", "csrr t1, mcause", "blt t1, zero, interrupt", "li t2, 2", "bne t1, t2, fail",
+                  "sd zero, 0(c9)", "sd s4, 0(c9)", "csrw mip, zero", "csrr t1, mip", "bne t1, s2, fail",
+                  "csrr t1, mepc", "addi t1, t1, 4", "csrw mepc, t1", "mret",
+                  "interrupt:", "csrr t1, mip", "bnez t1, fail", "addi s3, s3, 1", "mret",
+                  "fail:", "li t0, 3", "exit:", "li t1, tohost", "csetaddr c31, c8, t1",
+                  "sd t0, 0(c31)", "halt:", "j halt", ".data", ".align 3", "tohost:", ".dword 0"))
+    return "\n".join(lines) + "\n"
+
+
+def _check_timer(program: Program, capture: Capture) -> None:
+    """Pair each synchronous handler with a deferred timer and two precise returns."""
+    _check_memory(program, capture)
+    groups = list(trace.instruction_groups(program.golden))
+    headers = [row.split() for row in capture.wire.decode("ascii").splitlines() if row.startswith("P ")]
+    traps = [i for i, group in enumerate(groups) if group[-1].startswith("T ")]
+    if [groups[i][-1] for i in traps] != ["T 0 2", "T 1 7"] * 4:
+        raise ValueError("wrong timer population")
+    vector, = (row.split()[2] for row in program.golden if row.startswith("C 305 "))
+    returns = [i for i, row in enumerate(headers) if row[4] == "30200073"]
+    if len(returns) != len(traps):
+        raise ValueError("missing timer return")
+    for i, (trap, ret) in enumerate(zip(traps, returns, strict=True)):
+        pc = headers[trap][2]
+        resume = f"{int(pc, 16) + (0 if i % 2 else 4):016X}"
+        if (not trap < ret < len(headers) - 1 or headers[trap][3] != vector or headers[trap + 1][2] != vector
+                or headers[ret][3] != resume or headers[ret + 1][2] != resume):
+            raise ValueError("wrong timer vector or return address")
+        if i % 2 and (trap != returns[i - 1] + 1 or headers[trap][4] != "00000000"
+                      or groups[trap][1] != "C 344 0000000000000000"):
+            raise ValueError("pending timer missed the return boundary")
+
+
 def _check_traps(program: Program, capture: Capture) -> None:
     """Require the actual vector and each return to link the observed retirements."""
     _check_memory(program, capture)
@@ -703,6 +757,71 @@ def _check_memory(program: Program, capture: Capture) -> None:
             raise capability_observer.LoadMismatchError(order, "register delivery")
 
 
+def _stop_prefix(program: Program, mode: str) -> tuple[list[str], str, list[str]]:
+    """The first buffered store or first handler entry ends the matched Sail prefix."""
+    if mode not in ("late", "nested"):
+        raise ValueError("unknown scalar stop control")
+    groups = list(trace.instruction_groups(program.golden))
+    prefix: list[str] = []
+    for current, successor in pairwise(groups):
+        prefix.extend(current)
+        pc = successor[0].split()[1]
+        if mode == "late" and len(current) == 2 and current[1].startswith("W "):
+            _, address, width, tag, _ = current[1].split()
+            if (width, tag) != ("8", "1") or int(address, 16) == program.tohost:
+                raise ValueError("expected a tagged SRAM store")
+            return prefix, pc, [current[1], f"STOP LATE {address}"]
+        if mode == "nested" and current[-1] == "T 0 28":
+            return prefix, pc, []
+    raise ValueError(f"missing {mode} boundary")
+
+
+def _check_stop(prefix: list[str], successor: str, expected: list[str], log: str, wire: bytes) -> None:
+    """Check the complete pre-stop frame, final successor and physical transfer disposition."""
+    events = [row for row in log.upper().splitlines() if not row.startswith(("F ", "REPLAY ", "- "))]
+    if events != expected:
+        raise ValueError(f"unexpected stop events: {events}")
+    frame = rtltrace.decode_v2(wire)
+    if frame.hart != 0 or frame.records != prefix:
+        raise ValueError("unexpected retirement before fail-stop")
+    headers = [row.split() for row in wire.decode("ascii").splitlines() if row.startswith("P ")]
+    if headers[-1][3] != successor:
+        raise ValueError("wrong successor at fail-stop")
+
+
+def _stop_control(binary: Path, output: Path, program: Program, mode: str, *,
+                  source: str = "", word: str = "") -> dict[str, object]:
+    prefix, pc, expected = _stop_prefix(program, mode)
+    case = output / f"{program.name}-{mode}{word}"
+    case.mkdir()
+    args = [str(binary), f"+{mode}"]
+    if mode == "nested":
+        # Replace only the first handler instruction by a faulting word
+        # already witnessed on the live, non-nested Sail path.
+        marker = "handler:\n        csrr    t4, mstatus\n"
+        if source.count(marker) != 1:
+            raise ValueError("missing trap handler entry")
+        variant = source.replace(marker, f"handler:\n        .word   0x{word}\n")
+        changed = asm.Assembler(variant, "nested.s")
+        sections, symbols, entry = changed.assemble()
+        if symbols["handler"][1] != int(pc, 16):
+            raise ValueError("nested control moved the trap vector")
+        program = replace(program, elf=image.elf_bytes(sections, symbols, entry))
+        expected = [f"STOP NESTED {pc} {int(word, 16):016X}"]
+        args.append("+traps")
+    _install(program, case)
+    done = subprocess.run(args, cwd=case, capture_output=True, text=True, check=False, timeout=30)
+    log = done.stdout + done.stderr
+    (case / "check.log").write_text(log, encoding="utf-8")
+    if done.returncode:
+        raise ValueError(f"{case.name} simulation failed:\n{log}")
+    wire = (case / "rtl.frame").read_bytes()
+    _check_stop(prefix, pc, expected, log, wire)
+    return {"elf_sha256": receipts.digest_bytes(program.elf), "frame_sha256": receipts.digest_bytes(wire),
+            "frame": wire.decode("ascii").splitlines(), "stop": expected[-1],
+            "bus": [line for line in log.splitlines() if not line.startswith("- ")]}
+
+
 def _device_controls(binary: Path, output: Path, program: Program) -> dict[str, str]:
     """Exercise the live pipeline at the first mapped store in the reference."""
     events = _expected_transfers(program, False)
@@ -736,6 +855,7 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
     output = Path(tempfile.mkdtemp(prefix="execution-", dir=work))
     print(f"Scalar execution under {output}")
     results: dict[str, object] = {}
+    stops: dict[str, object] = {}
 
     def record(name: str, program: Program, capture: Capture, diagnosis: str) -> None:
         results[name] = {
@@ -753,6 +873,9 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
 
     for name in ("tagged", "filtered", "adjacent"):
         program = _program(root, name)
+        if name == "tagged":
+            stops["late"] = _stop_control(binary, output, program, "late")
+            print("PASS fail-stop: denied retired capability store")
         for route in ("bank", "forwarded"):
             label = f"{name}-{route}"
             forwarded = route == "forwarded"
@@ -813,6 +936,13 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
             _check_traps(program, capture)
             record(program.name, program, capture, "matched")
             print(f"PASS traps: {len(program.golden)} records")
+            words = [group[0].split()[2] for group in trace.instruction_groups(program.golden)
+                     if group[-1] == "T 0 2"]
+            if len(set(words)) != 2:
+                raise ValueError("missing distinct illegal CSR and instruction controls")
+            for word in words:
+                stops[f"nested-{word}"] = _stop_control(binary, output, program, "nested", source=source, word=word)
+                print(f"PASS nested trap {word}: first trap preserved, core stopped")
             authority = _authority_source(source)
             (output / "authority.s").write_text(authority, encoding="utf-8")
             program = _sail(lane, output, "authority", asm.Assembler(authority, "authority.s"))
@@ -831,6 +961,18 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
             _check_traps(program, capture)
             record(program.name, program, capture, "matched")
             print(f"PASS access: {len(program.golden)} records, {len(faults)} access faults")
+            clint = config.integer(lane.profile, "platform", "clint", "base")
+            if clint is None:
+                raise ValueError("missing CLINT geometry")
+            compare = clint + 0x4000
+            source = _timer_source(compare)
+            (output / "timer.s").write_text(source, encoding="ascii")
+            program = replace(_sail(lane, output, "timer", asm.Assembler(source, "timer.s")),
+                              device_paths={compare: 6})
+            capture = _simulate(binary, output / program.name, program, False, "+traps", "+timer")
+            _check_timer(program, capture)
+            record(program.name, program, capture, "matched")
+            print(f"PASS timer: {len(program.golden)} records")
         members = ["base-integer", "mul-div", "bitmanip"] if integer else []
         if capabilities:
             members.extend(("cap-inspect", "cap-derive", "cap-control"))
@@ -871,5 +1013,5 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
         "schema": "vos.scalar-execution/1", "simulator_sha256": simulator, "binary_sha256": binary_hash,
         "reference": _CAPTURE, "report_sha256": receipts.digest(root / _CAPTURE / "report.json"),
         "runs": results, "model_comparison": model_comparison, "prediction_scan": scan,
-        "store_controls": store_controls, "device_inputs": device_inputs,
+        "store_controls": store_controls, "device_inputs": device_inputs, "fail_stop": stops,
     }

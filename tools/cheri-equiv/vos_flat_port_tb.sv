@@ -48,7 +48,7 @@ module vos_flat_port_tb;
   } response_t;
   localparam data_t Word = 64'habcd9876_1234fedc;
   localparam addr_t Base = 64'h00000008_80000000;
-  logic clk = 0, rst_n, flush, ack, empty, safe;
+  logic clk = 0, rst_n, flush, ack, empty, safe, stopped, failure;
   request_t [3:0] ports;
   response_t [3:0] replies;
   translation_t translation;
@@ -65,6 +65,7 @@ module vos_flat_port_tb;
     .dcache_req_i_t(request_t), .dcache_req_o_t(response_t),
     .noc_req_t(bus_req_t), .noc_resp_t(bus_resp_t)
   ) dut (
+    .stopped_i(stopped), .memory_failure_o(failure),
     .clk_i(clk), .rst_ni(rst_n), .icache_en_i(1'b1), .icache_flush_i(1'b0), .icache_miss_o(),
     .icache_areq_i(translation), .icache_areq_o(query), .icache_dreq_i(fetch), .icache_dreq_o(insn),
     .dcache_enable_i(1'b1), .dcache_flush_i(flush), .dcache_flush_ack_o(ack),
@@ -84,18 +85,21 @@ module vos_flat_port_tb;
 
   task automatic reset;
     rst_n = 0;
+    stopped = 0;
     flush = 0;
     ports = '0;
     rsp = '0;
     fetch = '0;
     translation = '0;
     tick();
-    check(!req.ar_valid && !req.aw_valid && !req.w_valid && !ack, "reset");
+    check(!req.ar_valid && !req.aw_valid && !req.w_valid && !ack && !failure, "reset");
     rst_n = 1;
     #1;
+    check(insn.ready && !failure && empty && safe, "reset clears stop");
   endtask
 
-  task automatic issue_fetch(input addr_t pc, input logic killed, input logic failed);
+  task automatic issue_fetch(input addr_t pc, input logic killed, input logic failed,
+                             input logic malformed = 0, input logic stop = 0);
     fetch.req = 1;
     fetch.vaddr = pc;
     fetch.dii_id = 5;
@@ -111,6 +115,7 @@ module vos_flat_port_tb;
     tick();
     translation = '0;
     fetch.kill_s2 = killed;
+    stopped = stop;
     repeat (2) begin
       check(req.ar_valid && req.ar.addr == pc && req.ar.size == 2 && req.ar.prot[2]
             && req.ar.len == 0 && !insn.valid, "fetch address stable");
@@ -123,12 +128,12 @@ module vos_flat_port_tb;
     check(req.r_ready && !req.ar_valid && !insn.ready, "await fetch response");
     rsp.r_valid = 1;
     rsp.r.last = 1;
-    rsp.r.id = 1;
+    rsp.r.id = malformed ? 2 : 1;
     rsp.r.data = Word;
     rsp.r.resp = failed ? 2 : 0;
     #1;
-    check(insn.valid == !killed, "redirect");
-    if (!killed) begin
+    check(insn.valid == !(killed || malformed || stop) && failure == malformed, "fetch disposition");
+    if (!(killed || malformed || stop)) begin
       check(insn.vaddr == pc && insn.dii_id == 5 && insn.ex.valid == failed, "fetch identity");
       if (failed)
         check(insn.ex.cause == riscv::INSTR_ACCESS_FAULT && insn.ex.tval == pc && insn.data == 0, "fetch fault");
@@ -136,7 +141,7 @@ module vos_flat_port_tb;
     end
     tick();
     rsp = '0;
-    check(!insn.valid && insn.ready, "single response");
+    check(!insn.valid && insn.ready == !(malformed || stop), "single response");
   endtask
 
   task automatic load(input logic killed, input logic strip, input logic narrow,
@@ -183,7 +188,7 @@ module vos_flat_port_tb;
     rsp.r.resp = status;
     rsp.r.data = Word;
     #1;
-    check(req.r_ready && replies[1].data_rvalid == !malformed && replies[1].data_fault == fault,
+    check(req.r_ready && failure == malformed && replies[1].data_rvalid == !malformed && replies[1].data_fault == fault,
           "read verdict");
     if (fault || malformed)
       check(replies[1].data_rid && !replies[1].data_ruser && replies[1].data_rdata == 0 &&
@@ -194,7 +199,8 @@ module vos_flat_port_tb;
             replies[1].data_ruser == !(strip || narrow), "load tag and ID");
     tick();
     rsp = '0;
-    check(!replies[1].data_rvalid && !replies[1].data_fault && insn.ready == !malformed, "no retry on error");
+    check(failure == malformed && !replies[1].data_rvalid && !replies[1].data_fault &&
+          insn.ready == !malformed, "no retry on error");
   endtask
 
   task automatic store(input logic data_first, input logic partial_word, input logic [1:0] status,
@@ -245,18 +251,19 @@ module vos_flat_port_tb;
       default: ;
     endcase
     #1;
+    check(failure == (halt && changed == 0), "bus failure on response edge");
     check(replies[3].data_gnt == (!halt && !fault) && !ack && replies[3].data_fault == fault &&
           replies[3].fault_addr == (fault ? target : '0), "store completion");
     tick();
     ports = '0;
     rsp = '0;
-    check(ack == !halt && empty == !halt && safe == !halt && !replies[3].data_fault,
+    check(failure == halt && ack == !halt && empty == !halt && safe == !halt && !replies[3].data_fault,
           "flush after completion");
     tick();
     check(!ack, "one ack");
     flush = 0;
     tick();
-    check(insn.ready == !halt, "malformed response or late error latches until reset");
+    check(failure == halt && insn.ready == !halt, "malformed response or late error latches until reset");
   endtask
 
   initial begin
@@ -265,6 +272,12 @@ module vos_flat_port_tb;
     issue_fetch(Base + 4, 0, 0);
     issue_fetch(Base, 1, 0);
     issue_fetch(Base, 0, 1);
+    issue_fetch(Base, 0, 1, 1);
+    reset();
+    issue_fetch(Base, 1, 0, 1);
+    reset();
+    issue_fetch(Base, 0, 0, 0, 1);
+    reset();
     load(1, 0, 0, 0);
     load(0, 0, 0, 0);
     load(0, 1, 0, 0);
@@ -283,6 +296,8 @@ module vos_flat_port_tb;
     store(0, 1, 3);
     store(0, 0, 2, 64'h8000_0000);
     reset();
+    store(1, 1, 3, 64'h8000_0000);
+    reset();
     store(0, 0, 3, Base, 1);
     for (int mutation = 1; mutation <= 6; mutation++) begin
       reset();
@@ -300,7 +315,7 @@ module vos_flat_port_tb;
     tick();
     ports = '0;
     tick();
-    check(!insn.ready && !empty && !req.ar_valid, "unsupported request latches fault");
+    check(failure && !insn.ready && !empty && !req.ar_valid, "unsupported request latches fault");
     reset();
     $display("flat port passed %0d checks", checks);
     $finish;

@@ -13,6 +13,8 @@ module wt_cache_subsystem #(
   parameter int unsigned NumPorts = 4
 ) (
   input logic clk_i, rst_ni,
+  input logic stopped_i,
+  output logic memory_failure_o,
   input logic icache_en_i, icache_flush_i,
   output logic icache_miss_o,
   input icache_areq_t icache_areq_i,
@@ -55,7 +57,7 @@ module wt_cache_subsystem #(
   logic store_user_q, strip_q, fetch_active_q, discard_q;
   logic aw_done_q, w_done_q, flush_seen_q;
   logic unsupported, available, cancel_fetch, writing, sending, receiving, read_ok, write_ok;
-  logic load_fault, store_fault, store_held;
+  logic load_fault, store_fault, store_held, read_error, bad_write_reply;
 
   assign load = dcache_req_ports_i[1];
   assign store = dcache_req_ports_i[3];
@@ -66,12 +68,12 @@ module wt_cache_subsystem #(
   assign inval_ready_o = 1'b1;
   assign unsupported = dcache_amo_req_i.req || dcache_req_ports_i[0].data_req ||
                        dcache_req_ports_i[2].data_req;
-  assign available = rst_ni && phase_q == Idle && !dcache_flush_i && !unsupported;
-  assign cancel_fetch = icache_flush_i || icache_dreq_i.kill_s2;
+  assign available = rst_ni && !stopped_i && phase_q == Idle && !dcache_flush_i && !unsupported;
+  assign cancel_fetch = icache_flush_i || icache_dreq_i.kill_s2 || stopped_i;
   assign writing = phase_q == RequestWrite || phase_q == WaitWrite;
-  assign wbuffer_empty_o = !writing && phase_q != Fault;
+  assign wbuffer_empty_o = !writing && phase_q != Fault && !stopped_i;
   assign wbuffer_not_ni_o = wbuffer_empty_o;
-  assign dcache_flush_ack_o = rst_ni && phase_q == Idle && !unsupported && dcache_flush_i && !flush_seen_q;
+  assign dcache_flush_ack_o = rst_ni && !stopped_i && phase_q == Idle && !unsupported && dcache_flush_i && !flush_seen_q;
 
   // Each offered AXI channel is held until its own handshake. A redirect
   // cannot withdraw an outstanding address or discard a pending response.
@@ -87,10 +89,18 @@ module wt_cache_subsystem #(
   // SLVERR and DECERR describe this instruction only if the reply matches
   // the pending transaction. A buffered store has already retired. Keep its
   // late failure and malformed replies latched until reset.
-  assign load_fault = receiving && !fetch_active_q && noc_resp_i.r.last &&
-                      noc_resp_i.r.id == 4'd2 && noc_resp_i.r.resp[1];
+  assign read_error = noc_resp_i.r.last && noc_resp_i.r.resp[1] &&
+                      noc_resp_i.r.id == (fetch_active_q ? 4'd1 : 4'd2);
+  assign load_fault = receiving && !fetch_active_q && read_error;
   assign store_fault = store_held && noc_req_o.b_ready && noc_resp_i.b_valid && noc_resp_i.b.id == 4'd3 &&
                        noc_resp_i.b.resp[1] && !vos_scalar_width_pkg::bufferable_store(addr_q, size_q);
+  // Halt commit on the response edge. Only latched request fields and
+  // bus inputs may drive this path since a direct store depends on commit.
+  assign bad_write_reply = noc_resp_i.b.id != 4'd3 || noc_resp_i.b.resp == 1 ||
+                           (noc_resp_i.b.resp[1] && vos_scalar_width_pkg::bufferable_store(addr_q, size_q));
+  assign memory_failure_o = phase_q == Fault ||
+                            (noc_req_o.b_ready && noc_resp_i.b_valid && bad_write_reply) ||
+                            (receiving && !read_ok && !read_error);
   always_comb begin
     noc_req_o = '0;
     noc_req_o.ar_valid = rst_ni && phase_q == RequestRead;
@@ -132,7 +142,7 @@ module wt_cache_subsystem #(
         icache_dreq_o.ex.tval = fetch_q.vaddr;
       end
     end
-    if (receiving && fetch_active_q && !discard_q && !cancel_fetch) begin
+    if (receiving && fetch_active_q && !discard_q && !cancel_fetch && (read_ok || read_error)) begin
       icache_dreq_o.valid = 1'b1;
       if (read_ok)
         icache_dreq_o.data = addr_q[2] ? noc_resp_i.r.data[63:32] : noc_resp_i.r.data[31:0];
@@ -151,7 +161,9 @@ module wt_cache_subsystem #(
     dcache_req_ports_o[3].fault_addr = store_fault ? addr_q : '0;
     dcache_req_ports_o[1].data_gnt = available && !store.data_req && load.data_req && !load.data_we;
     dcache_req_ports_o[1].data_rid = id_q;
-    if (rst_ni && phase_q == LoadTag && load.kill_req) begin
+    if (stopped_i) begin
+      dcache_req_ports_o = '0;
+    end else if (rst_ni && phase_q == LoadTag && load.kill_req) begin
       // Release the imported load-buffer entry on the kill edge, when its
       // valid result is suppressed. No access is issued to memory.
       dcache_req_ports_o[1].data_rvalid = 1'b1;
@@ -192,7 +204,7 @@ module wt_cache_subsystem #(
         Idle: begin
           discard_q <= 1'b0;
           fetch_active_q <= 1'b0;
-          if (unsupported)
+          if (unsupported || stopped_i)
             phase_q <= Fault;
           else if (available && store.data_req) begin
             addr_q <= 64'({store.address_tag, store.address_index});
@@ -223,7 +235,8 @@ module wt_cache_subsystem #(
           end
         end
         LoadTag: begin
-          if (load.kill_req) phase_q <= Idle;
+          if (stopped_i) phase_q <= Fault;
+          else if (load.kill_req) phase_q <= Idle;
           else if (load.tag_valid) begin
             addr_q[Phys-1:Index] <= load.address_tag;
             strip_q <= load.strip_tag || size_q != 3 || |addr_q[2:0];
@@ -231,14 +244,14 @@ module wt_cache_subsystem #(
           end
         end
         RequestRead: if (noc_resp_i.ar_ready) phase_q <= WaitRead;
-        WaitRead: if (receiving) phase_q <= read_ok || load_fault || fetch_active_q ? Idle : Fault;
+        WaitRead: if (receiving) phase_q <= (read_ok || read_error) && !stopped_i ? Idle : Fault;
         RequestWrite: begin
           if (noc_resp_i.aw_ready) aw_done_q <= 1'b1;
           if (noc_resp_i.w_ready) w_done_q <= 1'b1;
           if ((aw_done_q || noc_resp_i.aw_ready) && (w_done_q || noc_resp_i.w_ready))
             phase_q <= WaitWrite;
         end
-        WaitWrite: if (noc_resp_i.b_valid) phase_q <= write_ok || store_fault ? Idle : Fault;
+        WaitWrite: if (noc_resp_i.b_valid) phase_q <= (write_ok || store_fault) && !stopped_i ? Idle : Fault;
         default: phase_q <= Fault;
       endcase
     end

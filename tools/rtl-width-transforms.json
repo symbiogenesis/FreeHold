@@ -576,7 +576,7 @@
     {
       "path": "core/csr_regfile.sv",
       "source_sha256": "5f0a8cfca5f393bfb58e824d740221911d9eaa8b4d8c743d4115bbefb7e1bd2f",
-      "output_sha256": "5e13f451c02a45903e056afcc9728f36b94ff9315c8c1cb6aca61a40866dbb62",
+      "output_sha256": "2b2d2508f46d1df6a604a822e3dde5d1649054efc32c543067bfc3d4866efdb8",
       "edits": [
         {
           "old": "        riscv::CSR_MSTATUS: csr_rdata = mstatus_extended;\n",
@@ -931,6 +931,16 @@
         {
           "old": "      mtvec_q          <= mtvec_d;\n",
           "new": "      mtvec_q          <= mtvec_d;\n      mtdc_q           <= mtdc_d;\n",
+          "count": 1
+        },
+        {
+          "old": "    mip_d[riscv::IRQ_M_TIMER] = time_irq_i;",
+          "new": "    mip_d[riscv::IRQ_M_TIMER] = time_irq_i;\n    `ifdef VOS_FLAT_PORT\n    // Only the comparator can raise MTIP. Trap entry consumes one\n    // pending event. Writes to mie and mip never alter either bit.\n    mie_d = CVA6Cfg.XLEN'(riscv::MIP_MTIP);\n    mip_d = '0;\n    mip_d[riscv::IRQ_M_TIMER] = time_irq_i ||\n        (mip_q[riscv::IRQ_M_TIMER] && !(ex_i.valid && ex_i.cause[CVA6Cfg.XLEN-1]));\n    `endif",
+          "count": 1
+        },
+        {
+          "old": "      mie_q <= {CVA6Cfg.XLEN{1'b0}};",
+          "new": "      `ifdef VOS_FLAT_PORT\n      mie_q <= CVA6Cfg.XLEN'(riscv::MIP_MTIP);\n      `else\n      mie_q <= {CVA6Cfg.XLEN{1'b0}};\n      `endif",
           "count": 1
         }
       ]
@@ -1291,7 +1301,7 @@
     {
       "path": "core/cva6.sv",
       "source_sha256": "ef0401dbbd06fc459445b6093dd8b900036bd79863d54c1175bed03dc3dfe14e",
-      "output_sha256": "0798f7c092b9cf2eb8c6b9ea967b7729a899104634f6ae75d68f8136f0197893",
+      "output_sha256": "54ba9028968f0fd9df1d82d82732b9bb096f48cdcc64c0135150f4fc85542992",
       "edits": [
         {
           "old": "      logic                             clr_elevate;\n      logic                             clr_cap_level;\n",
@@ -1386,6 +1396,66 @@
         {
           "old": "dcache_req_ports_cache_ex[2]  = dcache_req_from_cache[3];",
           "new": "dcache_req_ports_cache_ex[2]  = core_response(dcache_req_from_cache[3]);",
+          "count": 1
+        },
+        {
+          "old": "    input logic time_irq_i,\n",
+          "new": "    input logic time_irq_i,\n    `ifdef VOS_FLAT_PORT\n    output logic fail_stop_o,\n    `endif\n",
+          "count": 1
+        },
+        {
+          "old": "  logic halt_ctrl;\n",
+          "new": "  logic halt_ctrl;\n  logic fault_halt;\n  `ifdef VOS_FLAT_PORT\n  logic memory_failure, stopped, take_trap;\n  exception_t pending_trap;\n  `else\n  assign fault_halt = 1'b0;\n  `endif\n",
+          "count": 1
+        },
+        {
+          "old": "      .halt_i(halt_ctrl),",
+          "new": "      .halt_i(halt_ctrl || fault_halt),",
+          "count": 1
+        },
+        {
+          "old": "      .halt_i                (halt_ctrl),",
+          "new": "      .halt_i                (halt_ctrl || fault_halt),",
+          "count": 1
+        },
+        {
+          "old": "      .exception_o           (ex_commit),",
+          "new": "      `ifdef VOS_FLAT_PORT\n      .exception_o           (pending_trap),\n      `else\n      .exception_o           (ex_commit),\n      `endif",
+          "count": 1
+        },
+        {
+          "old": "  assign commit_ack = commit_macro_ack & ~commit_drop_id_commit;\n",
+          "new": "  assign commit_ack = commit_macro_ack & ~commit_drop_id_commit;\n\n  `ifdef VOS_FLAT_PORT\n  vos_scalar_fault_guard i_fault_guard (\n      .clk_i, .rst_ni, .memory_failure_i(memory_failure),\n      .trap_i(pending_trap.valid), .interrupt_i(pending_trap.cause[CVA6Cfg.XLEN-1]),\n      .mret_i(eret && commit_ack[0]), .take_trap_o(take_trap),\n      .halt_o(fault_halt), .stopped_o(stopped), .fail_stop_o\n  );\n  assign ex_commit = take_trap ? pending_trap : '0;\n  `endif\n",
+          "count": 1
+        },
+        {
+          "old": "        .wbuffer_not_ni_o  (dcache_commit_wbuffer_not_ni),",
+          "new": "        .wbuffer_not_ni_o  (dcache_commit_wbuffer_not_ni),\n        `ifdef VOS_FLAT_PORT\n        .stopped_i         (stopped),\n        .memory_failure_o  (memory_failure),\n        `endif",
+          "count": 1
+        },
+        {
+          "old": "  logic memory_failure, stopped, take_trap;",
+          "new": "  logic memory_failure, stopped, take_trap, trap_live;",
+          "count": 1
+        },
+        {
+          "old": "      .halt_o(fault_halt), .stopped_o(stopped), .fail_stop_o",
+          "new": "      .halt_o(fault_halt), .stopped_o(stopped), .fail_stop_o, .trap_live_o(trap_live)",
+          "count": 1
+        },
+        {
+          "old": "  assign ex_commit = take_trap ? pending_trap : '0;",
+          "new": "  always_comb begin\n    ex_commit = take_trap ? pending_trap : '0;\n    if (ex_commit.cause[CVA6Cfg.XLEN-1]) ex_commit.tval = '0;\n  end",
+          "count": 1
+        },
+        {
+          "old": "  irq_ctrl_t irq_ctrl_csr_id;",
+          "new": "  irq_ctrl_t irq_ctrl_csr_id, selected_interrupts;\n  always_comb begin\n    selected_interrupts = irq_ctrl_csr_id;\n    `ifdef VOS_FLAT_PORT\n    selected_interrupts.global_enable = !trap_live && !stopped;\n    `endif\n  end",
+          "count": 1
+        },
+        {
+          "old": "      .irq_ctrl_i(irq_ctrl_csr_id),",
+          "new": "      .irq_ctrl_i(selected_interrupts),",
           "count": 1
         }
       ]

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise the independent bus, load and retired-register controls on retained references."""
 
+import gzip
 import json
 from dataclasses import replace
 
@@ -224,7 +225,12 @@ def _access_faults() -> None:
 
 def _replay(name: str, source: str, date: str = "20261227") -> tuple[execution.Program, list[str], bytes]:
     path = TOOLS.parent / f"docs/implementation/retained-evidence/r1b-{name}-{date}/{name}.json"
-    arm = json.loads(retained_evidence.read_record(path))["runs"][name]
+    return _replay_arm(name, source, retained_evidence.read_record(path), {})
+
+
+def _replay_arm(name: str, source: str, report: bytes, devices: dict[int, int]
+                ) -> tuple[execution.Program, list[str], bytes]:
+    arm = json.loads(report)["runs"][name]
     frame = [str(row) for row in arm["frame"]]
     bus = [str(row) for row in arm["bus"]]
     ensure(frame == arm["frame"] and bus == arm["bus"], "non-text observation")
@@ -234,7 +240,8 @@ def _replay(name: str, source: str, date: str = "20261227") -> tuple[execution.P
     assembler = asm.Assembler(source, f"{name}.s")
     sections, symbols, entry = assembler.assemble()
     program = execution.Program(name, image.elf_bytes(sections, symbols, entry),
-                                symbols["tohost"][1], symbols["halt"][1], golden)
+                                symbols["tohost"][1], symbols["halt"][1], golden,
+                                device_paths=devices)
     execution._observations(program, "\n".join(bus), False)
     return program, bus, wire
 
@@ -275,6 +282,34 @@ def _trap_replay() -> None:
     raise AssertionError("missing mret refetch accepted")
 
 
+def _timer_replay() -> None:
+    compare = 0x02004000
+    path = TOOLS.parent / "docs/implementation/retained-evidence/r1b-timer-20261229/timer.json.gz"
+    report = gzip.decompress(retained_evidence.read_record(path))
+    program, bus, wire = _replay_arm("timer", execution._timer_source(compare), report, {compare: 6})
+    execution._check_timer(program, execution.Capture(wire, []))
+    timer = next(row for row in wire.splitlines() if row.startswith(b"P ") and row.endswith(b" 1 7"))
+    pc = timer.split()[2]
+    for before, after in ((timer, timer.replace(timer.split()[3], pc)),
+                          (timer, timer.replace(b" 00000000 ", b" 00000013 ")),
+                          (b"T 1 7", b"T 0 7"),
+                          (b"C 304 0000000000000080", b"C 304 0000000000000000"),
+                          (b"C 344 0000000000000080", b"C 344 0000000000000000"),
+                          (b"C 342 8000000000000007", b"C 342 0000000000000007")):
+        try:
+            execution._check_timer(program, execution.Capture(wire.replace(before, after, 1), []))
+        except ValueError:
+            continue
+        raise AssertionError(f"changed timer effect accepted: {before!r}")
+    for prefix in (f"F {pc.decode('ascii')}", "M W ", "D "):
+        row = next(event for event in bus if event.upper().startswith(prefix))
+        try:
+            execution._observations(program, "\n".join(bus).replace(row, "", 1), False)
+        except ValueError:
+            continue
+        raise AssertionError(f"missing timer observation accepted: {row}")
+
+
 def _authority_replay() -> None:
     base = (TOOLS.parent / "corpus/cap-trap.s").read_text(encoding="utf-8")
     source = execution._authority_source(execution._trap_source(base))
@@ -305,12 +340,46 @@ def _authority_replay() -> None:
         raise AssertionError(f"changed trap authority accepted: {before!r}")
 
 
+def _fail_stop() -> None:
+    tagged = execution._program(TOOLS.parent, "tagged")
+    source = execution._trap_source((TOOLS.parent / "corpus/cap-trap.s").read_text(encoding="utf-8"))
+    traps, _, _ = _replay("traps", source)
+    for program, mode in ((tagged, "late"), (traps, "nested")):
+        prefix, pc, expected = execution._stop_prefix(program, mode)
+        if mode == "nested":
+            ensure(prefix[-1] == "T 0 28" and not expected, "wrong first trap")
+            expected = [f"STOP NESTED {pc} 0000000000100290"]
+        else:
+            ensure(expected[0] == prefix[-1] and expected[0].startswith("W "), "missing buffered write")
+        log = "\n".join(expected)
+        wire = rtltrace.carry_normalized_v2(prefix)
+        # The transport helper repeats the last PC when input ends.
+        lines = wire.decode("ascii").splitlines()
+        last = max(i for i, line in enumerate(lines) if line.startswith("P "))
+        fields = lines[last].split()
+        fields[3] = pc
+        lines[last] = " ".join(fields)
+        fixed = ("\n".join(lines) + "\n").encode("ascii")
+        execution._check_stop(prefix, pc, expected, log, fixed)
+        for events, frame in ((log, wire), (log, rtltrace.carry_normalized_v2(program.golden)),
+                              (log, fixed.replace(b" 0000000000000000\n", b" 0000000000000001\n", 1)),
+                              ("", fixed), (log + "\nB 0000000080008010", fixed),
+                              (log.replace("STOP", "FAULT"), fixed)):
+            try:
+                execution._check_stop(prefix, pc, expected, events, frame)
+            except ValueError:
+                continue
+            raise AssertionError(f"{mode} control accepted altered stop evidence")
+
+
 def cases() -> list[Case]:
     return [Case("observed-bus-and-load-controls", _observations),
             Case("static-prediction-displacements", _displacements),
             Case("static-prediction-replay", _prediction_replay),
             Case("synchronous-trap-replay", _trap_replay),
+            Case("deferred-timer-replay", _timer_replay),
             Case("machine-trap-capability-replay", _authority_replay),
+            Case("late-store-and-nested-fail-stop", _fail_stop),
             Case("device-access-faults", _access_faults),
             Case("scheduled-issue-grants", _scheduled_grants),
             Case("live-device-paths-and-effects", _device_effects),

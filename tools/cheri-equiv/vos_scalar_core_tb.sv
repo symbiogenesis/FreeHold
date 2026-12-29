@@ -34,7 +34,9 @@ module vos_scalar_core_tb #(
   data_t raw;
   logic raw_tag, forwarded;
   logic slot;
-  logic deny, early, access_faults;
+  logic deny, early, access_faults, late, nested, fail_stop;
+  logic timer_run, timer_access, timer_irq, interrupt;
+  localparam addr_t TimerCompare = VosApertures[VosApClint].base + 64'h4000;
   localparam addr_t BitmapBase = VosApertures[VosApRevocation].base;
   localparam addr_t BitmapEnd = BitmapBase + VosApertures[VosApRevocation].size;
   localparam addr_t UartBase = VosApertures[VosApUart].base;
@@ -53,13 +55,14 @@ module vos_scalar_core_tb #(
 
   function automatic logic mapped(input addr_t address);
     return (address >= BitmapBase && address < BitmapEnd) ||
-           aperture(address, VosApUart) || aperture(address, VosApBlkdev);
+           aperture(address, VosApUart) || aperture(address, VosApBlkdev) || address == TimerCompare;
   endfunction
 
   cva6 #(.CVA6Cfg(Cfg), .noc_req_t(bus_req_t), .noc_resp_t(bus_resp_t)) core (
     .clk_i(clk), .rst_ni(running),
+    .fail_stop_o(fail_stop),
     .boot_addr_i(set_cap_addr_checked(RootCodeCap, entry)), .hart_id_i('0),
-    .irq_i('0), .ipi_i('0), .time_irq_i('0), .debug_req_i('0),
+    .irq_i('0), .ipi_i('0), .time_irq_i(timer_irq), .debug_req_i('0),
     .rvfi_probes_o(), .cvxif_req_o(), .cvxif_resp_i('0),
     .noc_req_o(from_core), .noc_resp_i(rsp));
 
@@ -72,7 +75,7 @@ module vos_scalar_core_tb #(
     .aw_valid_i(req.aw_valid), .aw_ready_o(rsp.aw_ready), .aw_addr_i(req.aw.addr),
     .aw_id_i(req.aw.id), .aw_size_i(req.aw.size), .aw_len_i(req.aw.len), .aw_burst_i(req.aw.burst),
     .aw_prot_i(req.aw.prot), .aw_user_i(req.aw.user), .aw_lock_i(req.aw.lock), .aw_atop_i(req.aw.atop),
-    .aw_authorized_i(!deny || !mapped(req.aw.addr)), .aw_ordinary_i(1'b1),
+    .aw_authorized_i((!deny || !mapped(req.aw.addr)) && !(running && late)), .aw_ordinary_i(1'b1),
     .w_valid_i(req.w_valid), .w_ready_o(rsp.w_ready), .w_data_i(req.w.data), .w_strb_i(req.w.strb),
     .w_user_i(req.w.user), .w_last_i(req.w.last),
     .b_valid_o(rsp.b_valid), .b_ready_i(req.b_ready), .b_id_o(rsp.b.id), .b_resp_o(rsp.b.resp),
@@ -85,6 +88,7 @@ module vos_scalar_core_tb #(
     .dtb_read_o(rom_read), .dtb_addr_o(rom_addr), .dtb_hit_o(rom_hit), .dtb_rom_i(rom),
     .route_uart_o(), .route_block_o(), .route_revocation_o(), .uart_valid_o(uart),
     .block_valid_o(block_port), .revocation_valid_o(bitmap), .memory_grant_o(), .device_accept_o(accepted),
+    .timer_access_o(timer_access), .time_irq_o(timer_irq),
     .raw_data_o(raw), .raw_tag_o(raw_tag), .forwarded_o(forwarded), .issue_o(issued), .issue_row_o(),
     .issue_be_o(), .issue_data_o(), .issue_tags_o(),
     .rx_valid_i(1'b0), .rx_data_i('0), .rx_ready_o(), .tx_valid_o(tx), .tx_data_o(tx_byte),
@@ -223,7 +227,7 @@ module vos_scalar_core_tb #(
   endfunction
 
   int probe_fault = -1, delivery_fault = -1;
-  effect_t effects[1][6];
+  effect_t effects[1][7];
   effect_t load_effect;
   logic trapping, trap_run, vector_pending = 0;
   logic [63:0] vector_pc;
@@ -252,6 +256,7 @@ module vos_scalar_core_tb #(
 
   assign retired = running && !finished && core.commit_ack[0];
   assign trapping = running && !finished && core.ex_commit.valid;
+  assign interrupt = trapping && core.ex_commit.cause[63];
   assign storing = retired && `STORES.commit_i;
   assign loading = retired && `COMMIT.fu == ariane_pkg::LOAD;
   assign writing = `GPR.vos_gpr_probe.written[0];
@@ -261,17 +266,21 @@ module vos_scalar_core_tb #(
                    `COMMIT.fu == ariane_pkg::CTRL_FLOW ? target : `COMMIT.pc + 4;
   always_comb begin
     count = 0;
-    for (int i = 0; i < 6; i++) effects[0][i] = '0;
+    for (int i = 0; i < 7; i++) effects[0][i] = '0;
     if (loading) begin
       effects[0][0] = load_effect;
       count = 1;
     end
     if (storing) begin
-      effects[0][0] = '{kind: MemoryWrite, address: 64'(`HEAD.address), address_digits: 16,
+      if (timer_irq) begin
+        effects[0][0] = csr_write(12'h344, `CSR.mip_d);
+        count = 1;
+      end
+      effects[0][count[2:0]] = '{kind: MemoryWrite, address: 64'(`HEAD.address), address_digits: 16,
                          byte_width: 7'd1 << `HEAD.data_size, tag: `HEAD.cap_tag,
                          value: (8*MaxMemoryBytes)'(payload(`HEAD.data, 64'(`HEAD.address), `HEAD.data_size)),
                          default: '0};
-      count = 1;
+      count = count + 1;
     end
     if (writing) begin
       effects[0][count[2:0]] = `GPR.vos_gpr_probe.effect[0];
@@ -280,13 +289,14 @@ module vos_scalar_core_tb #(
       count = count + 1;
     end
     if (trapping) begin
-      effects[0][0] = special_write(31, `CSR.mepc_d);
-      effects[0][1] = csr_write(12'h300, `CSR.mstatus_d & StatusFields);
-      effects[0][2] = csr_write(12'h342, `CSR.mcause_d);
-      effects[0][3] = csr_write(12'h343, `CSR.mtval_d);
-      effects[0][4] = csr_write(12'h341, cap_addr_bits(`CSR.mepc_d));
-      effects[0][5] = '{kind: Trap, value: (8*MaxMemoryBytes)'(core.ex_commit.cause), default: '0};
-      count = 6;
+      if (interrupt) effects[0][0] = csr_write(12'h344, `CSR.mip_d);
+      effects[0][int'(interrupt)] = special_write(31, `CSR.mepc_d);
+      effects[0][1+int'(interrupt)] = csr_write(12'h300, `CSR.mstatus_d & StatusFields);
+      effects[0][2+int'(interrupt)] = csr_write(12'h342, `CSR.mcause_d);
+      effects[0][3+int'(interrupt)] = csr_write(12'h343, `CSR.mtval_d);
+      effects[0][4+int'(interrupt)] = csr_write(12'h341, cap_addr_bits(`CSR.mepc_d));
+      effects[0][5+int'(interrupt)] = '{kind: Trap, value: (8*MaxMemoryBytes)'(core.ex_commit.cause), default: '0};
+      count = 6 + int'(interrupt);
     end else if (retired && core.eret) begin
       effects[0][0] = csr_write(12'h300, `CSR.mstatus_d & StatusFields);
       count = 1;
@@ -297,6 +307,13 @@ module vos_scalar_core_tb #(
           12'h03c: effects[0][count[2:0]] = special_write(28, `CSR.mtvec_d);
           12'h03d: effects[0][count[2:0]] = special_write(29, `CSR.mtdc_d);
           default: effects[0][count[2:0]] = special_write(31, `CSR.mepc_d);
+        endcase
+        count = count + 1;
+      end else if (core.csr_addr_ex_csr inside {12'h300, 12'h304, 12'h344}) begin
+        case (core.csr_addr_ex_csr)
+          12'h300: effects[0][count[2:0]] = csr_write(12'h300, `CSR.mstatus_d & StatusFields);
+          12'h304: effects[0][count[2:0]] = csr_write(12'h304, `CSR.mie_d);
+          default: effects[0][count[2:0]] = csr_write(12'h344, `CSR.mip_d);
         endcase
         count = count + 1;
       end else if (core.csr_addr_ex_csr == 12'h305) begin
@@ -310,11 +327,43 @@ module vos_scalar_core_tb #(
       end
     end
   end
-  vos_rvfi_frame_v2 #(.MaxEffects(6)) writer (
-    .clk_i(clk), .rst_ni(running), .finish_i(finish_frame), .valid_i(retired),
+  vos_rvfi_frame_v2 #(.MaxEffects(7)) writer (
+    .clk_i(clk), .rst_ni(running), .finish_i(finish_frame || fail_stop), .valid_i(retired),
     .trap_i(trapping), .order_i(order), .pc_i(`COMMIT.pc), .next_pc_i(next_pc),
-    .insn_i(trapping ? issued_word[`COMMIT.trans_id] : `COMMIT.ex.tval[31:0]),
+    .insn_i(interrupt ? 32'b0 : trapping ? issued_word[`COMMIT.trans_id] : `COMMIT.ex.tval[31:0]),
     .effect_count_i(count), .effects_i(effects));
+
+  // A prior fetch may still have to complete on AXI. Neither a later
+  // instruction nor a second trap may become architecturally visible.
+  task automatic check_stopped;
+    logic [31:0][Cfg.REGLEN-1:0] regs;
+    logic [Cfg.REGLEN-1:0] vec, saved, scratch;
+    logic [63:0] status, cause, value;
+    regs = `GPR.mem;
+    vec = `CSR.mtvec_q;
+    saved = `CSR.mepc_q;
+    scratch = `CSR.mtdc_q;
+    status = `CSR.mstatus_q;
+    cause = `CSR.mcause_q;
+    value = `CSR.mtval_q;
+    for (int i = 0; i <= GrantPeriod; i++) begin
+      if (!fail_stop || core.commit_ack[0] || core.ex_commit.valid || core.eret || writing ||
+          core.csr_commit_commit_ex || `STORES.req_port_i.data_gnt || `STORES.req_port_i.data_fault ||
+          req.aw_valid || req.w_valid || issued || !empty || accepted || backend_commit || tx ||
+          (req.ar_valid && (!req.ar.prot[2] || i > 1)))
+        $fatal(1, "core advanced on or after fail-stop");
+      if (i > 0 && (!core.stopped || !core.fault_halt ||
+          {regs, vec, saved, scratch, status, cause, value} !==
+          {`GPR.mem, `CSR.mtvec_q, `CSR.mepc_q, `CSR.mtdc_q, `CSR.mstatus_q, `CSR.mcause_q, `CSR.mtval_q}))
+        $fatal(1, "architectural state changed while stopped");
+      tick();
+    end
+    if (req.ar_valid || req.r_ready || req.b_ready) $fatal(1, "undrained stop");
+    running = 0;
+    tick();
+    if (fail_stop || core.stopped || core.i_fault_guard.trap_live_q)
+      $fatal(1, "reset did not clear fault state");
+  endtask
 
   initial begin : run
     int fd;
@@ -327,6 +376,8 @@ module vos_scalar_core_tb #(
     logic [Cfg.REGLEN-1:0] vector_state, saved_state, data_state;
     logic [63:0] status_state, cause_state, value_state;
     logic mapped_write, mapped_accepted, slave_refused, load_refused;
+    logic retired_store, refused_store;
+    logic [RowBits-1:0] late_row;
     addr_t waiting_pc, waiting_addr, refused_addr;
     data_t waiting_data;
     boot = '0;
@@ -346,6 +397,11 @@ module vos_scalar_core_tb #(
       $fclose(fd);
     end
     deny = $test$plusargs("deny");
+    late = $test$plusargs("late");
+    nested = $test$plusargs("nested");
+    timer_run = $test$plusargs("timer");
+    retired_store = 0;
+    refused_store = 0;
     early = $test$plusargs("early");
     access_faults = $test$plusargs("access");
     slave_refused = 0;
@@ -389,12 +445,53 @@ module vos_scalar_core_tb #(
     running = 1;
     for (int cycle = 0; cycle < (devices ? 1000000 : 5000); cycle++) begin
       #1;
+      if (late && (issued || soc.bus.sram.store || !empty))
+        $fatal(1, "rejected store reached the SRAM FIFO");
+      if (late && storing) begin
+        if (retired_store || !`HEAD.cap_tag || !vos_scalar_width_pkg::bufferable_store(
+            64'(`HEAD.address), `HEAD.data_size))
+          $fatal(1, "expected one buffered capability store");
+        retired_store = 1;
+        waiting_addr = 64'(`HEAD.address);
+        late_row = RowBits'((waiting_addr - Base) >> 5);
+        if ({soc.bus.sram.memory_q[late_row][waiting_addr[4:3]],
+             soc.bus.sram.tags_q[late_row][waiting_addr[4:3]]} !== '0)
+          $fatal(1, "unexpected initial store target");
+      end
+      if (late && soc.bus.sram.store_error_o) begin
+        if (!retired_store || refused_store || `STORES.commit_status_cnt_q == 0 ||
+            addr != waiting_addr || soc.bus.sram.addr != waiting_addr)
+          $fatal(1, "missing buffered store at denial");
+        refused_store = 1;
+      end
+      if (fail_stop) begin
+        if (late) begin
+          if (!refused_store || !rsp.b_valid || !req.b_ready || rsp.b.id != 3 || rsp.b.resp != 2 ||
+              !core.memory_failure || !core.fault_halt || `STORES.commit_status_cnt_q == 0)
+            $fatal(1, "missing late store failure on response edge");
+          check_stopped();
+          if ({soc.bus.sram.memory_q[late_row][waiting_addr[4:3]],
+               soc.bus.sram.tags_q[late_row][waiting_addr[4:3]]} !== '0)
+            $fatal(1, "denied target modified");
+          $display("STOP LATE %h", waiting_addr);
+        end else if (nested) begin
+          if (!vector_pending || `COMMIT.pc != vector_pc || !core.pending_trap.valid ||
+              !core.i_fault_guard.trap_live_q || core.pending_trap.cause != riscv::ILLEGAL_INSTR ||
+              core.memory_failure || core.take_trap || `CSR.mcause_q != 28)
+            $fatal(1, "wrong nested trap");
+          value_state = core.pending_trap.tval;
+          check_stopped();
+          $display("STOP NESTED %h %h", vector_pc, value_state);
+        end else $fatal(1, "unexpected fail-stop");
+        $finish;
+        break;
+      end
       if (core.ex_commit.valid && ((!trap_run && !deny) || finished || retired || writing || read_pending ||
           issued_pc[`COMMIT.trans_id] != `COMMIT.pc ||
           (`STORES.commit_i && (!mapped_write || !rsp.b_valid || !req.b_ready || !rsp.b.resp[1]))))
         $fatal(1, "trap pc %h cause %h tval %h",
         `COMMIT.pc, core.ex_commit.cause, core.ex_commit.tval);
-      if (trap_run && !access_faults &&
+      if (trap_run && !access_faults && !timer_run &&
           ((req.ar_valid && !req.ar.prot[2]) || (req.aw_valid && req.aw.addr != tohost)))
         $fatal(1, "faulting access reached data bus");
       if (load_refused) begin
@@ -461,6 +558,20 @@ module vos_scalar_core_tb #(
         mapped_write = 0;
         mapped_accepted = 0;
       end
+      if (timer_access) begin
+        if (!timer_run || !empty || !mapped_write || mapped_accepted || waiting_addr != TimerCompare ||
+            !(waiting_data inside {64'b0, 64'hFFFFFFFFFFFFFFFF}) ||
+            soc.bus.data_q != waiting_data || !soc.bus.write_q ||
+            !core.trap_live || accepted || bitmap || uart || block_port)
+          $fatal(1, "invalid timer comparator write");
+        mapped_accepted = 1;
+        $display("M W %h %h", waiting_addr, soc.bus.data_q);
+      end
+      if (timer_irq != (storing && 64'(`HEAD.address) == TimerCompare && `HEAD.data == 0) ||
+          (timer_irq && `CSR.mip_d != 128) ||
+          (interrupt && (core.trap_live || core.ex_commit.cause != 64'h8000000000000007 ||
+                         `CSR.mip_q != 128 || `CSR.mip_d != 0)))
+        $fatal(1, "timer delivery disagrees with comparator or pending state");
       if (req.w_valid && rsp.w_ready) begin
         if (!req.w.last || req.w.strb != lanes(addr, size)) $fatal(1, "invalid scalar write");
         $display("W %h %0d %b %h", addr, 1 << size, req.w.user, payload(req.w.data, addr, size));
