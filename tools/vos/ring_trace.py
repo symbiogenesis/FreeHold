@@ -12,6 +12,7 @@ from vos import copy_envelope, image, trace
 from vos.kernelrun import parse_record
 
 type EffectObserver = Callable[[int, int, str, tuple[int, ...]], None]
+type InstructionObserver = Callable[[int, int, int], None]
 
 
 @dataclass(frozen=True)
@@ -110,6 +111,7 @@ class CopyRingInputs:
 
 def observe_bound_copy_ring(elf_bytes: bytes, raw_trace: bytes | Path,
                             expected: CopyRingInputs, *,
+                            instruction: InstructionObserver | None = None,
                             effect: EffectObserver | None = None,
                             on_load: Callable[[image.FixedElfLoads], None] | None = None) -> CopyRingObservation:
     """Replay one scalar image and trace, streaming a trace supplied as a file."""
@@ -153,7 +155,8 @@ def observe_bound_copy_ring(elf_bytes: bytes, raw_trace: bytes | Path,
         on_load(elf)
     if isinstance(raw_trace, bytes):
         return _observe_copy_ring(raw_trace.decode("utf-8").splitlines(), layout,
-                                  capacity=expected.capacity, span=expected.span, elf=elf, effect=effect)
+                                  capacity=expected.capacity, span=expected.span, elf=elf, effect=effect,
+                                  instruction=instruction)
 
     digest = hashlib.sha256()
     with raw_trace.open("rb") as stream:
@@ -163,7 +166,7 @@ def observe_bound_copy_ring(elf_bytes: bytes, raw_trace: bytes | Path,
                 yield line.decode("utf-8")
 
         result = _observe_copy_ring(traced_lines(), layout, capacity=expected.capacity,
-                                    span=expected.span, elf=elf, effect=effect)
+                                    span=expected.span, elf=elf, effect=effect, instruction=instruction)
     if digest.hexdigest() != expected.raw_trace_sha256:
         raise ValueError("raw scalar trace differs from its expected digest")
     return result
@@ -194,6 +197,7 @@ def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity:
 
 def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity: int,
                        span: int, elf: copy_envelope.FixedElfLoads | None,
+                       instruction: InstructionObserver | None = None,
                        effect: EffectObserver | None = None) -> CopyRingObservation:
     if not 0 < capacity < span <= 256:
         raise ValueError("copy ring requires a bounded single-byte index")
@@ -285,6 +289,8 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
                 offset = pc - segment.address
                 if fields[1] != int.from_bytes(segment.data[offset:offset + 4], "little"):
                     raise ValueError("scalar trace instruction word differs from ELF text")
+            if instruction is not None:
+                instruction(order, pc, fields[1])
             if head_store is not None and pc == layout.submit.start:
                 if submit_arguments is not None or take_entry is not None or initialized != 2:
                     raise ValueError("copy submit enters outside an initialized, quiescent boundary")
