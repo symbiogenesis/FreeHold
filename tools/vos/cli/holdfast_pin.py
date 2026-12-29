@@ -367,6 +367,8 @@ def _cmd_replay(root: Path, args: argparse.Namespace) -> int:
         staging_path = root / staging_path
     revision = args.revision
     header, history = args.prepared_header_sha256, args.prepared_history_sha256
+    if args.prepared_clight_sha256 is not None and args.prepared_replays_sha256 is None:
+        raise ValueError("--prepared-clight-sha256 requires --prepared-replays-sha256")
     if args.prepared_replays_sha256 is not None:
         if args.prepared_pilot is None or header is not None or history is not None:
             raise ValueError("--prepared-replays-sha256 requires --prepared-pilot without individual report digests")
@@ -394,6 +396,7 @@ def _cmd_replay(root: Path, args: argparse.Namespace) -> int:
         prepared_pilot=args.prepared_pilot,
         prepared_header_sha256=header,
         prepared_history_sha256=history,
+        prepared_clight_sha256=args.prepared_clight_sha256,
     )
     print(json.dumps({
         "previous_revision": staged["previous_revision"],
@@ -604,6 +607,10 @@ def main(argv: list[str] | None = None) -> int:
     p_replay.add_argument(
         "--prepared-replays-sha256",
         help="with --prepared-pilot, verify the combined prepare-freehold --with-replays index and both reports",
+    )
+    p_replay.add_argument(
+        "--prepared-clight-sha256",
+        help="with the replay index, verify the five supplemental Clight reports in LANE/evidence",
     )
     p_replay.add_argument(
         "--prepared-header-sha256",

@@ -164,21 +164,36 @@ def _require_sha256_str(value: object, label: str) -> str:
     return cast(str, value)
 
 
+def _assembler_inputs(reviewed: Mapping[str, str]) -> dict[str, str]:
+    """Use the same committed pin as the producer, without trusting the ignored package directory."""
+    pin = "tools/cheriasm-pin.json"
+    raw = (_TOOLS.parent / pin).read_bytes()
+    _require(_sha256(raw) == reviewed[pin], "local CheriAsm pin differs from reviewed HoldFast pin")
+    files = _as_mapping(_unique_json_object(raw, pin).get("files"), "CheriAsm files")
+    _require(bool(files), "empty CheriAsm file inventory")
+    return {f"tools/cheriasm/{name}": _require_sha256_str(value, name) for name, value in files.items()}
+
+
 def validate_packet_inputs(handoff: Mapping[str, object], receipt: Mapping[str, object]) -> None:
     """Rebuild the first-slice source set from the committed handoff, independent of the receipt."""
     closure = _as_mapping(handoff.get("source_closure"), "packet source closure")
     inputs = _as_mapping(receipt.get("inputs"), "packet qualification inputs")
-    reviewed = holdfast_handoff_census.SENTRY_SOURCES
-    assembler = {path for path in reviewed if path.startswith("tools/cheriasm/")}
+    revision = handoff.get("git_revision")
+    _require(isinstance(revision, str) and _HEX40_RE.fullmatch(revision) is not None
+             and revision == receipt.get("producer_revision"), "packet input revision differs")
+    external = holdfast_handoff_census.requires_packet_roundtrip(cast(str, revision))
+    reviewed = holdfast_handoff_census.ROUNDTRIP_SOURCES if external else holdfast_handoff_census.SENTRY_SOURCES
+    tracked = {path for path in reviewed if path.startswith("tools/cheriasm/")}
     _require("tools/toolchain/image.py" not in closure
-             and {path for path in closure if path.startswith("tools/cheriasm/")} == assembler,
+             and {path for path in closure if path.startswith("tools/cheriasm/")} == tracked,
              "packet CheriAsm snapshot differs from reviewed sources")
+    pinned = _assembler_inputs(reviewed) if external else {}
     # The producer includes every Python module under the toolchain. The
     # parser, graded support, two packet proofs and assembler have fixed inputs.
     expected = {
         "examples/first_slice.hf", "tools/run.py", "tools/pyproject.toml", "tools/uv.lock", "tools/opam/rocq.lock",
         *holdfast_frontend.parser_inputs(native=True),
-        "tools/cheriasm-pin.json", *assembler, _DIALECT_TABLE,
+        "tools/cheriasm-pin.json", *tracked, *pinned, _DIALECT_TABLE,
         *(f"tools/rocq/{name}.v" for name in (
             "graded_pure", "graded_domains", "graded_domain_exprs", "graded_core", "graded_core_source",
             "packet_source_correspondence", "packet_span_layout",
@@ -188,7 +203,7 @@ def validate_packet_inputs(handoff: Mapping[str, object], receipt: Mapping[str, 
     }
     _require(inputs.keys() == expected, "packet qualification input inventory differs")
     for path in sorted(expected):
-        digest = _require_sha256_str(closure.get(path), f"packet source closure {path}")
+        digest = pinned[path] if path in pinned else _require_sha256_str(closure.get(path), f"packet source closure {path}")
         _require(inputs[path] == digest, f"packet qualification input differs: {path}")
         if path in reviewed:
             _require(digest == reviewed[path], f"unreviewed packet qualification input: {path}")

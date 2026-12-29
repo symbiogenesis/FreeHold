@@ -50,18 +50,25 @@ def _packet_inputs() -> None:
     receipt = bundle.document("qualification.json.gz")
     closure = handoff["source_closure"]
     inputs = receipt["inputs"]
-    if handoff["git_revision"] == holdfast_handoff_census.PACKET_EXECUTION_REVISION:
-        # The replay tests run before publication. Exercise the new assembler
-        # contract on the previous fixture until the new receipt is available.
-        closure.pop("tools/toolchain/image.py")
-        inputs.pop("tools/toolchain/image.py")
-        closure.update(holdfast_handoff_census.SENTRY_SOURCES)
-        inputs.update({path: digest for path, digest in closure.items()
-                       if path in inputs or path.startswith("tools/cheriasm")
-                       or (path.startswith("tools/toolchain/") and path.endswith(".py"))})
     check = q25ba.validate_packet_inputs
     check(handoff, receipt)
-    for path in ("tools/cheriasm/asm.py", "tools/cheriasm-pin.json", "tools/generated/dialect-table.json",
+    if handoff["git_revision"] == holdfast_handoff_census.SENTRY_REVISION:
+        # Before publication the active receipt still names the tracked assembler.
+        handoff["git_revision"] = receipt["producer_revision"] = holdfast_handoff_census.ROUNDTRIP_REVISION
+        for name in list(closure):
+            if name.startswith("tools/cheriasm/"):
+                del closure[name]
+                del inputs[name]
+        closure.update(holdfast_handoff_census.ROUNDTRIP_SOURCES)
+        inputs.update({path: digest for path, digest in closure.items()
+                       if path in inputs or (path.startswith("tools/toolchain/") and path.endswith(".py"))})
+        pin = json.loads((TOOLS / "cheriasm-pin.json").read_bytes())
+        inputs.update({f"tools/cheriasm/{name}": digest for name, digest in pin["files"].items()})
+        check(handoff, receipt)
+    external = {path for path in inputs if path.startswith("tools/cheriasm/")}
+    ensure("tools/cheriasm/py.typed" in external and not external.intersection(closure), "wrong external package")
+    for path in (*sorted(external), "tools/cheriasm-pin.json", "tools/toolchain/cheriasm_pin.py",
+                 "tools/generated/dialect-table.json",
                  "tools/rocq/graded_core.v", "tools/toolchain/parser/ast.ml", "tools/toolchain/cli/worktree.py",
                  "tools/opam/rocq.lock", "tools/rocq/packet_span_layout.v"):
         changed = inputs.copy()
@@ -72,8 +79,9 @@ def _packet_inputs() -> None:
     extra = {"tools/cheriasm/other.py": "0" * 64}
     unexpected = {**receipt, "inputs": {**inputs, **extra}}
     _refuse(lambda: check(handoff, unexpected), "input inventory")
-    _refuse(lambda: check({"source_closure": {**closure, **extra}}, unexpected), "CheriAsm snapshot")
-    for path, value, reason in (("tools/cheriasm/image.py", "0" * 64, "unreviewed"),
+    _refuse(lambda: check({**handoff, "source_closure": {**closure, **extra}}, unexpected), "CheriAsm snapshot")
+    _refuse(lambda: check(handoff, {**receipt, "producer_revision": "0" * 40}), "revision differs")
+    for path, value, reason in (("tools/cheriasm/image.py", inputs["tools/cheriasm/image.py"], "CheriAsm snapshot"),
                                 ("tools/toolchain/image.py", inputs["tools/cheriasm/image.py"], "CheriAsm snapshot"),
                                 ("tools/cheriasm-pin.json", "0" * 64, "unreviewed"),
                                 ("tools/generated/dialect-table.json", "0" * 64, "encoding table"),

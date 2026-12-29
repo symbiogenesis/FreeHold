@@ -200,10 +200,43 @@ def _prepared() -> None:
         check(index | {"review_sha256": ir._sha(other)})
 
 
+def _clight_reports() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        revision = "7" * 40
+        kinds = ("caller", "clight", "loop", "read", "representation")
+        reports = {f"check-packet-{kind}": kind.encode() for kind in kinds}
+        inventory = revision + "\n"
+        for kind in kinds:
+            path = root / f"packet-{kind}.json"
+            path.write_bytes(kind.encode())
+            inventory += f"{ir._sha(kind.encode())}  {path.name}\n"
+        digest = ir._sha(inventory.encode())
+        read = holdfast_pilot.prepared_clight
+        ensure(read(root, digest, revision) == reports, "prepared Clight inputs changed")
+
+        def reject(target: str) -> None:
+            try:
+                read(root, digest, target)
+            except ValueError:
+                return
+            raise AssertionError("accepted a mismatched supplemental Clight report or revision")
+
+        reject("1" * 40)
+        for kind in kinds:
+            path = root / f"packet-{kind}.json"
+            path.write_bytes(b"altered")
+            reject(revision)
+            path.unlink()
+            reject(revision)
+            path.write_bytes(kind.encode())
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-pilot-offline-index", _offline),
         Case("holdfast-pilot-portable-inputs", _portable),
         Case("holdfast-pilot-prepared-replays", _prepared),
+        Case("holdfast-pilot-prepared-clight", _clight_reports),
         Case("holdfast-pilot-simulator-profile", _profile),
     ]

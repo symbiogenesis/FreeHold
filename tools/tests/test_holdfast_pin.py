@@ -186,7 +186,8 @@ def _live_pin_passes() -> None:
 
 
 def _frontend_impact() -> None:
-    for path in ("tools/cheriasm-pin.json", "tools/cheriasm/image.py", "tools/generated/dialect-table.json"):
+    for path in ("tools/cheriasm-pin.json", "tools/cheriasm/image.py", "tools/toolchain/cheriasm_pin.py",
+                 "tools/generated/dialect-table.json"):
         ensure(path.startswith(holdfast_pin.Q25BA_IMPACT_PREFIXES)
                and path.startswith(holdfast_pin.Q25BB_IMPACT_PREFIXES), f"missing assembler input {path}")
         ensure(not holdfast_pin_replay.q25ba_reuse_eligible([path])
