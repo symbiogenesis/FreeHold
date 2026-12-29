@@ -894,7 +894,7 @@
         },
         {
           "path": "tools/vos/lifecycle_target.py",
-          "sha256": "5561b88bf22714c410a345540be08a848036059491eec6ab7a73694849fb5b05"
+          "sha256": "b28305d2c1bd1dbfbcd8487bcc3cef39e85d409fae88f11b245be9c42f5280d5"
         },
         {
           "path": "tools/vos/model_build_receipt.py",
@@ -981,12 +981,16 @@
           "sha256": "125e0aa51e3ab557c28912cbc0a9507a50f12821be5eee3af8ea7c3e744ff9dc"
         },
         {
+          "path": "tools/vos/scalar_client.py",
+          "sha256": "b9c436ae7c026fd39dc280085395fd745e94f0933b46fd6c96348c4f1f6da405"
+        },
+        {
           "path": "tools/vos/scalar_join.py",
-          "sha256": "04fd49059afaed13169d06d4e6bf7de6cb675fe5cc4fcc829948cab1ddde6f87"
+          "sha256": "edfdcb3286529c489742652f8cdc42c9203a076fa811642bd09e8491caa11b88"
         },
         {
           "path": "tools/vos/scalar_wiring.py",
-          "sha256": "17dc70f43497023a4f28507f865a121d54d4fdc4a950814a2adcdd86330e12d8"
+          "sha256": "3809e964ed3cc020a86952a1dcc2c5396e6a4410e167c224a7b0b1ad46607cd5"
         },
         {
           "path": "tools/vos/schema.py",
@@ -1035,7 +1039,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "cfce86893df9370093f31feacc941b718cf1994e1c0b7bfd1b2a510c2c643b8c"
+        "sha256": "bb215e9748b6476d3f13cb680a3921aea21b1ae3652d89121970d89762a9f422"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
