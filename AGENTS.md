@@ -72,85 +72,39 @@ the firmware campaign's frozen bytes and regenerate derived C through its owner.
 - **Keep imported RTL in its upstream repository.** [rtl/](rtl/) holds authored files and uses the repository's LF text rules; imported cores are reached through gitlinks under `upstream/`.
 - **Update synthesis bindings together.** A setting named by [synthesis provenance](rtl/synthesis-provenance.md) must match the configuration package's literal and the [absence contract](docs/hardware/absence-contract.md). K-76 checks that relation; preserve it when changing a setting or claimed absence.
 
-## Worktree isolation and ownership
+<a id="worktree-isolation-and-ownership"></a>
 
-**Never push anything. Finish every session with all of its work merged into
-local `main` and its owned worktrees and temporary branches retired.** The user
-owns every push, including `main`, branches and tags. Worktrees and work
-branches provide temporary local isolation; a branch handoff does not complete
-a session. Never author edits, run builds, or invoke mutating tools directly in
-the primary `main` checkout—keep `main` clean and reserved for integration,
-post-merge conflict/repair/`coread` resolution, and retirement. Integrate and
-resolve conflicts on local `main`, complete the local validation handoff, then
-retire every eligible batch-owned worktree and its local branch. Preserve
-another active session's uncommitted work; coordinate integration rather than
-ending with this session's work stranded.
+## GitFanout
 
-**Put logical changes into individual commits, and inspect hunks before staging by path; never use `git add -A`.** Run `git status --short` and `git diff -- <path>` before staging. Investigate unexpected paths and leave another session's hunks to their owner, even inside a file you edited. In a multi-lane fan-out, the integrator owns shared instructions, arithmetic repair, and the final gate for the settled batch; a session whose own task edits shared instructions still works in a dedicated worktree and integrates through `fanout`.
+Follow the [local GitFanout workflow](README.md#gitfanout) for every change,
+even when working alone. Use the checkout itself when developing GitFanout.
+In consumers, use the pinned dependency and never vendor its source. Reserve
+local `main` for integration. Leave pushes and hosted CI to the user.
 
-**Use the Python fan-out workflow for every editing, build, or mutating session—including single-agent sessions with no subagents.** Run
-`python tools/run.py worktree` for setup and `python tools/run.py fanout` for
-integration and cleanup. On Linux, use `python3`.
-
-1. **Create and verify worktrees before editing or dispatch.** From the host,
-   provision dedicated Git worktrees (each on its own fresh branch under
-   `.worktrees/`) at the intended committed revision for **all work**—both a
-   single-agent session's own edits, builds, or mutating runs and every
-   **writing** subagent or subagent running builds or mutating tools—using
-   `python tools/run.py worktree create <lane1> [<lane2> ...] --base HEAD --json`
-   (or `worktree verify` for host-provisioned worktrees). **Read-only sessions,
-   scouts, and reviewers** do not need a dedicated worktree when reading a
-   clean, quiescent checkout (such as clean `main` before integration edits
-   begin, or a committed, stopped worker checkout) and running no gates or
-   builds; isolate a reader only if its target checkout is concurrently mutated
-   (e.g., active edits or `seed properties`). Give each isolated worker its
-   absolute path, base revision, owned files, focused checks and integrator.
-   Every authoring call targets its assigned worktree and follows the output
-   placement rules; only integration touches `main`. [Isolation procedure](tools/README.md#worktree-isolation-during-fan-out) · [Filesystem placement](tools/README.md#where-a-file-lives-and-which-lane-touches-it)
-2. **Author in the worktree, commit each logical change separately, and verify once.**
-   Inside each worktree lane (single-agent or subagent), put each logical change
-   into its own individual commit—inspecting `git status --short` and
-   `git diff -- <path>` and staging explicitly by path, never `git add -A`. Run
-   only narrow feedback needed to guide the lane's own edit (such as
-   `test --only <edited_module>`, `selftest --rule K-xxx`,
-   `prepare python --path <file>`, `prepare model --path <file>`, or targeted
-   single-module compilation). Lanes **do not** run whole-corpus `check`,
-   `check --fix`, `typecheck`, `markdown`, bare `run.py`, full-corpus
-   `run.py proofs`, or broad multi-module sweeps unless debugging a failure that
-   requires them, and **do not** modify or commit shared derived files or
-   receipts (`proofs/proof-evidence.json`, `tools/co-read.json`, `PLAN.md`
-   aggregate totals) unless explicitly assigned. Skip separate pre-merge
-   vetting or review loops on unmerged branches unless a merge-blocking design
-   question requires it. Leave each worktree clean with all logical commits
-   recorded, report the handoff revision, narrow check results and open risks,
-   and stop using the worktree before integration.
-3. **Integrate everything back to `main`, validate, and clean up worktrees and branches.**
-   From clean `main`, run `python tools/run.py fanout complete <batch> --worktree <path> ...`
-   (using `--host-worktree` for host-managed lanes) to initialize, merge every
-   lane into local `main`, repair derived facts, run applicable precompletion
-   checks in parallel, freeze recommended CI scope, and retire every eligible
-   batch-owned worktree and its local branch in one pass. If conflicts, shared
-   edits, co-reads, or findings stop completion, perform the **single post-merge
-   vetting and `coread` pass** on settled `main`, commit explicit repairs by
-   path, and resume with `python tools/run.py fanout finish <batch>` (`fanout
-   init` and `fanout integrate` remain available when stepping manually). Confirm
-   afterward that no batch-owned worktrees or temporary local branches remain
-   behind; keep host-managed worktrees at their assigned locations and leave
-   their cleanup to the host. Use `fanout status <batch>` to read the journal. [Fan-out usage](tools/fanout.md#usage) · [Validation handoff](#tool-execution-and-validation) · [Retirement rules](tools/fanout.md#required-behavior)
-4. **Verify once after merge.** Do not re-run a worker's focused unit test or
-   targeted check on `main` when the merge was clean and no other lane or
-   integrator edit touched its inputs (Host CI validates the complete merged
-   suite). Re-run a focused check on `main` only when lanes overlapped, a
-   conflict was resolved, or acceptance requires a local joined check outside
-   CI. For proof, model, or RTL changes, do not run full `proofs` / `model` /
-   `rtl` sweeps in worker lanes and again on `main`; defer full proof/model/RTL
-   gates to Guest CI via the `fanout` handoff, running at most one local
-   incremental check on `main` only when acceptance requires local evidence
-   outside Guest CI or to debug a cross-lane join.
-
-Implementation starts only after the item's [contract and acceptance predicate](PLAN.md#checklist-conventions) are landed; unrelated work may proceed. Wait for necessary local builds through `run.py model wait` or `run.py rtl wait` and use the command's completion verdict.
+1. **Isolate.** Run `worktree create` with an explicit base and `--json`.
+   Give each writer or builder a separate checkout, its absolute path, base
+   commit, owned files and focused checks. Verify existing assignments with
+   `worktree verify`. Read-only reviewers can share a clean, idle checkout.
+2. **Hand off.** Run focused checks. Review `git status --short` and
+   `git diff -- <path>`, stage only your changes by path and commit each
+   logical change separately. Report the clean tip, results and risks.
+   Stop using the worktree before integration.
+3. **Integrate.** One integrator runs `complete` from clean `main` with a
+   unique batch name and the project's validation options. Pass each absolute
+   path with `--worktree` to retire an owned checkout and branch or
+   `--host-worktree` to preserve them.
+4. **Confirm.** If interrupted, inspect `status`, resolve and commit repairs
+   on `main`, then resume the same batch with `finish` and any required check
+   arguments. Confirm validation and cleanup with `status` and `worktree list`.
+   Report the integrated commit and any deferred checks.
 
 ## Running and changing tools
+
+Follow the [isolation procedure](tools/README.md#worktree-isolation-during-fan-out)
+and [batch workflow](tools/fanout.md#usage). The integrator owns shared
+instructions, co-reads and derived files unless explicitly assigned.
+
+Implementation starts only after the item's [contract and acceptance predicate](PLAN.md#checklist-conventions) are landed; unrelated work may proceed. Wait for necessary local builds through `run.py model wait` or `run.py rtl wait` and use the command's completion verdict.
 
 ### Agent-independent proof assistance
 

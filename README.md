@@ -288,6 +288,13 @@ Residual risks include memory leaks, incorrect app intent, specification errors,
 | [upstream/](upstream/) | Pinned upstream repositories |
 | [docs/](docs/) | Design, requirements, contracts and evidence |
 
+### GitFanout
+
+Use `python tools/run.py worktree` to provision checkouts and
+`python tools/run.py fanout` to integrate them. Use `python3` on Linux and
+in WSL. See [pin and offline setup](tools/README.md#updating-gitfanout)
+and [batch validation and recovery](tools/fanout.md).
+
 ## ⚖️ License <a id="license"></a>
 
 Original documentation is [CC BY 4.0](LICENSE-docs.md); original code and proofs are [Apache 2.0](LICENSE.md). The modified [Sail model](model/) retains its [BSD two-clause license](model/LICENCE). The [licensing map](COPYRIGHT.md#the-map) owns path-specific terms and exceptions; [THIRD-PARTY.md](THIRD-PARTY.md) records upstream components.
