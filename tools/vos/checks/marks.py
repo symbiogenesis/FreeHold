@@ -28,18 +28,23 @@ def validate(policy: Policy) -> None:
                          "outside the model and retained evidence")
 
 
+def _verify_inputs(ctx: Context) -> None:
+    from markguard import pin
+
+    pin.verify_index(ctx.root / "tools", ctx.corpus.indexed)
+    if missing := {POLICY, LICENSE_MAP} - ctx.corpus.indexed:
+        raise ValueError(f"missing indexed licensing input: {', '.join(sorted(missing))}")
+    if drift := ctx.corpus.indexed.symmetric_difference(ctx.corpus.tracked):
+        raise ValueError(f"missing or unmerged licensing inputs: {sorted(drift)}")
+
+
 def run(ctx: Context) -> None:
     reporter, root = ctx.reporter, ctx.root
     reporter.line(HEADING)
     try:
         import markguard
-        from markguard import pin
 
-        pin.verify_index(root / "tools", ctx.corpus.indexed)
-        if missing := {POLICY, LICENSE_MAP} - ctx.corpus.indexed:
-            raise ValueError(f"missing indexed licensing input: {', '.join(sorted(missing))}")
-        if drift := ctx.corpus.indexed.symmetric_difference(ctx.corpus.tracked):
-            raise ValueError(f"missing or unmerged licensing inputs: {sorted(drift)}")
+        _verify_inputs(ctx)
         policy = markguard.load(root)
         validate(policy)
         result = markguard.scan_marks(root, policy, ctx.corpus.tracked,
