@@ -1,14 +1,14 @@
 {
   "repository": "https://github.com/symbiogenesis/MarkGuard",
-  "revision": "31cee09be359438a7e939349e83f390c67f93793",
+  "revision": "9ce4fb9eff5a8210bf69c4dad9b2d5df28f167fd",
   "files": {
     "__init__.py": "b18be600d7cca4e12cb5aea3aa7ae9ca65925e0251530b93eb8947129e03a246",
-    "__main__.py": "4394834c0cb8e24e9b6be62b982f2e2b14d0083f5befd955d1030ffbe6c0bec0",
-    "audit.py": "377b7cde1c725da2c6171896f10ea56589cc6e2e45e274b93881c5a4c05fb585",
+    "__main__.py": "5a174b1da63f22bcedfdb86197fd0d88a5b1199343a9e85962cdc1064b4084d9",
+    "audit.py": "7a5b9adfcd4914c6224c92cdecb32dda38f7f0882b5f3cc8b7a9c6cd72aced29",
     "distribution.py": "d539b371ccba1341e40b13351ba123c592891085ad32f4067eb39be43a26b2e9",
     "manifest.py": "03759351d43c3fdc5a5eca517796cc417e04d2747772d44ff8424a94dff1b8a7",
-    "marks.py": "a1a47535ba86ae42896e28ad6f9df5cd334f34c5eba236b67de30b52320e51aa",
-    "pin.py": "67c644d10af39e69ef1da1505d4c9bdca1f6ac2b212944fcf6b93845a9c7a4d4",
+    "marks.py": "cb92741f76cbeca94374dff297f61d1696e6f96af9530075369caf4311612f3e",
+    "pin.py": "17bb776caf50232c5d550d11192b53eba392a317b3232857c0d79ba41bec28fc",
     "policy.py": "4800e93eea34c224d2ee88df03a92a9acd2d2587fe716494e05949cd36ada549"
   }
 }

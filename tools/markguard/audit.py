@@ -2,11 +2,11 @@
 """Run an independently installed FSFE reference tool and compare effective metadata."""
 
 import json
-import os
 import re
 import subprocess
 from pathlib import Path, PurePosixPath
 
+from .pin import git_environment
 from .policy import HOLDER, MANIFEST, Policy, string, table
 
 VERSION = "6.3.0"
@@ -20,11 +20,14 @@ def _rows(value: object, name: str) -> list[dict[str, object]]:
 
 
 def _covered(root: Path, path: str) -> bool:
-    """Files the reference scanner must see for the root-only policy."""
-    name = PurePosixPath(path).name
+    """Regular files that must appear in a complete reference report."""
+    *parents, name = PurePosixPath(path).parts
     return (
-        name != MANIFEST
-        and not path.startswith("LICENSES/")
+        name not in {MANIFEST, ".hgtags"}
+        and not name.endswith(".license")
+        and not set(parents).intersection({"LICENSES", ".reuse", ".hg", ".sl"})
+        and "subprojects" not in parents[:-1]
+        and not re.fullmatch(r"(?:CAL-1\.0(?:-Combined-Work-Exception)?|SHL-2\.1)(?:\..+)?", name)
         and not re.fullmatch(r"(?:LICEN[CS]E|COPYING)(?:[-.].*)?", name)
         and not re.fullmatch(r".+\.spdx(?:\.(?:rdf|json|xml|ya?ml))?", name)
         and (root / path).stat().st_size > 0
@@ -42,10 +45,13 @@ def compare(root: Path, policy: Policy, files: set[str], report: dict[str, objec
     summary = table(report.get("summary"), "summary")
     rows = _rows(report.get("files"), "files")
     faults = []
+    diagnostics = table(report.get("non_compliant"), "non_compliant")
+    if any(diagnostics.values()):
+        faults.append("FSFE reports licensing defects or unreadable files")
     if summary.get("compliant") is not True:
         faults.append("FSFE REUSE audit reports noncompliance")
     if any(
-        summary.get(key) != len(rows)
+        type(summary.get(key)) is not int or summary[key] != len(rows)
         for key in ("files_total", "files_with_copyright_info", "files_with_licensing_info")
     ):
         faults.append("FSFE REUSE coverage is incomplete or inconsistent")
@@ -64,7 +70,11 @@ def compare(root: Path, policy: Policy, files: set[str], report: dict[str, objec
                 faults.append(f"{path}: {exc}")
                 continue
             for entry in entries:
-                value = string(entry.get("value"), key)
+                try:
+                    value = string(entry.get("value"), key)
+                except ValueError as exc:
+                    faults.append(f"{path}: {exc} in REUSE result")
+                    continue
                 if key == "spdx_expressions" and entry.get("is_valid") is not True:
                     faults.append(f"{path}: invalid SPDX expression {value!r}")
                 if policy.mode == "marks":
@@ -83,15 +93,14 @@ def compare(root: Path, policy: Policy, files: set[str], report: dict[str, objec
                     faults.append(
                         f"{path}: REUSE resolved {value!r}, expected {expected.copyright!r}"
                     )
-    if policy.mode == "reuse":
-        faults.extend(
-            f"{path}: absent from REUSE results" for path in files - seen if _covered(root, path)
-        )
+    faults.extend(
+        f"{path}: absent from REUSE results" for path in files - seen if _covered(root, path)
+    )
     return sorted(faults)
 
 
 def audit(root: Path, policy: Policy, files: set[str]) -> tuple[list[str], dict[str, object]]:
-    env = {**os.environ, "REUSE_ENCODING_MODULE": "charset_normalizer", "PYTHONUTF8": "1"}
+    env = {**git_environment(), "REUSE_ENCODING_MODULE": "charset_normalizer", "PYTHONUTF8": "1"}
     run = subprocess.run(
         ["reuse", "--root", str(root), "lint", "--json"],
         cwd=root,

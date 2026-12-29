@@ -23,7 +23,12 @@ def tracked_files(root: Path) -> set[str]:
     if not (root / ".git").exists():
         raise ValueError("run from a Git checkout root or supply --root")
     git = subprocess.run(
-        ["git", "ls-files", "--stage", "-z"], cwd=root, capture_output=True, check=False
+        ["git", "ls-files", "--stage", "-z"],
+        cwd=root,
+        capture_output=True,
+        check=False,
+        env=pin.git_environment(),
+        timeout=60,
     )
     if git.returncode:
         raise ValueError(git.stderr.decode(errors="replace"))
@@ -139,6 +144,12 @@ def _run(
         validate(policy)
     result.update(mode=policy.mode, tracked=len(files))
     if args.command == "verify-distribution":
+        if not {"LICENSE", "NOTICE"} <= files:
+            raise ValueError("distribution checks require tracked LICENSE and NOTICE files")
+        if policy.mode == "reuse":
+            coverage = scan_manifest(root, policy, files)
+            if coverage.faults:
+                return coverage.faults
         for archive in args.archives:
             verify_distribution(root, archive)
         result["archives"] = [str(archive) for archive in args.archives]
@@ -173,6 +184,7 @@ def main(argv: list[str] | None = None, *, validate: Callable[[Policy], None] | 
         zipfile.BadZipFile,
         tarfile.TarError,
         EOFError,
+        RuntimeError,
     ) as exc:
         faults = [str(exc)]
         code = 2
