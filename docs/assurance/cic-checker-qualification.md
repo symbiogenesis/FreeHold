@@ -131,7 +131,7 @@ The dependency reader must refuse a report that names a declaration relying on u
 | Confluence of PCUIC reduction | PCUIC, inside the selected MetaRocq tree | Missing proof here. No constant of that tree is compiled, instantiated or audited in this checkout, and this record instantiates none. |
 | Subject reduction and validity | PCUIC, same tree | Missing proof here, on the same ground. |
 | Type-constructor injectivity | PCUIC for the selected route; proved for MLTT in the FSCD development | Missing proof here. The published result is over its own calculus, and neither its transport to PCUIC nor its assumptions are established in this tree. |
-| Positive soundness of conversion checking | the calculus the bounded checker is written over | Missing proof. No such checker exists in this checkout. |
+| Positive soundness of conversion checking | the calculus the bounded checker is written over | Missing proof. The [independent trial](#independent-judgment-on-the-serialized-proofs) executes conversion on a restricted fragment. |
 | Negative soundness of conversion checking | the same calculus | Missing proof, and the bounded route does not claim it: exhaustion refuses without establishing that the term is ill-typed. |
 | Termination under the declared limits | the checker's own Gallina development, over a cumulative work account | Missing proof. R-06-015a's budget is a delivery parameter and supplies no termination argument. |
 | Guard semantics and its seven preservation laws | PCUIC | Missing proof, and upstream the two subjects are axioms, `PCUICTyping.guard_checking` and `PCUICGuardCondition.guard_checking_correct`. |
@@ -153,13 +153,17 @@ The dependency reader must refuse a report that names a declaration relying on u
 
 | Statement | What would establish it | What is established today |
 | --- | --- | --- |
-| Acceptance soundness | a closed proof, over every input the algorithm accepts and not over a fixture set, that acceptance implies the PCUIC judgment at the frozen flags | Nothing. No such algorithm or proof is in this checkout. |
+| Acceptance soundness | a closed proof, over every input the algorithm accepts and not over a fixture set, that acceptance implies the PCUIC judgment at the frozen flags | The independent judgment has no such proof. |
 | Bounded termination | a proof of termination under the declared step and working-set budgets, with refusal on exhaustion and monotonicity in each budget, over a cumulative work account rather than a recursion-depth fuel | Nothing. The budgets exist as R-06-015a's delivery parameter and prove no termination. |
 | Total normalization | a proof that every well-typed term of the profile normalizes | Nothing, and the selected route does not attempt it. |
 | Logical consistency | a model or a normalization argument in a named metatheory stronger than the checker's own logic | Nothing. Bootstrap evidence under R-06-014 grounds the checker's binary and is not an argument about the logic. |
 | Corpus usability | a demonstration that the required corpus members check within the declared limits | Nothing. The measurement above sizes the corpus and does not check it. |
 
-**What the checkpoint leaves owed before broad implementation.** The mutual and nested inductive reading the elimination paragraph names. The candidate checker's sealed-constant comparison against the [native wire differential](#native-wire-differential). The native transitive assumptions of the actual instantiated soundness constant, which cannot be taken before that constant exists. Concrete positive and refuting corpus cases under a candidate checker, and the serialized fixtures the wire contract below requires, an abstract-syntax experiment satisfying neither. A route that cannot meet these returns the precise refusal and revised scope this document already requires, and none of them is released by this decision.
+**What remains before broad implementation.** The [independent trial](#independent-judgment-on-the-serialized-proofs)
+checks the sealed-constant comparison and serialized neighbors on one closure.
+Qualification still needs the mutual and nested inductive reading, containment
+of the exported terms, the serializer bridge and the native transitive
+assumption audit of the instantiated soundness theorem.
 
 ### Partial-checker proof obligations
 
@@ -321,8 +325,10 @@ uses the [constructor API](../../tools/cic-wire/fh_cic_wire.ml) to export
 `nat_leb_trans` from the compiled object, including its opaque proof body.
 The command leaves the proof workspace and receipt untouched. It prints
 the SHA-256 build identity over the switch name and hashes of the proof,
-plugin, credit client and driver sources, Rocq executable and compiled proof
-object, plus BLAKE2b-256 identities for both envelopes and environments.
+plugin, independent checker, credit client and driver sources, Rocq and OCaml
+compiler executables, standalone checker executable and compiled proof object.
+It also prints BLAKE2b-256 identities for both envelopes, both environments
+and the complete set of named control inputs.
 Regenerate in the pinned switch to inspect the current bytes and charges.
 
 The `FreeHold-CIC-native/2` diagnostic envelope frames the build identity,
@@ -436,13 +442,61 @@ external law and generated client digests. The theorem takes the phase
 charges as inputs. Proving that every operation is covered by those
 charges remains a separate obligation.
 
-**M6.2b-0a remains open.** The fixture now carries its own declaration
-environment. Native Rocq still supplies term construction, universe graph
-operations, positivity, typing, guard checking and general conversion.
-M6.2b-0a-ii requires the independent bounded judgment, serializer and
-environment correspondence to PCUIC, complete checker and conversion costs,
-and instantiated soundness and assumption evidence. The diagnostic input
-has no installed artifact or generation authority. The
+#### Independent judgment on the serialized proofs
+
+The same command builds a [standalone OCaml checker](../../tools/cic-wire/bounded.ml)
+with the standard library alone. The [driver](../../tools/vos/cic_wire.py#_independent)
+passes the build, control set and original and sealed envelope commitments
+separately from the files. The checker compares the sorted names and digests
+of its fixtures with the exporter's commitment. All three native readers
+must agree on that commitment. No inferred types, reduction traces or
+imported declarations cross into the independent process.
+
+The postfix decoder checks frames, integer minimality, reference order and
+scope, including the separate motive and branch binders. The checker
+compares the complete arities and constructor types of the natural number,
+Boolean, equality, truth and falsity families against their schemas. It
+checks each definition before making it visible. Even a sealed definition
+must have a well-typed body. Conversion unfolds available definitions and
+reduces applications, local definitions, cases and structural recursion.
+The guard tracks the first natural argument and its predecessors by binder
+level. A predecessor of the other argument fails just as a reconstructed
+successor does.
+
+The trial checks [transitivity](../../proofs/ProofSupport.v#nat_leb_trans)
+and [reflexivity](../../proofs/ProofSupport.v#nat_leb_refl) in the same
+prefix. Exchanging their proofs must fail the final type comparison.
+Sealing `Nat.leb` must fail conversion within the unchanged proof.
+Restoring the original bytes must reproduce success and the original
+charges. A separate spoiled sealed body must fail declaration typing.
+The other controls cover closed and dependent identity applications,
+an ill-typed argument, premature and malformed references, an altered
+constructor parameter, a negative recursive occurrence, inconsistent
+levels, noncanonical integers, frame and operand errors, and changed
+commitments.
+
+`judgment_prefix` charges decoding and validation of the environment and
+decoding of the proposition and proof. `judgment_pass` charges one check of
+the proposition and proof. `judgment_work` includes the prefix and two
+passes under one ledger. `judgment_arena` counts abstract bytes including
+intermediate terms and `judgment_stack` counts peak operand slots or
+judgment depth. `judgment_sealed` charges the sealed run through refusal.
+Each fixture must reproduce its result at and above measured demand.
+Reducing any used limit by one must fail on that resource. Two runs
+sharing a ledger must refuse when one work unit short in the second run.
+The optional credit client also instantiates `paid_trial` on the independent
+prefix and both passes and checks its assumptions and kernel verdict.
+
+**M6.2b-0a remains open.** This fragment restricts global universes to
+independent levels strictly above `Set`, fixes the family schemas and
+supports equality's template through its type argument. It omits general
+universe graphs, arbitrary inductives, function eta and nested recursion.
+The native oracle retains the canonical ordering and re-encoding checks.
+The abstract ledger excludes OCaml runtime overhead and concrete wiping.
+M6.2b-0a-ii still needs replay under the locked switch, serializer and
+environment correspondence to PCUIC, proven cost coverage and the
+instantiated soundness theorem with assumption and witness evidence.
+No installed artifact or generation receives a verdict. The
 [offline consumer](../implementation/contracts/production-admission.md#offline-cic-consumer)
 still needs those proofs and bindings before it can apply this account.
 

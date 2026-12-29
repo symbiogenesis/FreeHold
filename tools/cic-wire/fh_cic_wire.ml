@@ -924,15 +924,17 @@ let conversion_trial storage ds index original altered decode_work expected =
   {decode_work;pass_work=step;total_work=total;arena_bytes=arena;stack_slots=stack;sealed_work}
 
 (* Keep Nat.leb's recursive call well typed, but pass the successor of the
-   matched predecessor. The guard must reject the non-decreasing argument. *)
-let unguarded ds index =
+   matched predecessor or a predecessor of the other argument. *)
+let unguarded ds index wrong_tree =
   let successor = match Nametab.locate (Libnames.qualid_of_string "S") with
     | GlobRef.ConstructRef c -> mkConstructU (c,UVars.Instance.empty)
     | _ -> refuse "successor" in
   let replacements = ref 0 in
   let rec change t = match kind t with
     | App (f, [|a;b|]) when isRel f ->
-      incr replacements; mkApp (f,[|mkApp (successor,[|a|]);b|])
+      incr replacements;
+      let first = if wrong_tree then b else mkApp (successor,[|a|]) in
+      mkApp (f,[|first;b|])
     | _ -> Constr.map change t in
   let changed = Array.copy ds in
   (match ds.(index) with
@@ -943,16 +945,17 @@ let unguarded ds index =
 
 (* Recommit each neighbor. Refusing a stale hash or failing to look up an
    imported declaration would not test constructor typing or positivity. *)
-let family_controls load ds universe ty body =
-  let alter index change =
+let family_controls fixture load ds universe ty body =
+  let alter ?name index change =
     let changed = Array.copy ds in
     (match changed.(index) with
      | Family (m,p) -> changed.(index) <- Family (m,change p)
      | _ -> refuse "expected family");
-    load (assemble (write_environment changed universe None) ty body) in
+    let wire = assemble (write_environment changed universe None) ty body in
+    load (match name with Some s -> fixture s wire | None -> wire) in
   let nat = family_slot ds "O" and eq = family_slot ds "eq_refl" in
   refusal "family parameters" (fun () -> alter nat (fun p -> {p with params=1}));
-  refusal "reference" (fun () -> alter nat (fun p ->
+  refusal "reference" (fun () -> alter ~name:"premature" nat (fun p ->
       {p with arity=snd p.constructors.(0)}));
   refusal "family" (fun () -> alter nat (fun p ->
       let a = Array.copy p.constructors in
@@ -963,7 +966,7 @@ let family_controls load ds universe ty body =
       a.(1) <- fst a.(0),snd a.(1);
       {p with constructors=a}));
   refusal "universe" (fun () -> alter eq (fun p -> {p with defaults=[||]}));
-  let parameter = alter eq (fun p ->
+  let parameter = alter ~name:"parameter" eq (fun p ->
       let a = Array.copy p.constructors in
       let id,t = a.(0) in
       (match kind t with
@@ -973,7 +976,7 @@ let family_controls load ds universe ty body =
   refusal "constructor parameters" (fun () -> prefix parameter);
   (* S : (nat -> nat) -> nat preserves the result and arity but makes
      the recursive occurrence negative. *)
-  let negative = alter nat (fun p ->
+  let negative = alter ~name:"negative" nat (fun p ->
       let a = Array.copy p.constructors in
       let id,t = a.(1) in
       (match kind t with
@@ -1021,6 +1024,14 @@ let scope_controls load ds env ty proof =
 
 let inspect storage =
   let limits () = limits ~storage () in
+  (* Bind all named controls to the native oracle's exact serializations.
+     The standalone checker receives no native terms or lookup tables. *)
+  let controls = ref [] in
+  let fixture name bytes =
+    if storage = Materialized then
+      Out_channel.with_open_bin (name ^ ".cic") (fun ch -> output_string ch bytes);
+    controls := (name ^ "=" ^ digest bytes) :: !controls;
+    bytes in
   let target = locate "ProofSupport.nat_leb_trans" in
   let root = Global.lookup_constant target in
   strict root.const_typing_flags;
@@ -1052,7 +1063,7 @@ let inspect storage =
            write_environment export.declarations export.universe None = env) "round trip";
   let env0 = prefix export in
   check env0 export.proposition export.proof;
-  family_controls load ds universe ty body;
+  family_controls fixture load ds universe ty body;
   scope_controls load ds env ty proof;
   if storage <> Materialized then begin
     let t = (original (limits ())).witness in
@@ -1078,14 +1089,13 @@ let inspect storage =
   let index = slot ds (Constant.to_string leb) in
   let sealed_env = write_environment ds universe (Some (Constant.to_string leb)) in
   let sealed = assemble sealed_env ty body in
-  if storage = Materialized then (
-    Out_channel.with_open_bin "original.cic" (fun ch -> output_string ch wire);
-    Out_channel.with_open_bin "sealed.cic" (fun ch -> output_string ch sealed));
+  ignore (fixture "original" wire);
+  ignore (fixture "sealed" sealed);
   let altered = load sealed in
   let broken = Bytes.of_string wire in
   let offset = String.length wire - String.length body - String.length ty - 1 in
   Bytes.set_uint8 broken offset (1 lxor Bytes.get_uint8 broken offset);
-  refusal "environment" (fun () -> load (Bytes.to_string broken));
+  refusal "environment" (fun () -> load (fixture "environment" (Bytes.to_string broken)));
   require (altered.environment <> export.environment && altered.sealed.(index) &&
            Array.for_all2 same_declaration ds altered.declarations &&
            write_environment altered.declarations altered.universe (Some (Constant.to_string leb))
@@ -1093,45 +1103,66 @@ let inspect storage =
            Constr.equal altered.proof proof && Constr.equal altered.proposition proposition)
     "sealed input";
   check_sealed altered;
+  (* Hiding a body from conversion must not hide it from typing. *)
+  let damaged = Array.copy ds in
+  (match ds.(index) with
+   | Definition (c,opaque,t,_) -> damaged.(index) <- Definition (c,opaque,t,mkProp)
+   | _ -> refuse "sealed definition");
+  let bad_env = write_environment damaged universe (Some (Constant.to_string leb)) in
+  let malformed = load (fixture "sealed-body" (assemble bad_env ty body)) in
+  (try ignore (prefix malformed); refuse "ill-typed sealed definition accepted"
+   with Type_errors.TypeError (_,Type_errors.ActualType _) -> ());
   replay (original (limits ()));
   let identity = mkLambda (Context.anonR,mkProp,
                            mkLambda (Context.anonR,mkRel 1,mkRel 1)) in
-  let apply argument =
+  let idtype = mkProd (Context.anonR,mkProp,mkProd (Context.anonR,mkRel 1,mkRel 2)) in
+  replay (load (fixture "identity"
+    (assemble env (term_bytes ds idtype) (term_bytes ds identity))));
+  let simple = mkLambda (Context.anonR,proposition,mkRel 1) in
+  replay (load (fixture "simple"
+    (assemble env ty (term_bytes ds (mkApp (simple,[|proof|]))))));
+  let apply name argument =
     let term = mkApp (identity,[|proposition;argument|]) in
-    load (assemble env ty (term_bytes ds term)) in
-  replay (apply proof);
-  let wrong = apply mkProp in
+    load (fixture name (assemble env ty (term_bytes ds term))) in
+  replay (apply "apply" proof);
+  let wrong = apply "ill-typed" mkProp in
   let pre = prefix wrong in
   (try check pre wrong.proposition wrong.proof; refuse "ill-typed application accepted"
    with Type_errors.TypeError (_,Type_errors.CantApplyBadType _) -> ());
   let other = locate "ProofSupport.nat_leb_refl" in
   let other_ty = term_bytes ds (Global.lookup_constant other).const_type in
   let other_body = term_bytes ds (complete_body other) in
-  replay (load (assemble env other_ty other_body));
-  let swap t b =
-    let e = load (assemble env t b) in
+  replay (load (fixture "refl" (assemble env other_ty other_body)));
+  let swap name t b =
+    let e = load (fixture name (assemble env t b)) in
     let pre = prefix e in
     try check pre e.proposition e.proof; refuse "swapped proof accepted"
     with Type_errors.TypeError (_,Type_errors.ActualType _) -> () in
-  swap ty other_body; swap other_ty body;
-  let bad = unguarded ds index in
-  let e = load (assemble (write_environment bad universe None) ty body) in
-  (try ignore (prefix e); refuse "unguarded fix accepted"
-   with Type_errors.TypeError (_,Type_errors.IllFormedRecBody (Type_errors.FixGuardError _,_,_,_,_)) -> ());
+  swap "swap-trans" ty other_body; swap "swap-refl" other_ty body;
+  (* The second case passes a real predecessor of the wrong argument. *)
+  List.iter (fun (name,wrong_tree) ->
+      let bad = unguarded ds index wrong_tree in
+      let e = load (fixture name (assemble (write_environment bad universe None) ty body)) in
+      try ignore (prefix e); refuse "unguarded fix accepted"
+      with Type_errors.TypeError (_,Type_errors.IllFormedRecBody
+             (Type_errors.FixGuardError _,_,_,_,_)) -> ())
+    ["unguarded",false; "wrong-tree",true];
   let globals,cs = context in
   let repeated = write_universes (List.hd globals::globals,cs) in
   refusal "universe order" (fun () -> load (assemble (write_environment ds repeated None) ty body));
   let impossible = Univ.UnivConstraints.add (Univ.Level.set,Lt,Univ.Level.set) cs in
   let u = write_universes (globals,impossible) in
-  refusal "inconsistent" (fun () -> load (assemble (write_environment ds u None) ty body));
+  refusal "inconsistent" (fun () ->
+      load (fixture "inconsistent" (assemble (write_environment ds u None) ty body)));
   let duplicate = Array.copy ds in
   duplicate.(Array.length ds-1) <- ds.(0);
   refusal "duplicate name" (fun () ->
-      load (assemble (write_environment duplicate universe None) ty body));
+      load (fixture "duplicate" (assemble (write_environment duplicate universe None) ty body)));
   refusal "commitment" (fun () -> decode (limits ()) (digest sealed) wire);
   refusal "truncated" (fun () -> load (String.sub wire 0 (String.length wire - 1)));
   refusal "trailing" (fun () -> load (wire ^ "\000"));
-  let malformed why payload = refusal why (fun () -> load (assemble env ty payload)) in
+  let malformed why payload =
+    refusal why (fun () -> load (fixture why (assemble env ty payload))) in
   malformed "tag" "\001\012";
   malformed "overlong" "\129\000\012";
   malformed "reference" "\002\006\127";
@@ -1147,8 +1178,9 @@ let inspect storage =
   let work = resource_controls original cost in
   let expected = native_answers env0 leb proposition proof in
   let result = conversion_trial storage ds index original (committed sealed) work expected in
+  let cases = digest (String.concat "\n" (List.sort String.compare !controls)) in
   (Array.length ds,String.length wire,export.environment,altered.environment,
-   digest wire,digest sealed,expected),result,cost.reused
+   digest wire,digest sealed,cases,expected),result,cost.reused
 
 let metrics prefix t =
   let field name value = Printf.sprintf "%s_%s=%d" prefix name value in
@@ -1162,11 +1194,11 @@ let compare_readers () =
   let shared_inputs,shared,reused = inspect Shared in
   require (inputs = indexed_inputs && inputs = shared_inputs) "reader identity";
   require (shared.pass_work = indexed.pass_work) "hidden expansion";
-  let count,size,env,seal,wire,refutation,expected = inputs in
+  let count,size,env,seal,wire,refutation,cases,expected = inputs in
   Feedback.msg_notice (Pp.str (Printf.sprintf
-    "native differential passed declarations=%d wire=%d probes=%d reused=%d %s %s %s original=%s sealed=%s envelope=%s refutation=%s"
+    "native differential passed declarations=%d wire=%d probes=%d reused=%d %s %s %s controls=%s original=%s sealed=%s envelope=%s refutation=%s"
     count size (Array.length expected) reused (metrics "stored" stored) (metrics "indexed" indexed)
-    (metrics "shared" shared) env seal wire refutation))
+    (metrics "shared" shared) cases env seal wire refutation))
 
 (* Run without loading even the prelude. The driver's expected commitments
    come from the export process, independently of the two input files. *)
