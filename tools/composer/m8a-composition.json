@@ -1831,7 +1831,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "c5e75d24d544c0014c4be9d372c7ae3d3e1d0126988dc7a65758662304815613"
+        "sha256": "0b917c6f3635ad9c3c741ef4ed73f3a5c7703eda618802ecb4d6719b8595394e"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
