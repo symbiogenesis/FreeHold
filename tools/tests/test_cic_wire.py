@@ -16,8 +16,11 @@ _RECORD = ("native differential passed declarations=1 wire=20 probes=4 reused=3 
            "indexed_bytes=200 indexed_sealed=12 "
            "shared_decode=11 shared_pass=10 shared_work=31 shared_arena=56 shared_stack=5 "
            "shared_bytes=216 shared_sealed=14 "
-           f"original={'a' * 64} sealed={'b' * 64} envelope={'c' * 64} refutation={'d' * 64}")
+           f"controls={'e' * 64} original={'a' * 64} sealed={'b' * 64} "
+           f"envelope={'c' * 64} refutation={'d' * 64}")
 _ISOLATED = f"isolated prefix passed original={'a' * 64} sealed={'b' * 64}\n"
+_INDEPENDENT = "independent passed prefix=30 pass=20 work=70 arena=200 stack=8 sealed=45\n"
+_JUDGMENT = cic_wire.Judgment(30, 20, 70, 200, 8, 45)
 
 
 def _verdict() -> None:
@@ -31,7 +34,8 @@ def _verdict() -> None:
                 _RECORD.replace("reused=3", "reused=0"),
                 _RECORD.replace("shared_pass=10", "shared_pass=9").replace("work=31", "work=29"),
                 _RECORD.replace("arena=40", "arena=10").replace("bytes=200", "bytes=170"),
-                _RECORD.replace("b" * 64, "a" * 64), _RECORD.replace("d" * 64, "c" * 64)):
+                _RECORD.replace("b" * 64, "a" * 64), _RECORD.replace("d" * 64, "c" * 64),
+                _RECORD.replace("e" * 64, "d" * 64), _RECORD.replace("controls=", "other=")):
         try:
             cic_wire.verdict(bad)
         except ValueError:
@@ -50,15 +54,22 @@ def _drift() -> None:
         switch = base / cic_wire.proofenv.ROCQ_SWITCH
         (switch / "bin").mkdir(parents=True)
         (switch / "bin/rocq").write_bytes(b"compiler")
+        (switch / "bin/ocamlopt").write_bytes(b"ocaml")
         lane = base / "guest"
 
         def fake(work: Path, environment: dict[str, str], *command: str) -> str:
+            if command[-1] == "bounded.ml":
+                ensure(command[0] == str(switch / "bin/ocamlopt")
+                       and "-package" not in command, "checker linked through the kernel")
+                (work / "bounded").write_bytes(b"standalone")
+            if command[0] == str(work / "bounded"):
+                return _INDEPENDENT
             if command[-1] == "ProofSupport.v":
                 (work / "ProofSupport.vo").write_bytes(b"object")
             if command[-1] == "Replay.v":
                 ensure(len(environment["FH_CIC_BUILD"]) == 64, "missing build commitment")
                 ensure(environment["FH_CIC_STAGE"] == "export", "wrong export stage")
-                (root / cic_wire.PLUGIN).write_bytes(b"replacement")
+                (root / cic_wire.INDEPENDENT).write_bytes(b"replacement")
                 return _RECORD
             if command[-1] == "Isolated.v":
                 return _ISOLATED
@@ -101,6 +112,32 @@ def _isolated() -> None:
                     raise AssertionError(f"unexpected isolated verdict {bad!r}")
 
 
+def _independent() -> None:
+    with tempfile.TemporaryDirectory(prefix="cic-independent-") as name:
+        work = Path(name)
+        source = {"FH_CIC_BUILD": "identity"}
+        with patch.object(cic_wire, "_run", return_value=_INDEPENDENT) as runner:
+            judgment = cic_wire._independent(work, source, _RECORD)
+            ensure(judgment == _JUDGMENT, "missing judgment charges")
+            runner.assert_called_once_with(work, source, str(work / "bounded"), "identity",
+                                           "e" * 64, "c" * 64, "d" * 64)
+        for bad in ("", _INDEPENDENT * 2, _INDEPENDENT + "diagnostic",
+                    _INDEPENDENT.replace("work=70", "work=69"),
+                    _INDEPENDENT.replace("prefix=30", "prefix=29"),
+                    _INDEPENDENT.replace("pass=20", "pass=21"),
+                    _INDEPENDENT.replace("arena=200", "arena=20"),
+                    _INDEPENDENT.replace("stack=8", "stack=0"),
+                    _INDEPENDENT.replace("sealed=45", "sealed=30"),
+                    _INDEPENDENT.replace("sealed=45", "sealed=50")):
+            with patch.object(cic_wire, "_run", return_value=bad):
+                try:
+                    cic_wire._independent(work, source, _RECORD)
+                except ValueError as error:
+                    ensure("independent CIC" in str(error), f"wrong checker refusal {error}")
+                else:
+                    raise AssertionError(f"accepted malformed judgment {bad!r}")
+
+
 def _diagnostics() -> None:
     for status, diagnostic in ((1, ""), (0, "plugin warning")):
         with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
@@ -119,7 +156,7 @@ def _credits() -> None:
         source.write_bytes(b"wrong edition")
         with patch.object(cic_wire, "_run") as compiler:
             try:
-                cic_wire._check_credits(work, {}, "rocq", source, _RECORD)
+                cic_wire._check_credits(work, {}, "rocq", source, _RECORD, _JUDGMENT)
             except ValueError as error:
                 ensure("identity" in str(error), f"wrong refusal {error}")
             else:
@@ -129,7 +166,7 @@ def _credits() -> None:
         seen: list[str] = []
         marker = cic_wire.proofaudit.MARKER
         report = "".join(f"{marker}Measured.{reader}\nClosed under the global context\n"
-                         for reader in cic_wire.READERS)
+                         for reader in (*cic_wire.READERS, "independent"))
 
         def fake(_work: Path, _environment: dict[str, str], *command: str) -> str:
             seen.append(command[-1])
@@ -137,17 +174,19 @@ def _credits() -> None:
 
         with (patch.object(cic_wire, "CREDIT_LAWS", cic_wire.receipts.digest(source)),
               patch.object(cic_wire, "_run", fake)):
-            cic_wire._check_credits(work, {}, "rocq", source, _RECORD)
+            cic_wire._check_credits(work, {}, "rocq", source, _RECORD, _JUDGMENT)
             measured = (work / "Measured.v").read_text(encoding="ascii")
             ensure("stored := paid_trial 7%N 8%N 23%N" in measured
                    and "indexed := paid_trial 9%N 10%N 29%N" in measured
-                   and "shared := paid_trial 11%N 10%N 31%N" in measured,
+                   and "shared := paid_trial 11%N 10%N 31%N" in measured
+                   and "independent := paid_trial 30%N 20%N 70%N" in measured,
                    "proof client lost the reader's actual measurements")
             ensure(seen == ["resource_credits.v", "Trial.v", "Measured.v", "Audit.v", "Measured"],
                    f"missing credit checks {seen}")
-            report = report.replace("Closed under the global context", "Axioms:\nleak : False", 1)
+            report = report.replace("Measured.independent\nClosed under the global context",
+                                    "Measured.independent\nAxioms:\nleak : False")
             try:
-                cic_wire._check_credits(work, {}, "rocq", source, _RECORD)
+                cic_wire._check_credits(work, {}, "rocq", source, _RECORD, _JUDGMENT)
             except ValueError as error:
                 ensure("has assumptions" in str(error), f"wrong refusal {error}")
             else:
@@ -158,5 +197,6 @@ def cases() -> list[Case]:
     return [Case("wire-verdict", _verdict),
             Case("wire-source-drift", _drift),
             Case("wire-isolated", _isolated),
+            Case("wire-independent", _independent),
             Case("wire-native-diagnostics", _diagnostics),
             Case("wire-credit-laws", _credits)]

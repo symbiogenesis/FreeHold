@@ -5,14 +5,16 @@ import os
 import re
 import subprocess
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 from vos import proofaudit, proofenv, receipts
 
 PROOF = "proofs/ProofSupport.v"
 PLUGIN = "tools/cic-wire/fh_cic_wire.ml"
+INDEPENDENT = "tools/cic-wire/bounded.ml"
 TRIAL = "tools/cic-wire/Trial.v"
-INPUTS = (PROOF, PLUGIN, TRIAL, "tools/vos/cic_wire.py", "tools/vos/cli/cic_corpus.py")
+INPUTS = (PROOF, PLUGIN, INDEPENDENT, TRIAL, "tools/vos/cic_wire.py", "tools/vos/cli/cic_corpus.py")
 ISOLATED = 'Declare ML Module "fh_cic_wire".\n'
 QUERY = 'Require ProofSupport.\n' + ISOLATED
 READERS = ("stored", "indexed", "shared")
@@ -37,11 +39,11 @@ def _metrics(raw: str) -> dict[str, int]:
     record = re.fullmatch(
         r"native differential passed "
         + "".join(field + r"=([1-9][0-9]{0,7}) " for field in fields)
-        + r"original=([a-f0-9]{64}) sealed=([a-f0-9]{64}) "
+        + r"controls=([a-f0-9]{64}) original=([a-f0-9]{64}) sealed=([a-f0-9]{64}) "
         r"envelope=([a-f0-9]{64}) refutation=([a-f0-9]{64})\n?", raw)
-    if record is None or len(set(record.groups()[-4:])) != 4:
+    if record is None or len(set(record.groups()[-5:])) != 5:
         raise ValueError(f"invalid CIC wire differential verdict: {raw[:300]}")
-    values = dict(zip(fields, map(int, record.groups()[:-4]), strict=True))
+    values = dict(zip(fields, map(int, record.groups()[:-5]), strict=True))
     if values["indexed_pass"] != values["shared_pass"] or values["reused"] > values["wire"]:
         raise ValueError("inconsistent CIC shared expansion")
     for reader in READERS:
@@ -69,21 +71,38 @@ def _laws(path: Path) -> bytes:
     return data
 
 
-def _measured(result: str) -> str:
+@dataclass(frozen=True)
+class Judgment:
+    prefix: int
+    step: int
+    work: int
+    arena: int
+    stack: int
+    sealed: int
+
+    def summary(self) -> str:
+        return (f"independent=passed judgment_prefix={self.prefix} judgment_pass={self.step} "
+                f"judgment_work={self.work} judgment_arena={self.arena} "
+                f"judgment_stack={self.stack} judgment_sealed={self.sealed}")
+
+
+def _measured(result: str, judgment: Judgment) -> str:
     values = _metrics(result)
     lines = ["From Stdlib Require Import NArith.", "Require Import Trial."]
     for reader in READERS:
         charges = " ".join(f"{values[f'{reader}_{key}']}%N" for key in ("decode", "pass", "work"))
         lines.append(f"Definition {reader} := paid_trial {charges} eq_refl eq_refl.")
+    lines.append(f"Definition independent := paid_trial {judgment.prefix}%N {judgment.step}%N "
+                 f"{judgment.work}%N eq_refl eq_refl.")
     return "\n".join(lines) + "\n"
 
 
 def _check_credits(work: Path, environment: dict[str, str], rocq: str,
-                   laws: Path, result: str) -> str:
+                   laws: Path, result: str, judgment: Judgment) -> str:
     """Instantiate the external laws on the measured charges in the same private build."""
     (work / "resource_credits.v").write_bytes(_laws(laws))
-    (work / "Measured.v").write_text(_measured(result), encoding="ascii")
-    names = [f"Measured.{reader}" for reader in READERS]
+    (work / "Measured.v").write_text(_measured(result, judgment), encoding="ascii")
+    names = [f"Measured.{reader}" for reader in (*READERS, "independent")]
     query = proofaudit.sealed_field_query(["Measured"], names)
     (work / "Audit.v").write_text(query, encoding="ascii")
     for source in ("resource_credits.v", "Trial.v", "Measured.v"):
@@ -107,6 +126,25 @@ def _isolated(work: Path, environment: dict[str, str], rocq: str, result: str) -
         raise ValueError(f"wrong CIC isolated replay identities: {response[:300]}")
 
 
+def _independent(work: Path, environment: dict[str, str], result: str) -> Judgment:
+    """Run the partial judgment without linking the Rocq runtime."""
+    _, controls, _, _, envelope, refutation = result.rsplit(" ", 5)
+    report = _run(work, environment, str(work / "bounded"), environment["FH_CIC_BUILD"],
+                  controls.removeprefix("controls="), envelope.removeprefix("envelope="),
+                  refutation.removeprefix("refutation="))
+    match = re.fullmatch(
+        r"independent passed prefix=([1-9][0-9]{0,7}) pass=([1-9][0-9]{0,7}) "
+        r"work=([1-9][0-9]{0,7}) arena=([1-9][0-9]{0,7}) "
+        r"stack=([1-9][0-9]{0,3}) sealed=([1-9][0-9]{0,7})\n?", report)
+    if not match:
+        raise ValueError(f"invalid independent CIC verdict: {report[:300]}")
+    prefix, step, total, arena, stack, sealed = map(int, match.groups())
+    if (total != prefix + 2 * step or min(arena, prefix) <= _metrics(result)["wire"]
+            or not prefix < sealed < prefix + step):
+        raise ValueError("inconsistent independent CIC resource account")
+    return Judgment(prefix, step, total, arena, stack, sealed)
+
+
 def replay(root: Path, credit_laws: Path | None = None) -> str:
     """Compile one module and plugin in a fresh guest directory, leaving the proof gate untouched."""
     switch = proofenv.opam_root() / proofenv.ROCQ_SWITCH
@@ -119,7 +157,8 @@ def replay(root: Path, credit_laws: Path | None = None) -> str:
         work = Path(tmp)
         plugin = work / "fh_cic_wire"
         plugin.mkdir()
-        for relative, directory in ((PROOF, work), (PLUGIN, plugin), (TRIAL, work)):
+        for relative, directory in ((PROOF, work), (PLUGIN, plugin),
+                                    (INDEPENDENT, work), (TRIAL, work)):
             target = directory / Path(relative).name
             target.write_bytes((root / relative).read_bytes())
             if receipts.digest(target) != sources[relative]:
@@ -135,15 +174,19 @@ def replay(root: Path, credit_laws: Path | None = None) -> str:
              "-thread", "-shared", "-package", "rocq-runtime.vernac", "-warn-error", "+8",
              "-o", "fh_cic_wire/fh_cic_wire.cmxs", "fh_cic_wire/fh_cic_wire.ml")
         _run(work, environment, rocq, "c", "-q", "ProofSupport.v")
+        compiler = switch / "bin/ocamlopt"
+        _run(work, environment, str(compiler), "-warn-error", "+8", "-o", "bounded", "bounded.ml")
         material = [proofenv.ROCQ_SWITCH, *sources.values(), receipts.digest(Path(rocq)),
+                    receipts.digest(compiler), receipts.digest(work / "bounded"),
                     receipts.digest(work / "ProofSupport.vo")]
         identity = receipts.digest_bytes("\n".join(material).encode("ascii"))
         environment["FH_CIC_BUILD"] = identity
         environment["FH_CIC_STAGE"] = "export"
         result = verdict(_run(work, environment, rocq, "c", "-q", "Replay.v"))
         _isolated(work, environment, rocq, result)
+        independent = _independent(work, environment, result)
         credit = ("" if credit_laws is None else
-                  _check_credits(work, environment, rocq, credit_laws, result))
+                  _check_credits(work, environment, rocq, credit_laws, result, independent))
         if sources != receipts.file_digests(root, INPUTS):
             raise ValueError("CIC sources changed during replay")
-        return f"{result} build={identity} isolated=passed{credit}"
+        return f"{result} build={identity} isolated=passed {independent.summary()}{credit}"
