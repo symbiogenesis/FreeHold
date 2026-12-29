@@ -1278,10 +1278,12 @@ The runner loads the [tracked package](cheriasm/) offline.
 Make shared changes upstream. Review the commit, license and notice under the
 [incorporation rules](../AGENTS.md#before-incorporating-an-upstream). In a FreeHold
 worktree, use a local CheriAsm checkout and the full reviewed commit ID.
+For the two export commands, set `PYTHONPATH` to the absolute path of that
+checkout's `src` directory. Restore it before running FreeHold's checks.
 
 ```console
-python <CheriAsm>/sync.py tools --revision <commit>
-python <CheriAsm>/sync.py tools --revision <commit> --check
+python <CheriAsm>/scripts/sync.py tools --revision <commit>
+python <CheriAsm>/scripts/sync.py tools --revision <commit> --check
 python tools/run.py test --only test_cheriasm
 python tools/run.py test --only test_asm
 python tools/run.py test --only test_dialect
@@ -1300,6 +1302,7 @@ of the kernel image and reduction source. Refresh the composition source binding
 ```console
 python tools/run.py composer bind-sources
 python tools/run.py composer project tools/composer/m8a-composition.json --output tools/composer/generated
+python tools/run.py test --only test_composition_copy_install
 python tools/run.py test --only test_holdfast_q35
 ```
 
