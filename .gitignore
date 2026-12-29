@@ -21,6 +21,10 @@
 # a future vendored tree carries, and a curation batch adds by recursive add.
 /out/
 
+# Verified against tools/cheriasm-pin.json before import.
+/tools/cheriasm/
+/tools/.cheriasm-*/
+
 # Where the freeze's producers write what §4 joins, on `/out/`'s exact precedent and
 # for its exact reasons. An image built under the provisional profile is a measurement
 # artifact and is neither deployed nor stored (R-18-003c), so it is derived output and

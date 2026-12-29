@@ -89,7 +89,7 @@ def _memory() -> None:
 
 def _words() -> None:
     assembler = asm.Assembler(".text\n_start:\n    addi x1, x0, 1\n", "copy inventory")
-    (text, _), _, _ = assembler.assemble()
+    (text, _), _, _ = assembler.assemble(record_sites=True)
     body = bytes(text.data)
     placed = body + bytes.fromhex("73001000")
     trial = partial(handoff._words, body, text.addr)

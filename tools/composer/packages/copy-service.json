@@ -4,7 +4,7 @@
   "sources": [
     {
       "path": "tools/vos/source_bindings.py",
-      "sha256": "c2e2f4c8c783f41c49043ce5710d0a2fe4acc8a0d952128d138d590b14f4a80d"
+      "sha256": "d99e545a0f72a5219f9216928e5aebdc194ba123e5392d31c9edc023d0b6d041"
     },
     {
       "path": "proofs/ProofSupport.v",
@@ -17,6 +17,38 @@
     {
       "path": "tools/uv.lock",
       "sha256": "c83b6f85a03ba9febb0cf69d3c72eaa505df4f3c29d87ee8e5091d65b54c20d2"
+    },
+    {
+      "path": "tools/cheriasm-pin.json",
+      "sha256": "56defa9692371f455726a9495eddb050034dd2596566274e4ef9bb5329b2ec18"
+    },
+    {
+      "path": "tools/cheriasm/__init__.py",
+      "sha256": "f9602aa0c2e34f336a039c51a424b9a1b0b3be1bb7a873ca902bdca6369af7b8"
+    },
+    {
+      "path": "tools/cheriasm/__main__.py",
+      "sha256": "8a4b2479a590439ecb24350bddb73f16cf39161d33272b805c6d41bd93daefcc"
+    },
+    {
+      "path": "tools/cheriasm/asm.py",
+      "sha256": "3de5dee7e1fbef78848d25436ba022ec9db74a9a2d571680a1718fec47b54d22"
+    },
+    {
+      "path": "tools/cheriasm/dialect.py",
+      "sha256": "e7de7f49a1536e1ae97986832d37393dcdc1a56d6112471cdba6f97a68ce1be1"
+    },
+    {
+      "path": "tools/cheriasm/image.py",
+      "sha256": "90e073b305abf25702d8549f83b93df18a5a4f0de0614caa7f4221da0cf36727"
+    },
+    {
+      "path": "tools/cheriasm/pin.py",
+      "sha256": "a3fc0b9da9249d7c0b76c4e57ed9c8c377656d11298578fcf4589fc56021c7d9"
+    },
+    {
+      "path": "tools/cheriasm/py.typed",
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     },
     {
       "path": "components/copy-service/include/vos_copy_atomic.h",
@@ -87,34 +119,6 @@
       "sha256": "88ae9c3a42a769acd6405ac00828e6fddbb88021eba56177950e17a28252d1b3"
     },
     {
-      "path": "tools/cheriasm-pin.json",
-      "sha256": "5de3b7cd5f886a3f308b69fc43bf4be7b1c63732e60ba62bc30f8363e7342e2e"
-    },
-    {
-      "path": "tools/cheriasm/__init__.py",
-      "sha256": "f9602aa0c2e34f336a039c51a424b9a1b0b3be1bb7a873ca902bdca6369af7b8"
-    },
-    {
-      "path": "tools/cheriasm/__main__.py",
-      "sha256": "91ac115543cee5654f42b69fee90b4d69db2ba88533f3531447e48723f77762f"
-    },
-    {
-      "path": "tools/cheriasm/asm.py",
-      "sha256": "8f90288057652c67d66ccc083c21996561cc3d91c54c5f8f1bea4fe8dc5cede9"
-    },
-    {
-      "path": "tools/cheriasm/dialect.py",
-      "sha256": "6d3cf66c95eeed337bddfb300cdaee879445a6df020f1e90d731116977287b09"
-    },
-    {
-      "path": "tools/cheriasm/image.py",
-      "sha256": "7fd426852a6efb8adfe06a20f6a67970c10a6381eef5ee8df8c05e0205eaef12"
-    },
-    {
-      "path": "tools/cheriasm/pin.py",
-      "sha256": "45590fb0f28516645462bf5b6e55f1f6b8afc50eab3822733a21654aa42fbac4"
-    },
-    {
       "path": "tools/generated/dialect-table.json",
       "sha256": "1ee4e6d6bd072110987cfb65ad5f39b5a619a1f0c7866cf2aa84f54375387c04"
     },
@@ -132,11 +136,11 @@
     },
     {
       "path": "tools/vos/asm.py",
-      "sha256": "e15631cb186ca69903c3993354cb8dc1cf3e501d34a4223a042fa7298abdb0d1"
+      "sha256": "8f793214b3d2d7d526c2f10bf0a1eabf64dc6a24c0596f0bdcb969e889ce451f"
     },
     {
       "path": "tools/vos/assembly_sources.py",
-      "sha256": "9137369a21059753acc2409d0b4bfce83c841147e1c5015f9d3808dac9edc8ca"
+      "sha256": "a7f1bd81d3f6485f0d33e5f8b79c44a7ed393e471d63abfddb869f04ca155d2f"
     },
     {
       "path": "tools/vos/atomic.py",
@@ -179,6 +183,10 @@
       "sha256": "4c4419f858e043001759c34cea6d47cbf34fd1c3c42eba33e0742dee86210f2c"
     },
     {
+      "path": "tools/vos/cheriasm_pin.py",
+      "sha256": "c1e48635287f3bb061fb0005f72272db8f68b30643d15a4b94fd098bd1ec1cff"
+    },
+    {
       "path": "tools/vos/cli/__init__.py",
       "sha256": "7534add566beaf4238b417f39c85073f72b7be917f42ab6009768fe194d8284f"
     },
@@ -188,7 +196,7 @@
     },
     {
       "path": "tools/vos/cli/model.py",
-      "sha256": "4a25d4a1370f04d816ff24ed07273787b79969c2d8647e368270083eb1369b02"
+      "sha256": "2559ce67c0e3b23b80f8b9ea22161664679068a1b6c9332755447ec8e38a7b50"
     },
     {
       "path": "tools/vos/commands.py",
@@ -236,11 +244,11 @@
     },
     {
       "path": "tools/vos/copy_package.py",
-      "sha256": "369136a55467e6763bf33ece77144eb6a404c91452fc4b846ccdca5a0b2db1d9"
+      "sha256": "27ac232bf880b9846499d5c5f97aa6b2e649a93523d11024d17b4258d5a28197"
     },
     {
       "path": "tools/vos/copy_package_sources.py",
-      "sha256": "9047a31d4425fb9e2138141ca29ec4e12a829a7d1bf421b87b28ea684b715ae1"
+      "sha256": "b1c23d1da4476ee7e6b9f86f1295bc47076e3a96f8ade0f7bacb9a574102591e"
     },
     {
       "path": "tools/vos/copy_partition.py",
@@ -268,7 +276,7 @@
     },
     {
       "path": "tools/vos/dialect.py",
-      "sha256": "d3615e8756b351a6187c117d9461279b4027608c34d987e6d677383f3ec68bae"
+      "sha256": "39dd9ce58d3fe9691e9812434e49942389e8c8d60d197c30b5f871b5ae4ded44"
     },
     {
       "path": "tools/vos/dialectgen.py",
@@ -308,7 +316,7 @@
     },
     {
       "path": "tools/vos/image.py",
-      "sha256": "7cda2a14ad419984221ec05d666bd132ae7c6a0deb8005c7796e0de2e80f6966"
+      "sha256": "511cf99c411258eb6235f9d8cead617fb53c4d27d22acdf8a5182a7a260618ea"
     },
     {
       "path": "tools/vos/jsonc.py",
@@ -336,7 +344,7 @@
     },
     {
       "path": "tools/vos/lifecycle_target.py",
-      "sha256": "497e91389037573c6394fc075ab33828f4ee7c96afa1a550371df90171ca2903"
+      "sha256": "5561b88bf22714c410a345540be08a848036059491eec6ab7a73694849fb5b05"
     },
     {
       "path": "tools/vos/model_build_receipt.py",
@@ -388,7 +396,7 @@
     },
     {
       "path": "tools/vos/receipts.py",
-      "sha256": "4f636a0e3a28476dbdd6c3cdfcef7572c40542cb8c45e765f98afff401435514"
+      "sha256": "3a8f1cbd5c347c0ee793413130a0e8d5a8125f22ac2b053eb98a2ababd2bbb32"
     },
     {
       "path": "tools/vos/register.py",
@@ -428,7 +436,7 @@
     },
     {
       "path": "tools/vos/scalar_wiring.py",
-      "sha256": "3c86b053156fa261dcc6fe0da78dae7f3a7213bec98caba37e367d99fdf1076e"
+      "sha256": "9353cce0878da294cef2a4b5f262c823307c7b1ebfae7431ce6ff8c546650b9b"
     },
     {
       "path": "tools/vos/schema.py",

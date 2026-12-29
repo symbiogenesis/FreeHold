@@ -40,7 +40,7 @@ def _replay() -> None:
         workload = capability_traffic.Workload(2, arm == "filtered")
         source = _adjacent() if adjacent else workload.source()
         assembler = asm.Assembler(source, f"{arm}.s")
-        sections, symbols, entry = assembler.assemble()
+        sections, symbols, entry = assembler.assemble(record_sites=True)
         ensure(row["input"] == {
             f"{arm}.s": receipts.digest_bytes(source.encode()),
             f"{arm}.elf": receipts.digest_bytes(image.elf_bytes(sections, symbols, entry)),
@@ -102,7 +102,7 @@ def _complete() -> None:
 
 def _ordinary() -> None:
     assembler = asm.Assembler(_adjacent())
-    _, symbols, _ = assembler.assemble()
+    _, symbols, _ = assembler.assemble(record_sites=True)
     captured = _records("adjacent")
     reads = [i for i, line in enumerate(captured) if line.startswith("R ")]
     for index in reads:

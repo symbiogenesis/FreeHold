@@ -476,7 +476,7 @@ def source(kernel_stream: str, supervisor_stream: str,
 def instruction_counts(stream: str) -> dict[str, int]:
     """Count expanded instructions in each emitted C function, including branches."""
     assembled = asm.Assembler(compiler_diff.normalize(stream), "bound", data_base=0x81000000)
-    assembled.assemble()
+    assembled.assemble(record_sites=True)
     names = re.findall(r"^\.globl\s+(\S+)", stream, re.MULTILINE)
     starts = sorted((assembled.symbols[name], name) for name in names)
     counts: dict[str, int] = dict.fromkeys(names, 0)

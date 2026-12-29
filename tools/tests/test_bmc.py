@@ -91,7 +91,7 @@ def _replacement_vectors() -> None:
         ensure({right >> (8 * lane) & 255 for _, right in pairs} == set(range(256)),
                "each byte position sees every selector")
     program = bmc_vectors.program(pairs)
-    sections, _, _ = program.assemble()
+    sections, _, _ = program.assemble(record_sites=True)
     text, data = sections
     ensure(text.addr + len(text.data) <= data.addr, "model vectors fit before HTIF data")
     names = bmc_vectors.instructions()
@@ -102,7 +102,7 @@ def _replacement_vectors() -> None:
 def _replacement_observations() -> None:
     pairs = [(1, 2)]
     program = bmc_vectors.program(pairs)
-    program.assemble()
+    program.assemble(record_sites=True)
     sites = [site for site in program.sites if site.opcode in bmc.MODELS_OWED]
     records = ["I 0000000080000000 00100293", "X 5 0 0000000000000001",
                "I 0000000080000004 00200E93", "X 29 0 0000000000000002"]

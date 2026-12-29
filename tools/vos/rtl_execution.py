@@ -70,7 +70,7 @@ def _program(root: Path, name: str) -> Program:
     source = (capability_observer.adjacent_source((root / "corpus/cap-memory.s").read_text(encoding="utf-8"))
               if adjacent else workload.source())
     assembler = asm.Assembler(source, f"{name}.s")
-    sections, symbols, entry = assembler.assemble()
+    sections, symbols, entry = assembler.assemble(record_sites=True)
     elf = image.elf_bytes(sections, symbols, entry)
     arm = report["arms"][name]
     if arm["input"] != {f"{name}.s": receipts.digest_bytes(source.encode()),
@@ -453,10 +453,11 @@ def _simulate(binary: Path, case: Path, program: Program, forwarded: bool,
     return Capture((case / "rtl.frame").read_bytes(), samples)
 
 
-def _sail(lane: env.Environment, output: Path, name: str, assembler: asm.Assembler) -> Program:
+def _sail(lane: env.Environment, output: Path, name: str, assembler: asm.Assembler, *,
+          record_sites: bool = False) -> Program:
     from vos.cli import model
 
-    sections, symbols, entry = assembler.assemble()
+    sections, symbols, entry = assembler.assemble(record_sites=record_sites)
     elf = output / f"{name}.elf"
     image.write_elf(elf, sections, symbols, entry)
     executable = elf.read_bytes()
@@ -669,7 +670,7 @@ def _revocation(lane: env.Environment, output: Path) -> Program:
     _member(lane, output, "cap-revoke")
     source = _revocation_source((lane.root / "corpus/cap-revoke.s").read_text(encoding="utf-8"))
     assembler = asm.Assembler(source, "revocation.s")
-    program = _sail(lane, output, "revocation", assembler)
+    program = _sail(lane, output, "revocation", assembler, record_sites=True)
     observed = capability_traffic.observe("cap-revoke", program.golden, assembler.sites)
     base = config.integer(lane.profile, "platform", "revocation", "base")
     interval = config.integer(lane.profile, "platform", "revocation", "interval_base")

@@ -15,7 +15,8 @@ ADAPTERS: Final = ("src/atomic_target.s", "src/notification_target.s")
 DATA_INPUTS: Final = (
     "interfaces/ring-reference.json", "interfaces/device-registers.json",
     "interfaces/device-registers.schema.json", "model/config/verifiedos.json",
-    assembly_sources.PIN, sailbundle.BUNDLE, *device_registers.MODEL_SOURCES, "tools/pyproject.toml", "tools/uv.lock",
+    *assembly_sources.PACKAGE_DATA, sailbundle.BUNDLE, *device_registers.MODEL_SOURCES,
+    "tools/pyproject.toml", "tools/uv.lock",
 )
 ENTRYPOINTS: Final = ("tools/vos/copy_package.py", "tools/vos/cli/copy_service.py", "tools/cheriasm/__main__.py")
 

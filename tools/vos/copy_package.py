@@ -9,9 +9,9 @@ import tempfile
 from pathlib import Path
 from typing import Final
 
-from cheriasm.pin import verify as verify_cheriasm
 from vos import (
     asm,
+    assembly_sources,
     compiler_diff,
     compiler_provenance,
     copy_envelope,
@@ -52,7 +52,7 @@ def _capture(root: Path) -> dict[str, bytes]:
         if path.resolve() != path or not path.is_file():
             raise PackageError(f"source must be an unredirected regular file: {relative}")
         captured[relative] = path.read_bytes()
-    verify_cheriasm(root / "tools")
+    assembly_sources.pin.verify(root / "tools")
     if set(source_paths(root)) != set(captured):
         raise PackageError("copy package helper closure changed during capture")
     return captured
@@ -303,7 +303,7 @@ def _lower(root: Path, prepared: Path, output: Path, compiler: Path, *, lock: Pa
             raise PackageError("standalone copy package emission is not UTF-8")
         stream = b"\n".join([core, *(outputs[name] for name in ADAPTERS)])
         assembler = asm.Assembler(compiler_diff.normalize(stream.decode("utf-8")), "standalone copy package")
-        sections, symbols, _ = assembler.assemble()
+        sections, symbols, _ = assembler.assemble(record_sites=True)
         entries: dict[str, int] = {}
         for name in copy_envelope.PUBLIC_ENTRIES:
             symbol = symbols.get(name)

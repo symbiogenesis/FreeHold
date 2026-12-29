@@ -457,7 +457,7 @@ def stage0_controls() -> None:
         no_anchor["historical_replays"] = [item for item in pin["historical_replays"]
                                            if not item["path"].startswith("holdfast-q35-d52b107-")]
         _refuses(root, no_anchor, "historical handoff revision")
-        for relative in (q35d.ORACLE, "tools/cheriasm/asm.py", "tools/cheriasm-pin.json",
+        for relative in (q35d.ORACLE, "tools/cheriasm/asm.py", "tools/cheriasm-pin.json", "tools/cheriasm/py.typed",
                          "tools/generated/dialect-table.json"):
             source = root / relative
             original_source = source.read_bytes()

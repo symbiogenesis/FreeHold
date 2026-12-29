@@ -107,7 +107,7 @@ def _assemble(report: dict[str, Any], producer: dict[str, Any], placement: str |
     base = layout["service_base"] - prefix
     public = layout["public_abi_addresses"]
     assembler = asm.Assembler(assembly.decode(), "copy-service", text_base=base)
-    (text, data), symbols, entry = assembler.assemble()
+    (text, data), symbols, entry = assembler.assemble(record_sites=True)
     expected = {"_start": base, **public}
     if (entry != base or data.data or len(text.data) != prefix + len(code) or text.data[prefix:] != code
             or 4 * len(assembler.sites) != len(text.data)

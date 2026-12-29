@@ -122,7 +122,7 @@ def _lifecycle(root: Path, work: Path, compiler: Path, successor: int, tohost: i
     probe.assemble()
     bitmap = kernel_target.revocation_window(root, probe.symbols["grant_slots"])
     program = assemble(bitmap, steps)
-    (code, data), _, entry = program.assemble()
+    (code, data), _, entry = program.assemble(record_sites=True)
     symbols = program.symbols | imports
     if (entry != code.addr or entry != symbols["kernel_text_base"]
             or bitmap != kernel_target.revocation_window(root, symbols["grant_slots"])

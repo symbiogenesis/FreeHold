@@ -225,7 +225,8 @@ def export(root: Path, compiler: Path, work: Path, output: str) -> dict[str, obj
     if destination.exists():
         raise ValueError("copy handoff requires a fresh output directory")
     inputs: dict[Path, bytes] = {}
-    helpers = (*python_dependencies.sources(root, ("tools/vos/composition_copy_handoff.py",)), assembly_sources.PIN)
+    helpers = (*python_dependencies.sources(root, ("tools/vos/composition_copy_handoff.py",)),
+               *assembly_sources.PACKAGE_DATA)
     observer = {path: digest_bytes(product._capture(inputs, root / path)) for path in helpers}
     original, original_ref = product._retained_report(
         root, inputs, product.QUALIFIED_ACTIVATION, product.QUALIFIED_ACTIVATION_SHA256)

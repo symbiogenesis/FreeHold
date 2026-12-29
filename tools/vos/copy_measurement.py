@@ -520,7 +520,7 @@ def run(root: Path, lane: Path, build: Path, compiler: Path, output: str) -> dic
     world = ring_measurement._read_declaration(root, declaration)["worlds"][0]
     if world["world"] != "ring_reference":
         raise ValueError("expected the scalar reference world")
-    sources = (*python_dependencies.sources(root, ("tools/vos/cli/boot.py",)), assembly_sources.PIN)
+    sources = (*python_dependencies.sources(root, ("tools/vos/cli/boot.py",)), *assembly_sources.PACKAGE_DATA)
     helpers = file_digests(root, sources)
     destination = fixed_composition.store_path(root, output)
     destination.mkdir(parents=True)

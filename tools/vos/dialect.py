@@ -4,23 +4,22 @@
 from pathlib import Path
 from typing import Final
 
-from cheriasm.dialect import (
-    ABI_NAMES,
-    CSRS,
-    KINDS,
-    REGISTERS,
-    SCRS,
-    VERSION,
-    VREGISTERS,
-    AsmError,
-    Require,
-    Row,
-    Slot,
-    load,
-)
-
 from . import corpus
+from .assembly_sources import dialect as shared
 from .dialectgen import TABLE as TABLE_PATH
+
+ABI_NAMES = shared.ABI_NAMES
+CSRS = shared.CSRS
+KINDS = shared.KINDS
+REGISTERS = shared.REGISTERS
+SCRS = shared.SCRS
+VERSION = shared.VERSION
+VREGISTERS = shared.VREGISTERS
+AsmError = shared.AsmError
+Require = shared.Require
+Row = shared.Row
+Slot = shared.Slot
+load = shared.load
 
 __all__ = [
     "ABI_NAMES", "CSRS", "ISA", "KINDS", "MNEMONICS", "REGISTERS", "SCRS", "TABLE", "TABLE_PATH",

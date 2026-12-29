@@ -121,7 +121,7 @@ def _build_synthetic_fixture() -> tuple[bytes, dict[str, object], dict[str, int]
     ]
     full_source = "".join(body for _, body in parts)
     assembler = asm.Assembler(full_source, "synthetic-envelope", data_base=0x80200000)
-    sections, symbols, entry = assembler.assemble()
+    sections, symbols, entry = assembler.assemble(record_sites=True)
     with tempfile.TemporaryDirectory(prefix="vos-env-") as td:
         elf_path = Path(td) / "synthetic.elf"
         image.write_elf(elf_path, sections, symbols, entry)

@@ -40,7 +40,7 @@ def _fixture(root: Path) -> list[str]:
         (root / rel).write_text(formats[0].format(MARK[2:]) + "\n", encoding="utf-8")
         files.append(rel)
     for kind in policy.exempt:
-        rel = kind if kind.startswith(".git") else f"data{kind}"
+        rel = kind if kind.startswith(".git") or not kind.startswith(".") else f"data{kind}"
         (root / rel).write_bytes(b"\xff" if kind.endswith(".gz") else b"data")
         files.append(rel)
     for tree in policy.trees:
