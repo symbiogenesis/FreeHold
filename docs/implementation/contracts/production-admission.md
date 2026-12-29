@@ -114,8 +114,12 @@ checks all pass. Failure or interruption publishes no successor checked state.
 The authenticated generation transaction commits its root with the other
 generation roots; rollback and recovery apply to that root as well. A returned
 candidate set is not independently admitted state. This state interface and its
-native refinement are M7.1c/M6.10 joins; a host coordinator with fixture checker
-callbacks supplies neither the actual checker nor production acceptance.
+native refinement are M7.1c/M6.10 joins. The
+[slot adapter](../../../tools/vos/checked_state_tx.py#CheckedSlots) reopens
+the selected host record and checks the saved set against it. The
+[native handoff](object-transactor.md#checked-package-handoff) binds that
+set to the signed object and base DAG. The checker, protected selection,
+boot binding and durable device transaction still need installed producers.
 
 M7.1c consumes these inputs through the language's existing
 [profile admission](../../languages/typed-assembly-language.md#58-profiles-are-frozen-and-versioned-like-the-theory),
@@ -540,6 +544,13 @@ and anti-rollback enforcement. M7.1c then reviews their individual proof routes
 and evidence obligations. Missing implementation or separation returns to those
 owners for scope and pricing before construction. Until that handoff exists,
 the combined `storage` slot retains `unresolved` and its explicit blocker.
+
+The [independent reader and extent adapter](../../../components/storage/README.md#independent-base-image-reads)
+and [protected commit entry](../../../components/transactor/README.md#generation-and-checked-packages)
+exercise the three declared roles as native C functions. The harness
+retains direct access to the signed roots, slot state and underlying
+primitives. Qualification needs separate installed entry paths and
+authority that prevents bypassing the reader or transactor.
 
 The bound refusal keeps that unresolved slot and separately names the missing
 installed filesystem boundary (M5.3d/M7.1a/d, R-06-006), protected integrity-reader

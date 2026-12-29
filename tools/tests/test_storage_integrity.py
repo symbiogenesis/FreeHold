@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise the contained typed store and independent base-image reader."""
 
+import hashlib
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
+from tests import test_checked_state_tx as tx
+from tests import test_package_admission as packages
 from tests.harness import Case, ensure
 from tests.host_c import SANITIZER_FLAGS, compile_support_objects
-from vos import toolenv
+from vos import checked_state_tx, toolenv
 
 ROOT = Path(__file__).resolve().parents[2]
 STORAGE = ROOT / "components/storage"
@@ -38,6 +41,31 @@ def _controls(source: str) -> list[tuple[str, str, str]]:
     return controls
 
 
+def _persisted_proposal(root: Path) -> Path:
+    artifact = packages._artifact(root, "service")
+    context = packages._context(artifact)
+    boot = tx._Boot()
+    key = b"storage-handoff-fixture"
+    slots = checked_state_tx.CheckedSlots(root, key, boot)
+    selected = slots.initialize(b"initial image", b"initial description")
+    proposal = root / "reopened.bin"
+    for version in (2, 3):
+        checks = packages._Checks({artifact.identity: context})
+        requests = packages._requests((artifact,), (context,), base=0x80000000 + 4096 * version)
+        image = packages._image(root, requests)
+        generation = f"generation {version}".encode()
+        selected = slots.install(selected, requests, image, generation, checks.checkers())
+        ensure(checks.packages == ([artifact.identity] if version == 2 else []), "package reuse drift")
+        ensure(checks.layouts == [requests[0].placement.base] and
+               checks.linkages == checks.generations == [generation], "missing fresh checks")
+        slots = checked_state_tx.CheckedSlots(root, key, boot)
+        restored = slots.restore(selected)
+        if version == 3:
+            proposal.write_bytes((root / "checked-a").read_bytes()[:112] + restored.snapshot
+                                 + hashlib.sha256(image).digest() + hashlib.sha256(generation).digest())
+    return proposal
+
+
 def _native() -> None:
     clang = shutil.which("clang")
     gcc = shutil.which("gcc")
@@ -55,12 +83,13 @@ def _native() -> None:
     includes = [f"-I{STORAGE / 'include'}", f"-I{TRANSACTOR / 'include'}"]
     with tempfile.TemporaryDirectory(prefix="reader-", dir=work) as directory:
         scratch = Path(directory)
+        proposal = _persisted_proposal(scratch)
 
         def execute(label: str, args: list[str], expected: str = "") -> None:
             binary = scratch / label
             built = subprocess.run([*args, "-o", str(binary)], capture_output=True, text=True, timeout=90)
             ensure(built.returncode == 0, f"{label} did not compile: {built.stderr}")
-            ran = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60)
+            ran = subprocess.run([str(binary), str(proposal)], capture_output=True, text=True, timeout=60)
             if expected:
                 ensure(ran.returncode != 0 and expected in ran.stderr,
                        f"{label} survived or missed its diagnostic: {ran.stderr or ran.stdout}")

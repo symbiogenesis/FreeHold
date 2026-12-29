@@ -137,7 +137,7 @@ static void malformed(void)
     expect_read(&root, &root, 0u, &empty, &block, 1u, 0u, VOS_TX_ERR_INVALID, NULL, 0u);
 }
 
-static void typed_handoff(uint32_t slot)
+static void typed_handoff(uint32_t slot, const char *proposal)
 {
     const struct vos_tx_object leaf = {.payload_len = 4u, .payload = {7u, 0u, 4u, 3u}};
     const struct vos_tx_object outside = {.payload_len = 1u, .payload = {42u}};
@@ -146,18 +146,33 @@ static void typed_handoff(uint32_t slot)
     CHECK(vos_tx_hash_object(&outside, &other) == VOS_TX_OK);
     const struct vos_tx_object parent = {.kid_count = 1u, .kids = {target}};
     const struct vos_tx_policy policy = {
-        .walk_depth = 1u, .key_count = 1u,
+        .walk_depth = 2u, .key_count = 1u,
         .keys = {{.enrolled = 1u, .key_id = 11u, .hmac_key = {0x33u}}}
     };
     struct vos_tx_signed_root copies[VOS_TX_COPIES_PER_SLOT] = {
-        {.version = 4u, .key_id = 11u, .root = other}, {.version = 5u, .key_id = 11u}
+        {.version = 1u, .key_id = 11u, .root = other}, {.version = 2u, .key_id = 11u}
     };
     CHECK(vos_tx_hash_object(&parent, &copies[1].root) == VOS_TX_OK);
     CHECK(vos_tx_sign_root(&policy, &copies[0]) == VOS_TX_OK);
     CHECK(vos_tx_sign_root(&policy, &copies[1]) == VOS_TX_OK);
     struct vos_tx_signed_root boot;
     CHECK(vos_tx_select_root(&policy, copies, VOS_TX_COPIES_PER_SLOT, 0u, &boot) == VOS_TX_OK);
-    CHECK(boot.version == 5u);
+    CHECK(boot.version == 2u);
+
+    /* The host supplies the persisted payload, one checked pair and the
+     * independent identities of the relocated image and generation input. */
+    struct vos_tx_object update = {.payload_len = 112u, .kid_count = 1u, .kids = {boot.root}};
+    struct vos_tx_checked_generation expected = {.version = 3u, .base = boot.root};
+    uint8_t snapshot[12u + 64u];
+    FILE *input = fopen(proposal, "rb");
+    CHECK(input != NULL);
+    CHECK(fread(update.payload, 1u, update.payload_len, input) == update.payload_len);
+    CHECK(fread(snapshot, 1u, sizeof(snapshot), input) == sizeof(snapshot));
+    CHECK(fread(expected.image.bytes, 1u, VOS_TX_DIGEST_BYTES, input) == VOS_TX_DIGEST_BYTES);
+    CHECK(fread(expected.generation.bytes, 1u, VOS_TX_DIGEST_BYTES, input) == VOS_TX_DIGEST_BYTES);
+    CHECK(fgetc(input) == EOF && !ferror(input));
+    CHECK(fclose(input) == 0);
+    CHECK(vos_sha256(snapshot, sizeof(snapshot), expected.checked.bytes) == 1);
 
     static struct vos_storage_typed_medium medium;
     static struct vos_storage_typed_store store, reopened;
@@ -172,10 +187,10 @@ static void typed_handoff(uint32_t slot)
                                    domain, 2u, &geometry, &limits, 1u, 24u));
     struct vos_storage_typed_tx_spec tx = {
         .op_kind = VOS_STORAGE_OP_INSERT_BATCH,
-        .commit_mode = VOS_STORAGE_COMMIT_ROLLBACKABLE, .entry_count = 3u
+        .commit_mode = VOS_STORAGE_COMMIT_ROLLBACKABLE, .entry_count = 4u
     };
-    const struct vos_tx_object *objects[] = {&parent, &leaf, &outside};
-    uint8_t ciphertext[3][VOS_BASE_OBJECT_BYTES];
+    const struct vos_tx_object *objects[] = {&parent, &leaf, &outside, &update};
+    uint8_t ciphertext[4][VOS_BASE_OBJECT_BYTES];
     for (size_t i = 0u; i < tx.entry_count; ++i) {
         struct vos_storage_base_object block;
         encode(objects[i], &block);
@@ -192,7 +207,7 @@ static void typed_handoff(uint32_t slot)
     CHECK(vos_storage_typed_publish(&store, domain, VOS_STORAGE_CUT_NONE, &ack));
     CHECK(ack == 2u);
     CHECK(vos_storage_typed_reopen(&medium, &reopened, &crypto, slot, domain));
-    struct vos_storage_base_object replies[3];
+    struct vos_storage_base_object replies[4];
     for (size_t i = 0u; i < tx.entry_count; ++i) {
         const size_t n = tx.entries[i].extent.byte_length;
         memset(&replies[i], 0x5a, sizeof(replies[i]));
@@ -228,6 +243,42 @@ static void typed_handoff(uint32_t slot)
                 VOS_TX_ERR_MISSING, NULL, 0u);
     expect_read(&other, &target, 1u, &witness, replies, 2u, 4u,
                 VOS_TX_ERR_HASH_MISMATCH, NULL, 0u);
+    /* Bind the reopened extents to a fresh checked generation. */
+    struct vos_tx_store dag;
+    vos_tx_store_init(&dag);
+    struct vos_tx_hash addr;
+    CHECK(vos_tx_store_put(&dag, &leaf, &addr) == VOS_TX_OK);
+    CHECK(vos_tx_store_put(&dag, &parent, &addr) == VOS_TX_OK);
+    struct vos_tx_signed_root next = {.version = 3u, .key_id = 11u};
+    CHECK(vos_tx_store_put(&dag, &update, &next.root) == VOS_TX_OK);
+    CHECK(vos_tx_sign_root(&policy, &next) == VOS_TX_OK);
+    struct vos_tx_ab ab;
+    vos_tx_ab_init(&ab, &boot, &copies[0], 2u, NULL);
+    const struct vos_tx_witness_evidence evidence = {
+        .checkpoint_accepted = 1u, .checkpoint_consistent = 1u, .base_included = 1u,
+        .proof_admitted = 1u, .verdict_root = next.root, .offered_checkpoint = next.root
+    };
+    CHECK(vos_tx_stage(&ab, &next) == VOS_TX_OK);
+    CHECK(vos_transactor_commit_entry(&policy, &dag, &ab, 2u, &evidence, &expected,
+                                      snapshot, sizeof(snapshot)) == VOS_TX_OK);
+    struct vos_tx_hash checked;
+    CHECK(vos_tx_restore_checked(&policy, &dag, &ab, 2u, &next, snapshot,
+                                 sizeof(snapshot), &checked) == VOS_TX_OK);
+    CHECK(memcmp(checked.bytes, expected.checked.bytes, VOS_TX_DIGEST_BYTES) == 0);
+    const struct vos_tx_path_witness via_base = {.step_count = 2u, .steps = {boot.root, target}};
+    struct vos_storage_base_object path[] = {replies[3], replies[0], replies[1]};
+    const struct vos_tx_signed_root *live = vos_tx_ab_live(&ab);
+    expect_read(&live->root, &target, 2u, &via_base, path, 3u, 4u,
+                VOS_TX_OK, leaf.payload, leaf.payload_len);
+    path[0].bytes[VOS_BASE_HEADER_BYTES + 80u] ^= 1u;
+    expect_read(&live->root, &target, 2u, &via_base, path, 3u, 4u,
+                VOS_TX_ERR_HASH_MISMATCH, NULL, 0u);
+    CHECK(vos_tx_health_check(&policy, &dag, &ab, 2u, 0u, 1u) == VOS_TX_OK);
+    CHECK(vos_tx_restore_checked(&policy, &dag, &ab, 2u, &next, snapshot,
+                                 sizeof(snapshot), &checked) == VOS_TX_ERR_UNVERIFIED);
+    expect_read(&vos_tx_ab_live(&ab)->root, &target, 1u, &witness, replies, 2u, 4u,
+                VOS_TX_OK, leaf.payload, leaf.payload_len);
+
     /* A valid extent with a valid older signature still lacks a link. */
     replies[1] = replies[2];
     const struct vos_tx_path_witness unlinked = {.step_count = 1u, .steps = {other}};
@@ -238,10 +289,11 @@ static void typed_handoff(uint32_t slot)
                 VOS_TX_ERR_HASH_MISMATCH, NULL, 0u);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
-    typed_handoff(VOS_CRYPTO_DOMAIN_SYSTEM);
-    typed_handoff(VOS_CRYPTO_DOMAIN_USER);
+    CHECK(argc == 2);
+    typed_handoff(VOS_CRYPTO_DOMAIN_SYSTEM, argv[1]);
+    typed_handoff(VOS_CRYPTO_DOMAIN_USER, argv[1]);
     malformed();
     generated_paths();
     puts("storage integrity: ok");

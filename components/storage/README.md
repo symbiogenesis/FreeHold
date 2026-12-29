@@ -201,8 +201,14 @@ It publishes and reopens typed extents separately on the system and user
 volumes. Each run checks slot and domain substitutions, reads the selected
 descendant and refuses an authenticated object from the older image.
 It also changes an authenticated parent after delivery to route to that
-object. Generated paths vary depth and sibling count independently and
-compare returned bytes with the transactor's path reader.
+object. A relocated package supplies the [checked generation](../transactor/README.md#generation-and-checked-packages)
+after host slot readback. Each volume carries the successor root object
+in its own typed extent. The test reads through the signed root after
+commit, changes the checked-set digest in the delivered root and requires
+refusal, then fails health and checks the predecessor read. The separate
+native DAG and trusted selector are fixtures. Generated paths vary depth
+and sibling count independently and compare returned bytes with the
+transactor's path reader.
 Run `python3 tools/run.py test --only test_storage_integrity` in Linux or
 WSL for the [compiler and mutation controls](../../tools/tests/test_storage_integrity.py).
 Clang compiles the full native path at `-O2`. The GCC sanitizer build
