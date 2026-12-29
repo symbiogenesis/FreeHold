@@ -4889,6 +4889,25 @@ estimate. No separate calibration estimate.
 
 Landed: Tier A.
 
+<a id="m71d-ii-l-check-the-physical-recipients-of-bounded-development-grants"></a>
+
+#### M7.1d-ii-l · Check the physical recipients of bounded development grants
+
+**Archived estimate** · M7 · 0.23 h actual · agent-parallel
+
+On 2026-12-29 at `e0161307e`, the [recipient check](../../tools/vos/roster_slots.py#resolve)
+matched bounded development grants to store instructions, register operands
+and initialized physical slots. The [signed inventory](../../tools/composer/README.md#exporting-the-complete-development-roster)
+covers old and fresh kernel roots, supervisor restore, both resident
+stacks and the copy switcher and client. Three roster-member and two
+supervisor-wiring cases passed after regeneration. Substituting store
+sources, masks, seals, offsets or aliased slots refused. The supervisor
+diagnostic now identifies the excess grant on the installed roster.
+Broad reset authority, live tags, production bindings and admission remain
+with M7.1d-ii-b and Q49b-ii. No separate prior estimate.
+
+Landed: Tier A.
+
 <a id="m71e-realize-the-copy-based-service"></a>
 
 #### M7.1e · Realize the copy-based service
@@ -5010,6 +5029,29 @@ SHA256 `65bf6db4e2dd4f1bc71c8d7d06b7ec0d40fa20865f4ac9f956820502e4e29798`.
 [Signed development capture](retained-evidence/m71-single-image-20261227/manifest.json), SHA256 `2dfb4d463fbb38f94fc8c656c2057fd659639c46fb5b3f6f427b58d68b84b289`.
 Production admission, metatheory and qualified timing remain open.
 Estimate at `4fdd9cc51` was 3–9 h.
+
+Landed: Tier A.
+
+<a id="m71k-bind-checked-packages-to-the-generation-across-reboot-and-native-slot-changes"></a>
+
+#### M7.1k · Bind checked packages to the generation across reboot and native slot changes
+
+**Archived estimate** · M7 · 0.35 h actual · agent-parallel
+
+On 2026-12-29 at `14f94c252`, four WSL
+[checked-state cases](../../tools/tests/test_checked_state_tx.py) passed,
+including cuts around replacement and selection, linked slot refusal,
+stale handles and fresh checks after relocation. At `44b65ad8d`, four WSL
+[transactor cases](../../tools/tests/test_transactor.py) passed, including
+a host-produced two-package snapshot, malformed signed inputs, floor,
+witness and DAG refusals, native commit and fallback. All six existing
+compiled transactor mutants were detected.
+
+The [bounded handoff](contracts/object-transactor.md#checked-package-handoff)
+uses trusted checker callbacks and a serialized external selector. Native
+tests keep verdicts and inputs stable. Production proof checking, protected
+publication and device power-loss recovery remain open. Estimate at
+`a50f587a5` was 3–7 h.
 
 Landed: Tier A.
 
@@ -5524,6 +5566,25 @@ This work accounted for a further 2–4 h of R1b-iii with no separate
 prior estimate. Its remaining 6–12 h includes platform time, ordinary
 interrupt arrival and latency, other instructions and CSRs, production
 grants, encoded fetch and audits. Hosted acceptance is pending.
+
+Landed: Tier A.
+
+<a id="r1b-xi-serve-the-scalar-time-counter-on-the-ordered-bus"></a>
+
+#### R1b-xi · Serve the scalar time counter on the ordered bus
+
+**Archived estimate** · RTL · 0.27 h actual · agent-parallel
+
+On 2026-12-29 at `646bce4cb`, `rtl scalar-shim-check` passed on Verilator
+5.054 with CVA6 `0c7b3adf3` and Mocha `059035e27`. The
+[ordered timer](../hardware/core-port-contract.md#scalar-boundary-timer)
+served both halves and the full counter. The bench checked carry, stalled
+responses, access denial, prior SRAM service, exact expiry and single
+pulses across counter rewrites. The local clock and AXI bench leave
+platform time, kernel accesses, ordinary delivery, wakeup, latency and
+the other scalar joins open. The register and bench work accounts for
+0.5–1 h of R1b-iii's prior 6–12 h, leaving 5.5–11 h. No separate prior
+estimate.
 
 Landed: Tier A.
 
@@ -6131,6 +6192,29 @@ Landed: Tier A.
 On 2026-12-06 at `d3b41ecf16b5b4c1c7570dca522f2c19029fa7b7`, the [qualified current typed-index preflight](../../components/storage/README.md#target-lowering-preflight) used the receipt-validated Q39 compiler to assemble all 13 implemented public entries. The independent stack reader matched the exact audited assembly, 50 functions and 93 direct-call edges, with a maximum static displacement of 53,536 bytes from the batch insertion entry. One positive and nine refusal controls passed. Focused WSL `run.py test --only storage_typed_tree` (six cases) and `run.py test --only storage_typed_entry` (one case) passed; the host retained-evidence check passed 11 cases with one guest-only case skipped. [Retained assembly, report and replay](retained-evidence/m53d-qualified-typed-index-20261206/manifest.json), SHA256 `1b7cde8185569da9d5ff21e9f669278359a9fecad7bf7879842a173a70502891`.
 
 The different-source/tool comparison with the earlier development stack report does not establish a same-input optimization result. Installed callers, protected crypto and persistence, switcher and interrupt paths, exactly representable stack placement, full target execution and updater refinement remain in M5.3d-ii-b-ii-b. The original 2.1–2.9 h range divides into 0.3–0.5 h for this preflight and 1.8–2.4 h for the installed join. The agent-parallel authoring and check interval was measured to the nearest hundredth of an hour.
+
+Landed: Tier A.
+
+<a id="m53d-ii-b-ii-d-check-independent-base-reads-from-reopened-typed-volumes"></a>
+
+### M5.3d-ii-b-ii-d · Check independent base reads from reopened typed volumes
+
+**Archived estimate** · M5 · 0.23 h actual · agent-parallel
+
+On 2026-12-29 at `4ecfc3ffa`, the [native reader](../../components/storage/README.md#independent-base-image-reads)
+and contained extent adapter passed the focused WSL storage integrity
+case on each volume. The path oracle checked 272 depth and fanout pairs
+and refused 2,448 single-record changes. All eight reader mutants compiled
+and were detected at their expected diagnostics. Clang used strict C17.
+GCC used ASan and UBSan with inlining disabled only for the existing
+publisher because of its frame-loop warning.
+
+The integrated [volume fixture](../../components/storage/host/storage_integrity.c)
+at `fff537d3c` consumed a reopened host snapshot, committed the signed
+successor, read a descendant through its base and returned to the prior
+root after failed health. Both volumes refused a changed root payload.
+Installed authority, protected crypto, production roots and refinement
+remain open. No separate prior estimate.
 
 Landed: Tier A.
 
