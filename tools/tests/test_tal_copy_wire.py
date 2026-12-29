@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Negative and positive controls for [signed copy replay](../admission/README.md#signed-copy-certificate-replay)."""
+
+import tempfile
+from dataclasses import replace
+from functools import partial
+from pathlib import Path
+from unittest.mock import patch
+
+from tests.harness import TOOLS, Case, ensure
+from tests.test_composition_copy import _refused
+from tests.test_tal_copy_certificate import _BASE, _assemble
+from vos import dialect, encoding_sites, roster_rebuild, tal_copy_checker, tal_copy_cost
+from vos import tal_copy_wire as wire
+
+
+def _small() -> wire.Installation:
+    code = _assemble("addi x10, x10, 1\nbne x10, x0, _start\nret")
+    return wire.Installation(code, _BASE, (("_start", _BASE),), (("bump", 4),), 128,
+                             "01" * 32, "02" * 32, "03" * 32, "04" * 32, "05" * 32, "06" * 32)
+
+
+def _canonical() -> None:
+    home = _small()
+    raw = wire.produce(home)
+    proof, plan = wire.decode(home, raw)
+    ensure(wire.encode(home, proof, plan) == raw, "noncanonical round trip")
+    result = wire.check(home, raw)
+    ensure(result["entry_bounds"]["_start"]["instructions"] == 9, "lost loop cost")
+    for end in range(len(raw)):
+        _refused(partial(wire.check, home, raw[:end]), "")
+    prefix = home.prefix()
+    body = raw[len(prefix):]
+    for replacement, reason in (
+        (b"\x82\x00" + body[1:], "non-minimal"),
+        (b"\x80" * 10 + body, "overflow"),
+        (b"\xff" * 9 + b"\x02", "limit"),
+        (b"\x01\x00" + body, "length"),
+        (b"\x01\x01\x01\x01\xff", "unknown copy block"),
+        (b"\x01\x01" + wire._number(1 << 32) + body, "limit"),
+        (wire._number(wire._BLOCKS + 1), "limit"),
+        (body + bytes(1), "trailing"),
+        (bytes(wire.MAX_BYTES + 1), "byte limit"),
+    ):
+        _refused(partial(wire.check, home, prefix + replacement), reason)
+    for n in (0, 1, 127, 128, 16383, 16384, (1 << 64) - 1):
+        ensure(wire._Reader(wire._number(n), 0).number(n) == n, "numeral boundary")
+    for bad in (-1, 1 << 64, True):
+        _refused(partial(wire._number, bad), "unsigned")
+
+
+def _claims() -> None:
+    home = _small()
+    raw = wire.produce(home)
+    proof, plan = wire.decode(home, raw)
+    first, last = proof.blocks
+    for changed, reason in (
+        (replace(first, incoming=first.incoming | {31}), "overclaimed"),
+        (replace(first, outgoing=first.outgoing | {31}), "incorrect register"),
+        (replace(first, targets=first.targets[::-1]), "wrong branch"),
+    ):
+        data = wire.encode(home, replace(proof, blocks=(changed, last)), plan)
+        _refused(partial(wire.check, home, data), reason)
+    bad = replace(plan, loops=(replace(plan.loops[0], visits=1),))
+    _refused(partial(wire.check, home, wire.encode(home, proof, bad)), "obligation")
+    # Even after rebinding a valid branch to different code, the checked
+    # successor list must match the words at the new installation.
+    changed_home = replace(home, text=_assemble("addi x10, x10, 1\nbne x10, x0, done\ndone:\nret"))
+    coherent = changed_home.prefix() + raw[len(home.prefix()):]
+    _refused(partial(wire.check, changed_home, coherent), "wrong branch")
+
+
+def _signed() -> None:
+    root = TOOLS.parent
+    record = roster_rebuild.export_copy(root)
+    result = wire.replay(root, record, None)
+    raw = bytes.fromhex(result.pop("certificate_hex"))
+    home = wire.installation(root, record)
+    ensure(not result["production_admission"] and not result["qualified_wcet"]
+           and not result["tal_metatheory_proved"], "trial scope changed")
+    ensure(set(result["entry_bounds"]) == set(record["entries"])
+           and result["routines_and_entries"] > len(record["entries"]), "missing routine bounds")
+    ensure(result["entry_bounds"]["_start"]["instructions"] ==
+           result["entry_bounds"]["vos_copy_init_generation"]["instructions"] + 1,
+           "entry prefix omitted")
+    for row in record["observed_calls"]:
+        ensure(result["entry_bounds"][row["entry"]]["stack_bytes"] >= row["stack_displacement_bytes"],
+               "observed displacement exceeds conditional stack bound")
+    with tempfile.TemporaryDirectory(prefix="copy-wire-") as work:
+        saved = Path(work) / "proof"
+        saved.write_bytes(raw)
+        with (patch.object(tal_copy_checker, "produce", side_effect=AssertionError),
+              patch.object(tal_copy_cost, "propose", side_effect=AssertionError),
+              patch.object(encoding_sites, "inspect_text", side_effect=AssertionError),
+              patch.object(dialect, "TABLE", {})):
+            ensure(wire.replay(root, record, saved) == result, "replay differs from producer verdict")
+        saved.write_bytes(bytes(wire.MAX_BYTES + 8))
+        _refused(partial(wire.replay, root, record, saved), "byte limit")
+    for alternate in (
+        replace(home, text=home.text[:-4]), replace(home, base=home.base + 4),
+        replace(home, entries=home.entries[:-1]), replace(home, initializer="00" * 32),
+        replace(home, tables="00" * 32), replace(home, wiring="00" * 32),
+        replace(home, decoder="00" * 32), replace(home, profile="00" * 32),
+        replace(home, stack_limit=home.stack_limit + 1), replace(home, obligations=home.obligations[:-1]),
+    ):
+        _refused(partial(wire.check, alternate, raw), "binding")
+    _refused(partial(wire.check, home, b"!" + raw[1:]), "version")
+
+
+def cases() -> list[Case]:
+    return [Case("canonical numerals, all truncations and size limits", _canonical),
+            Case("rebound branches, registers and trip substitutions", _claims),
+            Case("signed installed copy, detached replay and all eight binding categories", _signed)]

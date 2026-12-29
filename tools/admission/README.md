@@ -248,3 +248,41 @@ still need R-05-107 evidence. A new product needs a new loop review.
 
 Run `python tools/run.py test --only test_tal_copy_cost` for the
 [placement and refusal controls](../tests/test_tal_copy_cost.py).
+
+## Signed copy certificate replay
+
+Run `python tools/run.py boot export-roster-copy --certificate` for the
+checked report and `certificate_hex`. Decode that field to a binary file
+for `python tools/run.py boot export-roster-copy --check-certificate FILE`.
+Both commands reconstruct the [signed installation](../composer/README.md#exporting-the-installed-copy-service).
+The [reader](../vos/tal_copy_wire.py#check) takes that local result and
+the binary certificate separately. The reader needs neither a sender's
+instruction stream nor a search for register states or a cost order.
+
+The format starts with ASCII `FH-COPY`, byte 1 and the eight SHA-256
+[commitments](../../docs/languages/typed-assembly-language.md#91-the-commitment)
+in [binding order](../vos/tal_copy_wire.py#Installation.binding).
+The installed text has no separate read-only data. The layout binds the
+payload and wrapper identities and all four copy regions. The initializer
+includes the actual writable data load. The table identity includes the
+captured and current policy and graph projections and the ring declaration.
+The wiring includes the service stack grant. Decoder and trial profile
+versions bind the selected source bytes and loop policy.
+
+The [codec](../vos/tal_copy_wire.py#decode) reads three counted sequences.
+Blocks carry a word length, incoming and outgoing register masks, a transfer
+tag and its ordered targets. The loop records give header, latch and visit
+limit. Zero requests structural inference. The final sequence is the
+dependency order. Locations are word indices from the bound base. Unsigned
+integers use minimal base-128 encoding with the low group first. Masks
+have 32 bits and other numerals at most 64. The reader limits input to
+65,536 bytes, text to 16,384 bytes, blocks to 1,024, edges to two per
+block and loops to 64. Unknown tags, overflowing or truncated records and
+trailing bytes fail. [Replay controls](../tests/test_tal_copy_wire.py)
+exercise each commitment and coherently changed code.
+
+The report covers register initialization, control flow, direct frame
+discipline and [conditional costs](#copy-loop-and-frame-costs) on the
+canonical development words. The [stack argument analysis](#copy-stack-arguments)
+remains a separate part of reconstruction. Production admission still
+needs the slot decoder, full profile, proof checking and metatheory.

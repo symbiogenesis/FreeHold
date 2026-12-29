@@ -209,7 +209,13 @@ def cmd_export_roster(args: argparse.Namespace) -> int:
     command = args.command
     export = roster_rebuild.export_storage if command == "export-roster-storage" else roster_rebuild.export_copy
     try:
-        result = composer.canonical_bytes(export(corpus.find_root()))
+        root = corpus.find_root()
+        record = export(root)
+        if command == "export-roster-copy" and (args.certificate or args.check_certificate is not None):
+            from vos import tal_copy_wire
+
+            record = tal_copy_wire.replay(root, record, args.check_certificate)
+        result = composer.canonical_bytes(record)
     except OSError as error:
         print(f"FAIL boot {command}: {error}")
         return 2
@@ -441,6 +447,11 @@ def main(argv: list[str] | None = None) -> int:
     verify.set_defaults(run=cmd_verify_roster)
     installed = sub.add_parser("export-roster-copy", suggest_on_error=True,
                                help="recover the installed copy service and its grants from the signed scalar replay")
+    certificates = installed.add_mutually_exclusive_group()
+    certificates.add_argument("--certificate", action="store_true",
+                              help="produce and verify the installed copy block and cost certificate")
+    certificates.add_argument("--check-certificate", type=Path, metavar="FILE",
+                              help="verify a binary copy certificate against the signed installation")
     installed.set_defaults(run=cmd_export_roster)
     storage = sub.add_parser("export-roster-storage", suggest_on_error=True,
                              help="inspect the installed storage clients and crypto compartment in the signed replay")
