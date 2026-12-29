@@ -28,6 +28,10 @@ _GENERATED: Final = {
     "CallerPacket.v": "21ff0c4a962fb444e123ffc1d26f3f3281cbebc881a651b78078926ffd257bb4",
     "ExecutedPacket.v": "da09e94a008e343bc64d4dabefe4836c71b876bc09476f4e3c4071a8c6ca5b7c",
 }
+_SENTRY_GENERATED: Final = {
+    **_GENERATED,
+    "ExecutedPacket.v": "1e1a42141a6c016c559a608c38fc50d6f9b6e4d8f4c634984588286c31856c99",
+}
 _FLOW_UNITS: Final = (
     "span_layout", "entry_exclusion", "entry_bridge", "guard_words", "image_flow",
     "frame_bound", "frame_integrity", "frame_alias", "frame_paths",
@@ -80,10 +84,18 @@ def _caller() -> list[str]:
     return refs
 
 
-def _execution() -> list[str]:
+def _execution(*, sentry: bool) -> list[str]:
     refs = [
         *_laws("PacketSteps", "sound compose"),
         *_laws("PacketExecution", "evaluated object_byte evidence to_memory no_metadata"),
+    ]
+    if sentry:
+        refs.extend((
+            *_laws("PacketGuardExecution", "instruction sequence reject program_legal bounded guard trace raw_inputs"),
+            *_laws("PacketSentry", "enter safe prefix dispatch stack progress first_exit before_metadata"),
+            *_laws("PacketSentrySwitch", "through_switches stable descriptor restored_metadata all_cuts"),
+        ))
+    refs.extend((
         *_laws("PacketResidue", "instruction replay continuation progress arbitrary_state"),
         *_laws("PacketView", "no_store grants consume"),
         *_laws("PacketConsumer", "derived instruction confinement handoff"),
@@ -102,13 +114,28 @@ def _execution() -> list[str]:
         *_laws("PacketRegisters", "round_trip controls"),
         *_laws("PacketScrub", "scrub stale"),
         *_laws("PacketInterruption", "suspend_prefix every_cut"),
-    ]
+    ))
     for name in _NAMES:
+        if sentry:
+            refs.extend(_per_case("ExecutedPacket", name, "guard sentry metadata callbacks resumed_metadata"))
         if name != "truncated":
             refs.extend(_per_case("ExecutedPacket", name,
                                   "view confined private reuse readers dispatch lifetime scratch interrupted"))
         refs.extend(_per_case("ExecutedPacket", name, "execution independent"))
     return refs
+
+
+def _sentry_subjects(key: str) -> tuple[str, ...]:
+    """Each callback and descriptor claim must use the image whose guard was executed."""
+    image = f"LinkedPacket.image_{key}"
+    return (
+        f"Lemma checked_sentry_{key} : PacketSentry.check {image} = true.",
+        f"Theorem sentry_{key} : PacketSentry.guarantee {image}.",
+        f"Definition guard_{key} s args caller := PacketGuardExecution.guard {image} s args caller",
+        f"PacketSentry.before_metadata {image} s args rows last dst pkt checked_sentry_{key}.",
+        f"Theorem callbacks_{key} : PacketSentrySwitch.interruptible {image}.",
+        f"PacketSentrySwitch.restored_metadata {image} s args last dst pkt checked_sentry_{key}.",
+    )
 
 
 def _histories() -> list[str]:
@@ -230,15 +257,20 @@ class Linked:
 
     directory: Path | None
     calls: list[dict[str, Any]]
+    sentry: bool = False
     words: dict[str, int] = field(default_factory=dict, init=False)
     indirect: dict[str, int] = field(default_factory=dict, init=False)
     units: dict[str, bytes] = field(default_factory=dict, init=False)
+
+    @property
+    def generated(self) -> dict[str, str]:
+        return _SENTRY_GENERATED if self.sentry else _GENERATED
 
     def __post_init__(self) -> None:
         if self.directory is not None:
             self.units = {
                 name: holdfast_packet_entry._read_bound(self.directory / name, expected)
-                for name, expected in _GENERATED.items()
+                for name, expected in self.generated.items()
             }
             if self.units["ExecutedPacket.v"].count(_session(self.calls)) != 1:
                 raise ValueError("linked packet reader session differs from returned views")
@@ -260,6 +292,9 @@ class Linked:
         transcript = " ++\n    ".join(_rows(list(part), 1) for part in batched(samples, 64, strict=False))
         roots = "; ".join(f"0x{value:016x}" for value in registers)
         args = "truncated_args" if key == "truncated" else f"ReviewedPacket.call_{key}"
+        if self.sentry and any(self.units["ExecutedPacket.v"].count(s.encode("ascii")) != 1
+                               for s in _sentry_subjects(key)):
+            raise ValueError(f"{name} sentry or callback projection differs")
         for filename, subject in (
             ("LinkedPacket.v", f"Theorem certified_{key} : certified image_{key}\n  {words} "),
             ("LinkedPacket.v", f"Definition transfers_{key} : list PacketFrameIntegrity.Observation := {_rows(grants, 1)}."),
@@ -281,13 +316,14 @@ class Linked:
             return {f"packet_{unit}.v": closure[f"tools/rocq/packet_{unit}.v"] for unit in names}
 
         flow = _flow()
+        units = (*_UNITS, "guard_execution", "sentry", "sentry_switch") if self.sentry else _UNITS
         return {
             "axioms": [], "rocq_verified": True,
-            "theorems": [*_histories(), *flow, *_caller(), *_execution()],
-            "unit_sha256": {**core, **sources(_UNITS), **_GENERATED, "ReviewedPacket.v": digest},
+            "theorems": [*_histories(), *flow, *_caller(), *_execution(sentry=self.sentry)],
+            "unit_sha256": {**core, **sources(units), **self.generated, "ReviewedPacket.v": digest},
             "linked_control_flow": {
                 "axioms": [], "rocq_verified": True, "theorems": flow,
-                "unit_sha256": {**sources(_FLOW_UNITS), "LinkedPacket.v": _GENERATED["LinkedPacket.v"]},
+                "unit_sha256": {**sources(_FLOW_UNITS), "LinkedPacket.v": self.generated["LinkedPacket.v"]},
                 "executable_words": self.words, "indirect_accesses": self.indirect, "frame_bound_bytes": FRAME_BOUND,
             },
         }
