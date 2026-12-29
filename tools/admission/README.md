@@ -246,15 +246,19 @@ They supply neither a cycle bound nor a proof of termination.
 
 The [trip obligations](../vos/tal_copy_cost.py#premises) follow the reviewed
 loop order in this qualified product. The slot initializer has a direct
-zero-based register count. The reader checks initialization, the unsigned
-immediate limit, every write to the counter and the unit increment. A
-supplied bound for this form is refused. The two batch loops assume the
-declared batch maximum. Staging assumes a valid payload length even for
-the incoming slot on a take. The live request scan assumes a stable view
-with room for one submission. Activation runs through step four inclusive.
-These [source obligations](../../components/copy-service/src/copy_service.c)
-and the [batch adapter](../../components/copy-service/src/atomic_target.s)
-still need R-05-107 evidence. A new product needs a new loop review.
+zero-based register count. The [frame counter reader](../vos/tal_copy_induction.py#infer)
+checks the compiled zero store and unit increment, the activation's
+inclusive limit, both batch guards and the result mask in the occupancy
+helper. A supplied count is refused for each recognized form. The scan
+uses the mask even if the live window is smaller. Its worst-case charge
+can therefore exceed the charge under the former live-window premise.
+The [alias pass](../vos/tal_copy_stack.py#check) rejects stores through
+borrowed pointers that overlap a live counter or saved limit, including
+from nested calls. The external arguments must exclude the stack.
+
+Staging still assumes a valid payload length even for an incoming slot
+on a take. This [source obligation](../../components/copy-service/src/copy_service.c)
+still needs R-05-107 evidence. A new product needs a new loop review.
 
 Run `python tools/run.py test --only test_tal_copy_cost` for the
 [placement and refusal controls](../tests/test_tal_copy_cost.py).
@@ -294,7 +298,7 @@ exercise each commitment and coherently changed code.
 The report covers register initialization, control flow, direct frame
 discipline and [conditional costs](#copy-loop-and-frame-costs) on the
 canonical development words. The [stack argument analysis](#copy-stack-arguments)
-remains a separate part of reconstruction. Production admission still
+also runs on the independent decode to protect private counters. Production admission still
 needs the slot decoder, full profile, proof checking and metatheory.
 
 ## Payload flow on installed calls

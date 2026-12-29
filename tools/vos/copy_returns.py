@@ -108,7 +108,8 @@ class _Analysis:
     private_roots: tuple[int, ...]
 
 
-def _analyze(sites: Sites, entries: dict[str, int], limit: int) -> _Analysis:
+def _analyze(sites: Sites, entries: dict[str, int], limit: int, *,
+             registers: dict[int, tuple[int, ...]] | None = None) -> _Analysis:
     """Check every incoming context. Use callee summaries only in callee-first order."""
     states: dict[int, _Context] = {}
     peaks: dict[int, int] = {}
@@ -131,7 +132,7 @@ def _analyze(sites: Sites, entries: dict[str, int], limit: int) -> _Analysis:
             visited.add(pc)
             reach.add(pc)
             instruction = sites[pc]
-            after = _transfer(pc, state, instruction)
+            after = _transfer(pc, state, instruction, registers=None if registers is None else registers[pc])
             peak = max(peak, after.frame)
             op, args = instruction
             if op == "cjal" and args[0] == 1:

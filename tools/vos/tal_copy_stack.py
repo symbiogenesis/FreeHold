@@ -118,7 +118,8 @@ class Coverage:
     stack_bytes: int
 
 
-def check(code: dict[int, Word], entries: dict[str, int], stack_bytes: int) -> Coverage:
+def check(code: dict[int, Word], entries: dict[str, int], stack_bytes: int, *,
+          protected: dict[int, frozenset[int]] | None = None) -> Coverage:
     """Use the direct return trial's callee order and frame discipline before tracking aliases."""
     body = {pc: (word.op, word.args) for pc, word in code.items() if word.op != "ebreak"}
     exports = entries.copy()
@@ -130,7 +131,8 @@ def check(code: dict[int, Word], entries: dict[str, int], stack_bytes: int) -> C
         if (start != min(code) or jump is None or jump[0] != "cjal" or jump[1][0] != 0
                 or jump[1][1] not in exports.values()):
             raise ValueError("unexpected copy entry prefix")
-    analysis = copy_returns._analyze(body, exports, stack_bytes)
+    analysis = copy_returns._analyze(body, exports, stack_bytes,
+                                     registers={pc: (*w.reads, w.dest) for pc, w in code.items()})
     reached: dict[_Point, _State] = {}
     pending: deque[_Point] = deque()
     indirect: set[int] = set()
@@ -151,7 +153,20 @@ def check(code: dict[int, Word], entries: dict[str, int], stack_bytes: int) -> C
         top = -sum(analysis.states[caller].frame for caller in calls)
         frame = analysis.states[pc].frame
         peak = max(peak, frame - top)
-        after = _step(pc, word, reached[pc, calls], top, frame, indirect)
+        state = reached[pc, calls]
+        after = _step(pc, word, state, top, frame, indirect)
+        # An indirect store may reach a live counter through a borrowed
+        # parent pointer, even several calls below the loop header.
+        if protected is not None and word.op in ("sc", "sd", "sw", "sb") and word.args[2] != 2:
+            pointer = state.values.get(word.args[2])
+            if isinstance(pointer, _Pointer):
+                address = pointer.address + word.args[1]
+                bottom = 0
+                for active in (*calls, pc):
+                    bottom -= analysis.states[active].frame
+                    if active in protected and not protected[active].isdisjoint(
+                            range(address - bottom, address - bottom + copy_returns._WIDTH[word.op])):
+                        raise ValueError(f"{pc:#x}: indirect write to private loop state")
         if word.op == "cjal" and word.dest == 1:
             send((word.args[1], (*calls, pc)), after)
         elif word.op == "cjalr":

@@ -81,6 +81,7 @@ def _inputs(root: Path, record: dict[str, Any]) -> tuple[Installation, copy_serv
     reader = file_digests(root, ("tools/vos/tal_copy_certificate.py", "tools/vos/tal_copy_cost.py",
                                  "tools/vos/tal_copy_wire.py", "tools/vos/copy_returns.py",
                                  "tools/vos/tal_copy_flow.py", "tools/vos/copy_authority.py",
+                                 "tools/vos/tal_copy_induction.py", "tools/vos/tal_copy_stack.py",
                                  "tools/vos/composition_copy_activation.py", "tools/vos/copy_activation.py"))
     home = Installation(
         text, service["address"], tuple(sorted(entries.items())), tuple(cost.premises(config).items()), stacks[0],
@@ -239,7 +240,7 @@ def check(home: Installation, data: bytes) -> dict[str, Any]:
         "loops": [{"routine": name, "header": loop.header, "latch": loop.latch,
                    "header_visit_limit": checked.header_visits[loop.header],
                    "conditional_header_visits": n or None,
-                   "evidence": "R-05-107 pending" if n else "decoded register count"}
+                   "evidence": "R-05-107 pending" if n else "decoded counter"}
                   for (name, n), loop in zip(home.obligations, plan.loops, strict=True)],
     }
 
