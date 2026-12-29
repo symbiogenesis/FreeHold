@@ -644,13 +644,13 @@ class _Wiring(GrantReader):
             raise ValueError("invalid scalar entry placement")
 
 
-def assemble(source: str, manifest: bytes | None = None) -> tuple[asm.Assembler, bytes]:
+def assemble(source: str, manifest: bytes | None = None, *, record_sites: bool = False) -> tuple[asm.Assembler, bytes]:
     """Assemble the complete scalar image at its independently selected placement."""
     base = lifecycle_target.IMAGE_MANIFEST_BASE
     imports = {supervisor_manifest.SYMBOL: base} if manifest is not None else {}
     assembler = asm.Assembler(source, text_base=lifecycle_target.TEXT_BASE,
                               data_base=lifecycle_target.DATA_BASE, externals=imports)
-    sections, symbols, entry = assembler.assemble()
+    sections, symbols, entry = assembler.assemble(record_sites=record_sites)
     if manifest is not None:
         if not 0 < len(manifest) <= supervisor_manifest.SLOT:
             raise ValueError("invalid scalar manifest extent")
@@ -662,7 +662,7 @@ def assemble(source: str, manifest: bytes | None = None) -> tuple[asm.Assembler,
 
 def verify(root: Path, source: str, elf: bytes, *, manifest: bytes | None = None) -> list[dict[str, int | str | bool]]:
     """Check the normal scalar image and return its grant-site witnesses."""
-    assembler, rebuilt = assemble(source, manifest)
+    assembler, rebuilt = assemble(source, manifest, record_sites=True)
     if rebuilt != elf:
         raise ValueError("scalar wiring source does not reproduce installed ELF")
     loads = image.read_fixed_loads(elf)

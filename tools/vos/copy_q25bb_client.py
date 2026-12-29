@@ -467,7 +467,7 @@ def _assemble_and_check_extents(
     refusals = compiler_diff.refusals(stream)
     _require(not refusals, f"{name}: assembly dialect refusals: {refusals[:5]}")
     assembler = asm.Assembler(compiler_diff.compose(stream), name, data_base=DATA_BASE)
-    sections, symbols, entry = assembler.assemble()
+    sections, symbols, entry = assembler.assemble(record_sites=True)
     image.write_elf(elf_path, sections, symbols, entry)
 
     text_sec = next(sec for sec in sections if sec.name == ".text")

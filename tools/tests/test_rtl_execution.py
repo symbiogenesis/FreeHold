@@ -115,7 +115,7 @@ def _memory() -> None:
 
 def _displacements() -> None:
     assembler = asm.Assembler(execution._prediction_source(), "prediction.s")
-    assembler.assemble()
+    assembler.assemble(record_sites=True)
     ensure(set(execution._BRANCHES) <= {site.opcode for site in assembler.sites},
            "absent branch condition")
     for name in (*execution._BRANCHES, "cjal"):

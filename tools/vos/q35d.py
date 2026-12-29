@@ -35,7 +35,7 @@ def _kernel(root: Path, binding: dict[str, Any]) -> bytes:
     source = (root / KERNEL).read_bytes()
     _require(receipts.digest_bytes(source) == binding["source_sha256"], "kernel source differs")
     assembler = asm.Assembler(source.decode("utf-8"))
-    raw = image.elf_bytes(*assembler.assemble())
+    raw = image.elf_bytes(*assembler.assemble(record_sites=True))
     _require(receipts.digest_bytes(raw) == binding["image_sha256"], "kernel ELF differs")
     start, end = assembler.symbols["vos_slot_disjoint"], assembler.symbols["vos_slot_in_frame"]
     _require((start, end) == (binding["start"], binding["end_exclusive"]), "function extent differs")

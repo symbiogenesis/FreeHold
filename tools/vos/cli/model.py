@@ -2025,7 +2025,7 @@ def _capability_workload(e: env.Environment, out_dir: Path, timeout: int, pairs:
         trace_file = source.with_suffix(".trace")
         source.write_text(program, encoding="utf-8", newline="\n")
         assembler = asm.Assembler(program, source.name)
-        sections, symbols, entry = assembler.assemble()
+        sections, symbols, entry = assembler.assemble(record_sites=True)
         image.write_elf(elf, sections, symbols, entry)
         artifact_digests = {path.name: receipts.digest(path) for path in (source, elf)}
         verdict, detail, records = _run_member(e, e.profile, elf, timeout)

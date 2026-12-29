@@ -153,7 +153,7 @@ def _traffic_fixture() -> tuple[list[str], list[asm.Site]]:
     source = (".text\n_start:\nli gp, 1\nsc c8, 0(c10)\nlc c11, 0(c10)\n"
               "li gp, 8\nlc c17, 0(c16)\ncbo.zero (c10)\n")
     assembled = asm.Assembler(source, "traffic.s")
-    assembled.assemble()
+    assembled.assemble(record_sites=True)
     bits = "C800000080008040"
     effects = [
         ["X 3 0 0000000000000001"],
@@ -210,7 +210,7 @@ def _matched_capability_workloads() -> None:
     for filtered in (False, True):
         workload = capability_traffic.Workload(3, filtered)
         program = asm.Assembler(workload.source(), "workload.s")
-        _, symbols, _ = program.assemble()
+        _, symbols, _ = program.assemble(record_sites=True)
         first, end, scratch, bound, exit_pc, tohost = (
             symbols[label][1] for label in
             ("body_start", "body_end", "scratch", "bound_scratch", "report_exit", "tohost"))

@@ -303,7 +303,7 @@ def _lower(root: Path, prepared: Path, output: Path, compiler: Path, *, lock: Pa
             raise PackageError("standalone copy package emission is not UTF-8")
         stream = b"\n".join([core, *(outputs[name] for name in ADAPTERS)])
         assembler = asm.Assembler(compiler_diff.normalize(stream.decode("utf-8")), "standalone copy package")
-        sections, symbols, _ = assembler.assemble()
+        sections, symbols, _ = assembler.assemble(record_sites=True)
         entries: dict[str, int] = {}
         for name in copy_envelope.PUBLIC_ENTRIES:
             symbol = symbols.get(name)

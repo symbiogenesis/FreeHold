@@ -182,7 +182,7 @@ def _kernel() -> None:
         adapter = asm.Assembler(source, "probe", text_base=lifecycle_target.TEXT_BASE,
                                 data_base=lifecycle_target.DATA_BASE,
                                 externals={supervisor_manifest.SYMBOL: lifecycle_target.IMAGE_MANIFEST_BASE})
-        (text, data), _, _ = adapter.assemble()
+        (text, data), _, _ = adapter.assemble(record_sites=True)
         return scalar_wiring.roster_sites(root, adapter, bytes(text.data), bytes(data.data), storage)
 
     original = generate(stubs("k_"), stubs("s_"))

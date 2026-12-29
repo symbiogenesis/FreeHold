@@ -34,7 +34,7 @@ def _bit_budget() -> None:
            "15-bit indices leave only 30 bits for a pair of slots")
     ensure(wide.escape_slots == 2 and wide.bits == 136, "escape starts also occupy storage")
     asm_input = asm.Assembler(".text\n_start:\n" + "addi t0, t0, 1\n" * 4)
-    asm_input.assemble()
+    asm_input.assemble(record_sites=True)
     for geometry, last_bundle in ((reference, 1), (narrow, 1), (wide, 0)):
         placement = compose.compose(asm_input.sites, b"", geometry)
         ensure(placement.placed[-1].bundle == last_bundle, "unexpected four-escape packing")
@@ -44,7 +44,7 @@ def _frozen_rom() -> None:
     """Keep the padding word fixed and try all assignments of three immediate variants."""
     program = asm.Assembler(".text\n_start:\naddi zero, zero, 0\n" +
                             "".join(f"addi t0, t0, {n}\n" for n in range(1, 4)))
-    sections, _, _ = program.assemble()
+    sections, _, _ = program.assemble(record_sites=True)
     text = bytes(sections[0].data)
     rom = tuple(int.from_bytes(text[i:i + 4], "little") for i in range(0, len(text), 4))
     ensure(len(set(rom)) == 4, "the witness requires four distinct canonical words")

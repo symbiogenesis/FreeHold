@@ -115,7 +115,7 @@ def _physical(root: Path, placement: str, record: dict[str, Any]) -> bytes:
     ensure(text[:prefix] == struct.pack("<I", jump) + bytes.fromhex("73001000") * (prefix // 4 - 1),
            "jump directly to generation initialization and cover every prefix byte")
     assembler = asm.Assembler(original.decode(), "copy-service", text_base=entry)
-    assembler.assemble()
+    assembler.assemble(record_sites=True)
     ensure(4 * len(assembler.sites) == len(text), "the assembler inventories all installed words")
     ensure(observed["required_start_sentry"]["base"] == entry
            and observed["required_start_sentry"]["bytes"] == len(text), "no executable slack")

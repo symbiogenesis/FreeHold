@@ -2,6 +2,7 @@
 """Bind the [shared assembler](../cheriasm/asm.py) to FreeHold's [Sail dialect](dialect.py)."""
 
 from pathlib import Path
+from typing import TYPE_CHECKING, override
 
 from cheriasm import asm as shared
 from cheriasm.asm import (
@@ -20,6 +21,9 @@ from cheriasm.dialect import AsmError
 
 from . import dialect
 
+if TYPE_CHECKING:
+    from cheriasm.image import Section
+
 __all__ = [
     "CANONICAL_BITS", "DATA_BASE", "MASK64", "PSEUDOS", "TEXT_BASE", "AsmError", "Assembler",
     "Instr", "Item", "Pseudo", "Site", "Token", "assemble_file",
@@ -34,6 +38,11 @@ class Assembler(shared.Assembler):
                  externals: dict[str, int] | None = None, section_limit: int | None = None) -> None:
         super().__init__(source, name, isa=dialect.ISA, text_base=text_base, data_base=data_base,
                          externals=externals, section_limit=section_limit)
+
+    @override
+    def assemble(self, *, record_sites: bool = False) -> tuple[list[Section], dict[str, tuple[str, int]], int]:
+        """Build the per-instruction source map only for callers that consume it."""
+        return super().assemble(record_sites=record_sites)
 
 
 def assemble_file(source: Path, elf: Path, sites: list[Site] | None = None) -> int:

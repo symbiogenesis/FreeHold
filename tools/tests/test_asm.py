@@ -79,9 +79,10 @@ def _assemble_twice_identical() -> None:
         source.write_text(_FIXTURE, encoding="utf-8", newline="")
         once, twice = Path(td) / "a.elf", Path(td) / "b.elf"
         asm.assemble_file(source, once)
-        asm.assemble_file(source, twice)
-        ensure(once.read_bytes() == twice.read_bytes(),
-               "assemble_file wrote two different images from one source")
+        sites: list[asm.Site] = []
+        asm.assemble_file(source, twice, sites)
+        ensure(bool(sites) and once.read_bytes() == twice.read_bytes(),
+               "requesting source sites must preserve the assembled image")
 
 
 def _layout_settles() -> None:
@@ -211,7 +212,7 @@ def _executable_alignment() -> None:
         source = (f".text\n_start:\nnop\n{directive}\nafter:\naddi x10, x10, 1\n"
                   f".data\n.byte 7\n{directive}\n.byte 9\n")
         assembler = asm.Assembler(source, "padding.s")
-        sections, symbols, _ = assembler.assemble()
+        sections, symbols, _ = assembler.assemble(record_sites=True)
         words = [int.from_bytes(sections[0].data[i:i + 4], "little") for i in range(0, 20, 4)]
         ensure(words == [0x00000013] * 4 + [0x00150513],
                "executable padding must decode as ordinary no-op instructions")

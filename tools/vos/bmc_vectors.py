@@ -103,7 +103,7 @@ def execute(lane: env.Environment, elf: Path, pairs: Sequence[Pair], *,
     from vos.cli import model
 
     assembler = program(pairs, scalar=scalar)
-    sections, symbols, entry = assembler.assemble()
+    sections, symbols, entry = assembler.assemble(record_sites=True)
     executable = image.elf_bytes(sections, symbols, entry)
     elf.write_bytes(executable)
     status, detail, records = model._run_member(lane, lane.profile, elf, 60)

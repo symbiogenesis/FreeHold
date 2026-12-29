@@ -501,7 +501,7 @@ def _qualified_layout(root: Path, inputs: dict[Path, bytes], raw: bytes, record:
         raise production.CompositionError("qualified copy assembler loaded a different dialect table")
     stream = compiler_diff.normalize(raw.decode("utf-8"))
     assembler = asm.Assembler(stream, "qualified copy-service export")
-    sections, symbols, _ = assembler.assemble()
+    sections, symbols, _ = assembler.assemble(record_sites=True)
     text, data = sections
     code = bytes(text.data)
     entries = {name: address - text.addr for name, (section, address) in symbols.items()
