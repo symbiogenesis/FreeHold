@@ -193,9 +193,9 @@ FreeHold [loads GitFanout](tools/README.md#updating-gitfanout) for worktree
 provisioning, local integration and retirement. The [Git commit and module
 hashes](tools/gitfanout-pin.json) identify the external source. FreeHold
 redistributes no GitFanout code. The reviewed
-[license](https://github.com/symbiogenesis/GitFanout/blob/c242b5d59d5bf426ec9dbea54e576ab88323b9c7/LICENSE)
+[license](https://github.com/symbiogenesis/GitFanout/blob/b0de8d067b032a59b52879cac183161238d9f35b/LICENSE)
 is Apache-2.0. The
-[notice](https://github.com/symbiogenesis/GitFanout/blob/c242b5d59d5bf426ec9dbea54e576ab88323b9c7/NOTICE)
+[notice](https://github.com/symbiogenesis/GitFanout/blob/b0de8d067b032a59b52879cac183161238d9f35b/NOTICE)
 credits Edward Miller, copyright 2026, and records adaptation from FreeHold
 and HoldFast.
 
