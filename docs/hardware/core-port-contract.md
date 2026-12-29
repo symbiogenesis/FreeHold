@@ -556,6 +556,13 @@ a second return to the same PC. Check the actual word fetched there
 even though the interrupt packet records a zero word. Both handlers,
 each comparator store and every saved trap field must match Sail.
 
+At `e1c901c7f` on 2026-12-29, `rtl scalar-run --traps --memory --devices`
+under Verilator 5.054 matched 313 Sail timer records over 147 retirements.
+Both nested faults and the denied buffered store stopped the core.
+The device, scheduled memory, mapped store, synchronous fault and tag
+controls also passed.
+[Scalar fail-stop and deferred timer comparison](../implementation/retained-evidence/r1b-timer-20261229/manifest.json), SHA256 `8cad3d495023d9fc3d919f9fa2ab00892799664c1eb5f2c21a84cf0cfcbf199a`.
+
 ## What stays owed at the boundary
 
 The [staged core](scalar-width-transform-contract.md#acceptance-evidence)
