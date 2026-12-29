@@ -87,9 +87,11 @@ def _native() -> None:
 
         def execute(label: str, args: list[str], expected: str = "") -> None:
             binary = scratch / label
-            built = subprocess.run([*args, "-o", str(binary)], capture_output=True, text=True, timeout=90)
+            built = subprocess.run([*args, "-o", str(binary)], capture_output=True, text=True,
+                                   check=False, timeout=90)
             ensure(built.returncode == 0, f"{label} did not compile: {built.stderr}")
-            ran = subprocess.run([str(binary), str(proposal)], capture_output=True, text=True, timeout=60)
+            ran = subprocess.run([str(binary), str(proposal)], capture_output=True, text=True,
+                                 check=False, timeout=60)
             if expected:
                 ensure(ran.returncode != 0 and expected in ran.stderr,
                        f"{label} survived or missed its diagnostic: {ran.stderr or ran.stdout}")
