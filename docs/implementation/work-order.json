@@ -828,6 +828,20 @@
       "join": []
     },
     {
+      "item": "M7.1l",
+      "start": ["M7.1j"],
+      "artifacts": ["tools/vos/tal_copy_wire.py", "docs/implementation/contracts/production-admission.md"],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.1m",
+      "start": ["M7.1i", "M7.1j"],
+      "artifacts": ["tools/vos/tal_copy_cost.py", "tools/vos/tal_copy_stack.py"],
+      "unmet": [],
+      "join": []
+    },
+    {
       "item": "M7.2",
       "start": [],
       "artifacts": [

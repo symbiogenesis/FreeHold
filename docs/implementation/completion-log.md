@@ -4660,6 +4660,38 @@ Both replays used the recovery lane's focused simulator.
 
 Landed: Tier A.
 
+<a id="m71b-ii-e-observe-copy-recovery-from-a-separate-target-client"></a>
+
+#### M7.1b-ii-e · Observe copy recovery from a separate target client
+
+**Archived estimate** · M7 · 0.52 h actual · agent-parallel
+
+On 2026-12-29 at `2dcf2a80d` and `2e6581aa0`, the
+[scheduled target client](../../components/supervisor/README.md#client-observation-across-target-recovery)
+passed the four-case Q39 and Sail probe. The scheduled case kept session
+11 and request 7 across generations. After observing byte 123 the
+client received one restart result. It rejected repeated retirement,
+the stale descriptor and the delayed reply. It delivered byte 124
+once and refused the duplicate. Both timer reads followed their
+deadlines by 59 ticks, with register values and tags preserved. The
+client checks the visit byte after an early wait return. All 22
+scalar join and two wiring cases passed.
+[Scheduled recovery client](retained-evidence/m71b-scheduled-client-20261229/manifest.json), SHA256 `fd0a91007eadd215b76b69a85e92ae32dab112c717f278f76ac9c1ff167a8eea`.
+
+At `af7d14d3b` the refreshed manifest projections changed provenance.
+The installed manifest retained SHA256
+`685b740bb8a8e2e875283c431bdf393ef31e350f05786212043cb34795562661`.
+All four merged cases reproduced the worker's assembly, image and
+observations. Trace bytes matched after accounting for the console
+output path on the first line.
+
+Of M7.1b-ii-b's 1.4–3.6 h, 0.2–0.6 h covered the separate client
+and delayed reply. No independent estimate. The installed roster
+still needs authenticated startup, independent submission, the other
+fault cuts, holder checks and measured releases for an unaffected peer.
+
+Landed: Tier A.
+
 <a id="m71d-i-emit-the-scalar-package-graph-and-qualified-standalone-copy-product"></a>
 
 #### M7.1d-i · Emit the scalar package graph and qualified standalone copy product
@@ -5052,6 +5084,61 @@ uses trusted checker callbacks and a serialized external selector. Native
 tests keep verdicts and inputs stable. Production proof checking, protected
 publication and device power-loss recovery remain open. Estimate at
 `a50f587a5` was 3–7 h.
+
+Landed: Tier A.
+
+<a id="m71l-check-payload-flow-and-memory-effects-in-installed-copy-calls"></a>
+
+#### M7.1l · Check payload flow and memory effects in installed copy calls
+
+**Archived estimate** · M7 · 0.18 h actual · agent-parallel
+
+On 2026-12-29 at `fa5707d52` and `5bd5d9657`, the
+[payload interpreter](../../tools/admission/README.md#payload-flow-on-installed-calls)
+followed an opaque byte through initialization, publication and delivery.
+Both translated runs matched every captured instruction and external
+memory access. The [standalone captures](retained-evidence/m71a-current-copy-replay-20261221/manifest.json)
+have manifest SHA256 `d5df645d4b46e46fa01f1cdad76bb6fc5d5c2a6bc32b5f61e2f04c32ec88138e`.
+The [signed installation](retained-evidence/m71-single-image-20261227/manifest.json)
+has manifest SHA256 `2dfb4d463fbb38f94fc8c656c2057fd659639c46fb5b3f6f427b58d68b84b289`.
+At `af7d14d3b`, the signed replay checked 5,728 initializer instructions,
+527 submission instructions and 499 take instructions. Across the
+merged tests, changed code, grants, limits and ordering were refused.
+At `ac2e115cb`, both the static and dynamic readers independently
+refused an uninitialized reload. The certificate occupied
+4,473 bytes, SHA256 `541e4eb2ae3df73f6a8299902e70e5b8ca88626c8d285ba37e174ac721ad895b`.
+
+The standalone tests also covered cursor wrap, live duplicates, capacity,
+each operation limit and every public entry. Larger payloads, partial
+and mixed batches, arming and device checks used synthetic inputs.
+The installed result covers the recorded public arguments and a single
+arbitrary payload byte. Concurrency, other installed histories and
+production admission remain open. Estimate at `1ae15dbfb` was 3–7 h.
+The ordered adapter checks extended the same scope at `375ccfd28`.
+
+Landed: Tier A.
+
+<a id="m71m-infer-private-frame-counters-from-compiled-copy-loops"></a>
+
+#### M7.1m · Infer private frame counters from compiled copy loops
+
+**Archived estimate** · M7 · 0.12 h actual · agent-parallel
+
+On 2026-12-29 at `60e871d0a` and `d5d3e46b0`, the
+[loop reader](../../tools/admission/README.md#copy-loop-and-frame-costs)
+derived five of the six visit limits on both translations. The live
+request scan uses the occupancy result mask. The two batch loops
+require distinct guard outcomes and a stable saved count. Six focused
+cost cases passed, including a regression for the case where both
+guard outcomes entered the loop. The checks rejected changed steps,
+substituted limits and overwrites by a caller or a nested callee.
+Detached replay at `af7d14d3b` reproduced the bounds for the
+[signed installation](retained-evidence/m71-single-image-20261227/manifest.json),
+SHA256 `2dfb4d463fbb38f94fc8c656c2057fd659639c46fb5b3f6f427b58d68b84b289`.
+
+Staging retains the caller's length bound. External pointers must
+exclude the private stack. These instruction counts establish no
+cycle or concurrency bound. Estimate at `05860ad6d` was 2–6 h.
 
 Landed: Tier A.
 
@@ -5588,6 +5675,29 @@ estimate.
 
 Landed: Tier A.
 
+<a id="r1b-xii-deliver-scalar-timer-events-during-ordinary-execution-and-wait"></a>
+
+#### R1b-xii · Deliver scalar timer events during ordinary execution and wait
+
+**Archived estimate** · RTL · 0.30 h actual · agent-parallel
+
+On 2026-12-29 at `7575fdf1f`, Verilator 5.054 and Sail matched
+172 [ordinary and wait records](../hardware/core-port-contract.md#timer-entry-from-ordinary-execution-and-wait)
+over 81 retirements. Timer expiry stopped the next instruction before
+issue. The handler resumed it exactly once. Both MIE settings passed
+the four comparisons of expiry, trap and first handler retirement. The
+deferred timer and nested trap controls also passed. The ordered bus
+shim and all twelve replay tests passed. The memory and device run
+covered all service phases before the final handler check was tightened.
+[Retained wakeup report](retained-evidence/r1b-wakeup-20261229/manifest.json), SHA256 `7b6f8c3d92081a9a5d59057638cba60dfb2e8b7bbbf97f84e91397ffcab269a5`.
+
+Of R1b-iii's 5.5–11 h, 0.7–1.4 h covered this timer delivery and wait
+path. No independent estimate. Platform clocking, other wakeups and
+latency across outstanding operations, service phases and installed
+executive activity remain open.
+
+Landed: Tier A.
+
 <a id="r3a-rehearse-verified-image-loading-and-reset-release"></a>
 
 #### R3a · Rehearse verified image loading and reset release
@@ -5921,6 +6031,59 @@ Calibration: recorded 0.1 h actual (`agent-parallel`; ~7.0 min measured worker d
 
 Landed: Tier A. Local C17 compilation, ASan/UBSan test run, differential trace checks, and mutant kills passed; on-target hardware qualification remains under `Q34c-ii-b`.
 
+<a id="q34c-ii-c-bind-reader-receipts-to-the-native-pool-barrier"></a>
+
+### Q34c-ii-c · Bind reader receipts to the native pool barrier
+
+**Archived estimate** · Q · 0.12 h actual · agent-parallel
+
+On 2026-12-29 at `9bbabd743`, the [reader client](../../components/pool/native-readers.md)
+passed all ten generated histories from the bounded pool reference on
+WSL under C17 with ASan and UBSan. Separate saved holders kept the
+barrier closed after register clearing. The client refused a mismatched,
+repeated or stale close without consuming a fresh loan. The retained
+copy, peak and final charges and backing byte matched through a second
+drain. The comparison passed again on the merged allocator at
+`af7d14d3b`. All five compiled controls were detected, including the omitted
+write that reported success.
+
+The fixture occupied 8,888 bytes, including 8,504 for the pool, 48
+for two reader entries and their table header, and 32 for backing.
+The measured layout excludes the stack. The host supplies identity
+and serializes calls. No target authority or proof replay is claimed.
+Of Q34c-ii-b's original 4–8 h, 0.3–0.7 h covered the native reader
+history join. No independent estimate.
+
+Landed: Tier A.
+
+<a id="q34c-ii-d-lower-the-pool-service-and-replay-a-purecap-grant-history"></a>
+
+### Q34c-ii-d · Lower the pool service and replay a purecap grant history
+
+**Archived estimate** · Q · 0.14 h actual · agent-parallel
+
+On 2026-12-29 at `06ef250e9`, Q39 lowered all 22 public functions.
+The [target probe](../../components/pool/README.md#purecap-pool-acceptance)
+executed 17 entries on Sail. The 54 observations matched the native
+sanitizer run over the same history. The target retired 40,204
+instructions through HTIF exit zero. Each delayed holder independently
+blocked reuse. Both allocations cleared the full slot. Releasing a grant
+with any one of its seven fields changed failed. The original grant
+could neither read, write nor release the fresh allocation. The 26
+focused tests passed, including detection of all eight compiled native
+mutants. At `af7d14d3b` the new reader header entered the source
+inventory. The refreshed probe reproduced the image, calls, observations
+and trace digest. [Retained pool report](retained-evidence/q34c-pool-target-20261229/manifest.json),
+SHA256 `ea5332bb190cb9c0d1932465c12ad07b86888e65133db869554dd87ed4fa01ea`.
+
+The caller supplied the class plan. The target omitted the unused
+aggregate table and used four refusing kernel imports. Of Q34c-ii-b's
+original 4–8 h, 1 h covered this lowering and grant history. No independent
+estimate. Live M4.4 and R2 revocation, installed authority and sizing,
+the reader join, correspondence and cold hosted acceptance remain open.
+
+Landed: Tier A.
+
 <a id="q44-i-qualify-c-to-gallina-resident-read-correspondence-across-both-root-kinds"></a>
 
 ### Q44-i · Qualify C-to-Gallina resident-read correspondence across both root kinds
@@ -6215,6 +6378,30 @@ successor, read a descendant through its base and returned to the prior
 root after failed health. Both volumes refused a changed root payload.
 Installed authority, protected crypto, production roots and refinement
 remain open. No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="m53d-ii-b-ii-e-authenticate-reopened-base-paths-with-a-purecap-reader-and-isolated-sha-256"></a>
+
+### M5.3d-ii-b-ii-e · Authenticate reopened base paths with a purecap reader and isolated SHA-256
+
+**Archived estimate** · M5 · 0.33 h actual · agent-parallel
+
+On 2026-12-29 at `0f2b0d6d8`, the [isolated reader](../../components/storage/README.md#purecap-reader-acceptance)
+and separate hash service passed the Q39 and Sail probe for both volumes.
+The 24 cases covered 42 protected calls over 2,828,900 retirements.
+The six accepted reads returned the selected bytes. All 18 refusals left
+the length and payload untouched. Seven separate controls trapped at
+the expected instruction and cleared private state. The five host observer
+cases passed. The WSL native exercise passed strict Clang and sanitized
+GCC checks and detected all eight compiled reader mutants. At `af7d14d3b`
+all 139 bound input digests matched the retained run.
+[Retained target report](retained-evidence/m53d-integrity-reader-20261229/manifest.json), SHA256 `38f7493ca95bf57779c5cac92b56d8a1c98bac8ae744df605457e552d3cccca2`.
+
+Of M5.3d-ii-b-ii-b's 1.8–2.4 h, 0.2 h covered the protected read and
+hash path. No independent estimate. Root selection, publication and
+reopen still use the host. Installed authority, target publication, key
+installation, recovery and refinement remain open.
 
 Landed: Tier A.
 
