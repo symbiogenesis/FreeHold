@@ -6,13 +6,14 @@ against both pinned boot wrappers, without inheriting a current execution verdic
 import gzip
 import json
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
+from vos import authenticated_kernel_boot as handoff
 from vos import (
-    authenticated_kernel_boot as handoff,
-)
-from vos import (
+    boot_chain,
+    boot_crypto_target,
     compiler_provenance,
     composer,
     composition_copy,
@@ -22,7 +23,10 @@ from vos import (
     copy_service,
     image,
     receipts,
+    roster_bootstrap,
     roster_copy,
+    roster_inventory,
+    roster_kernel,
     roster_signature,
     roster_storage,
     roster_supervisor,
@@ -39,8 +43,22 @@ _TARGET: Final = "docs/implementation/retained-evidence/m71-target-signature-202
 _TARGET_MANIFEST: Final = "4493106575252714065391ef9219ea7409572ae6ac08558d1fd265ac0f58df10"
 
 
-def _retained(root: Path, inputs: dict[Path, bytes]) -> tuple[dict[str, Any], bytes, handoff._Payload,
-                                                           list[dict[str, int | str]]]:
+@dataclass(frozen=True)
+class Replay:
+    report: dict[str, Any]
+    payload: bytes
+    layout: handoff._Payload
+    storage_grants: list[dict[str, int | str]]
+    traced: bytes
+    target: bytes
+
+    def bootstrap(self, root: Path) -> dict[str, Any]:
+        _, streams = boot_crypto_target.staged(root)
+        return roster_bootstrap.inspect(self.report, self.layout, self.payload, self.traced,
+                                        self.target, streams[boot_chain.MLDSA])
+
+
+def _replay(root: Path, inputs: dict[Path, bytes]) -> Replay:
     """Pin both reports before using any address, digest, compiler or key in them."""
     source = root / _CAPTURE
     manifest = json.loads(composition_copy._capture(inputs, source / "manifest.json", _CAPTURE_MANIFEST),
@@ -75,7 +93,13 @@ def _retained(root: Path, inputs: dict[Path, bytes]) -> tuple[dict[str, Any], by
         variant = target if base is None else handoff._flip_load(target, base)
         if (row["mode"], row["htif_exit"], row["image_sha256"]) != (mode, exit_code, digest_bytes(variant)):
             raise ValueError(f"{mode} wrapper differs from target evidence")
-    return report, payload, layout, storage_grants
+    return Replay(report, payload, layout, storage_grants, captured, target)
+
+
+def _retained(root: Path, inputs: dict[Path, bytes]) -> tuple[dict[str, Any], bytes, handoff._Payload,
+                                                           list[dict[str, int | str]]]:
+    replay = _replay(root, inputs)
+    return replay.report, replay.payload, replay.layout, replay.storage_grants
 
 
 def retained(root: Path, inputs: dict[Path, bytes]) -> tuple[dict[str, Any], bytes]:
@@ -184,12 +208,14 @@ def export_copy(root: Path) -> dict[str, Any]:
     return record
 
 
-def run(root: Path, lane: Path, compiler: Path, *, export_supervisor: bool = False) -> dict[str, object]:
+def run(root: Path, lane: Path, compiler: Path, *, export_supervisor: bool = False,
+        export_members: bool = False) -> dict[str, object]:
     """Compare the complete fresh payload against the historical signed snapshot."""
     root = root.resolve()
     inputs: dict[Path, bytes] = {}
     sources = receipts.inputs(root, *roster_target._INPUTS)
-    report, reference = retained(root, inputs)
+    replay = _replay(root, inputs)
+    report, reference = replay.report, replay.payload
     lock = compiler_provenance.q39_lock(root)
     provenance, files = compiler_provenance.read(compiler, lock)
     if report["compiler"] != provenance or report["compiler_sha256"] != provenance["compiler_sha256"]:
@@ -219,6 +245,17 @@ def run(root: Path, lane: Path, compiler: Path, *, export_supervisor: bool = Fal
         if ({name: pc for pc, name in entries.items()} | {"mmode-firmware": handoff.ENTRY} != report["entries"]
                 or probe.tohost != report["tohost"] or lifecycle.bound != report["timer_account"]):
             raise ValueError("reconstructed entry, HTIF or timer account differs")
+        if storage_grants != replay.storage_grants:
+            raise ValueError("compiled storage targets differ from installed grants")
+        members = {}
+        if export_members:
+            kernel = roster_kernel.export(root, lifecycle, report)
+            loader = replay.bootstrap(root)
+            resident = roster_storage.inspect(root, inputs, report, replay.layout, storage_grants)
+            resident["compiled_symbol_comparison"] = True
+            inventory = roster_inventory.export(root, replay.layout, report, lifecycle, resident, installed)
+            members = {"inventory": inventory, "kernel": kernel, "bootstrap": loader, "storage_and_crypto": resident,
+                       "supervisor": publisher, "copy": installed}
     composition_copy._stable(inputs)
     if (compiler_provenance.read(compiler, lock) != (provenance, files)
             or receipts.inputs(root, *roster_target._INPUTS) != sources
@@ -235,6 +272,8 @@ def run(root: Path, lane: Path, compiler: Path, *, export_supervisor: bool = Fal
         "copy_wiring": installed["wiring"], "copy_export_sha256": digest_bytes(composer.canonical_bytes(installed)),
         "supervisor_export_sha256": digest_bytes(composer.canonical_bytes(publisher)),
         **({"supervisor_export": publisher} if export_supervisor else {}),
+        **({"member_export": members, "member_export_sha256": digest_bytes(composer.canonical_bytes(members))}
+           if export_members else {}),
         "current_execution": False, "full_roster": False,
         "production_admission": False, "rot_release": False, "final_target_acceptance": False,
     }

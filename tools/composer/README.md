@@ -1120,3 +1120,49 @@ recorded execution establishes all-path behavior. The native successor
 lookup, adapted imports and public fixture remain development inputs.
 The combined [storage proof route](../../docs/implementation/contracts/production-admission.md#storage-role-decision-still-owed)
 remains unresolved.
+
+### Exporting the complete development roster
+
+Use `python tools/run.py boot rebuild-roster --ccomp CCOMP --export-members`
+with the [qualified compiler](#rebuilding-the-signed-development-roster).
+The command rebuilds the signed development payload once and emits
+`member_export` and its canonical JSON digest. The
+[inventory](../vos/roster_inventory.py#export) assigns each load to one
+placement group and records the issuer, instruction, extent and physical
+destination of each decoded grant. The kernel data load also holds the
+supervisor's context. The caller's copy payload and the supervisor's
+acknowledgment require read-only grants even though each shares a writable
+load. Multiple members can hold authority over a placement group.
+
+The [bootstrap reader](../vos/roster_bootstrap.py#inspect) keeps separate
+records for the traced image and the signature-verifying image. It matches
+both images to the signed payload, reads each comparison loop, follows
+the refusal branches and checks register clearing through the no-link
+kernel jump. The target prefix must call the staged verifier and digest
+entries, check the header and reach the same comparison code. Inspect
+`bootstrap.paths.verification.grants` for the actual argument lengths,
+permission masks and unused bytes inside the rounded bounds. The public
+key, signature and snapshot have excess readable bytes. The reader refuses
+a rounded extent reaching another load. The broad reset roots remain
+available to privileged code.
+
+The [kernel reader](../vos/roster_kernel.py#export) independently assembles
+the compiled consumer at its installed address. It checks the full body,
+alignment, initializer, function sizes against the timer account, adapter
+calls, direct edges, indirect return form and observed handler charges.
+The [publisher](#exporting-the-installed-supervisor),
+[storage and crypto](#exporting-the-resident-storage-and-crypto-members)
+and [copy](#exporting-the-installed-copy-service) records share this rebuild.
+The export compares first entries with roster ranks, the installed policy
+with the start order and storage dependency, and the typed handler graph
+with the package descriptors. It reports historical and current descriptor
+identities separately. Run `python tools/run.py test --only test_roster_members`
+for the [substitution controls](../tests/test_roster_members.py).
+
+The [boot contract](../../docs/implementation/contracts/boot-roster.md#3-entry-and-handoff)
+still requires production firmware, measured release and installed root
+distribution. The verifier runs in the untraced development wrapper. No
+fresh execution or whole-machine authority observation accompanies this
+export. The symbolic artifact and derivation slots identify the intended
+consumers. The [production refusal record](../../docs/implementation/contracts/production-admission.md#production-proof-route-record)
+requires the complete runtime build, including the separate RoT product.

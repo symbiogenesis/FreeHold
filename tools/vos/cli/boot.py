@@ -225,7 +225,7 @@ def cmd_rebuild_roster(args: argparse.Namespace) -> int:
 
     try:
         result = roster_rebuild.run(corpus.find_root(), env.load().lane_root, args.ccomp,
-                                    export_supervisor=args.export_supervisor)
+                                    export_supervisor=args.export_supervisor, export_members=args.export_members)
     except (OSError, subprocess.TimeoutExpired) as error:
         print(f"FAIL boot rebuild-roster: {error}")
         return 2
@@ -450,6 +450,8 @@ def main(argv: list[str] | None = None) -> int:
     rebuild.add_argument("--ccomp", type=Path, required=True, help="qualified contained compiler")
     rebuild.add_argument("--export-supervisor", action="store_true",
                          help="include the complete installed supervisor, grants and lifecycle observations")
+    rebuild.add_argument("--export-members", action="store_true",
+                         help="include the installed development members, bootstrap transfers and load inventory")
     rebuild.set_defaults(run=cmd_rebuild_roster)
     measure = sub.add_parser("measure-copy", suggest_on_error=True,
                              help="measure timed copy-service bursts and executable slot debits on Sail")
