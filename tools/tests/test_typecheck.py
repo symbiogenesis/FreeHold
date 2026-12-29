@@ -393,6 +393,7 @@ def _schema_owner_failures_reported_beside_the_run() -> None:
                     schema.write_text(contents, encoding="utf-8")
                 rep = Reporter()
                 with patch.object(typecheck, "_PROJECT_ROOT", root), \
+                        patch.object(typecheck.markguard_pin, "prepare", return_value=root / "external"), \
                         patch.object(typecheck, "_run_checker") as checker, \
                         patch.object(typecheck, "_user_config", return_value=None), \
                         patch.dict(os.environ):
