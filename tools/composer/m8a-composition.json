@@ -986,7 +986,7 @@
         },
         {
           "path": "tools/vos/scalar_wiring.py",
-          "sha256": "9353cce0878da294cef2a4b5f262c823307c7b1ebfae7431ce6ff8c546650b9b"
+          "sha256": "17dc70f43497023a4f28507f865a121d54d4fdc4a950814a2adcdd86330e12d8"
         },
         {
           "path": "tools/vos/schema.py",
@@ -1035,7 +1035,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "98a9589ce9cc44daed28e57b3492355a74f043d5919aea985dcc4923938a821f"
+        "sha256": "cfce86893df9370093f31feacc941b718cf1994e1c0b7bfd1b2a510c2c643b8c"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,

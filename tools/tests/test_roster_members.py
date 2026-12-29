@@ -122,6 +122,20 @@ def _inventory() -> None:
     program = asm.Assembler(source, text_base=kernel.addr, data_base=lifecycle_target.DATA_BASE, externals=externals)
     (code, data), _, _ = program.assemble(record_sites=True)
     grants = scalar_wiring.roster_sites(root, program, bytes(code.data), bytes(data.data), successor)
+    for original, altered, reason in (
+        ("sc c20, 96(c31)", "sc c20, 88(c31)", "expected ('sc', (20, 96, 31))"),
+        ("sc cnull, 96(c31)", "sc c20, 96(c31)", "expected ('sc', (0, 96, 31))"),
+        ("sc c20, 88(c19)", "sc c20, 88(c19)\n    sc c20, 112(c19)", "c14 installed acknowledgment"),
+        ("sc c20, 256(c19)", "sc c18, 256(c19)", "retained bootstrap root"),
+    ):
+        ensure(source.count(original) == 1, "ambiguous roster adapter mutation")
+        changed_source = source.replace(original, altered)
+        rebuilt = asm.Assembler(changed_source, text_base=kernel.addr, data_base=lifecycle_target.DATA_BASE,
+                                externals=externals)
+        (changed_code, changed_data), _, _ = rebuilt.assemble(record_sites=True)
+        ensure(changed_code.data != code.data, "roster mutation left assembled bytes unchanged")
+        _refuse(partial(scalar_wiring.roster_sites, root, rebuilt, bytes(changed_code.data),
+                        bytes(changed_data.data), successor), reason)
     # Resolve the labels of the lowered functions only for checking changes to the captured adapter.
     # The qualified rebuild obtains them independently from the compiler.
     first = program.symbols["lifecycle_halt"] + 4
