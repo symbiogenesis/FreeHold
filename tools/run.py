@@ -121,6 +121,17 @@ def main(argv: list[str] | None = None) -> int:
                   "For offline setup use arenaplan-pin prepare --repo PATH.", file=sys.stderr)
             return 1
 
+    if command_name in {"worktree", "fanout", "compiler-build", "test", "typecheck"}:
+        import gitfanout_bootstrap
+
+        try:
+            gitfanout_bootstrap.activate(offline=command_name == "fanout")
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print(f"Cannot prepare GitFanout: {error}\n"
+                  "Run worktree list to populate the cache or point GITFANOUT_REPO at a local clone.",
+                  file=sys.stderr)
+            return 1
+
     module = import_module(command.module)
     return cast("CommandMain", module.main)(command_args)
 

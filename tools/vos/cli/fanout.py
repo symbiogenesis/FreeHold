@@ -23,6 +23,7 @@ from gitfanout.manager import (
     _save,
     _settled,
 )
+
 from vos import ci_scope, fanout_ci
 from vos.cli.worktree import worktree
 from vos.corpus import find_root
@@ -142,7 +143,7 @@ def _run_precompletion(root: Path, command: tuple[str, ...]) -> tuple[str, int]:
     timeout_seconds = 900 if command == _SELFTEST_K24 else 300
     result = subprocess.run([sys.executable, str(root / "tools" / "run.py"), *command],
                             cwd=root, check=False, timeout=timeout_seconds,
-                            env={**os.environ, "VOS_ARENAPLAN_OFFLINE": "1"})
+                            env={**os.environ, "VOS_ARENAPLAN_OFFLINE": "1", "GITFANOUT_OFFLINE": "1"})
     return label, result.returncode
 
 

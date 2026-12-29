@@ -17,6 +17,8 @@ from types import SimpleNamespace
 from typing import cast
 from unittest.mock import MagicMock, patch
 
+import gitfanout
+
 from tests.harness import Case, ensure
 from vos.cli import typecheck
 from vos.report import Reporter
@@ -452,8 +454,9 @@ def _ty_runs_every_platform() -> None:
                and run.label == f"type error(s) under python-platform {platform}:"
                and run.who == f"ty under python-platform {platform}",
                f"the {platform} pass must name its platform: {run!r}")
-        ensure(run.args[run.args.index("--extra-search-path") + 1] == str(typecheck._ARENAPLAN_ROOT),
-               "ty must resolve the planner against the same verified package as the dispatcher")
+        search = [run.args[index + 1] for index, arg in enumerate(run.args) if arg == "--extra-search-path"]
+        ensure(search == [str(typecheck._ARENAPLAN_ROOT), str(Path(gitfanout.__file__).resolve().parents[1])],
+               "ty must use the same verified ArenaPlan and GitFanout packages as the dispatcher")
         ensure(run.targets == {"kept.py"} and "." not in run.args
                and run.args[run.args.index("--python-version") + 1] == typecheck.PYTHON_VERSION,
                f"the {platform} pass must name its indexed input files: {run!r}")

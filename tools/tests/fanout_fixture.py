@@ -2,12 +2,13 @@
 """Real Git fixtures the fanout test modules share: a main checkout, a bare remote and
 one registered worker lane."""
 
-import argparse
 import subprocess
 import tempfile
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
+
+from gitfanout.manager import BatchArgs
 
 from tests.harness import ensure, sandbox_tree
 from vos.cli import fanout
@@ -46,14 +47,14 @@ def fixture() -> Generator[tuple[Path, Path, Path]]:
 
 def init(root: Path, lane: Path,
          reading_base: str | None = None) -> tuple[fanout.Batch, Path]:
-    args = argparse.Namespace(batch="example", worktree=[lane], host_worktree=[],
-                              remote="origin", cold=True, reading_base=reading_base,
-                              defer=["separate experiment"])
+    args = BatchArgs(batch="example", worktree=[lane], host_worktree=[],
+                     remote="origin", cold=True, reading_base=reading_base,
+                     defer=["separate experiment"])
     return fanout.manager.initialize(root, args), root / "out/fanout/example/state.json"
 
 
-def finish_args() -> argparse.Namespace:
-    return argparse.Namespace(path=[], message=None)
+def finish_args() -> BatchArgs:
+    return BatchArgs(path=[], message=None)
 
 
 def refuses(action: Callable[[], object], fragment: str) -> None:

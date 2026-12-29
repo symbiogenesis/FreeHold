@@ -14,7 +14,7 @@
         "ignore": {},
         "allowed-confusables": {},
         "isort": {
-          "enum": [{"known-third-party": ["arenaplan"]}]
+          "enum": [{"known-third-party": ["arenaplan", "gitfanout"]}]
         },
         "flake8-annotations": {
           "type": "object",

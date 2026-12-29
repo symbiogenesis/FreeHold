@@ -285,6 +285,8 @@ def _tracked(root: Path) -> frozenset[str]:
 
 def _run_ty(rep: Reporter, root: Path, tracked: frozenset[str] | None) -> None:
     """Run `ty` across `TY_PLATFORMS` and enforce config, user-config, and `PYTHONPATH` rules."""
+    import gitfanout
+
     tools = root / "tools"
     held = ", all rules at error"
     if refused := _settings(tools / "ty.toml"):
@@ -305,6 +307,7 @@ def _run_ty(rep: Reporter, root: Path, tracked: frozenset[str] | None) -> None:
                "--python", sys.executable, "--python-version", PYTHON_VERSION,
                "--python-platform", platform,
                "--extra-search-path", str(_ARENAPLAN_ROOT),
+               "--extra-search-path", str(Path(gitfanout.__file__).resolve().parents[1]),
                "--output-format", "gitlab", "--color", "never"],
               f"ty under python-platform {platform}",
               f"type error(s) under python-platform {platform}:",

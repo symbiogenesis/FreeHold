@@ -21,6 +21,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
+from tests.test_gitfanout import gitfanout_sources
 from tests.test_worktree import _commit, _git
 from vos import fanout_retire as outputs
 from vos.cli import memory_planner_candidates as candidates
@@ -537,6 +538,8 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
+import gitfanout_bootstrap
+gitfanout_bootstrap.activate(offline=True)
 from vos import fanout_retire as outputs
 from vos.fanout_retire import retire
 
@@ -888,6 +891,8 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
+import gitfanout_bootstrap
+gitfanout_bootstrap.activate(offline=True)
 from vos import env
 from vos import fanout_retire as outputs
 from vos.fanout_retire import retire
@@ -1389,8 +1394,9 @@ def _producer_lock_inventory() -> None:
     directories = {("vos/cli/proofs.py", "_hold")}
     locks = _PythonLocks()
     campaign: ast.Module | None = None
-    for path in _tool_sources("*.py"):
-        name = path.relative_to(TOOLS).as_posix()
+    modules = {path.relative_to(TOOLS).as_posix(): path for path in _tool_sources("*.py")}
+    modules.update(gitfanout_sources())
+    for name, path in modules.items():
         tree = ast.parse(path.read_text(encoding="utf-8"))
         locks.scan(name, tree)
         if name == "vos/block_persistence.py":

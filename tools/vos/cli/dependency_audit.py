@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+import gitfanout_bootstrap
 from cheriasm.pin import verify as verify_cheriasm
 from vos import (
     arenaplan_pin,
@@ -158,6 +159,7 @@ def collect(root: Path, *, runner_packages: bool = False) -> tuple[Inventory, di
             version("GIT", f"https://github.com/{tag[1]}.git", tag[2] or tag[3], owner)
 
     commit(arenaplan_pin.read(root).revision, arenaplan_pin.MANIFEST)
+    commit(gitfanout_bootstrap.read(root)[0], "tools/gitfanout-pin.json")
     commit(verify_cheriasm(root / "tools"), assembly_sources.PIN)
     commit(release.CYCLONEDX_REVISION, "tools/vos/cli/release.py")
     commit(openssl.REVISION, "tools/vos/openssl.py")

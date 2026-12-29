@@ -18,6 +18,7 @@ from unittest.mock import patch
 
 from ci import instrument_route as route
 from tests.harness import Case, ensure, sandbox_tree
+from tests.test_gitfanout import gitfanout_sources
 from tests.test_instrument_route import _artifacts, _commit, _git, _journal, _mutant, _peaked_steps
 from vos import fanout_ci
 from vos.cli import instrument_ci as reader
@@ -668,13 +669,14 @@ def _fanout_never_runs_the_route() -> None:
         ensure(_references_hosted_route(source), f"hosted route reference must refuse: {source!r}")
 
     package = Path(fanout_ci.__file__).resolve().parents[1]
-    modules = sorted((package / "vos").rglob("*fanout*.py"))
-    modules.extend(sorted((package / "gitfanout").rglob("*.py")))
-    named = {path.relative_to(package).as_posix() for path in modules}
+    modules = {path.relative_to(package).as_posix(): path for path in (package / "vos").rglob("*fanout*.py")}
+    modules["gitfanout_bootstrap.py"] = package / "gitfanout_bootstrap.py"
+    modules.update(gitfanout_sources())
+    named = set(modules)
     ensure({"vos/fanout_ci.py", "vos/fanout_retire.py", "vos/cli/fanout.py",
             "gitfanout/manager.py", "gitfanout/retire.py", "gitfanout/worktree.py"} <= named,
            f"the fanout command's modules are all read: {sorted(named)!r}")
-    mentions = [path.relative_to(package).as_posix() for path in modules
+    mentions = [name for name, path in modules.items()
                 if _references_hosted_route(path.read_text(encoding="utf-8"))]
     ensure(not mentions and fanout_ci.HOST == "host-gates.yml"
            and fanout_ci.GUEST == "guest-gates.yml",

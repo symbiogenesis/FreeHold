@@ -1353,28 +1353,40 @@ if the upstream notice changes.
 
 ## Updating GitFanout
 
-The [GitFanout project](https://github.com/symbiogenesis/GitFanout) owns
-[worktree provisioning](gitfanout/worktree.py), [batch integration](gitfanout/manager.py)
-and [retirement](gitfanout/retire.py). FreeHold supplies its
+[GitFanout](https://github.com/symbiogenesis/GitFanout) provisions worktrees,
+integrates batches and retires lanes. FreeHold supplies the
 [build lane mapping](vos/cli/worktree.py), [local preparation and CI selection](vos/cli/fanout.py)
-and [guest output policy](vos/fanout_retire.py). The runner loads the
-[tracked package](gitfanout/) offline from a clean checkout.
+and [guest output policy](vos/fanout_retire.py).
 
-Make shared changes upstream. Review the selected commit and its license
-and notices under the [incorporation rules](../AGENTS.md#before-incorporating-an-upstream).
-From a FreeHold worktree, use a local GitFanout checkout and the full reviewed commit ID.
+The [pin](gitfanout-pin.json) records a full Git commit and the SHA-256 of
+each Python module. On first use, `worktree`, `compiler-build`, `test` and
+`typecheck` [prepare the package](gitfanout_bootstrap.py#prepare) under
+`out/gitfanout/<commit>/`. The runner reads committed objects from a sibling
+GitFanout checkout or fetches the pinned commit from GitHub if unavailable.
+Set `GITFANOUT_REPO` to select another local clone or `GITFANOUT_OFFLINE=1`
+to forbid fetching. Subsequent runs verify the cache offline and refuse
+missing, extra or altered modules. Windows and WSL share the verified source.
+
+`fanout` and its preparation checks always keep GitFanout offline.
+Before integrating a pin change, make the new commit available locally.
+To prime an empty cache with network access, run `python tools/run.py worktree list`
+in the checkout that needs the pin.
+
+Make shared changes upstream. Review the selected commit, license and
+notice under the [incorporation rules](../AGENTS.md#before-incorporating-an-upstream).
+From a FreeHold worktree, run the following against the reviewed GitFanout clone.
 
 ```console
-python <GitFanout>/sync.py tools --revision <commit>
-python <GitFanout>/sync.py tools --revision <commit> --check
+python <GitFanout>/scripts/sync.py tools --pin-only --revision <commit>
+python <GitFanout>/scripts/sync.py tools --pin-only --revision <commit> --check
 python tools/run.py test --only test_gitfanout
 python tools/run.py test --only test_worktree
 python tools/run.py test --only test_fanout
 ```
 
-The export reads committed Git blobs. Review and commit the package and
-[revision and hashes](gitfanout-pin.json) together. The offline test checks
-the local inventory and bytes. The exporter's check compares them with Git.
+Commit the updated pin and review the
+[distribution record](../THIRD-PARTY.md#worktree-management).
+Keep the generated cache out of Git.
 
 ## Worktree isolation during fan-out
 
