@@ -174,7 +174,8 @@ module vos_scalar_units_tb;
         instruction = word;
         #1;
         if (decoded[0].ex.valid || control_flow[0] ||
-            decoded[0].fu != CLU || decoded[0].op != want.op ||
+            decoded[0].fu != (want.op inside {CSR_READ, CSR_WRITE} ? CSR : CLU) ||
+            decoded[0].op != want.op ||
             decoded[0].rs1 != rs1 || decoded[0].rd != rd || decoded[0].rs2 != want.rs2 ||
             decoded[0].use_pc != (want.op == AUIPCC) || decoded[0].needs_asr ||
             decoded[0].use_zimm || decoded[0].use_imm != want.use_imm ||

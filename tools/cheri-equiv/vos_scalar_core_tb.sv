@@ -291,7 +291,15 @@ module vos_scalar_core_tb #(
       effects[0][0] = csr_write(12'h300, `CSR.mstatus_d & StatusFields);
       count = 1;
     end else if (retired && core.csr_op_commit_csr == ariane_pkg::CSR_WRITE) begin
-      if (core.csr_addr_ex_csr == 12'h305) begin
+      // A CSpecialRW returns the old value before publishing its new one.
+      if (core.csr_addr_ex_csr inside {12'h03c, 12'h03d, 12'h03f}) begin
+        case (core.csr_addr_ex_csr)
+          12'h03c: effects[0][count[2:0]] = special_write(28, `CSR.mtvec_d);
+          12'h03d: effects[0][count[2:0]] = special_write(29, `CSR.mtdc_d);
+          default: effects[0][count[2:0]] = special_write(31, `CSR.mepc_d);
+        endcase
+        count = count + 1;
+      end else if (core.csr_addr_ex_csr == 12'h305) begin
         effects[0][0] = special_write(28, `CSR.mtvec_d);
         effects[0][1] = csr_write(12'h305, cap_addr_bits(`CSR.mtvec_d));
         count = 2;
@@ -316,7 +324,7 @@ module vos_scalar_core_tb #(
     logic [4:0] rd;
     capw_t readback;
     logic [63:0] pc;
-    logic [Cfg.REGLEN-1:0] vector_state, saved_state;
+    logic [Cfg.REGLEN-1:0] vector_state, saved_state, data_state;
     logic [63:0] status_state, cause_state, value_state;
     logic mapped_write, mapped_accepted, slave_refused, load_refused;
     addr_t waiting_pc, waiting_addr, refused_addr;
@@ -375,6 +383,7 @@ module vos_scalar_core_tb #(
     if (!empty) $fatal(1, "loader did not drain");
     if (`GPR.mem !== { {28{NullCap}}, RootUnsealCap, RootSealCap, RootDataCap, NullCap } ||
         core.issue_stage_i.i_issue_read_operands.pcc_q !== RootCodeCap ||
+        core.csr_regfile_i.mtdc_q !== NullCap ||
         core.csr_regfile_i.mtvec_q !== RootCodeCap || core.csr_regfile_i.mepc_q !== RootCodeCap)
       $fatal(1, "invalid reset grants");
     running = 1;
@@ -610,6 +619,7 @@ module vos_scalar_core_tb #(
       if (trap_run && committed) begin
         vector_state = `CSR.mtvec_d;
         saved_state = `CSR.mepc_d;
+        data_state = `CSR.mtdc_d;
         status_state = `CSR.mstatus_d;
         cause_state = `CSR.mcause_d;
         value_state = `CSR.mtval_d;
@@ -623,8 +633,8 @@ module vos_scalar_core_tb #(
       tick();
       if (change) release core.wdata_commit_id[0][Cfg.REGLEN-1];
       if (trap_run && committed &&
-          {vector_state, saved_state, status_state, cause_state, value_state} !==
-          {`CSR.mtvec_q, `CSR.mepc_q, `CSR.mstatus_q, `CSR.mcause_q, `CSR.mtval_q})
+          {vector_state, saved_state, data_state, status_state, cause_state, value_state} !==
+          {`CSR.mtvec_q, `CSR.mepc_q, `CSR.mtdc_q, `CSR.mstatus_q, `CSR.mcause_q, `CSR.mtval_q})
         $fatal(1, "CSR state did not latch");
       if (observe) begin
         read_pending = 0;

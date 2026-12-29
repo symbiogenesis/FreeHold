@@ -576,7 +576,7 @@
     {
       "path": "core/csr_regfile.sv",
       "source_sha256": "5f0a8cfca5f393bfb58e824d740221911d9eaa8b4d8c743d4115bbefb7e1bd2f",
-      "output_sha256": "879e75f43aa20f13a8f1086dee460abbdba4a2dfd16490a48940d868aa2c38c1",
+      "output_sha256": "5e13f451c02a45903e056afcc9728f36b94ff9315c8c1cb6aca61a40866dbb62",
       "edits": [
         {
           "old": "        riscv::CSR_MSTATUS: csr_rdata = mstatus_extended;\n",
@@ -610,7 +610,7 @@
         },
         {
           "old": "      cheri_tval2.fault_type = cva6_cheri_pkg::CAP_INSTR_FETCH_FAULT;\n      cheri_tval2.fault_cause = cva6_cheri_pkg::CAP_PERM_VIOLATION;\n      csr_exception_o.cause = cva6_cheri_pkg::CAP_EXCEPTION;\n      csr_exception_o.tval = '0;\n      csr_exception_o.tval2 = {'0, cheri_tval2};\n",
-          "new": "      cheri_tval = cva6_cheri_pkg::capex_tval(\n          cva6_cheri_pkg::CapEx_AccessSystemRegsViolation, cva6_cheri_pkg::PCC_IDX);\n      csr_exception_o.cause = cva6_cheri_pkg::CAP_EXCEPTION;\n      csr_exception_o.tval = cheri_tval;\n      csr_exception_o.tval2 = '0;\n",
+          "new": "      cheri_tval = cva6_cheri_pkg::capex_tval(\n          cva6_cheri_pkg::CapEx_AccessSystemRegsViolation,\n          (csr_addr_i inside {ScrMtcc, ScrMtdc, ScrMepcc}) ? csr_addr_i[5:0] : cva6_cheri_pkg::PCC_IDX);\n      csr_exception_o.cause = cva6_cheri_pkg::CAP_EXCEPTION;\n      csr_exception_o.tval = cheri_tval;\n      csr_exception_o.tval2 = '0;\n",
           "count": 1
         },
         {
@@ -619,23 +619,28 @@
           "count": 1
         },
         {
-          "old": "<= REG_ROOT;\n",
-          "new": "<= REG_ROOT_CODE;\n",
-          "count": 7
-        },
-        {
-          "old": "        mtvec_d = REG_ROOT;\n",
-          "new": "        mtvec_d = REG_ROOT_CODE;\n",
+          "old": "mtvec_q <= REG_ROOT;",
+          "new": "mtvec_q <= REG_ROOT_CODE;",
           "count": 1
         },
         {
-          "old": "            csr_update_cap_prelegal = REG_ROOT;\n",
-          "new": "            csr_update_cap_prelegal = REG_ROOT_CODE;\n",
+          "old": "mepc_q <= REG_ROOT;",
+          "new": "mepc_q <= REG_ROOT_CODE;",
+          "count": 1
+        },
+        {
+          "old": "<= REG_ROOT;\n",
+          "new": "<= REG_NULL;\n",
+          "count": 5
+        },
+        {
+          "old": "            // XXX debugger injects infinite cap on PCC changes\n            csr_update_cap_prelegal = REG_ROOT;\n",
+          "new": "            csr_update_cap_prelegal = REG_NULL;\n",
           "count": 1
         },
         {
           "old": "          REG_ROOT,\n          CVA6Cfg.DmBaseAddress",
-          "new": "          REG_ROOT_CODE,\n          CVA6Cfg.DmBaseAddress",
+          "new": "          REG_NULL,\n          CVA6Cfg.DmBaseAddress",
           "count": 1
         },
         {
@@ -649,7 +654,7 @@
           "count": 1
         },
         {
-          "old": "    if (mtvec_rst_load_q) begin\n      if (CVA6Cfg.RVFI_DII) begin\n        mtvec_d = REG_ROOT_CODE;\n      end else begin\n        mtvec_d = set_cap_reg_addr(boot_addr_i, reg_to_x(boot_addr_i) + 'h40);\n      end\n    end else begin\n      mtvec_d = mtvec_q;\n    end\n",
+          "old": "    if (mtvec_rst_load_q) begin\n      if (CVA6Cfg.RVFI_DII) begin\n        mtvec_d = REG_ROOT;\n      end else begin\n        mtvec_d = set_cap_reg_addr(boot_addr_i, reg_to_x(boot_addr_i) + 'h40);\n      end\n    end else begin\n      mtvec_d = mtvec_q;\n    end\n",
           "new": "",
           "count": 1
         },
@@ -695,7 +700,7 @@
         },
         {
           "old": "          if (CVA6Cfg.CheriPresent && csr_read_cap) begin\n            csr_rcap = mtvec_q;\n            csr_rcap_null = 1'b0;\n          end\n          csr_rdata = reg_to_x(mtvec_q);\n",
-          "new": "          csr_rdata = vos_cheri_pkg::cap_addr_bits(mtvec_q);\n",
+          "new": "          csr_rdata = vos_cheri_pkg::cap_addr_bits(mtvec_q);\n        end\n        ScrMtcc: begin\n          csr_rcap = mtvec_q;\n          csr_rcap_null = 1'b0;\n        end\n        ScrMtdc: begin\n          csr_rcap = mtdc_q;\n          csr_rcap_null = 1'b0;\n        end\n        ScrMepcc: begin\n          // Moving a sealed cursor clears its tag. Leave aligned sentries intact.\n          csr_rcap = mepc_q;\n          if ((vos_cheri_pkg::cap_addr_bits(mepc_q) & 64'd3) != 0)\n            csr_rcap = ariane_pkg::write_pc_view(mepc_q, vos_cheri_pkg::cap_addr_bits(mepc_q));\n          csr_rcap_null = 1'b0;\n",
           "count": 1
         },
         {
@@ -710,7 +715,7 @@
         },
         {
           "old": "          logic DirVecOnly;\n          DirVecOnly = CVA6Cfg.DirectVecOnly ? 1'b0 : csr_wdata[0];\n          csr_wdata_legalised = {csr_wdata[CVA6Cfg.XLEN-1:2], 1'b0, DirVecOnly};\n          // we are in vector mode, this implementation requires the additional\n          // alignment constraint of 64 * 4 bytes\n          if (DirVecOnly) csr_wdata_legalised = {csr_wdata[CVA6Cfg.XLEN-1:8], 7'b0, DirVecOnly};\n          if (CVA6Cfg.CheriPresent) begin\n            // TODO We need to clear the tag if the max vector is unrepresentable\n            if (!csr_write_cap) csr_update_cap_prelegal = mtvec_q;\n            mtvec_d = csr_update_cap_postlegal;\n          end else begin\n            mtvec_d = csr_wdata_legalised;\n          end\n",
-          "new": "          mtvec_d = ariane_pkg::write_pc_view(mtvec_q, csr_wdata);\n",
+          "new": "          mtvec_d = ariane_pkg::write_pc_view(mtvec_q, csr_wdata);\n        end\n        ScrMtcc: mtvec_d = ariane_pkg::write_pc_view(csr_wdata_i, vos_cheri_pkg::cap_addr_bits(csr_wdata_i));\n        ScrMtdc: mtdc_d = csr_wdata_i;\n        ScrMepcc: begin\n          mepc_d = csr_wdata_i;\n",
           "count": 1
         },
         {
@@ -906,6 +911,26 @@
         {
           "old": "  assign rvfi_csr_o.ddc_q = ddc_q;\n",
           "new": "  assign rvfi_csr_o.ddc_q = '0;\n",
+          "count": 1
+        },
+        {
+          "old": "  logic [CVA6Cfg.REGLEN-1:0] mtvec_q, mtvec_d;",
+          "new": "  // CSpecialRW's upper twelve instruction bits. Ordinary CSR decode\n  // excludes these internal selectors. MTDC is independent of mscratch.\n  localparam logic [11:0] ScrMtcc = 12'h03c, ScrMtdc = 12'h03d, ScrMepcc = 12'h03f;\n  logic [CVA6Cfg.REGLEN-1:0] mtdc_q, mtdc_d;\n  logic [CVA6Cfg.REGLEN-1:0] mtvec_q, mtvec_d;",
+          "count": 1
+        },
+        {
+          "old": "    mtvec_d = mtvec_q;\n",
+          "new": "    mtvec_d = mtvec_q;\n    mtdc_d  = mtdc_q;\n",
+          "count": 1
+        },
+        {
+          "old": "      mtvec_q <= REG_ROOT_CODE;\n",
+          "new": "      mtvec_q <= REG_ROOT_CODE;\n      mtdc_q <= REG_NULL;\n",
+          "count": 1
+        },
+        {
+          "old": "      mtvec_q          <= mtvec_d;\n",
+          "new": "      mtvec_q          <= mtvec_d;\n      mtdc_q           <= mtdc_d;\n",
           "count": 1
         }
       ]
@@ -1432,7 +1457,7 @@
     {
       "path": "core/decoder.sv",
       "source_sha256": "1e6065d48ba93e5a011a3442ab3c3bd821c14f5aa7e3e4a55273423502a698a3",
-      "output_sha256": "8e65e3b4ea0c3656500b6c023f1eb36b2a1a2c3b8f45a20149100b33229d330e",
+      "output_sha256": "98c67b228fc49556e460a063787035087b11fb3ab88a87be20e7f435df0d8bfb",
       "edits": [
         {
           "old": "        end\n        // Memory ordering instructions\n",
@@ -1516,7 +1541,7 @@
         },
         {
           "old": "\n        // --------------------------\n        // 32bit Reg-Reg Operations\n        // --------------------------\n",
-          "new": "\n        7'b1011011: begin\n          instruction_o.fu  = CLU;\n          instruction_o.rs1 = instr.rtype.rs1;\n          instruction_o.rd  = instr.rtype.rd;\n          unique case (instr.rtype.funct3)\n            3'b000: begin\n              instruction_o.rs2 = instr.rtype.rs2;\n              unique case (instr.rtype.funct7)\n                7'h01: begin\n                  if (instr.rtype.rs1 == 0 && instr.rtype.rs2 == 0) begin\n                    instruction_o.op     = ariane_pkg::AUIPCC;\n                    instruction_o.use_pc = 1'b1;\n                  end else illegal_instr = 1'b1;\n                end\n                7'h08: instruction_o.op = ariane_pkg::SCBNDS;\n                7'h0b: instruction_o.op = ariane_pkg::CSEAL;\n                7'h0c: instruction_o.op = ariane_pkg::CUNSEAL;\n                7'h0d: instruction_o.op = ariane_pkg::ACPERM;\n                7'h0f: instruction_o.op = ariane_pkg::SCOFFSET;\n                7'h10: instruction_o.op = ariane_pkg::SCADDR;\n                7'h11: instruction_o.op = ariane_pkg::CADD;\n                7'h12: instruction_o.op = ariane_pkg::CTOPTR;\n                7'h13: instruction_o.op = ariane_pkg::CFROMPTR;\n                7'h14: instruction_o.op = ariane_pkg::CSUB;\n                7'h21: instruction_o.op = ariane_pkg::SCEQ;\n                7'h7f: begin\n                  instruction_o.rs2 = '0;\n                  unique case (instr.rtype.rs2)\n                    5'h00: instruction_o.op = ariane_pkg::GCPERM;\n                    5'h01: instruction_o.op = ariane_pkg::GCTYPE;\n                    5'h02: instruction_o.op = ariane_pkg::GCBASE;\n                    5'h03: instruction_o.op = ariane_pkg::GCLEN;\n                    5'h04: instruction_o.op = ariane_pkg::GCTAG;\n                    5'h05: instruction_o.op = ariane_pkg::GCSEALED;\n                    5'h06: instruction_o.op = ariane_pkg::GCOFFSET;\n                    5'h0a: instruction_o.op = ariane_pkg::CMV;\n                    5'h0f: instruction_o.op = ariane_pkg::GCADDR;\n                    5'h11: instruction_o.op = ariane_pkg::SENTRY;\n                    5'h18: instruction_o.op = ariane_pkg::GCTOP;\n                    default: illegal_instr = 1'b1;\n                  endcase\n                end\n                default: illegal_instr = 1'b1;\n              endcase\n            end\n            3'b001: begin\n              instruction_o.op = ariane_pkg::CADD;\n              imm_select = IIMM;\n            end\n            3'b010: begin\n              instruction_o.op = ariane_pkg::SCBNDS;\n              imm_select = SCIMM;\n            end\n            default: illegal_instr = 1'b1;\n          endcase\n        end\n\n        // --------------------------\n        // 32bit Reg-Reg Operations\n        // --------------------------\n",
+          "new": "\n        7'b1011011: begin\n          instruction_o.fu  = CLU;\n          instruction_o.rs1 = instr.rtype.rs1;\n          instruction_o.rd  = instr.rtype.rd;\n          unique case (instr.rtype.funct3)\n            3'b000: begin\n              instruction_o.rs2 = instr.rtype.rs2;\n              unique case (instr.rtype.funct7)\n                7'h01: begin\n                  if (instr.rtype.rs1 == 0 && instr.rtype.rs2 == 0) begin\n                    instruction_o.op     = ariane_pkg::AUIPCC;\n                    instruction_o.use_pc = 1'b1;\n                  end else if (instr.rtype.rs2 inside {5'd28, 5'd29, 5'd31}) begin\n                    // Carry the SCR selector to commit in the CSR buffer.\n                    instruction_o.fu = CSR;\n                    instruction_o.rs2 = '0;\n                    instruction_o.op = instr.rtype.rs1 == '0 ? ariane_pkg::CSR_READ : ariane_pkg::CSR_WRITE;\n                    imm_select = IIMM;\n                  end else illegal_instr = 1'b1;\n                end\n                7'h08: instruction_o.op = ariane_pkg::SCBNDS;\n                7'h0b: instruction_o.op = ariane_pkg::CSEAL;\n                7'h0c: instruction_o.op = ariane_pkg::CUNSEAL;\n                7'h0d: instruction_o.op = ariane_pkg::ACPERM;\n                7'h0f: instruction_o.op = ariane_pkg::SCOFFSET;\n                7'h10: instruction_o.op = ariane_pkg::SCADDR;\n                7'h11: instruction_o.op = ariane_pkg::CADD;\n                7'h12: instruction_o.op = ariane_pkg::CTOPTR;\n                7'h13: instruction_o.op = ariane_pkg::CFROMPTR;\n                7'h14: instruction_o.op = ariane_pkg::CSUB;\n                7'h21: instruction_o.op = ariane_pkg::SCEQ;\n                7'h7f: begin\n                  instruction_o.rs2 = '0;\n                  unique case (instr.rtype.rs2)\n                    5'h00: instruction_o.op = ariane_pkg::GCPERM;\n                    5'h01: instruction_o.op = ariane_pkg::GCTYPE;\n                    5'h02: instruction_o.op = ariane_pkg::GCBASE;\n                    5'h03: instruction_o.op = ariane_pkg::GCLEN;\n                    5'h04: instruction_o.op = ariane_pkg::GCTAG;\n                    5'h05: instruction_o.op = ariane_pkg::GCSEALED;\n                    5'h06: instruction_o.op = ariane_pkg::GCOFFSET;\n                    5'h0a: instruction_o.op = ariane_pkg::CMV;\n                    5'h0f: instruction_o.op = ariane_pkg::GCADDR;\n                    5'h11: instruction_o.op = ariane_pkg::SENTRY;\n                    5'h18: instruction_o.op = ariane_pkg::GCTOP;\n                    default: illegal_instr = 1'b1;\n                  endcase\n                end\n                default: illegal_instr = 1'b1;\n              endcase\n            end\n            3'b001: begin\n              instruction_o.op = ariane_pkg::CADD;\n              imm_select = IIMM;\n            end\n            3'b010: begin\n              instruction_o.op = ariane_pkg::SCBNDS;\n              imm_select = SCIMM;\n            end\n            default: illegal_instr = 1'b1;\n          endcase\n        end\n\n        // --------------------------\n        // 32bit Reg-Reg Operations\n        // --------------------------\n",
           "count": 1
         },
         {

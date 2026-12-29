@@ -15,7 +15,6 @@ _OPERATIONS: dict[str, str] = {
     "cseqx": "SCEQ", "cseal": "CSEAL", "cunseal": "CUNSEAL",
 }
 
-# The special register row has one supported read. All remaining forms refuse.
 _PENDING = {"cmovz", "cmovn", "cloadtags", "creclaim"}
 
 
@@ -45,6 +44,17 @@ def reference() -> str:
     pcc = dialect.encode("cspecialrw", [0, dialect.SCRS["pcc"], 0], 0)
     lines = [f"if ((word & 32'hfffff07f) == 32'h{pcc:08x})",
              "  return '{1'b1, ariane_pkg::AUIPCC, 5'b0, 1'b0, 64'b0};"]
+    if set(dialect.SCRS) != {"pcc", "mtcc", "mtdc", "mepcc"}:
+        raise ValueError("unreviewed special register bank")
+    for name in ("mtcc", "mtdc", "mepcc"):
+        word = dialect.encode("cspecialrw", [0, dialect.SCRS[name], 0], 0)
+        if word >> 20 in dialect.CSRS.values():
+            raise ValueError("special register overlaps a CSR address")
+        lines += [
+            f"if ((word & 32'hfff0707f) == 32'h{word:08x})",
+            "  return '{1'b1, word[19:15] == 0 ? ariane_pkg::CSR_READ : ariane_pkg::CSR_WRITE,"
+            " 5'b0, 1'b1, 64'(word[31:20])};",
+        ]
     previous = [special, *(dialect.TABLE[name] for name in _PENDING)]
     for name, op in _OPERATIONS.items():
         row = dialect.TABLE[name]
