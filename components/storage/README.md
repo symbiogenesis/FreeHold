@@ -179,6 +179,31 @@ buffers, registers, spills and caller frames retain their
 
 ### Independent base-image reads
 
+#### Purecap reader acceptance
+
+For the first isolated reader in M5.3d, run `boot probe-integrity` with
+the qualified compiler and a source-matched Sail build. Export exact
+reopened replies from both instances of the [native exercise](host/storage_integrity.c)
+and the independently selected root after commit and after failed health.
+Use a bounded checked-set fixture and the native signed-root policy. Keep
+the boot root and requested address in separate read-only grants from the
+untrusted path and objects. Invoke the compiled [reader](src/storage_integrity.c)
+without system authority. Call SHA-256 through a separate entry with a
+private stack and narrowed input and digest grants.
+
+For each volume require the exact descendant through both selected roots
+and refuse a changed checked-set digest, changed parent, changed leaf,
+substituted root or target, missing link, depth exhaustion and insufficient
+capacity. Check executed words, call arguments, hash inputs and results,
+reader status, every public output store and stack clearing. A refusal must
+make no output or length store, including transient stores. Bind the
+report to sources, native export, compiler, image, simulator and trace.
+This experiment leaves the signing policy, typed publication, reopen,
+health transition and selection on the host. Installed kernel transfers,
+measured boot and proof correspondence retain their production owners.
+
+#### Native reader and typed handoff
+
 The [contained extent adapter](src/storage_base_extent.c) opens an
 authenticated typed extent into a bounded, pointer-free reply. The
 [integrity reader](src/storage_integrity.c) treats the reply as untrusted
