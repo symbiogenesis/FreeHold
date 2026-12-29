@@ -48,12 +48,13 @@ def _refusals() -> None:
     elf = gzip.decompress((_ARCHIVE / "lower.elf.gz").read_bytes())
     sites = row["sites"]
     visits = copy_measurement.schedule(world, wrap=False)
+    _, divisor = copy_measurement.timebase((_ROOT / "model/config/verifiedos.json").read_bytes())
 
     def refuse(old: bytes, new: bytes, reason: str) -> None:
         mutant = raw.replace(old, new, 1)
         ensure(raw != mutant, f"missing control effect {old!r}")
         binding = replace(expected, raw_trace_sha256=receipts.digest_bytes(mutant))
-        _refused(lambda: copy_measurement.measure(elf, mutant, binding, sites, visits, world), reason)
+        _refused(lambda: copy_measurement.measure(elf, mutant, binding, sites, visits, world, divisor=divisor), reason)
 
     budget = world["ring"]["slot_budget"]
     balance = f"W {sites['balance']:016X} 8 0 "
@@ -74,6 +75,46 @@ def _refusals() -> None:
     refuse(zero, b"W " + saved + b"1 0000000000000000\n" + zero, "holder region")
 
 
+def _response_controls() -> None:
+    """A new raw trace identity cannot excuse an inconsistent machine observation."""
+    world = ring.declaration(_ROOT)["worlds"][0]
+    row, expected = _bound("lower", world)
+    layout = expected.layout
+    raw = gzip.decompress((_ARCHIVE / "lower.log.gz").read_bytes())
+    elf = gzip.decompress((_ARCHIVE / "lower.elf.gz").read_bytes())
+    visits = copy_measurement.schedule(world, wrap=False)
+    _, divisor = copy_measurement.timebase((_ROOT / "model/config/verifiedos.json").read_bytes())
+
+    def changed(blob: bytes, reason: str) -> None:
+        ensure(blob != raw, f"missing response control for {reason}")
+        binding = replace(expected, raw_trace_sha256=receipts.digest_bytes(blob))
+        _refused(lambda: copy_measurement.measure(elf, blob, binding, row["sites"], visits, world,
+                                                  divisor=divisor), reason)
+
+    def flip(pc: int, kind: bytes, reason: str) -> None:
+        # Keep the width, tag, PC and instruction intact. Change only the low result bit.
+        start = raw.index(f" {pc:016X} ".encode())
+        position = raw.index(b"\n" + kind + b" ", start)
+        end = raw.index(b"\n", position + 1)
+        ensure(b"\nI " not in raw[start:end], "effect belongs to a later instruction")
+        digit = int(raw[end - 1:end], 16) ^ 1
+        changed(raw[:end - 1] + f"{digit:X}".encode() + raw[end:], reason)
+
+    flip(layout.take.stop + 20, b"W", "expected arm")
+    flip(layout.take.stop + 32, b"R", "expected recheck_tail")
+    flip(layout.submit.start + 24, b"W", "submission differs")
+    flip(layout.submit.start + 52, b"R", "expected submit_head")
+    exchange = layout.submit.start + 112
+    for kind, field in ((b"R", "old_arm"), (b"W", "disarm"), (b"X", "observed_arm")):
+        flip(exchange, kind, f"expected {field}")
+    for addr, width, name in ((layout.request_output, 4, "client_request"), (layout.length_output, 8, "client_length")):
+        line = f"R {addr:016X} {width} 0 {1:0{2 * width}X}".encode()
+        changed(raw.replace(line, line[:-1] + b"0", 1), f"expected {name}")
+    for pc in (layout.drain_checkpoint, row["sites"]["reuse_clock"]):
+        flip(pc, b"R", "CLINT sample")
+
+
 def cases() -> list[Case]:
     return [Case("independent scalar projection matches measured lower activation charges", _project_lower),
-            Case("rehashed debit, delivery, send, release and stale grant errors are refused", _refusals)]
+            Case("rehashed debit, delivery, send, release and stale grant errors are refused", _refusals),
+            Case("rehashed arm, recheck, generation, atomic, client and clock changes fail", _response_controls)]

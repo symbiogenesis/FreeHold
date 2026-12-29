@@ -530,6 +530,43 @@ projection. The standalone runs establish no scheduled background
 reservation, installed allocator capacity or accepted roster identity.
 [Qualified copy-service visits and reclamation on Sail](../retained-evidence/m72-m73-copy-visits-20261224/manifest.json), SHA256 `a2bf6f643fccd315cc889cb31bbd7ac44c8bc8850c38b88ffe59a4412fd09ea4`.
 
+#### Publication through the caller's last read
+
+```console
+python tools/run.py ring-measurement --replay-copy --sweep-budget-ticks 518 --quarantine-bytes 8 --response-budget-ticks 77880 --json
+```
+
+The [response observer](../../../tools/vos/copy_measurement.py#_Bursts)
+checks the same two executions during the charge and reclamation pass.
+The [adapter](../../../components/copy-service/src/atomic_target.s) arms
+once per burst and rechecks two equal indices. Every submit samples the
+current pair. The first successful publication consumes the armed bit and
+causes one send. The atomic read, clear and register result must agree
+at one instruction. Later publications see zero. A full queue still has
+the refused submit's index reads. The observer requires the declared
+generation and follows each publication by instruction order across
+repeated request IDs and index wrap.
+
+The response record gives the elapsed ticks from head publication to
+take entry, tail publication and the caller's final read of the delivered
+byte, request number and length. Each endpoint uses its zero-based
+instruction order divided by the bound profile's instructions per tick,
+rounded down independently. In these uninterrupted executions the
+[simulator](../../../model/c_emulator/riscv_sim.cpp) ticks after each
+group of retirements. Every measured CLINT sample through reuse must
+match this interpretation. Wait states and other schedules require their
+own timing evidence.
+
+The [replay](../../../tools/vos/roster_measurements_runner.py#analyze_retained_captures)
+compares the matched bursts and deliveries at both placements. The optional
+trial budget applies through the last caller read, including the upper
+image's additional full queues. A late response identifies the publication
+and fails the trial independently of activation and allocation charges.
+Without the option, `within_budget` is null. These runs cover publication
+after recheck with no further arrivals needed after the last publication.
+The other arm interleavings, credit cases, installed schedule and declared
+progress bound remain open.
+
 ### Shared target evidence
 
 The [joined checks](../../../tools/tests/test_roster_capture.py) compare the

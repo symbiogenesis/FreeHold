@@ -2,6 +2,7 @@
 """Run matched [scalar copy workloads](../../docs/implementation/contracts/roster-measurement.md#scalar-executable-observations)."""
 
 import gzip
+import json
 import tempfile
 from collections import deque
 from dataclasses import asdict, dataclass
@@ -22,6 +23,7 @@ from vos import (
     copy_target,
     fixed_composition,
     image,
+    jsonc,
     package_artifacts,
     python_dependencies,
     ring,
@@ -30,11 +32,21 @@ from vos import (
     simulator_build,
 )
 from vos.atomic import atomic_path
+from vos.jsonutil import unique_object
 from vos.receipts import digest, digest_bytes, file_digests
 
 # The scalar workload charges one visit and reserves the whole declared
 # operation cost. Both are abstract debits, independent of CLINT readings.
 _OVERHEAD = 1
+
+
+def timebase(profile: bytes) -> tuple[int, int]:
+    """Read the [CLINT timebase](../../model/model/postlude/device_tree.sail#generate_dts) and tick divisor."""
+    platform = json.loads(jsonc.strip_comments(profile.decode()), object_pairs_hook=unique_object)["platform"]
+    clock, divisor = platform["clock_frequency"], platform["instructions_per_tick"]
+    if type(clock) is not int or type(divisor) is not int or divisor <= 0 or clock < divisor:
+        raise ValueError("invalid model clock frequency or instructions per tick")
+    return clock // divisor, divisor
 
 
 @dataclass(frozen=True)
@@ -203,13 +215,38 @@ def assemble(root: Path, stream: bytes, base: int, visits: list[Visit], world: r
 
 
 class _Effects:
-    """Keep only caller accounting words and delivery evidence from the single trace pass."""
+    """Collect the caller, ring and reclamation observations in one trace pass."""
 
-    def __init__(self, layout: ring_trace.CopyRingLayout, sites: dict[str, int]) -> None:
+    def __init__(self, layout: ring_trace.CopyRingLayout, sites: dict[str, int], divisor: int) -> None:
         self.sites = sites
         self.rows: deque[tuple[int, str, int]] = deque()
         if layout.submit_sites is None or layout.drain_clock_address is None:
             raise ValueError("missing timed submission sites")
+        if type(divisor) is not int or divisor <= 0:
+            raise ValueError("expected a positive clock divisor")
+        self.divisor = divisor
+        self.ring = layout.ring_base
+        self.clock = layout.drain_clock_address
+        self.send = layout.send_address, 8, 0, layout.notification_identity
+        self.outputs = {layout.request_output: ("client_request", 4), layout.length_output: ("client_length", 8)}
+        # Header accesses in the [scalar adapter](../../components/copy-service/src/atomic_target.s).
+        # The epilogue at take.stop precedes the prepare_sleep routine.
+        self.swap = layout.submit_sites.head_store + 12
+        self.header = {
+            (layout.initialize.start + 24, "W"): ("init_head", 0, 1),
+            (layout.initialize.start + 28, "W"): ("init_tail", 1, 1),
+            (layout.initialize.start + 32, "W"): ("init_arm", 4, 4),
+            (layout.take.stop + 20, "W"): ("arm", 4, 4),
+            (layout.take.stop + 28, "R"): ("recheck_head", 0, 1),
+            (layout.take.stop + 32, "R"): ("recheck_tail", 1, 1),
+            (layout.submit.start + 52, "R"): ("submit_head", 0, 1),
+            (layout.submit.start + 56, "R"): ("submit_tail", 1, 1),
+            (layout.submit_sites.head_store, "W"): ("publish", 0, 1),
+            (self.swap, "R"): ("old_arm", 4, 4),
+            (self.swap, "W"): ("disarm", 4, 4),
+            (layout.take.stop - 8, "W"): ("complete", 1, 1),
+        }
+        self.take_loads = layout.take_index_loads
         self.fields = {sites["balance"]: ("balance", 8), sites["signal"]: ("signal", 4),
                        sites["delivered"]: ("delivered", 1), layout.drain_clock_address: ("clock", 8)}
         self.request_site = layout.submit_sites.argument_stores[1]
@@ -217,9 +254,34 @@ class _Effects:
         self.sweep = copy_sweep.Observer(sites, layout.drain_clock_address)
 
     def record(self, order: int, pc: int, kind: str, fields: tuple[int, ...]) -> None:
+        # In these uninterrupted traces [the simulator](../../model/c_emulator/riscv_sim.cpp)
+        # ticks after each group of retirements. Check every sample, including the sweep.
+        if kind == "R" and fields[0] == self.clock and fields[3] != order // self.divisor:
+            raise ValueError("CLINT sample differs from scalar retirement order")
+        if kind == "X" and pc == self.swap:
+            if fields[:2] != (6, 0):
+                raise ValueError("wrong atomic arm result register")
+            self.rows.append((order, "observed_arm", fields[2]))
+            return
         if self.sweep.record(order, pc, kind, fields) or kind not in ("R", "W"):
             return
         address, width, tag, value = fields
+        if kind == "W" and address == self.send[0] and fields != self.send:
+            raise ValueError("unexpected copy notification store")
+        if address < self.ring + 8 and self.ring < address + width:
+            if kind == "R" and pc in self.take_loads:
+                return  # The ring reader checks both take loads against the published indices.
+            site = self.header.get((pc, kind))
+            if site is None or (address - self.ring, width, tag) != (site[1], site[2], 0):
+                raise ValueError("unexpected measured ring header effect")
+            self.rows.append((order, site[0], value))
+            return
+        if kind == "R" and address in self.outputs:
+            name, size = self.outputs[address]
+            if width != size or tag:
+                raise ValueError(f"invalid measured {name} access")
+            self.rows.append((order, name, value))
+            return
         if pc == self.request_site and kind == "W":
             self.rows.append((order, "request", value))
         for base, (name, size) in self.fields.items():
@@ -250,48 +312,146 @@ class _Effects:
             raise ValueError("target debit differs from the declared reservation")
         return written, value
 
+    def snapshot(self, kind: str, head: int, tail: int, after: int) -> int:
+        first, _ = self.read(f"{kind}_head", head)
+        second, _ = self.read(f"{kind}_tail", tail)
+        if not after < first < second:
+            raise ValueError(f"misordered {kind} index reads")
+        return second
 
-def measure(elf: bytes, log: bytes | Path, expected: ring_trace.CopyRingInputs,
-            sites: dict[str, int], visits: list[Visit], world: ring.World) -> dict[str, Any]:
-    """Check the executable debits and payloads against each particular submission and take."""
-    effects = _Effects(expected.layout, sites)
-    observation = ring_trace.observe_bound_copy_ring(elf, log, expected, effect=effects.record)
-    costs = _costs(world)
-    arrivals = iter(observation.submissions)
-    inputs = iter(effects.sweep.inputs)
-    pending: deque[tuple[ring_trace.SubmittedRequest, int]] = deque()
-    charges: list[Any] = []
-    intervals = []
-    previous = last = -1
-    for visit, drain in zip(visits, observation.drains, strict=True):
+    def consume(self, publication: int, head: int, hint: int) -> int:
+        published, _ = self.read("publish", head)
+        read, _ = self.read("old_arm", hint)
+        clear, _ = self.read("disarm", 0)
+        result, _ = self.read("observed_arm", hint)
+        if published != publication or read <= published or read != clear or read != result:
+            raise ValueError("expected one atomic arm exchange after publication")
+        return result
+
+
+@dataclass(frozen=True)
+class _Pending:
+    submission: ring_trace.SubmittedRequest
+    exchange_order: int
+    hint: int
+
+
+class _Bursts:
+    """Match one arm and recheck per burst to every FIFO delivery, including index wrap."""
+
+    def __init__(self, effects: _Effects, observation: ring_trace.CopyRingObservation, world: ring.World) -> None:
+        self.effects = effects
+        self.bounds = world["ring"]
+        self.arrivals = iter(observation.submissions)
+        self.inputs = iter(effects.sweep.inputs)
+        self.pending: deque[_Pending] = deque()
+        self.bursts: list[dict[str, int]] = []
+        self.deliveries: list[dict[str, int]] = []
+        self.head = self.tail = 0
+        initial = effects.snapshot("init", 0, 0, -1)
+        self.initialized, _ = effects.read("init_arm", 0)
+        if initial >= self.initialized:
+            raise ValueError("arm initialized before the index pair")
+
+    def offer(self, visit: Visit, drain: ring_trace.DrainObservation, last: int) -> int:
+        """Consume the burst before its first visit. Later visits receive no arrivals."""
+        effects = self.effects
         sends = iter(drain.notification_orders)
         if visit.offered and not visit.offset:
+            arm, _ = effects.read("arm", 1)
+            if self.pending or self.head != self.tail or arm <= last:
+                raise ValueError("expected an empty ring before arming")
+            recheck = last = effects.snapshot("recheck", self.head, self.tail, arm)
+            burst = {"arm_order": arm, "recheck_order": recheck, "offered": visit.offered, "policy": visit.policy}
+            self.bursts.append(burst)
             for i in range(visit.offered):
                 start, _ = effects.read("request", i + 1)
-                submission = next(arrivals, None)
-                if (submission is None or not last < start < submission.publication_order
+                sampled = effects.snapshot("submit", self.head, self.tail, start)
+                submission = next(self.arrivals, None)
+                if (submission is None or not last < start < sampled < submission.publication_order
+                        or submission.generation != self.bounds["session_generation"]
                         or (submission.request, submission.operation, submission.payload_bytes) != (i + 1, i % 2, 1)):
                     raise ValueError("measured submission differs from offered workload")
-                if not i and not start < next(inputs, -1) < submission.publication_order:
+                if not i and not sampled < next(self.inputs, -1) < submission.publication_order:
                     raise ValueError("first submission did not read the revocable grant")
+                self.head = (self.head + 1) % self.bounds["index_span"]
+                exchange = effects.consume(submission.publication_order, self.head, int(i == 0))
                 signal, hint = effects.read("Wsignal", int(i == 0))
                 last, _ = effects.read("Rsignal", hint)
-                if not submission.publication_order < signal < last:
+                if not exchange < signal < last:
                     raise ValueError("copy notification decision does not follow its publication")
                 if hint:
                     sent = next(sends, -1)
                     if sent <= last:
                         raise ValueError("missing or early copy notification store")
-                    last = sent
-                pending.append((submission, hint))
-            if visit.offered == world["ring"]["capacity"]:
+                    burst["send_order"] = last = sent
+                self.pending.append(_Pending(submission, exchange, hint))
+            if visit.offered == self.bounds["capacity"]:
                 refused, _ = effects.read("request", visit.offered + 1)
                 if refused <= last:
                     raise ValueError("full-queue refusal preceded the last accepted submission")
-                last = refused
+                burst["refused_snapshot_order"] = last = effects.snapshot("submit", self.head, self.tail, refused)
+        if (next(sends, None) is not None or drain.queue_high_water != len(self.pending)
+                or len(self.pending) != visit.offered - visit.offset or len(drain.takes) != max(1, visit.count)):
+            raise ValueError("measured queue or hints differ from the schedule")
+        return last
+
+    def delivery(self, current: _Pending, take: ring_trace.TakeObservation, after: int, checkpoint: int) -> int:
+        effects = self.effects
+        submission = current.submission
+        if (take.head, take.tail) != (self.head, self.tail):
+            raise ValueError("delivery indices differ from offered burst")
+        self.tail = (self.tail + 1) % self.bounds["index_span"]
+        delivery, _ = effects.read("Wdelivered", submission.request)
+        complete, _ = effects.read("complete", self.tail)
+        checked, _ = effects.read("Rdelivered", submission.request)
+        request, _ = effects.read("client_request", submission.request)
+        client, _ = effects.read("client_length", submission.payload_bytes)
+        if not (after < take.entry_order < delivery < complete < take.epilogue_order
+                < checked < request < client < checkpoint):
+            raise ValueError("payload or debit falls outside its measured take")
+        published = submission.publication_order // effects.divisor
+        self.deliveries.append({
+            "arm_order": self.bursts[-1]["arm_order"], **asdict(submission),
+            "exchange_order": current.exchange_order, "service_order": take.entry_order,
+            "tail_order": complete, "client_order": client,
+            "wait_ticks": take.entry_order // effects.divisor - published,
+            "tail_ticks": complete // effects.divisor - published,
+            "client_ticks": client // effects.divisor - published,
+        })
+        return client
+
+    def finish(self) -> dict[str, Any]:
+        if (self.pending or self.effects.rows or self.head != self.tail
+                or next(self.arrivals, None) is not None or next(self.inputs, None) is not None):
+            raise ValueError("extra measurement effects or outstanding requests")
+        return {"instructions_per_tick": self.effects.divisor,
+                "bursts": self.bursts, "deliveries": self.deliveries}
+
+
+def compare_responses(lower: dict[str, Any], upper: dict[str, Any]) -> None:
+    """The upper run adds capacity tests only after both identical policy runs."""
+    for field in ("bursts", "deliveries"):
+        first = lower[field]
+        if first != upper[field][:len(first)]:
+            raise ValueError(f"translated {field} differ for the matched workload")
+
+
+def measure(elf: bytes, log: bytes | Path, expected: ring_trace.CopyRingInputs,
+            sites: dict[str, int], visits: list[Visit], world: ring.World, *, divisor: int) -> dict[str, Any]:
+    """Check the executable debits and payloads against each particular submission and take."""
+    effects = _Effects(expected.layout, sites, divisor)
+    observation = ring_trace.observe_bound_copy_ring(elf, log, expected, effect=effects.record)
+    costs = _costs(world)
+    bursts = _Bursts(effects, observation, world)
+    charges: list[Any] = []
+    intervals = []
+    previous = -1
+    last = bursts.initialized
+    for visit, drain in zip(visits, observation.drains, strict=True):
+        last = bursts.offer(visit, drain, last)
         begin, tick = effects.read("begin")
-        if (next(sends, None) is not None or begin <= last or tick <= previous
-                or drain.queue_high_water != len(pending) or len(drain.takes) != max(1, visit.count)):
+        if begin <= last or tick <= previous:
             raise ValueError("measured queue, hints or visit boundary differ from the schedule")
         budget = world["ring"]["slot_budget"]
         reset, _ = effects.read("Wbalance", budget)
@@ -305,21 +465,18 @@ def measure(elf: bytes, log: bytes | Path, expected: ring_trace.CopyRingInputs,
                     raise ValueError("expected one charged empty drain")
                 last = take.epilogue_order
                 continue
-            if not pending:
+            if not bursts.pending:
                 raise ValueError("take has no offered request")
-            submission, hint = pending.popleft()
+            current = bursts.pending.popleft()
+            submission = current.submission
             if take.completion is None or take.completion.submission != submission:
                 raise ValueError("wrong request at measured take")
             record = costs[submission.operation]
             for amount in record.values():
                 last, budget = effects.debit(budget, amount, last)
-            delivery, _ = effects.read("Wdelivered", submission.request)
-            checked, _ = effects.read("Rdelivered", submission.request)
-            if not last < take.entry_order < delivery < take.epilogue_order < checked < drain.trace_order:
-                raise ValueError("payload or debit falls outside its measured take")
+            last = bursts.delivery(current, take, last, drain.trace_order)
             requests.append({"publication_order": submission.publication_order, **record,
-                             "segment_count": 1, "notifications": hint})
-            last = checked
+                             "segment_count": 1, "notifications": current.hint})
         end, previous = effects.read("end", drain.clock_tick)
         if end != drain.trace_order or end <= last or previous <= tick:
             raise ValueError("invalid measured visit duration")
@@ -327,8 +484,7 @@ def measure(elf: bytes, log: bytes | Path, expected: ring_trace.CopyRingInputs,
         charges.append({"trace_order": end, "activation_overhead_cost": _OVERHEAD, "requests": requests})
         intervals.append({**asdict(visit), "begin_tick": tick, "end_tick": previous,
                           "elapsed_ticks": previous - tick, "remaining_budget": budget})
-    if pending or effects.rows or next(arrivals, None) is not None or next(inputs, None) is not None:
-        raise ValueError("extra measurement effects or outstanding requests")
+    progress = bursts.finish()
     activations = ring_measurement.project_activations(observation, charges, world)
     records = ring_measurement._records(world)
     findings: list[str] = []
@@ -341,6 +497,7 @@ def measure(elf: bytes, log: bytes | Path, expected: ring_trace.CopyRingInputs,
         raise ValueError(", ".join(findings))
     reclamation = effects.sweep.report(last, previous, observation.terminal_order)
     return {"visits": intervals, "activations": activations, "charges": charges, "reclamation": reclamation,
+            "response": progress,
             "trace_sha256": observation.normalized_trace_sha256, "terminal_order": observation.terminal_order}
 
 
@@ -396,7 +553,8 @@ def run(root: Path, lane: Path, build: Path, compiler: Path, output: str) -> dic
             expected = ring_trace.CopyRingInputs(digest_bytes(elf), str(result["raw_log_sha256"]),
                                                   ring_measurement._scalar_layout(layout),
                                                   selected.config.capacity, selected.config.span)
-            checked = measure(elf, log, expected, sites, visits, world)
+            _, divisor = timebase(snapshots[profile])
+            checked = measure(elf, log, expected, sites, visits, world, divisor=divisor)
             if checked["trace_sha256"] != result["trace_sha256"]:
                 raise ValueError("copy measurement trace digest mismatch")
             if name == "upper":
@@ -404,6 +562,7 @@ def run(root: Path, lane: Path, build: Path, compiler: Path, output: str) -> dic
                     first = results["lower"][field]
                     if first != checked[field][:len(first)]:
                         raise ValueError(f"translated {field} differ for the matched workload")
+                compare_responses(results["lower"]["response"], checked["response"])
             identity = {"schema_version": 1, "elf_sha256": expected.elf_sha256,
                         "raw_trace_sha256": expected.raw_trace_sha256, "declaration_sha256": digest_bytes(declaration)}
             charges = package_artifacts.canonical({**identity, "cost_unit": "declaration_units",

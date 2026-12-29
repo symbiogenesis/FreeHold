@@ -57,10 +57,12 @@ def _replay_copy(argv: list[str]) -> int:
     )
     parser.add_argument("--sweep-budget-ticks", required=True, type=int, help="trial scan allowance in CLINT ticks")
     parser.add_argument("--quarantine-bytes", required=True, type=int, help="trial quarantine capacity in bytes")
+    parser.add_argument("--response-budget-ticks", type=int,
+                        help="optional trial limit from head publication through the client's last output read")
     parser.add_argument("--json", action="store_true", help="include identities and complete analyzer reports")
     args = parser.parse_args(argv)
     try:
-        trial = runner.Trial(args.sweep_budget_ticks, args.quarantine_bytes)
+        trial = runner.Trial(args.sweep_budget_ticks, args.quarantine_bytes, args.response_budget_ticks)
         report = runner.analyze_retained_captures(corpus.find_root(), trial)
         rendered = json.dumps(report, indent=2)
     except (OSError, TypeError, ValueError, RecursionError) as error:
@@ -84,6 +86,12 @@ def _replay_copy(argv: list[str]) -> int:
             for size, policy in item["matched_policies"].items():
                 print(f"    batch {size}: {policy['requests']} matched requests, {policy['visits']} visits, "
                       f"{policy['visit_ticks']} visit ticks, {policy['notifications']} notifications")
+            for group, counts in item["response"]["groups"].items():
+                print(f"    {group}: publication through client read at most {counts['max_client_ticks']} "
+                      f"ticks over {counts['requests']} observed requests")
+            if item["response"]["late_publications"]:
+                print(f"    {len(item['response']['late_publications'])} requests exceeded the "
+                      f"{trial.response_budget_ticks}-tick trial response limit")
             for finding in (*item["allocation"]["findings"], *item["ring"]["findings"]):
                 print(f"    {_display(finding)}")
     return 0 if report["within_trial_limits"] else 1
