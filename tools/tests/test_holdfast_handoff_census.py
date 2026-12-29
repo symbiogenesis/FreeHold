@@ -195,7 +195,7 @@ def _reconstruction_census() -> None:
     changed["local_producers"]["Q25fd"]["live_check"]["rocq_replayed"] = False
     reject(changed, "Q25fd rocq_replayed")
     for path in (
-        "tools/cheriasm-pin.json", "tools/toolchain/cheriasm_pin.py", "tools/toolchain/dialect.py",
+        "tools/cheriasm-pin.json", "tools/cheriasm/pin.py", "tools/cheriasm/image.py", "tools/toolchain/dialect.py",
         "tools/rocq/packet_guard_execution.v", "tools/rocq/packet_sentry.v", "tools/rocq/packet_sentry_switch.v",
         "tools/rocq/native_stage0_guard.v", "tools/rocq/native_stage0_entry.v", "tools/rocq/native_stage0_control.v",
         "tools/rocq/native_stage0_erasure.v", "tools/rocq/native_stage0_depth.v", "tools/toolchain/native_stage0_frames.py",
