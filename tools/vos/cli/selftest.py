@@ -504,6 +504,16 @@ def build_template(repo: Path, into: Path, jobs: int) -> tuple[int, int]:
             raise SystemExit("could not build the sandbox index: git add")
     stamp_gitlinks(into, gitlinks)
 
+    # Keep checker workers offline without adding the package to the index.
+    if (repo / "tools/cheriasm-pin.json").is_file():
+        from vos import assembly_sources, cheriasm_pin
+
+        cheriasm_pin.verify(repo / "tools")
+        (into / "tools/cheriasm").mkdir(exist_ok=True)
+        for relative in assembly_sources.PACKAGE:
+            if relative != assembly_sources.PIN:
+                shutil.copy2(repo / relative, into / relative)
+
     (into / _MANIFEST).write_text(
         json.dumps({"built_ns": time.time_ns(), "files": manifest, "gitlinks": gitlinks}),
         encoding="utf-8")

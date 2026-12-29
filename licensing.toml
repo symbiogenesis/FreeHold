@@ -43,7 +43,6 @@ depth = 5
 ".lock" = "Resolver-generated dependency metadata"
 ".md" = "COPYRIGHT.md governs prose and upstream license texts by path"
 ".patch" = "Unified diffs preserve upstream context and hunk bytes"
-"py.typed" = "Keep the pinned Python typing marker unchanged"
 
 [trees]
 "model/" = "The curated Sail model and vendored dependencies retain their own terms"

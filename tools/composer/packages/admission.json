@@ -59,20 +59,24 @@
       "sha256": "e7c868e83f2daedb86b6897d085ef2be4e4373ae7622c425d0c3c33db19e9a9c"
     },
     {
+      "path": "tools/vos/cheriasm_pin.py",
+      "sha256": "c1e48635287f3bb061fb0005f72272db8f68b30643d15a4b94fd098bd1ec1cff"
+    },
+    {
       "path": "tools/vos/assembly_sources.py",
-      "sha256": "0ab943645f70c77761512a03255f2605fde2a4b85d8cb87b94b368e4aefba800"
+      "sha256": "a7f1bd81d3f6485f0d33e5f8b79c44a7ed393e471d63abfddb869f04ca155d2f"
     },
     {
       "path": "tools/vos/asm.py",
-      "sha256": "2c28a8ac4dfd7c6882c0ee1f298ac75e199e739474b116a2991e3f03b8a3ee6f"
+      "sha256": "8f793214b3d2d7d526c2f10bf0a1eabf64dc6a24c0596f0bdcb969e889ce451f"
     },
     {
       "path": "tools/vos/dialect.py",
-      "sha256": "d3615e8756b351a6187c117d9461279b4027608c34d987e6d677383f3ec68bae"
+      "sha256": "39dd9ce58d3fe9691e9812434e49942389e8c8d60d197c30b5f871b5ae4ded44"
     },
     {
       "path": "tools/vos/image.py",
-      "sha256": "7cda2a14ad419984221ec05d666bd132ae7c6a0deb8005c7796e0de2e80f6966"
+      "sha256": "511cf99c411258eb6235f9d8cead617fb53c4d27d22acdf8a5182a7a260618ea"
     },
     {
       "path": "tools/generated/dialect-table.json",
@@ -204,7 +208,7 @@
     },
     {
       "path": "tools/vos/receipts.py",
-      "sha256": "4f636a0e3a28476dbdd6c3cdfcef7572c40542cb8c45e765f98afff401435514"
+      "sha256": "3a8f1cbd5c347c0ee793413130a0e8d5a8125f22ac2b053eb98a2ababd2bbb32"
     },
     {
       "path": "tools/vos/register.py",

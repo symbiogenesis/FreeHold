@@ -2,22 +2,67 @@
 """Bind the shared assembler, instruction table and ELF tools to the offline pin."""
 
 import json
+import os
+import subprocess
+from pathlib import Path
+from unittest.mock import patch
 
 from cheriasm import asm, dialect, image, pin
-from tests.harness import TOOLS, Case, ensure
+from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from vos import asm as local_asm
-from vos import assembly_sources
+from vos import assembly_sources, cheriasm_pin, corpus, receipts
 from vos import dialect as local_dialect
 from vos import image as local_image
 
 
 def _source_inventory() -> None:
+    index = corpus.read_index(TOOLS.parent)
+    ensure(assembly_sources.PIN in index.indexed
+           and not any(name.startswith("tools/cheriasm/") for name in index.files),
+           "Git must track the CheriAsm pin and leave its package untracked")
     pin.verify(TOOLS)
     manifest = json.loads((TOOLS.parent / assembly_sources.PIN).read_bytes())
     expected = ("tools/cheriasm-pin.json", *(f"tools/cheriasm/{name}" for name in sorted(manifest["files"])))
-    ensure(assembly_sources.PACKAGE == expected, "assembly receipts must cover the complete pinned package")
+    ensure(expected == assembly_sources.PACKAGE, "assembly receipts must cover the complete pinned package")
     ensure(assembly_sources.PACKAGE_DATA == (assembly_sources.PIN, "tools/cheriasm/py.typed"),
            "Python import closures also need the pin and typing marker")
+
+
+def _refused(tools: Path) -> None:
+    try:
+        cheriasm_pin.prepare(tools)
+    except ValueError:
+        return
+    raise AssertionError("accepted an invalid CheriAsm pin or cache")
+
+
+def _prepare() -> None:
+    manifest = json.loads((TOOLS / "cheriasm-pin.json").read_bytes())
+    files = {f"src/cheriasm/{name}": (TOOLS / "cheriasm" / name).read_text(encoding="utf-8")
+             for name in manifest["files"]}
+    with (sandbox_tree(files) as repo, sandbox_tree({".gitignore": "/tools/cheriasm/\n"}) as root,
+          patch.dict(os.environ, CHERIASM_REPO=str(repo), CHERIASM_OFFLINE="1")):
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                        "commit", "--no-gpg-sign", "-qm", "fixture package"], cwd=repo, check=True)
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo).decode().strip()
+        (repo / "src/cheriasm/asm.py").write_bytes(b"uncommitted bytes")
+        tools = root / "tools"
+        tools.mkdir()
+        pin_path = tools / "cheriasm-pin.json"
+        pin_path.write_text(json.dumps({**manifest, "revision": revision}), encoding="utf-8")
+        (tools / "cheriasm/__pycache__").mkdir(parents=True)
+        with patch.dict(os.environ, GIT_DIR=str(root / ".git"), GIT_WORK_TREE=str(root)):
+            ensure(cheriasm_pin.prepare(tools) == revision, "use pinned Git blobs despite edits or Git hooks")
+        hashes = receipts.inputs(root, *assembly_sources.PACKAGE)
+        ensure(set(hashes) == set(assembly_sources.PACKAGE), "ignored sources must remain in receipts")
+        with patch.object(subprocess, "run", side_effect=AssertionError("unexpected Git invocation")):
+            ensure(cheriasm_pin.prepare(tools) == revision, "cached package must work offline")
+            extra = tools / "cheriasm/other.py"
+            extra.write_bytes(b"")
+            _refused(tools)
+            extra.unlink()
+            (tools / "cheriasm/asm.py").write_bytes(b"corrupt")
+            _refused(tools)
 
 
 def _consumer() -> None:
@@ -42,4 +87,5 @@ def _consumer() -> None:
 
 def cases() -> list[Case]:
     return [Case("offline CheriAsm source identity", _source_inventory),
+            Case("preparing ignored CheriAsm from a local Git pin", _prepare),
             Case("shared assembler, local table and shared ELF", _consumer)]

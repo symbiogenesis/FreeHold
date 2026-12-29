@@ -1269,21 +1269,30 @@ identity, and artifact hashes retain the actual built bytes and version stamp.
 
 ## Updating CheriAsm
 
-[CheriAsm](https://github.com/symbiogenesis/CheriAsm) owns the [assembler](cheriasm/asm.py),
-[table-driven encoder](cheriasm/dialect.py) and [ELF reader and writer](cheriasm/image.py).
+[CheriAsm](https://github.com/symbiogenesis/CheriAsm) owns the assembler,
+table-driven encoder and ELF reader and writer.
 FreeHold owns [Sail table generation](vos/dialectgen.py) and supplies the
 [generated table](generated/dialect-table.json) through its [binding](vos/dialect.py).
-The runner loads the [tracked package](cheriasm/) offline.
+The [pin](cheriasm-pin.json) records a full Git commit and SHA-256 for each file.
+Before importing the package, the [loader](vos/cheriasm_pin.py) checks the
+ignored cache in `tools/cheriasm/`. For an empty cache it reads the pinned
+Git objects from a sibling `CheriAsm` checkout or fetches that commit from
+GitHub. A checkout's uncommitted edits and current branch do not affect the
+selected bytes.
+
+Set `CHERIASM_REPO` to a local Git clone to select it explicitly. Set
+`CHERIASM_OFFLINE=1` to disable remote fetching. With either setting, the
+Windows runner prepares the shared cache before dispatching into WSL.
+A populated cache works offline. If its files differ from the pin, investigate the changes before
+removing that cache and rerunning the command.
 
 Make shared changes upstream. Review the commit, license and notice under the
 [incorporation rules](../AGENTS.md#before-incorporating-an-upstream). In a FreeHold
-worktree, use a local CheriAsm checkout and the full reviewed commit ID.
-For the two export commands, set `PYTHONPATH` to the absolute path of that
-checkout's `src` directory. Restore it before running FreeHold's checks.
+worktree with an empty cache, use a local CheriAsm checkout and the full reviewed commit ID.
 
 ```console
-python <CheriAsm>/scripts/sync.py tools --revision <commit>
-python <CheriAsm>/scripts/sync.py tools --revision <commit> --check
+python <CheriAsm>/scripts/sync.py tools --revision <commit> --pin-only
+python <CheriAsm>/scripts/sync.py tools --revision <commit> --pin-only --check
 python tools/run.py test --only test_cheriasm
 python tools/run.py test --only test_asm
 python tools/run.py test --only test_dialect
@@ -1291,7 +1300,7 @@ python tools/run.py test --only test_image
 python tools/run.py corpus-images check
 ```
 
-Review and commit the package and [revision and hashes](cheriasm-pin.json) together.
+Review and commit the [revision and hashes](cheriasm-pin.json). Leave the package ignored.
 The exporter checks against Git. The offline test checks local bytes and the
 [assembly input inventory](vos/assembly_sources.py). Review changes to that inventory
 against the [copy installation](vos/composition_copy_install.py) and

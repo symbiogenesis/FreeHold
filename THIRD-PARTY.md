@@ -26,12 +26,11 @@ Contents: [Vendored](#vendored-and-redistributed-here) · [Fetched](#fetched-at-
 
 ## Vendored, and redistributed here
 
-Each component retains its upstream license file unmodified. ArenaPlan, CheriAsm, GitFanout
+Each component retains its upstream license file unmodified. ArenaPlan, GitFanout
 and MarkGuard share the identical root license text.
 
 | Component | Version or pin | Upstream | License | License text |
 | --- | --- | --- | --- | --- |
-| [CheriAsm Python package](tools/cheriasm/) | [Git commit and file hashes](tools/cheriasm-pin.json) | [symbiogenesis/CheriAsm](https://github.com/symbiogenesis/CheriAsm) | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
 | [GitFanout Python package](tools/gitfanout/) | [Git commit and file hashes](tools/gitfanout-pin.json) | [symbiogenesis/GitFanout](https://github.com/symbiogenesis/GitFanout) | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
 | [MarkGuard Python package](tools/markguard/) | [Git commit and file hashes](tools/markguard-pin.json) | symbiogenesis/MarkGuard | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
 | [ArenaPlan Rocq models](tools/README.md#updating-arenaplan) | [Git commit and file hashes](tools/memory-planner/arenaplan.json) | [symbiogenesis/ArenaPlan](https://github.com/symbiogenesis/ArenaPlan) | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
@@ -41,13 +40,6 @@ and MarkGuard share the identical root license text.
 | Transcribed capability-helper properties, `model/model/unit_tests/cap_properties.sail` | `4da8fd10` | `CTSRD-CHERI/sail-cheri-riscv-verif` | `BSD-2-Clause` | [model/LICENCE.cheri-verif](model/LICENCE.cheri-verif) |
 | ELFIO | `660e9051`, on `main`; the header reports 3.14 | Serge Lamikhov-Center | `MIT` | `model/dependencies/elfio/LICENSE.txt` |
 | Berkeley SoftFloat | `c7108fe3`, on `master`, with one locally changed file | The Regents of the University of California, John R. Hauser | `BSD-3-Clause` | `model/dependencies/softfloat/berkeley-softfloat-3/COPYING.txt` |
-
-FreeHold redistributes the [CheriAsm snapshot](tools/README.md#updating-cheriasm)
-unchanged for offline assembly and ELF processing. Its upstream notice reads
-
-> CheriAsm\
-> Copyright 2026 Edward Miller\
-> Adapted from FreeHold and HoldFast.
 
 FreeHold redistributes GitFanout's Python package unchanged for offline worktree
 management and local integration. [Update procedure](tools/README.md#updating-gitfanout)
@@ -116,7 +108,15 @@ their existing scope. The source is distributed with the model.
 
 ## Fetched at build time
 
-The repository retains each component's license and `CMakeLists.txt` under
+The [CheriAsm loader](tools/README.md#updating-cheriasm) retrieves and checks
+the assembler and ELF tools for local use. FreeHold tracks only the pin.
+Its upstream notice reads
+
+> CheriAsm\
+> Copyright 2026 Edward Miller\
+> Adapted from FreeHold and HoldFast.
+
+For the model dependencies, the repository retains each component's license and `CMakeLists.txt` under
 `model/dependencies/`. These declarations own the upstream URLs and verified
 archive hashes. [Model preparation](tools/README.md#model-build-inputs) acquires and
 verifies those archives before configuration, supplies verified local source
@@ -128,6 +128,7 @@ prepared tree contains no symbolic links.
 
 | Component | Version | Upstream | Integrity hash | License | License text |
 | --- | --- | --- | --- | --- | --- |
+| [CheriAsm](tools/README.md#updating-cheriasm) | [Git commit](tools/cheriasm-pin.json) | [symbiogenesis/CheriAsm](https://github.com/symbiogenesis/CheriAsm) | [File hashes](tools/cheriasm-pin.json) | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
 | CLI11 | 2.7.2 development source | University of Cincinnati, Henry Schreiner | `SHA256` | `BSD-3-Clause` | `model/dependencies/CLI11/LICENSE` |
 | Asio | 1.40.0 | Christopher M. Kohlhoff | `SHA3_256` | `BSL-1.0` | `model/dependencies/asio/LICENSE_1_0.txt` |
 | jsoncons | 1.10.0 | Daniel Parker | `SHA3_256` | `BSL-1.0` | `model/dependencies/jsoncons/LICENSE` |

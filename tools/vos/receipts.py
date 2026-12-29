@@ -219,6 +219,11 @@ disappearing from the manifest. Git's own pathspecs select each command's closur
                     manifest[rel] = "gitlink:" + head.split()[1]
                     continue
             to_hash.append(rel)
+    # Assembly receipts request exact package files. The verified checkout
+    # cache is ignored by Git, so retain those inputs alongside the pin.
+    to_hash.extend(name for name in pathspecs
+                   if name.startswith("tools/cheriasm/") and Path(name).parent == Path("tools/cheriasm")
+                   and name not in to_hash)
     if len(to_hash) > 8:
         with ThreadPoolExecutor(max_workers=min(16, len(to_hash))) as pool:
             digests = list(pool.map(lambda rel: digest(root / rel), to_hash))

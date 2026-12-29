@@ -21,6 +21,7 @@ path rather than the working directory.
 """
 
 import io
+import os
 import shlex
 import subprocess
 import sys
@@ -105,11 +106,24 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     root = corpus_mod.find_root()
-    if command.guest_only(command_args) and sys.platform == "win32":
-        return _run_in_wsl(root, command, command_args)
-
-    if (bootstrap_status := toolenv.bootstrap(root, args)) is not None:
+    guest = command.guest_only(command_args) and sys.platform == "win32"
+    if not guest and (bootstrap_status := toolenv.bootstrap(root, args)) is not None:
         return bootstrap_status
+
+    # Test workers and static analysis read CheriAsm directly. Prepare the
+    # shared cache on Windows when a guest run needs a host path or offline mode.
+    host_override = os.environ.get("CHERIASM_OFFLINE") == "1" or bool(os.environ.get("CHERIASM_REPO"))
+    if command_name in {"test", "typecheck"} or (guest and host_override):
+        from vos import cheriasm_pin
+
+        try:
+            cheriasm_pin.prepare(root / "tools")
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print(f"Cannot prepare CheriAsm: {error}", file=sys.stderr)
+            return 1
+
+    if guest:
+        return _run_in_wsl(root, command, command_args)
 
     if command_name in {"memory-planner", "memory-certificates", "memory-candidates", "test", "typecheck"}:
         from vos import arenaplan_pin

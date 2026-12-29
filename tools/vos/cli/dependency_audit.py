@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from cheriasm.pin import verify as verify_cheriasm
 from vos import (
     arenaplan_pin,
     assembly_sources,
@@ -158,7 +157,7 @@ def collect(root: Path, *, runner_packages: bool = False) -> tuple[Inventory, di
             version("GIT", f"https://github.com/{tag[1]}.git", tag[2] or tag[3], owner)
 
     commit(arenaplan_pin.read(root).revision, arenaplan_pin.MANIFEST)
-    commit(verify_cheriasm(root / "tools"), assembly_sources.PIN)
+    commit(assembly_sources.pin.verify(root / "tools"), assembly_sources.PIN)
     commit(release.CYCLONEDX_REVISION, "tools/vos/cli/release.py")
     commit(openssl.REVISION, "tools/vos/openssl.py")
     commit(openssl.CANDIDATE_REVISION, "tools/vos/openssl.py (qualification candidate)")

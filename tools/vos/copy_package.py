@@ -9,9 +9,9 @@ import tempfile
 from pathlib import Path
 from typing import Final
 
-from cheriasm.pin import verify as verify_cheriasm
 from vos import (
     asm,
+    assembly_sources,
     compiler_diff,
     compiler_provenance,
     copy_envelope,
@@ -52,7 +52,7 @@ def _capture(root: Path) -> dict[str, bytes]:
         if path.resolve() != path or not path.is_file():
             raise PackageError(f"source must be an unredirected regular file: {relative}")
         captured[relative] = path.read_bytes()
-    verify_cheriasm(root / "tools")
+    assembly_sources.pin.verify(root / "tools")
     if set(source_paths(root)) != set(captured):
         raise PackageError("copy package helper closure changed during capture")
     return captured
