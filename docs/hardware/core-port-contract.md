@@ -575,6 +575,27 @@ The device, scheduled memory, mapped store, synchronous fault and tag
 controls also passed.
 [Scalar fail-stop and deferred timer comparison](../implementation/retained-evidence/r1b-timer-20261229/manifest.json), SHA256 `8cad3d495023d9fc3d919f9fa2ab00892799664c1eb5f2c21a84cf0cfcbf199a`.
 
+### Timer entry from ordinary execution and wait
+
+For R1b-iii, run `rtl scalar-run --traps` on the pinned flat core and
+the same ELF on Sail. Program an already expired comparator during
+ordinary execution, then program a future boundary and execute `wfi`.
+Exercise clear and set `mstatus.MIE`. Check the store reply, a single
+event per arm and delivery before the interrupted word executes. In the
+wait case require a nonempty interval without ordinary issue or retirement,
+one retirement of the original wait word on wake and a timer trap at its
+successor. Check the interrupted capability, handler, pending bit, exact
+return and the resumed word's effect against Sail. Reject a changed entry
+PC, missing wait or repeated delivery. Count observed bus clocks from
+comparator expiry to trap and to the first handler retirement. Preserve
+the deferred and nested trap controls.
+
+The live bench may divide its free-running timer clock to place expiry
+inside the wait on both machines. Neither the divider nor the measured
+prefixes establish the [complete residency bound](../spec.md#r-07-040).
+The complete campaign also needs faults during pending device operations,
+all service phases and the installed executive.
+
 ## What stays owed at the boundary
 
 The [staged core](scalar-width-transform-contract.md#acceptance-evidence)
