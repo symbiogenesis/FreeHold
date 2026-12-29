@@ -1,0 +1,10 @@
+{
+  "files": {
+    "authority.json": {
+      "bytes": 279298,
+      "encoding": "identity",
+      "path": "authority.json",
+      "sha256": "13d7916693a08eb85b152b37c386e2ce5be76789b7e2984741d297f57d71083f"
+    }
+  }
+}

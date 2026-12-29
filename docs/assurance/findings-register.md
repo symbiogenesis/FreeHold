@@ -3906,9 +3906,9 @@ A defect this repository's own work introduced and the same item closed is a `me
 · Raised: R1b, in prose
 · Disposition: closed, the [staged decoder](../hardware/scalar-width-transform-contract.md#canonical-capability-decode) rejects both operations across widths and ordering bits even with `RVA` enabled in the bench
 
-**F-417** owed-act: three root-minting paths stay behind disabled parameters, the debug DPC write and trap vector and the RVFI-DII `mtvec` reload taking the full code root, inert only at `DebugEn = 0` and `RVFI_DII = 0`
+**F-417** owed-act: the imported debug DPC write, debug trap vector and RVFI-DII `mtvec` reload could install full code authority
 · Raised: R1b, in prose
-· Disposition: open, the debug and RVFI-DII curation, R2's harness expecting the model's reset grants
+· Disposition: closed for the staged scalar core, the [CSR transforms](../hardware/scalar-width-transform-contract.md#seam-4-decisions) remove the reload and substitute null for both debug roots. The staging guard rejects reintroduced grants, and the [live bench](../hardware/core-port-contract.md#machine-trap-capabilities) checks reset authority.
 
 **F-399** owed-act: the corpus reaches the adjudicator through a retirement frame rather than the rig's RVFI-DII socket, where the cell says R2 connects the RTL to the existing rig and one protocol runs across both executors, DII replacing fetch and the v2 packet having no cause field
 · Raised: R2, in prose
