@@ -10,6 +10,7 @@ module vos_scalar_soc_top
   parameter int unsigned ReadSteps = 1,
   parameter int unsigned WriteSteps = 1,
   parameter int unsigned FlushSteps = 1,
+  parameter int unsigned TimerDivider = 1,
   parameter logic [63:0] Base = VosRevocationBase,
   parameter int unsigned Rows = 8,
   parameter int unsigned Depth = 4,
@@ -117,6 +118,7 @@ module vos_scalar_soc_top
     .ReadSteps(ReadSteps),
     .WriteSteps(WriteSteps),
     .FlushSteps(FlushSteps),
+    .TimerDivider(TimerDivider),
     .Base(Base),
     .Rows(Rows),
     .Depth(Depth)

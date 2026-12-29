@@ -532,8 +532,9 @@ The [ordered bus](../../rtl/vos_scalar_bus.sv) implements hart zero's
 the SRAM drain before accepting an ordinary authorized 64-bit transfer or an aligned 32-bit
 half. Stores require exact byte lanes and a clear tag. A read samples the
 selected lanes at service and holds the result through response stalls.
-The local counter resets to zero and increments once per bus clock. An
-accepted counter write replaces that tick and preserves unselected lanes.
+The local counter resets to zero. `TimerDivider` selects the number of
+bus clocks per tick, defaulting to one. An accepted counter write takes
+priority over a tick and preserves the divider phase and unselected lanes.
 As in the [Sail device](../../model/model/sys/platform.sail), writing
 `mtime` can expire a comparison but only writing `mtimecmp` can arm one.
 Production composition still needs to restrict programming authority and
@@ -573,12 +574,47 @@ The device, scheduled memory, mapped store, synchronous fault and tag
 controls also passed.
 [Scalar fail-stop and deferred timer comparison](../implementation/retained-evidence/r1b-timer-20261229/manifest.json), SHA256 `8cad3d495023d9fc3d919f9fa2ab00892799664c1eb5f2c21a84cf0cfcbf199a`.
 
+### Timer entry from ordinary execution and wait
+
+The flat core waits for a direct store's reply before issuing its
+successor. Issue checks both the current timer pulse and the latched
+pending bit. An issued `wfi` stops fetch and younger issue, waits at the
+head of the scoreboard until the timer is pending, then retires once.
+The interrupt saves the following PC.
+
+Run `rtl scalar-run --traps` on the pinned flat core and the same ELF
+on Sail. With `mstatus.MIE` clear and then set, the
+[wakeup program](../../tools/vos/rtl_execution.py#_wakeup_source)
+writes an expired comparator in ordinary code, then arms a future
+boundary and waits. The live bench divides the bus clock by 16, checks
+each pulse against elapsed clocks and records wait, expiry, trap and
+first handler retirement. The
+[comparison](../../tools/vos/rtl_execution.py#_check_wakeup)
+requires a single event per arm, a nonempty wait for each future
+boundary and delivery before the interrupted word executes. Check
+the interrupted capability, pending bit, vector, return and resumed
+word's effect against Sail. Replay rejects missing, reordered or
+repeated events and changed control transfers.
+
+At `7575fdf1f` on 2026-12-29, Verilator 5.054 matched 172 Sail records.
+Expiry in ordinary code preceded trap entry by one clock and first
+handler retirement by 14 clocks in both runs. Expiry during `wfi`
+preceded those same edges by 12 and 29 clocks with `MIE` clear and
+by 13 and 30 clocks with `MIE` set. The deferred timer and both nested
+trap controls also passed.
+[Live scalar timer and wait comparison](../implementation/retained-evidence/r1b-wakeup-20261229/manifest.json), SHA256 `7b6f8c3d92081a9a5d59057638cba60dfb2e8b7bbbf97f84e91397ffcab269a5`.
+
+These intervals cover timer wake with the fixture's grants. The
+[complete residency bound](../spec.md#r-07-040) still needs faults
+during pending device operations, every service phase and the installed
+executive.
+
 ## What stays owed at the boundary
 
 The [staged core](scalar-width-transform-contract.md#acceptance-evidence)
 uses the cursor for boot, commit, exception return, trap vector and data
-addresses. Bind the platform time source and observe kernel `mtime` accesses. Check
-timer arrival during ordinary execution, wakeup and delivery latency.
+addresses. Bind the platform time source and observe kernel `mtime` accesses.
+Bound timer delivery across outstanding operations and service phases.
 Cover die-wide fault containment, the remaining
 CSRs and instructions, and static prediction under encoded fetch. Bind composition
 authority, encoded fetch, the production scheduler in both classes and

@@ -6,7 +6,16 @@ import json
 from dataclasses import replace
 
 from tests.harness import TOOLS, Case, ensure
-from vos import asm, capability_observer, dialect, image, retained_evidence, rtltrace, trace
+from vos import (
+    asm,
+    capability_observer,
+    dialect,
+    image,
+    receipts,
+    retained_evidence,
+    rtltrace,
+    trace,
+)
 from vos import rtl_execution as execution
 
 
@@ -242,7 +251,7 @@ def _replay_arm(name: str, source: str, report: bytes, devices: dict[int, int]
     program = execution.Program(name, image.elf_bytes(sections, symbols, entry),
                                 symbols["tohost"][1], symbols["halt"][1], golden,
                                 device_paths=devices)
-    execution._observations(program, "\n".join(bus), False)
+    execution._capture(program, "\n".join(bus), wire, False)
     return program, bus, wire
 
 
@@ -308,6 +317,40 @@ def _timer_replay() -> None:
         except ValueError:
             continue
         raise AssertionError(f"missing timer observation accepted: {row}")
+
+
+def _wakeup_replay() -> None:
+    clint = 0x02000000
+    path = TOOLS.parent / "docs/implementation/retained-evidence/r1b-wakeup-20261229/wakeup.json.gz"
+    report = gzip.decompress(retained_evidence.read_record(path))
+    program, bus, wire = _replay_arm("wakeup", execution._wakeup_source(clint), report,
+                                     {clint + 0x4000: 6, clint + 0xbff8: 6})
+    arm = json.loads(report)["runs"]["wakeup"]
+    ensure(receipts.digest_bytes(program.elf) == arm["elf_sha256"], "changed wakeup ELF")
+    ensure(receipts.digest_bytes(wire) == arm["frame_sha256"], "changed wakeup frame")
+    timing = tuple(row for row in bus if row.startswith("Q "))
+    capture = execution.Capture(wire, [], timing)
+    delays = execution._check_wakeup(program, capture)
+    ensure(len(delays) == 4 and all(0 < t < h for t, h in delays), "missing wakeup observations")
+    for index, row in enumerate(timing):
+        prefix, suffix = timing[:index], timing[index + 1:]
+        for changed in ((), (row, row), (row.rsplit(" ", 1)[0] + " 0",),
+                        (f"Q {row.split()[1]} 0 {row.split()[-1]}",)):
+            try:
+                execution._check_wakeup(program, replace(capture, timing=prefix + changed + suffix))
+            except ValueError:
+                continue
+            raise AssertionError(f"changed timing accepted at {row!r}")
+    for packet in wire.splitlines():
+        if not packet.startswith(b"P ") or not packet.endswith(b" 1 7"):
+            continue
+        fields = packet.split()
+        for changed in (packet.replace(fields[3], fields[2]), packet.replace(fields[2], fields[3])):
+            try:
+                execution._check_wakeup(program, replace(capture, wire=wire.replace(packet, changed, 1)))
+            except ValueError:
+                continue
+            raise AssertionError(f"changed wakeup transfer accepted at {packet!r}")
 
 
 def _authority_replay() -> None:
@@ -378,6 +421,7 @@ def cases() -> list[Case]:
             Case("static-prediction-replay", _prediction_replay),
             Case("synchronous-trap-replay", _trap_replay),
             Case("deferred-timer-replay", _timer_replay),
+            Case("ordinary-and-waiting-timer-replay", _wakeup_replay),
             Case("machine-trap-capability-replay", _authority_replay),
             Case("late-store-and-nested-fail-stop", _fail_stop),
             Case("device-access-faults", _access_faults),

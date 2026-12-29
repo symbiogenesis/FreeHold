@@ -1,0 +1,12 @@
+{
+  "files": {
+    "wakeup.json.gz": {
+      "bytes": 265969,
+      "encoding": "gzip",
+      "path": "wakeup.json.gz",
+      "sha256": "e98ceec2efd85662658dbd7f61b171b9db789bac62c494948b3150ddef6cab36",
+      "stored_bytes": 26101,
+      "stored_sha256": "3eb0d56535f3c4597e3e11ce784215b8003ec18d76d0bc31ee98bd79da6eef36"
+    }
+  }
+}

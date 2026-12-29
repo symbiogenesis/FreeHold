@@ -35,8 +35,10 @@ module vos_scalar_core_tb #(
   logic raw_tag, forwarded;
   logic slot;
   logic deny, early, access_faults, late, nested, fail_stop;
-  logic timer_run, timer_access, timer_irq, interrupt;
+  logic timer_run, timer_access, timer_irq, interrupt, wake_run;
   localparam addr_t TimerCompare = VosApertures[VosApClint].base + 64'h4000;
+  localparam addr_t TimerCounter = VosApertures[VosApClint].base + 64'hbff8;
+  localparam int TimerDivider = 16;
   localparam addr_t BitmapBase = VosApertures[VosApRevocation].base;
   localparam addr_t BitmapEnd = BitmapBase + VosApertures[VosApRevocation].size;
   localparam addr_t UartBase = VosApertures[VosApUart].base;
@@ -55,7 +57,8 @@ module vos_scalar_core_tb #(
 
   function automatic logic mapped(input addr_t address);
     return (address >= BitmapBase && address < BitmapEnd) ||
-           aperture(address, VosApUart) || aperture(address, VosApBlkdev) || address == TimerCompare;
+           aperture(address, VosApUart) || aperture(address, VosApBlkdev) ||
+           address inside {TimerCompare, TimerCounter};
   endfunction
 
   cva6 #(.CVA6Cfg(Cfg), .noc_req_t(bus_req_t), .noc_resp_t(bus_resp_t)) core (
@@ -69,7 +72,7 @@ module vos_scalar_core_tb #(
   assign req = running ? from_core : boot;
   assign rsp.b.user = '0;
   vos_scalar_soc_top #(.Base(Base), .Rows(Rows), .Depth(Depth),
-    .BlockBytes(BlockBytes), .BlockCount(BlockCount), .ReadSteps(ReadSteps),
+    .BlockBytes(BlockBytes), .BlockCount(BlockCount), .TimerDivider(TimerDivider), .ReadSteps(ReadSteps),
     .WriteSteps(WriteSteps), .FlushSteps(FlushSteps)) soc (
     .clk_i(clk), .reset_i(reset), .slot_i(slot), .drain_i(drain), .drained_o(drained), .wbuffer_empty_o(empty),
     .aw_valid_i(req.aw_valid), .aw_ready_o(rsp.aw_ready), .aw_addr_i(req.aw.addr),
@@ -137,6 +140,33 @@ module vos_scalar_core_tb #(
   `define FRONT core.i_frontend
   `define SB core.issue_stage_i.i_scoreboard
   `define CSR core.csr_regfile_i
+
+  // Count bus edges independently, including the reset loader. The
+  // observation is taken when the hart writes the counter through AXI.
+  logic [63:0] elapsed;
+  logic [63:0] counter_base, deadline;
+  logic armed;
+  always_ff @(posedge clk) begin
+    if (reset) begin
+      elapsed <= 0;
+      counter_base <= 0;
+      armed <= 0;
+      deadline <= 0;
+    end else begin
+      elapsed <= elapsed + 1;
+      if (timer_irq != (armed && (elapsed / 64'(TimerDivider) - counter_base >= deadline)))
+        $fatal(1, "timer pulse disagrees with elapsed bus clocks");
+      if (timer_irq) armed <= 0;
+      if (timer_access && soc.bus.write_q) begin
+        if (addr == TimerCounter)
+          counter_base <= (elapsed + 1) / 64'(TimerDivider) - soc.bus.data_q;
+        else begin
+          deadline <= soc.bus.data_q;
+          armed <= 1;
+        end
+      end
+    end
+  end
 
   localparam logic [63:0] ScanPc = 64'h0000_0001_0000_0000;
   logic [31:0] scan_word;
@@ -282,6 +312,12 @@ module vos_scalar_core_tb #(
                          default: '0};
       count = count + 1;
     end
+    // The comparator can fire while the same wait instruction is
+    // outstanding. Its pending bit is visible at that retirement.
+    if (wake_run && retired && `COMMIT.op == ariane_pkg::WFI) begin
+      effects[0][0] = csr_write(12'h344, `CSR.mip_q);
+      count = 1;
+    end
     if (writing) begin
       effects[0][count[2:0]] = `GPR.vos_gpr_probe.effect[0];
       if (loading && order == 64'(probe_fault))
@@ -369,7 +405,7 @@ module vos_scalar_core_tb #(
     int fd;
     addr_t address;
     data_t data;
-    logic observe, change, committed, stop_frame;
+    logic observe, change, committed, stop_frame, waiting;
     logic [4:0] rd;
     capw_t readback;
     logic [63:0] pc;
@@ -400,6 +436,8 @@ module vos_scalar_core_tb #(
     late = $test$plusargs("late");
     nested = $test$plusargs("nested");
     timer_run = $test$plusargs("timer");
+    wake_run = $test$plusargs("wake");
+    waiting = 0;
     retired_store = 0;
     refused_store = 0;
     early = $test$plusargs("early");
@@ -505,6 +543,7 @@ module vos_scalar_core_tb #(
       end
       if (vector_pending && (trapping || retired)) begin
         if (vector_pc != `COMMIT.pc) $fatal(1, "wrong trap vector");
+        if (wake_run) $display("Q H %0d %0d", cycle, order);
         vector_pending = 0;
       end
       if (trapping) begin
@@ -559,15 +598,33 @@ module vos_scalar_core_tb #(
         mapped_accepted = 0;
       end
       if (timer_access) begin
-        if (!timer_run || !empty || !mapped_write || mapped_accepted || waiting_addr != TimerCompare ||
-            !(waiting_data inside {64'b0, 64'hFFFFFFFFFFFFFFFF}) ||
+        if (!timer_run || !empty || !mapped_write || mapped_accepted ||
+            !(waiting_addr inside {TimerCompare, TimerCounter}) ||
+            (!wake_run && (waiting_addr != TimerCompare || !(waiting_data inside {64'b0, 64'hFFFFFFFFFFFFFFFF}))) ||
             soc.bus.data_q != waiting_data || !soc.bus.write_q ||
-            !core.trap_live || accepted || bitmap || uart || block_port)
-          $fatal(1, "invalid timer comparator write");
+            core.trap_live == wake_run || accepted || bitmap || uart || block_port)
+          $fatal(1, "invalid timer write");
         mapped_accepted = 1;
         $display("M W %h %h", waiting_addr, soc.bus.data_q);
       end
-      if (timer_irq != (storing && 64'(`HEAD.address) == TimerCompare && `HEAD.data == 0) ||
+      if (wake_run) begin
+        if (core.wait_head) begin
+          if (!waiting) $display("Q W %0d %0d", cycle, order);
+          waiting = 1;
+          if (retired || trapping || writing || `STORES.commit_i || `SB.decoded_instr_ack_o[0])
+            $fatal(1, "work advanced during WFI");
+        end else if (waiting) begin
+          if (!retired || `COMMIT.ex.tval[31:0] != 32'h10500073 || `CSR.mip_q != 128)
+            $fatal(1, "WFI released before pending timer");
+          waiting = 0;
+        end
+        if (timer_irq) $display("Q E %0d %0d", cycle, order);
+        if (interrupt) $display("Q T %0d %0d", cycle, order);
+        if ((timer_irq || `CSR.mip_q[7]) && !core.trap_live && `SB.decoded_instr_ack_o[0] &&
+            (!`SB.decoded_instr_i[0].ex.valid || `SB.decoded_instr_i[0].ex.cause != 64'h8000000000000007))
+          $fatal(1, "ordinary instruction issued with timer pending");
+      end
+      if ((!wake_run && timer_irq != (storing && 64'(`HEAD.address) == TimerCompare && `HEAD.data == 0)) ||
           (timer_irq && `CSR.mip_d != 128) ||
           (interrupt && (core.trap_live || core.ex_commit.cause != 64'h8000000000000007 ||
                          `CSR.mip_q != 128 || `CSR.mip_d != 0)))
