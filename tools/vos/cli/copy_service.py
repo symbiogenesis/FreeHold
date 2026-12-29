@@ -17,6 +17,7 @@ from vos import (
     copy_partition,
     copy_service,
     copy_target,
+    elastic_pool_target,
     env,
     scalar_join,
 )
@@ -54,6 +55,12 @@ def cmd_notification(args: argparse.Namespace) -> int:
 
 
 def target_parser(name: str, parser: argparse.ArgumentParser) -> None:
+    if name == "probe-pool":
+        parser.add_argument("--ccomp", type=Path, required=True, help="qualified Q39 compiler")
+        parser.add_argument("--build", type=Path, required=True, help="Sail build directory")
+        parser.add_argument("--build-source", type=Path, help="checkout that produced a shared simulator")
+        parser.add_argument("--out", required=True, help="fresh report directory under out/")
+        return
     if name == "prepare-package":
         parser.add_argument("--output", metavar="DIR", type=Path, required=True,
                             help="directory for the prepared package and source record")
@@ -160,7 +167,20 @@ def cmd_lower_package(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_probe_pool(args: argparse.Namespace) -> int:
+    lane = env.load().lane_root / "elastic-pool"
+    try:
+        with env.hold_lock(lane, "a focused pool service replay"):
+            result = elastic_pool_target.run(find_root(), lane, args.ccomp, args.build, args.build_source, args.out)
+    except (asm.AsmError, ValueError, OSError, subprocess.SubprocessError) as error:
+        print(f"FAIL pool probe: {error}")
+        return 1
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
 COMMANDS: cli.Table = {
+    "probe-pool": (cmd_probe_pool, "qualified purecap pool history on a focused simulator"),
     "check": (cmd_check, "bounded C and atomic payload controls against the ring reference"),
     "target": (cmd_target, "accepted scalar stages and actual fenced ring adapter"),
     "notification": (cmd_notification, "actual interrupt-file store and ordinary pending load"),
