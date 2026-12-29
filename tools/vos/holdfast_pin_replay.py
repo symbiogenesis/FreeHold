@@ -2100,15 +2100,15 @@ def replay_q25ba(
         *(m for m in focused_modules if m not in _HEAVY_Q25BA_MODULES),
     ]
     sim_path = simulator_build_dir / "c_emulator/sail_riscv_sim"
-    profile_path = root / "model/config/verifiedos.json"
     has_entry_audit = (source / "tools/toolchain/packet_entry_audit.py").is_file()
     has_source_core = (source / "tools/toolchain/packet_source_core.py").is_file()
     has_smt_trial = (source / "tools/toolchain/smt_trial.py").is_file()
 
-    def _run_entry_audit() -> tuple[dict[str, Any], bytes] | None:
+    def _run_entry_audit(local: Mapping[str, str]) -> tuple[dict[str, Any], bytes] | None:
         if not has_entry_audit:
             return None
-        ea_env = dict(env)
+        ea_env = dict(local)
+        profile_path = Path(local["VOS_MODEL"]) / "config/verifiedos.json"
         ea_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "entry-audit")
         # The compiler-backed audit needs HoldFast's component export localization.
         ccomp_args = ["--ccomp", str(compiler)] if _git_is_ancestor(
@@ -2155,7 +2155,6 @@ def replay_q25ba(
         f_pilot = pool.submit(_prepare_pilot)
         f_core = pool.submit(_run_core)
         f_fe = pool.submit(_run_frontend)
-        f_entry_audit = pool.submit(_run_entry_audit)
         f_source_core = pool.submit(_run_source_core)
         f_smt_trial = pool.submit(_run_smt_trial)
         f_rel = pool.submit(_run_release_maint)
@@ -2191,6 +2190,7 @@ def replay_q25ba(
         local_env = dict(env)
         if prepared_pilot is not None:
             local_env["VOS_MODEL"] = str(holdfast_pilot.receipt_model(root, receipt))
+        f_entry_audit = pool.submit(_run_entry_audit, local_env)
 
         def _run_verify() -> tuple[dict[str, Any], bytes]:
             v_env = dict(local_env)
@@ -2547,6 +2547,9 @@ def replay_q25ba(
         ))
     if entry_audit_res is not None:
         ea_doc, ea_raw = entry_audit_res
+        entry_tools = holdfast_readiness._verify_entry_tools(handoff, handoff[f"{project}_tools"], target_revision)
+        if entry_tools is not None:
+            holdfast_readiness.verify_audit_tools(ea_doc, entry_tools, verified, project, handoff["manifest_sha256"])
         _require(
             ea_doc.get("schema") == 1
             and ea_doc.get("item") == "Q25ap"

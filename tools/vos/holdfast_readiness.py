@@ -2164,6 +2164,19 @@ def _checksum_loop(
     return summary
 
 
+def verify_audit_tools(
+    audit: Mapping[str, Any], selected: Mapping[str, Any], verification: Mapping[str, Any],
+    project: str, manifest_sha256: str,
+) -> None:
+    """Require one compiler, simulator and profile identity at staging and offline verification."""
+    sail = _as_dict(audit.get("sail_producers"), "sail_producers")
+    if (set(sail) != {"simulator", "profile"}
+            or {"ccomp": audit.get("ccomp_producer"), **sail} != selected
+            or verification.get(f"{project}_tools") != selected
+            or verification.get("manifest_sha256") != manifest_sha256):
+        raise ReadinessError("Q25ap retained target tools or verification receipt differ from the live handoff")
+
+
 def _verify_readiness_audits(
     q25ba_dir: Path,
     simulator_sha: str,
@@ -2209,11 +2222,7 @@ def _verify_readiness_audits(
             if ea.get("sail_executed") is not True or ea.get("ccomp_used") is not True:
                 raise ReadinessError("Q25ap retained entry audit requires compiler and Sail execution")
             project = holdfast_handoff_census.handoff_project(verified_handoff["revision"])
-            if (set(sail_producers) != {"simulator", "profile"}
-                    or {"ccomp": ea.get("ccomp_producer"), **sail_producers} != entry_tools
-                    or handoff_verify.get(f"{project}_tools") != entry_tools
-                    or handoff_verify.get("manifest_sha256") != verified_handoff["manifest_sha256"]):
-                raise ReadinessError("Q25ap retained target tools or verification receipt differ from the live handoff")
+            verify_audit_tools(ea, entry_tools, handoff_verify, project, verified_handoff["manifest_sha256"])
         elif "ccomp_producer" in ea:
             raise ReadinessError("Q25ap recorded compiler identity lacks a live handoff binding")
         raw_excl = _as_dict(ea.get("raw_entry_exclusion"), "q25ba.packet-entry-audit.raw_entry_exclusion")

@@ -948,6 +948,9 @@ def _packet_entry_target_identities() -> None:
         audit["ccomp_producer"]["sha256"] = tools["profile"]["sha256"]
         _expect_readiness_error("retained target tools", retained, "unrelated retained compiler")
         audit["ccomp_producer"] = tools["ccomp"]
+        audit["sail_producers"]["profile"] = tools["profile"] | {"path": "/other/model/config/verifiedos.json"}
+        _expect_readiness_error("retained target tools", retained, "same profile bytes at an unrelated path")
+        audit["sail_producers"]["profile"] = tools["profile"]
         receipt["manifest_sha256"] = "b" * 64
         _expect_readiness_error("verification receipt", retained, "different verified handoff")
 
