@@ -5,6 +5,7 @@ import gzip
 import json
 from collections.abc import Callable
 from copy import deepcopy
+from dataclasses import replace
 from typing import Any
 
 from tests.harness import Case, ensure
@@ -233,6 +234,21 @@ def _linked() -> None:
             ensure("projection inventory" in str(error), f"unexpected proof failure: {error}")
         else:
             raise AssertionError("accepted altered linked packet proof")
+    linked.sentry = True
+    sources = holdfast_handoff_census.SENTRY_SOURCES
+    proof = linked.proof(sources, core["rocq"]["unit_sha256"], history._review_source(declarations, linked=True))
+    ensure(digest_bytes(history._canonical(proof)) == "3c5c972757ed14482856457b2d0efe6785afdf5b20e4a9be28198bd52db8c9df",
+           "sentry and switch proofs differ from the reviewed history")
+    for name in ("PacketGuardExecution.reject", "PacketSentry.before_metadata", "PacketSentrySwitch.all_cuts",
+                 "ExecutedPacket.callbacks_truncated", "ExecutedPacket.resumed_metadata_full"):
+        altered = deepcopy(proof)
+        altered["theorems"].remove(name)
+        try:
+            history._proof({"rocq": altered}, sources, core, declarations, None, linked)
+        except ValueError as error:
+            ensure("projection inventory" in str(error), f"unexpected sentry proof failure: {error}")
+        else:
+            raise AssertionError(f"accepted a missing sentry theorem {name}")
     changes = [
         lambda c: c.update(observed_peak_frame_bytes=240),
         lambda c: c["guard_data_authority"]["registers"].pop("c4"),
@@ -251,6 +267,52 @@ def _linked() -> None:
             raise AssertionError("accepted altered linked packet authority or peak")
 
 
+def _sentry() -> None:
+    """Use the shared harness words and change the guard even on edges absent from the Sail logs."""
+    report, _, _, _, logs, _ = _fixture()
+    layout = json.loads((find_root() / composition_packet.CALL_LAYOUT_REL).read_bytes(), object_pairs_hook=unique_object)
+    entries = {}
+    for name in history.ALL_CASES:
+        row = report["cases"][name]
+        records = history._records(report, name, row, logs[name], None)
+        call = caller.invocation(records, name, row["symbols"], row["result_address"], layout)
+        entry = history._Entry(call, row["symbols"][composition_packet.RAW_ENTRY_SYMBOL])
+        history._replay(records, call, entry=entry)
+        entries[name] = entry
+    summary = history._guard_replay(entries)
+    ensure(summary == {"calls": 10, "refusals": 315, "peak_steps": 72, "step_bound": 74},
+           f"unexpected sentry coverage {summary}")
+
+    def reject(offset: int, replacement: history._Instruction, reason: str) -> None:
+        # Mutate every copy so the refusal must come from execution.
+        altered = {key: replace(item, guard=item.guard.copy()) for key, item in entries.items()}
+        for entry in altered.values():
+            if offset in entry.guard:
+                entry.guard[offset] = replacement
+        try:
+            history._guard_replay(altered)
+        except ValueError as error:
+            ensure(reason in str(error), f"expected {reason}, got {error}")
+        else:
+            raise AssertionError(f"accepted altered guard instruction at {offset}")
+
+    # The tag branch is never taken by the original callers. Skip it for an untagged argument.
+    reject(4, ("beq", [5, 0, 4]), "lacks a tagged operand")
+    reject(8, ("cgetbase", [5, 10]), "branch, exit or sentries")
+    reject(12, ("bne", [5, 0, 4]), "hidden sentry field")
+    stub = entries["truncated"].call.refusal - entries["truncated"].call.guard
+    reject(stub, ("addiw", [10, 0, 0]), "refusal status")
+    reject(stub, ("lbu", [10, 0, 11]), "non-register transfer")
+    reject(stub + 4, ("cjal", [0, 0]), "step bound")
+    entries["truncated"].guard.pop(stub)
+    try:
+        history._guard_replay(entries)
+    except ValueError as error:
+        ensure("incomplete packet guard instruction coverage" in str(error), f"unexpected refusal: {error}")
+    else:
+        raise AssertionError("accepted missing refusal words")
+
+
 def cases() -> list[Case]:
     return [
         Case("protected history inventory, toolchain, claims and cross-report bindings", _identity),
@@ -259,4 +321,5 @@ def cases() -> list[Case]:
         Case("protected history rehashed spills, payload access, publication and caller readback", _effects),
         Case("protected history rehashed root, arithmetic, capability and control effects", _execution),
         Case("linked packet guard authority, stack, execution and successive reader proofs", _linked),
+        Case("packet sentry and guard refusal edges from the observed caller grants", _sentry),
     ]

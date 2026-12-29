@@ -17,6 +17,7 @@ _TOOLS = Path(__file__).resolve().parents[1]
 if str(_TOOLS) not in sys.path:
     sys.path.insert(0, str(_TOOLS))
 
+from vos import holdfast_frontend, holdfast_handoff_census  # noqa: E402
 from vos.jsonutil import unique_object  # noqa: E402
 from vos.retained_evidence import read_record, record_exists  # noqa: E402
 
@@ -60,6 +61,8 @@ _MIN_SUITE_CASES: Final = 159
 _FIRST_SLICE_CALL_COUNT: Final = 9
 _SHA256_RE: Final = re.compile(r"^[0-9a-f]{64}$")
 _HEX40_RE: Final = re.compile(r"^[0-9a-f]{40}$")
+_DIALECT_TABLE: Final = "tools/generated/dialect-table.json"
+_DIALECT_SHA256: Final = "21f4193822901bfa90a6e95e0946e7326ca107ed910dbdf2a811b77ed3824570"
 _CLASSIFIER_THEOREMS: Final = (
     "validator_exit_matches_classifier", "framing_refusal_preserves_destination",
     "protocol_rejection_zeroes_work_area", "destination_suffix_is_preserved",
@@ -159,6 +162,38 @@ def _require_sha256_str(value: object, label: str) -> str:
         f"{label}: expected 64-hex SHA-256, got {value!r}",
     )
     return cast(str, value)
+
+
+def validate_packet_inputs(handoff: Mapping[str, object], receipt: Mapping[str, object]) -> None:
+    """Rebuild the first-slice source set from the committed handoff, independent of the receipt."""
+    closure = _as_mapping(handoff.get("source_closure"), "packet source closure")
+    inputs = _as_mapping(receipt.get("inputs"), "packet qualification inputs")
+    reviewed = holdfast_handoff_census.SENTRY_SOURCES
+    assembler = {path for path in reviewed if path.startswith("tools/cheriasm/")}
+    _require("tools/toolchain/image.py" not in closure
+             and {path for path in closure if path.startswith("tools/cheriasm/")} == assembler,
+             "packet CheriAsm snapshot differs from reviewed sources")
+    # The producer includes every Python module under the toolchain. The
+    # parser, graded support, two packet proofs and assembler have fixed inputs.
+    expected = {
+        "examples/first_slice.hf", "tools/run.py", "tools/pyproject.toml", "tools/uv.lock", "tools/opam/rocq.lock",
+        *holdfast_frontend.parser_inputs(native=True),
+        "tools/cheriasm-pin.json", *assembler, _DIALECT_TABLE,
+        *(f"tools/rocq/{name}.v" for name in (
+            "graded_pure", "graded_domains", "graded_domain_exprs", "graded_core", "graded_core_source",
+            "packet_source_correspondence", "packet_span_layout",
+        )),
+        *(path for path in closure.keys() | reviewed.keys()
+          if path.startswith("tools/toolchain/") and path.endswith(".py")),
+    }
+    _require(inputs.keys() == expected, "packet qualification input inventory differs")
+    for path in sorted(expected):
+        digest = _require_sha256_str(closure.get(path), f"packet source closure {path}")
+        _require(inputs[path] == digest, f"packet qualification input differs: {path}")
+        if path in reviewed:
+            _require(digest == reviewed[path], f"unreviewed packet qualification input: {path}")
+    _require(inputs[_DIALECT_TABLE] == _DIALECT_SHA256, "packet encoding table differs")
+    _require(receipt.get("source_sha256") == inputs["examples/first_slice.hf"], "packet source digest differs")
 
 
 def _require_false_flags(doc: Mapping[str, object], keys: tuple[str, ...], label: str) -> None:

@@ -12,6 +12,7 @@ from typing import Any, cast
 
 from tests.harness import TOOLS, Case, ensure
 from tests.retained import HOLDFAST_FIXTURES, copy_records
+from vos import holdfast_handoff_census, holdfast_pin, holdfast_q35
 from vos import holdfast_q25ba as q25ba
 
 INDEPENDENT_CASES = True
@@ -35,6 +36,54 @@ def _live_bundle_positive() -> None:
     s2, b2, q2 = q25ba.validate_bundle_dir(LIVE_BUNDLE_DIR)
     ensure(s2 == summary and b2 == bindings and q2 == qualification, "validate_bundle_dir mismatch")
     ensure(q25ba.main(["--bundle", str(LIVE_BUNDLE_DIR)]) == 0, "CLI main failed on live bundle")
+
+
+def _packet_inputs() -> None:
+    evidence = REPO_ROOT / holdfast_pin.EVIDENCE_REL
+    entry = holdfast_pin.load_pin(REPO_ROOT)["replays"]["q25ba"]
+    bundle = holdfast_q35._Bundle(evidence, entry["path"], entry["sha256"])
+    comparison = bundle.document("comparison.json")
+    if comparison.get("replay_mode") == "reused":
+        entry = comparison["reused_from"]
+        bundle = holdfast_q35._Bundle(evidence, entry["path"], entry["sha256"])
+    handoff = bundle.document("verifiedos-handoff.json.gz")
+    receipt = bundle.document("qualification.json.gz")
+    closure = handoff["source_closure"]
+    inputs = receipt["inputs"]
+    if handoff["git_revision"] == holdfast_handoff_census.PACKET_EXECUTION_REVISION:
+        # The replay tests run before publication. Exercise the new assembler
+        # contract on the previous fixture until the new receipt is available.
+        closure.pop("tools/toolchain/image.py")
+        inputs.pop("tools/toolchain/image.py")
+        closure.update(holdfast_handoff_census.SENTRY_SOURCES)
+        inputs.update({path: digest for path, digest in closure.items()
+                       if path in inputs or path.startswith("tools/cheriasm")
+                       or (path.startswith("tools/toolchain/") and path.endswith(".py"))})
+    check = q25ba.validate_packet_inputs
+    check(handoff, receipt)
+    for path in ("tools/cheriasm/asm.py", "tools/cheriasm-pin.json", "tools/generated/dialect-table.json",
+                 "tools/rocq/graded_core.v", "tools/toolchain/parser/ast.ml", "tools/toolchain/cli/worktree.py",
+                 "tools/opam/rocq.lock", "tools/rocq/packet_span_layout.v"):
+        changed = inputs.copy()
+        changed.pop(path)
+        _refuse(lambda i=changed: check(handoff, {**receipt, "inputs": i}), "input inventory")
+        changed[path] = "0" * 64
+        _refuse(lambda i=changed: check(handoff, {**receipt, "inputs": i}), f"input differs: {path}")
+    extra = {"tools/cheriasm/other.py": "0" * 64}
+    unexpected = {**receipt, "inputs": {**inputs, **extra}}
+    _refuse(lambda: check(handoff, unexpected), "input inventory")
+    _refuse(lambda: check({"source_closure": {**closure, **extra}}, unexpected), "CheriAsm snapshot")
+    for path, value, reason in (("tools/cheriasm/image.py", "0" * 64, "unreviewed"),
+                                ("tools/toolchain/image.py", inputs["tools/cheriasm/image.py"], "CheriAsm snapshot"),
+                                ("tools/cheriasm-pin.json", "0" * 64, "unreviewed"),
+                                ("tools/generated/dialect-table.json", "0" * 64, "encoding table"),
+                                ("tools/toolchain/first_slice.py", "0" * 64, "unreviewed"),
+                                ("tools/toolchain/cli/worktree.py", False, "expected 64-hex")):
+        substitute = {path: value}
+        altered = {**handoff, "source_closure": {**closure, **substitute}}
+        stale = {**receipt, "inputs": {**inputs, **substitute}}
+        _refuse(lambda h=altered, q=stale: check(h, q), reason)
+    _refuse(lambda: check(handoff, {**receipt, "source_sha256": "0" * 64}), "packet source digest")
 
 
 def _non_acceptance_flag_refusals() -> None:
@@ -410,6 +459,7 @@ def _classifier_frame_extension() -> None:
 def cases() -> list[Case]:
     return [
         Case("holdfast-q25ba-live-bundle-passes", _live_bundle_positive),
+        Case("holdfast-q25ba-packet-source-inventory-and-assembler", _packet_inputs),
         Case("holdfast-q25ba-refuses-non-acceptance-flags", _non_acceptance_flag_refusals),
         Case("holdfast-q25ba-refuses-missing-deployed-evidence", _bindings_and_missing_evidence_refusals),
         Case("holdfast-q25ba-refuses-current-deployed-claim-drift", _current_deployed_claim_refusals),

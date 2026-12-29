@@ -3,7 +3,8 @@
 
 import json
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final
 
 from vos import (
@@ -36,6 +37,7 @@ _SCOPE: Final = "compiled-development-protected-packet-histories"
 _OUTCOMES: Final = ("Accepted", "FramingShort", "BadMagicOrFlags", "LengthOutOfBounds", "ChecksumRejected")
 _RESUME: Final = "__holdfast_packet_caller_resume"
 _LIMIT: Final = 2000
+_DISPATCH_BOUND: Final = 74
 _LOCAL: Final = [
     "ComputePacketChecksum", "CopyPacketToDst", packet.BODY_ENTRY_SYMBOL, packet.RAW_ENTRY_SYMBOL,
     "holdfast_span_copy_prefix", "holdfast_span_disjoint", "holdfast_span_fill", "holdfast_span_invalidate",
@@ -207,8 +209,14 @@ class _Execution:
         return [caller._write(reg, value & _MASK, tagged=bool(tag))]
 
     def _capability(self, op: str, reg: int, src: int, arg: int) -> list[str]:
+        if op == "cgettag":
+            return self._set(reg, 0, self.registers[src][0])
         bits = self._tagged(src)
         meta, cursor = divmod(bits, caller._ADDRESS_LIMIT)
+        if bits - cursor in {caller._DEVELOPMENT_PCC | caller._FORWARD, caller._DEVELOPMENT_PCC | caller._BACKWARD}:
+            if op != "cgetsealed":
+                raise ValueError("packet guard inspected a hidden sentry field")
+            return self._set(reg, 0, 1)
         if op == "csealentry":
             if meta * caller._ADDRESS_LIMIT != caller._DEVELOPMENT_PCC:
                 raise ValueError("unexpected packet sentry authority")
@@ -223,7 +231,7 @@ class _Execution:
         rights = bits >> 59
         if op.startswith("cget"):
             getters = {"cgetbase": lo, "cgetlen": hi - lo, "cgetaddr": cursor,
-                       "cgettag": 1, "cgetsealed": 0, "cgetperm": {1: 2, 2: 6}[rights]}
+                       "cgetsealed": 0, "cgetperm": {1: 2, 2: 6}[rights]}
             return self._set(reg, 0, getters[op])
         if op == "csetbounds":
             length = self._number(arg)
@@ -326,7 +334,138 @@ def _authority(machine: _Execution, call: caller.Invocation) -> dict[str, Any]:
     }
 
 
-def _replay(records: list[str], call: caller.Invocation | None) -> tuple[dict[str, int], dict[str, Any]]:
+type _Instruction = tuple[str, list[int]]
+
+
+@dataclass
+class _Entry:
+    """Capture the decoded call site and guard while checking the original Sail trace."""
+
+    call: caller.Invocation
+    raw: int
+    registers: memory.Registers = field(default_factory=dict)
+    bounds: dict[int, tuple[int, int]] = field(default_factory=dict)
+    site: dict[int, _Instruction] = field(default_factory=dict)
+    guard: dict[int, _Instruction] = field(default_factory=dict)
+
+    def record(self, machine: _Execution, op: str, args: list[int]) -> None:
+        pc = machine.pc
+        if self.call.resume - 16 <= pc < self.call.resume:
+            if pc == self.call.resume - 16:
+                self.registers = machine.registers.copy()
+                self.bounds = machine.bounds.copy()
+            self.site[pc] = op, args
+        elif self.call.guard <= pc < self.call.refusal + 8:
+            self.guard[pc - self.call.guard] = op, args
+
+    def start(self) -> _Execution:
+        # No backing bytes are supplied. Both routes must finish without a transfer.
+        machine = _Execution()
+        machine.pc = self.call.resume - 16
+        machine.registers = self.registers.copy()
+        machine.bounds = self.bounds.copy()
+        return machine
+
+    def refusals(self) -> Iterator[tuple[int, str, _Execution]]:
+        """Keep every other argument and alter one property of the selected grant."""
+        for index, (role, reg, size, rights) in enumerate(packet._GUARD_SPECS):
+            base = self.call.bases[role]
+            bits = self.registers[reg][1]
+            for reason, tag, value in (
+                ("tag", 0, bits),
+                ("sealed", 1, caller._DEVELOPMENT_PCC | caller._FORWARD | self.call.guard),
+                ("sealed", 1, caller._DEVELOPMENT_PCC | caller._BACKWARD | self.call.resume),
+                ("cursor", 1, bits + 1),
+            ):
+                machine = self.start()
+                machine.registers[reg] = tag, value
+                yield reg, reason, machine
+            permissions, wrong_permissions = {2: (1, 2), 6: (2, 1)}[rights]
+            changes = [
+                ("alignment", base + 2, size, permissions),
+                ("length", base, size - 8, permissions),
+                ("length", base, size + 8, permissions),
+                ("permissions", base, size, wrong_permissions),
+            ]
+            if index:
+                changes.append(("order", base - 8, size, permissions))
+            for reason, start, length, mask in changes:
+                machine = self.start()
+                value = caller._data_capability(start, length, mask)
+                machine.registers[reg] = 1, value
+                extent = start, start + length
+                if machine.bounds.setdefault(value // caller._ADDRESS_LIMIT, extent) != extent:
+                    raise ValueError("ambiguous packet probe bounds")
+                yield reg, reason, machine
+
+    def route(self, machine: _Execution, guard: Mapping[int, _Instruction], reject_at: int | None) -> int:
+        """Check the first outgoing PC, exact refusal edge and both sentries."""
+        call = self.call
+        branch = None
+        for count in range(1, _DISPATCH_BOUND + 1):
+            pc = machine.pc
+            op, args = self.site[pc] if pc in self.site else guard[pc - call.guard]
+            if op in _WIDTH or op == "cspecialrw":
+                raise ValueError("packet sentry or guard attempted a non-register transfer")
+            machine.step(op, args)
+            if machine.pc == call.refusal:
+                branch = pc - call.guard
+            if machine.pc in (self.raw, call.resume):
+                break
+        else:
+            raise ValueError("packet guard exceeded the sentry step bound")
+        regs = machine.registers
+        if (branch != reject_at or machine.pc != (self.raw if reject_at is None else call.resume)
+                or regs[1] != (1, caller._DEVELOPMENT_PCC | caller._BACKWARD | call.resume)
+                or regs[14] != (1, caller._DEVELOPMENT_PCC | caller._FORWARD | call.guard)
+                or regs[2] != self.registers[2]):
+            raise ValueError("packet guard branch, exit or sentries differ")
+        if reject_at is None:
+            if any(regs[reg] != self.registers[reg] for _, reg, _, _ in packet._GUARD_SPECS):
+                raise ValueError("packet guard changed the raw arguments")
+        elif regs[10] != (0, 1):
+            raise ValueError("packet guard refusal status differs")
+        return count
+
+
+def _guard_replay(entries: Mapping[str, _Entry]) -> dict[str, int]:
+    """Join the observed relative guard words across images, including the refusal stub."""
+    if tuple(entries) != ALL_CASES:
+        raise ValueError("incomplete packet sentry population")
+    guard: dict[int, _Instruction] = {}
+    for entry in entries.values():
+        for offset, instruction in entry.guard.items():
+            if guard.setdefault(offset, instruction) != instruction:
+                raise ValueError("packet guard instructions differ across images")
+    # Pair each IDL check with its observed conditional branch in program order.
+    # The first object has no predecessor whose end might exceed its base.
+    checks = ["tag", "sealed", "cursor", "alignment", "length", "permissions"]
+    fields = [(reg, key) for i, (_, reg, _, _) in enumerate(packet._GUARD_SPECS)
+              for key in (checks if i == 0 else [*checks, "order"])]
+    branches = [pc for pc, (op, _) in sorted(guard.items()) if op in ("beq", "bne", "bltu")]
+    offsets = dict(zip(fields, branches, strict=True))
+    peak = refusals = 0
+    for name, entry in entries.items():
+        if sorted(guard) != list(range(0, entry.call.refusal + 8 - entry.call.guard, 4)):
+            raise ValueError("incomplete packet guard instruction coverage")
+        truncated = name == "truncated"
+        bound = offsets[13, "length"] if truncated else None
+        peak = max(peak, entry.route(entry.start(), guard, bound))
+        if truncated:
+            continue
+        covered = set()
+        for reg, reason, machine in entry.refusals():
+            branch = offsets[reg, reason]
+            peak = max(peak, entry.route(machine, guard, branch))
+            covered.add(branch)
+            refusals += 1
+        if covered != set(branches):
+            raise ValueError("untested packet guard refusal edge")
+    return {"calls": len(entries), "refusals": refusals, "peak_steps": peak, "step_bound": _DISPATCH_BOUND}
+
+
+def _replay(records: list[str], call: caller.Invocation | None, *,
+            entry: _Entry | None = None) -> tuple[dict[str, int], dict[str, Any]]:
     """Decode the FreeHold dialect afresh and compare each successor and complete effect list."""
     names = {row: name for name, row in dialect.TABLE.items()}
     rows = packet._scalar_profile_rows_by_opcode()
@@ -343,6 +482,8 @@ def _replay(records: list[str], call: caller.Invocation | None) -> tuple[dict[st
         row, = (row for row in rows[word & 127] if packet._row_matches_word(word, row))
         op = names[row]
         args = [packet._decode_slot(word, slot) for slot in row.slots]
+        if entry is not None:
+            entry.record(machine, op, args)
         if machine.pc != int(pc, 16) or machine.step(op, args) != effects:
             raise ValueError(f"packet replay PC or effects differ for {op} at {pc}")
         counts[op] += 1
@@ -560,7 +701,8 @@ def _readback(steps: list[caller._Step], error: int, result: int, *, truncated: 
 
 def _case(name: str, report: Record, call: Record, protected: Record, logs: Mapping[str, bytes],
           layout: dict[str, Any], component: bytes, directory: Path | None,
-          accesses: list[memory.Access], linked: execution.Linked | None) -> tuple[str, int, int]:
+          accesses: list[memory.Access], linked: execution.Linked | None, *,
+          entries: dict[str, _Entry] | None = None) -> tuple[str, int, int]:
     case = report["cases"][name]
     executable = _image(directory, name, case, component) if directory is not None else None
     records = _records(report, name, case, logs[name], executable)
@@ -569,8 +711,11 @@ def _case(name: str, report: Record, call: Record, protected: Record, logs: Mapp
     grants: list[str] = []
     events, peak = _body(invocation, call, accesses, truncated=truncated,
                          grants=grants if linked is not None else None)
-    counts, authority = _replay(records, invocation if linked is not None else None)
     raw = case["symbols"][packet.RAW_ENTRY_SYMBOL]
+    entry = None
+    if entries is not None:
+        entry = entries[name] = _Entry(invocation, raw)
+    counts, authority = _replay(records, invocation if linked is not None else None, entry=entry)
     words = (raw - asm.TEXT_BASE) // 4 + 12
     observation = {
         "guard_pc": invocation.guard, "resume_pc": invocation.resume,
@@ -613,7 +758,12 @@ def _identity(report: Record, handoff: Record, protected: Record, receipt: Recor
     ]), "report fields")
     closure = handoff["source_closure"]
     linked = holdfast_handoff_census.requires_packet_execution(handoff["git_revision"])
-    sources = holdfast_handoff_census.PACKET_EXECUTION_SOURCES if linked else holdfast_handoff_census.PACKET_INSTANCE_SOURCES
+    if holdfast_handoff_census.requires_packet_sentry(handoff["git_revision"]):
+        sources = holdfast_handoff_census.SENTRY_SOURCES
+    elif linked:
+        sources = holdfast_handoff_census.PACKET_EXECUTION_SOURCES
+    else:
+        sources = holdfast_handoff_census.PACKET_INSTANCE_SOURCES
     for path, digest in sources.items():
         if path.startswith(("tools/rocq/packet_", "tools/toolchain/packet_")):
             _match(closure[path], digest, path)
@@ -674,25 +824,31 @@ def verify(report: Record, handoff: Record, protected: Record, receipt: Record, 
         accesses = holdfast_native_execution.expected_packet_memory(calls)
         subjects = []
         declarations = []
-        linked = (execution.Linked(directory, calls)
+        sentry = holdfast_handoff_census.requires_packet_sentry(handoff["git_revision"])
+        entries: dict[str, _Entry] | None = {} if sentry else None
+        linked = (execution.Linked(directory, calls, sentry=sentry)
                   if holdfast_handoff_census.requires_packet_execution(handoff["git_revision"]) else None)
         retired = peak = 0
         for name in ALL_CASES:
             case = report["cases"][name]
             scenario = scenarios["short" if name == "truncated" else name]
             review, count, depth = _case(name, report, scenario, protected, logs, layout, component, directory,
-                                         accesses.get(name, []), linked)
+                                         accesses.get(name, []), linked, entries=entries)
             declarations.append(review)
             retired += count
             peak = max(peak, depth)
             subjects.append([name, case["assembly_sha256"], case["elf_sha256"], case["process"]["stdout_sha256"]])
         theorems = _proof(report, handoff["source_closure"], core, declarations, directory, linked)
         _match(digest_bytes(_canonical(sorted(subjects))), _SUBJECTS, "assembly, ELF or simulator bytes")
-        result = {"cases": len(declarations), "theorems": theorems, "retired": retired, "peak_stack_bytes": peak,
-                  "rx_sha256": _COMPONENT, "axioms": [], "deployed_claims_closed": False}
+        result: dict[str, Any] = {
+            "cases": len(declarations), "theorems": theorems, "retired": retired, "peak_stack_bytes": peak,
+            "rx_sha256": _COMPONENT, "axioms": [], "deployed_claims_closed": False,
+        }
         if linked is not None:
             result.update(frame_bound_bytes=execution.FRAME_BOUND, observed_peak_frame_bytes=peak + execution.CALLER_BYTES,
                           indirect_accesses=sum(linked.indirect.values()))
+        if entries is not None:
+            result["guard_replay"] = _guard_replay(entries)
     except (AttributeError, KeyError, IndexError, TypeError, OverflowError, dialect.AsmError) as error:
         raise ValueError(f"invalid protected packet history: {error}") from error
     return result
