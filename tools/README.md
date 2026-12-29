@@ -141,6 +141,7 @@ operations with independent handler fixtures and compare help with usage output.
 | --- | --- | --- |
 | `gate` | host | Runs the host gates below in parallel. `--check` is read-only; `--fix` repairs derived artifacts before a fresh validation wave; `--tests` adds behavioral tests. `--shard INDEX/TOTAL` runs one partition of the selftest cases and (with `--tests`) behavioral tests; `--unpartitioned` runs the ordinary checker, typecheck, Markdown lint and `selftest --repair-only`. `--fix` is incompatible with `--shard` and `--unpartitioned`. `--summary PATH` writes per-member verdicts and exit codes as JSON, failing if the summary cannot be written. A bare `run.py` selects this command. |
 | `check` | host | Checks derived facts against their owning artifacts; `--fix` updates deterministic arithmetic and generated views. Also invokable directly as [check.py](check.py), the path cited by the register and derived views. |
+| `licensing` | host | Checks SPDX opening marks and explains the [tracked-file rulings](#licensing-checks) with the pinned MarkGuard package. |
 | `floor-div` | host | [Constant signed floor-division reference](../docs/implementation/contracts/constant-floor-division.md): plans a known divisor at width 8, 16, 32 or 64, evaluates checked inputs and emits experimental straight-line RV64 arithmetic. Host oracle checks supply no compiler admission or measured target saving. |
 | `selftest` | host | Runs mutation testing over the checker, seeding each registered rule with a defect it must report and failing on any surviving or unseeded case. |
 | `typecheck` | host | Runs the pinned `ty` (for both `linux` and `win32` targets) and `ruff` checks over all indexed Python sources under `tools/`. |
@@ -1301,6 +1302,54 @@ python tools/run.py composer bind-sources
 python tools/run.py composer project tools/composer/m8a-composition.json --output tools/composer/generated
 python tools/run.py test --only test_holdfast_q35
 ```
+
+## Licensing checks
+
+`python tools/run.py check` runs [K-52 and K-53](vos/checks/marks.py) using
+the [tracked MarkGuard snapshot](markguard/) and [FreeHold policy](../licensing.toml).
+To check only file marks, trace a ruling or list the indexed files, run
+
+```console
+python tools/run.py licensing check
+python tools/run.py licensing explain proofs/campaigns/mlkem_driver.ml.in
+python tools/run.py licensing inventory --json
+```
+
+The [license map](../COPYRIGHT.md#the-map) takes precedence over any inference
+from an extension. In `marks` mode, the inventory identifies files by comment
+syntax or exemption. It preserves the curated model and retained evidence as
+separate groups for provenance review. Gitlinks point to separate projects.
+A clean result establishes the [file marking rules](../COPYRIGHT.md#marking-a-new-file).
+It cannot establish REUSE compliance or assign copyright to upstream material.
+
+For a separate REUSE audit, install `reuse[charset-normalizer]==6.3.0` in
+an isolated environment and put its `reuse` executable on `PATH`. Run
+`python tools/run.py licensing audit --json`. This invokes the
+[FSFE reference tool](../THIRD-PARTY.md#optional-reuse-audit) on the whole checkout.
+It includes material outside the opening checks. Review missing copyright,
+license texts and declarations against the original sources before making
+assignments. This diagnostic is separate from the offline host gate.
+
+### Updating MarkGuard
+
+Make shared changes in MarkGuard and review the selected commit, license and
+notice under the [incorporation rules](../AGENTS.md#before-incorporating-an-upstream).
+From a FreeHold worktree use a trusted local MarkGuard checkout and the full
+reviewed commit ID.
+
+```console
+python <MarkGuard>/scripts/sync.py tools --revision <commit>
+python <MarkGuard>/scripts/sync.py tools --revision <commit> --check
+python tools/run.py test --only test_marks
+python tools/run.py selftest --rule K-52
+python tools/run.py selftest --rule K-53
+```
+
+Review and commit the package and [pin](markguard-pin.json) together.
+The offline checks compare the package inventory and hashes with the pin
+and Git index. The exporter's `--check` compares the files with committed
+Git blobs. Update [attribution](../THIRD-PARTY.md#vendored-and-redistributed-here)
+if the upstream notice changes.
 
 ## Updating GitFanout
 

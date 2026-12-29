@@ -375,15 +375,15 @@
     {
       "id": "K-52",
       "group": "marks",
-      "meaning": "every file whose kind can carry a comment opens with the SPDX identifier `COPYRIGHT.md` states, spelled in that kind's own comment syntax",
-      "ground": "The fenced declaration in [COPYRIGHT.md](../COPYRIGHT.md#marking-a-new-file) supplies the identifier.",
+      "meaning": "every markable file carries the declared SPDX identifier in its own comment syntax within five lines, without conflicting SPDX license declarations",
+      "ground": "The fenced declaration in [COPYRIGHT.md](../COPYRIGHT.md#marking-a-new-file) supplies the identifier. K-47 requires markable files.",
       "reach": "total"
     },
     {
       "id": "K-53",
       "group": "marks",
       "meaning": "every tracked file kind is either given a comment syntax or refused by name, and every ruling covers a file that exists",
-      "ground": "The [file-kind rules](vos/checks/marks.py) bind comment syntax and exemptions to tracked file kinds.",
+      "ground": "The [file-kind rules](../licensing.toml) bind syntax and exemptions to tracked files. The [checker](vos/checks/marks.py) rejects missing inputs and a damaged or incomplete [MarkGuard snapshot](markguard-pin.json).",
       "reach": "total"
     },
     {

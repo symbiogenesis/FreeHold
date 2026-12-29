@@ -35,6 +35,8 @@ COMMANDS: tuple[Command, ...] = (
             "run host checks in parallel and report a combined verdict"),
     Command("check", "check",
             "verify derived facts against their sources and optionally repair them"),
+    Command("licensing", "vos.cli.licensing",
+            "check SPDX marks and explain tracked-file licensing rules"),
     Command("selftest", "vos.cli.selftest",
             "verify that each checker rule detects its seeded defects"),
     Command("typecheck", "vos.cli.typecheck",

@@ -59,9 +59,15 @@ Every original file whose kind can carry a comment opens with an SPDX line, in t
 # SPDX-License-Identifier: Apache-2.0
 ```
 
-[The mark checker](tools/vos/checks/marks.py) reads the identifier from this
-block and checks each opening mark in its file kind's comment syntax. Every
-tracked file kind needs an explicit marking rule or exemption.
+[The mark checker](tools/vos/checks/marks.py) requires exactly one fenced
+declaration here. The identifier must agree with the [MarkGuard policy](licensing.toml).
+K-52 requires the correct comment within the first five lines of each markable
+file and rejects conflicting SPDX license declarations. K-53 rejects unknown
+file kinds and unused rulings. Neither rule writes license marks.
+
+FreeHold uses MarkGuard's `marks` mode. The [map above](#the-map) and
+[third-party record](THIRD-PARTY.md) govern each file's terms. The check makes
+no repository-wide REUSE compliance claim. [Commands and scope](tools/README.md#licensing-checks)
 
 These kinds carry no mark:
 
@@ -73,7 +79,10 @@ These kinds carry no mark:
 | `.patch` | A diff's bytes are its meaning, and a prepended line breaks the hunks it names. |
 | `.gitattributes`, `.gitignore`, `.gitmodules` | Git's own configuration rather than authored content. |
 
-Files under `model/` keep whatever header they arrived with, and a new file authored there takes the upstream BSD-2-Clause header its neighbours carry.
+Files under `model/` keep their existing headers. A new file authored there
+takes the upstream BSD-2-Clause header its neighbours carry. Retained evidence
+under `docs/implementation/retained-evidence/` preserves the exact cited bytes.
+The opening check excludes both trees. Git submodules are separate projects.
 
 ## Terms this tree does not carry
 

@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# FreeHold checks opening comments. The complete licensing map lives in COPYRIGHT.md.
+version = 1
+mode = "marks"
+default = "Apache-2.0"
+declaration = "COPYRIGHT.md"
+depth = 5
+
+[syntax]
+".c" = ["// {}"]
+".cmake" = ["# {}"]
+".cpp" = ["// {}"]
+".editorconfig" = ["# {}"]
+".h" = ["// {}"]
+".hf" = ["// {}"]
+".lus" = ["-- {}"]
+".mjs" = ["// {}"]
+".mk" = ["# {}"]
+".ml" = ["(* {} *)"]
+".ml.in" = ["(* {} *)"]
+".py" = ["# {}"]
+".rs" = ["// {}"]
+".s" = ["# {}"]
+".sail" = ["// {}"]
+".sail_project" = ["// {}"]
+".sh" = ["# {}"]
+".sv" = ["// {}"]
+".toml" = ["# {}"]
+".txt" = ["# {}"]
+".v" = ["(* {} *)"]
+".v.in" = ["(* {} *)"]
+".vlt" = ["// {}"]
+".yml" = ["# {}"]
+".ys" = ["# {}"]
+"Dockerfile" = ["# {}"]
+
+[exempt]
+".gitattributes" = "Git metadata"
+".gitignore" = "Git metadata"
+".gitmodules" = "Git metadata"
+".json" = "JSON admits no comments"
+".json.archive.gz" = "Lossless archives preserve the original JSON bytes"
+".lock" = "Resolver-generated dependency metadata"
+".md" = "COPYRIGHT.md governs prose and upstream license texts by path"
+".patch" = "Unified diffs preserve upstream context and hunk bytes"
+
+[trees]
+"model/" = "The curated Sail model and vendored dependencies retain their own terms"
+"docs/implementation/retained-evidence/" = "Citations bind retained records to their exact bytes"
