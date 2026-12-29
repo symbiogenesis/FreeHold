@@ -89,6 +89,7 @@ def _alu(word: tal_copy_decode.Word, registers: list[_Word]) -> int | Byte:
 class Run:
     path: list[int] = field(default_factory=list)
     effects: list[Effect] = field(default_factory=list)
+    fences: list[tuple[int, int, int]] = field(default_factory=list)
     peak: int = 0
     spills: int = 0
     reloads: int = 0
@@ -208,6 +209,9 @@ class Machine:
             cells[address] = width, value
         return result
 
+    def _parameters(self, name: str) -> dict[int, str]:
+        return activation._CALLS[name]
+
     def call(self, name: str, entry: int, scalars: dict[int, int], steps: int, peak: int) -> Run:
         """Start a fresh stack for each protected entry. Preserve only shared data."""
         stack: _Cells = {}
@@ -219,7 +223,7 @@ class Machine:
             if reg not in range(10, 18) or type(n) is not int or not 0 <= n <= _MASK:
                 raise ValueError("invalid copy scalar argument")
             registers[reg] = n
-        for reg, role in activation._CALLS[name].items():
+        for reg, role in self._parameters(name).items():
             registers[reg] = _Address(role, 0)
         pc, run = entry, Run()
         while links:
@@ -257,7 +261,9 @@ class Machine:
                 x, y = (_public(registers[r], "branch") for r in args[:2])
                 if {"beq": x == y, "bne": x != y, "bltu": x < y, "bgeu": x >= y}[op]:
                     pc = args[2]
-            elif op != "fence":
+            elif op == "fence":
+                run.fences.append((len(run.effects), args[0], args[1]))
+            else:
                 value = _alu(word, registers)
             if word.dest == 2:
                 old = registers[2]
@@ -282,6 +288,21 @@ def data_grants(slots: dict[str, dict[str, int]]) -> copy_authority.Grants:
                 role in args.values() for args in activation._CALLS.values())}
 
 
+def _ordering(name: str, run: Run, ring: int) -> None:
+    """Count external effects on each side of every successful adapter fence."""
+    n = len(run.effects)
+    positions = {_INIT: (0, 3), _SUBMIT: (0, 2, n - 4, n - 3, n - 1), _TAKE: (0, 2, n - 1, n)}
+    if run.fences != [(index, 3, 3) for index in positions[name]]:
+        raise ValueError("missing or misplaced copy ordering fence")
+    if name != _INIT and [row[:3] for row in run.effects[:2]] != [("R", ring, 1), ("R", ring + 1, 1)]:
+        raise ValueError("expected fenced copy cursor snapshot")
+    if name == _SUBMIT and [row[:3] for row in run.effects[-4:-1]] != [
+            ("W", ring, 1), ("R", ring + 4, 4), ("W", ring + 4, 4)]:
+        raise ValueError("expected fenced publication and signal exchange")
+    if name == _TAKE and run.effects[-1][:3] != ("W", ring + 1, 1):
+        raise ValueError("expected fenced consumption")
+
+
 def normal(machine: Machine, entries: dict[str, int], bounds: dict[str, dict[str, int]],
            config: copy_service.Config) -> dict[str, Run]:
     """Specialize the one unconstrained byte only when comparing with the public oracle."""
@@ -304,6 +325,7 @@ def normal(machine: Machine, entries: dict[str, int], bounds: dict[str, dict[str
                 observed.append((kind, address, width, 123 if isinstance(value, Byte) else value))
         if run.result != 1 or observed != expected[name]:
             raise ValueError(f"unexpected public effects or refusal for {name}")
+        _ordering(name, run, ring)
         runs[name] = run
     if machine.cells.get(grants["destination"].base) != (1, Byte(0)):
         raise ValueError("symbolic copy did not reach its destination")
@@ -336,6 +358,7 @@ def installed(record: dict[str, Any], config: copy_service.Config,
                 or observed["public_effects"] != [list(row) for row in expected[name]]):
             raise ValueError(f"symbolic replay disagrees with recorded {name}")
         results[name] = {"instructions": len(run.path), "stack_bytes": run.peak,
+                         "ordering_fences": len(run.fences),
                          "capability_loads": run.reloads, "capability_stores": run.spills,
                          "external_reads": sum(kind == "R" for kind, *_ in run.effects),
                          "external_writes": sum(kind == "W" for kind, *_ in run.effects),

@@ -319,12 +319,19 @@ overlapping cell. The adapter checks the grant, alignment, access direction
 and ring field on every external effect.
 
 `payload_flow` gives the path digest, instruction count, stack peak,
-capability traffic and external access counts for each call. For the
+capability traffic, ordering fences and external access counts for each call.
+Each fence must order the expected groups of external effects with the
+declared predecessor and successor masks. For the
 recorded public arguments the delivered byte must be the original symbol.
 The interpreter substitutes the recorded value only when comparing with
 captured effects. The [standalone controls](../tests/test_tal_copy_flow.py)
 compare both translated instruction paths and external traffic with Sail.
 They also run separate generated inputs across wrap, full and duplicate
 submissions and the declared payload limits. Larger payloads use synthetic
-grants. Those cases have no target verdict. Neither this serial replay nor
+grants. The [adapter controls](../tests/test_tal_copy_adapters.py) supply
+separate request arrays with tagged sources and distinct result and signal
+cells. They check delivery after mixed refusals, arm and recheck on empty
+and occupied rings, and ordered device accesses across the identity space.
+Only the test adapter permits tagged request loads outside the stack.
+These synthetic cases have no target verdict. Neither this serial replay nor
 the static cost bound establishes all-path safety or constant time.
