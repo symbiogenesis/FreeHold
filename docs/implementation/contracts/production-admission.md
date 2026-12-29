@@ -337,8 +337,17 @@ captured outcomes during detached replay. Under coherent substitutions reject
 an unauthorized access, an invalid reload, payload-dependent control or
 addressing, lost or misdirected delivery and an exhausted budget. Exercise
 the last slot, cursor wrap, a full ring and a duplicate live request on the
-compiled body with separate generated inputs. Keep these additional cases
-distinct from the installed client. Other argument histories, interrupts,
+compiled body with separate generated inputs. Check the decoded ordering
+fences around the header, publication and signal exchange against the
+[atomic adapter](../../../components/copy-service/src/atomic_target.s).
+Use the remaining public entries at both placements with synthetic grants.
+Check partial through full batches, mixed refusal and success, the next
+oversize count, arming with and without pending work, and the exact
+ordered device accesses of the
+[notification adapter](../../../components/copy-service/src/notification_target.s).
+Refuse a weakened fence, a misdirected request load or result and a
+wrong notification word. Keep these additional cases distinct from
+the installed client. Other argument histories, interrupts,
 concurrency, full architectural correspondence and production admission
 retain their existing owners.
 
