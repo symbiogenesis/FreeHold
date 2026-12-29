@@ -177,6 +177,47 @@ buffers, registers, spills and caller frames retain their
 [erasure obligations](../../docs/spec.md#r-05-126d).
 [Typed crypto slot erasure on source-bound Sail](../../docs/implementation/retained-evidence/m53d-typed-crypto-erase-20261224/manifest.json), SHA256 `4eeef1bab4731dfadcfd7df015dc7599f9a6b0a9ccec872de3f2400f2a7e54ff`.
 
+### Independent base-image reads
+
+The [contained extent adapter](src/storage_base_extent.c) opens an
+authenticated typed extent into a bounded, pointer-free reply. The
+[integrity reader](src/storage_integrity.c) treats the reply as untrusted
+when deciding whether to return a base object. Its [caller](include/vos_storage_integrity.h)
+supplies the boot root, requested address and walk bound separately from
+the replies and the untrusted path witness. The reader has no store,
+transaction, key or counter argument.
+
+For each object, the reader copies the declared span into a private buffer,
+checks its SHA-256 address and decodes the exact `VOSTXOB1` record there.
+It follows a witness step only when that hash occurs in the authenticated
+parent's ordered child list. The final address must match the request.
+Refusal leaves both the caller's length and the entire output unchanged.
+This follows the [runtime path contract](../../docs/implementation/contracts/object-transactor.md#path-local-runtime-reader).
+The reader cannot establish the availability of an unrelated subtree.
+
+The [native exercise](host/storage_integrity.c) selects the higher of two
+signed roots with the [bounded transactor](../transactor/README.md#components-and-invariants).
+It publishes and reopens typed extents separately on the system and user
+volumes. Each run checks slot and domain substitutions, reads the selected
+descendant and refuses an authenticated object from the older image.
+It also changes an authenticated parent after delivery to route to that
+object. Generated paths vary depth and sibling count independently and
+compare returned bytes with the transactor's path reader.
+Run `python3 tools/run.py test --only test_storage_integrity` in Linux or
+WSL for the [compiler and mutation controls](../../tools/tests/test_storage_integrity.py).
+Clang compiles the full native path at `-O2`. The GCC sanitizer build
+keeps calls in the [publisher](src/storage_publish.c) with `-fno-inline`
+because inlining the checked frame loop produces a zero-size destination
+diagnostic. The reader and the other units keep the standard sanitizer flags.
+
+The native calls assume stable, disjoint inputs for the duration of the
+handoff. Both volumes exercise the same contained code with fixture keys
+and a caller-held root. The runs grant no production slot authority. The
+[installed role split](../../docs/implementation/contracts/production-admission.md#storage-role-decision-still-owed)
+still needs an authenticated boot binding, isolated code and data grants,
+protected crypto calls and checks that every runtime read passes through
+the verifier. The existing development roster remains unchanged.
+
 ### Storage calls to the crypto core
 
 [The storage-facing declarations](include/vos_crypto_client.h) make the
