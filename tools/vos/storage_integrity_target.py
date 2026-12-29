@@ -6,6 +6,8 @@ import json
 import struct
 import subprocess
 import tempfile
+from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -92,7 +94,7 @@ def _controller(reader: Controller, crypto: Controller, count: int) -> Controlle
                   f"li x5, {mask}", "candperm c7, c7, x5"]
         if offset:
             lines += ["csealentry c7, c7", f"sc c7, {offset}(c31)"]
-    lines += ["cspecialrw cnull, mtcc, c7", "cspecialrw cnull, mepcc, cnull", "cspecialrw cnull, mtdc, c31",
+    lines += ["cspecialrw cnull, mtcc, c7", "li x6, 0", "cspecialrw cnull, mepcc, c6", "cspecialrw cnull, mtdc, c31",
               "li x5, local_dispatch", "csetaddr c7, c7, x5", "cjr c7", "local_dispatch:",
               "li x5, 1", "sd x5, 8(c31)", "dispatch:", "ld x8, 16(c31)", "slli x8, x8, 12",
               "lc c6, 64(c31)", "cincoffset c6, c6, x8", "sc c6, 80(c31)", "lc c2, 32(c31)",
@@ -119,11 +121,11 @@ def _controller(reader: Controller, crypto: Controller, count: int) -> Controlle
               "lc c2, 24(c31)", *copy_switch._scrub("clear_sha", 2, _STACK),
               "lc c2, 32(c31)", "lc c1, 256(c31)", "sc cnull, 256(c31)", "sd x0, 0(c31)", "sd x10, 8(c31)",
               "cclear 0, 0xfbf9", "cclear 1, 0xffff", "ret",
-              "trap:", "li x10, 111", "j finish", "refuse:", "li x10, 91",
+              "trap:", "li x6, 0", "cspecialrw cnull, mepcc, c6", "li x10, 111", "j finish", "refuse:", "li x10, 91",
               "finish:", "cspecialrw c31, mtdc, cnull", "lc c7, 40(c31)",
               "lc c2, 32(c31)", *copy_switch._scrub("discard_reader", 2, _STACK),
               "lc c2, 24(c31)", *copy_switch._scrub("discard_sha", 2, _STACK),
-              *copy_switch._scrub("discard", 31, 512), "cspecialrw cnull, mtdc, cnull",
+              *copy_switch._scrub("discard", 31, 512), "cspecialrw cnull, mtdc, c5",
               "cclear 0, 0xfb7f", "cclear 1, 0xffff", "report:", "slli x10, x10, 1",
               "ori x10, x10, 1", "sd x10, 0(c7)", "halt:", "j halt"]
     return storage_resident_join._assemble("\n".join(lines) + "\n", _BASE, reservation=4096)
@@ -153,7 +155,7 @@ class _Observer:
                       for base, program in ((_BASE, switch), (_READER, reader), (_CRYPTO, crypto))
                       for i, (value,) in enumerate(struct.iter_unpack("<I", program.text))}
         self.labels = {switch.symbols[label][1]: label for label in
-                       ("call_reader", "call_sha", "return_reader", "return_sha", "clear_reader", "clear_sha", "report")}
+                       ("call_reader", "call_sha", "return_reader", "return_sha", "clear_reader", "clear_sha", "finish")}
         self.labels.update({reader.symbols[label][1]: label for label in
                             ("integrity_target", "vos_storage_integrity_read_entry", "resume")})
         self.labels[crypto.symbols["vos_sha256"][1]] = "sha"
@@ -255,12 +257,12 @@ class _Observer:
                                  "sha_calls": self.hashed, "output_stores": len(self.writes),
                                  "payload": case.output.hex()})
             self.state = "clear_reader"
-        elif name == "report":
+        elif name == "finish":
             self._require("start")
             if self.index + 1 != len(self.cases):
                 raise ValueError("missing integrity cases")
             self._register(10, 0, 0)
-            self.state = "report"
+            self.state = "finish"
 
     def _memory(self, kind: str, fields: tuple[int, ...]) -> None:
         address, width, tag, value = fields
@@ -295,18 +297,11 @@ class _Observer:
             if kind != "W" or self.state != "read":
                 raise ValueError("unexpected reader access")
             self.writes.append((address - row - paths.REPLY, width, tag, value))
-        elif address == _HTIF:
-            self._require("report")
-            if kind != "W" or fields != (_HTIF, 8, 0, 1):
-                raise ValueError("unexpected reader HTIF")
-            self.state = "done"
         elif kind == "W" and not any(base <= address < limit <= base + size
                                      for base, size in ((_PRIVATE, 512), (_RSTACK, _STACK), (_CSTACK, _STACK))):
             raise ValueError("switch wrote outside its private grants")
 
     def feed(self, kind: str, order: int | None, fields: tuple[int, ...]) -> None:
-        if self.state == "done":
-            raise ValueError("integrity effects after HTIF")
         if kind == "I":
             pc, word = fields
             if self.expected_store is not None:
@@ -352,9 +347,58 @@ class _Observer:
             raise ValueError("integrity trace starts with an effect")
 
 
+def _terminal(switch: Controller, fault: tuple[int, int] | None) -> Iterator[tuple[int, list[str]]]:
+    """Exact trap effects and private state disposal through the one HTIF store."""
+    zero = "0 0000000000000000"
+    code = 0
+    if fault is not None:
+        code = 111
+        saved, tval = fault
+        pc = saved & ((1 << 36) - 1)
+        yield pc, [f"S 31 1 {saved:016X}", "C 300 0000000000000000", "C 342 000000000000001C",
+                   f"C 343 {tval:016X}", f"C 341 {pc:016X}", "T 0 28"]
+        trap = switch.symbols["trap"][1]
+        yield trap, [f"X 6 {zero}"]
+        yield trap + 4, [f"S 31 {zero}"]
+        yield trap + 8, [f"X 10 0 {code:016X}"]
+        yield trap + 12, []
+    pc = switch.symbols["finish"][1]
+    yield pc, [f"X 31 1 {_data_capability(_PRIVATE, 512, 9):016X}"]
+    htif = _data_capability(_HTIF, 8, 2)
+    yield pc + 4, [f"R {_PRIVATE + 40:016X} 8 1 {htif:016X}", f"X 7 1 {htif:016X}"]
+    pc += 8
+    for reg, slot, base, size in ((2, 32, _RSTACK, _STACK), (2, 24, _CSTACK, _STACK), (31, 0, _PRIVATE, 512)):
+        cap = _data_capability(base, size, 9)
+        if slot:
+            yield pc, [f"R {_PRIVATE + slot:016X} 8 1 {cap:016X}", f"X 2 1 {cap:016X}"]
+            pc += 4
+        yield pc, [f"X 5 0 {size // 8:016X}"]
+        for offset in range(0, size, 8):
+            yield pc + 4, [f"W {base + offset:016X} 8 {zero}"]
+            yield pc + 8, [f"X {reg} 1 {cap + offset + 8:016X}"]
+            yield pc + 12, [f"X 5 0 {(size - offset) // 8 - 1:016X}"]
+            yield pc + 16, []
+        pc += 20
+    yield pc, [f"S 29 {zero}"]
+    yield pc + 4, [f"X {r} {zero}" for r in range(1, 16) if r not in (7, 10)]
+    yield pc + 8, [f"X {r} {zero}" for r in range(16, 32)]
+    yield pc + 12, [f"X 10 0 {code << 1:016X}"]
+    yield pc + 16, [f"X 10 0 {code << 1 | 1:016X}"]
+    yield pc + 20, [f"W {_HTIF:016X} 8 0 {code << 1 | 1:016X}"]
+
+
+def _terminal_records(switch: Controller, observer: _Observer, fault: tuple[int, int] | None) -> Iterator[str]:
+    for pc, effects in _terminal(switch, fault):
+        yield f"I {pc:016X} {observer.words[pc]:08X}"
+        yield from effects
+
+
 def _observe(log: Path, switch: Controller, reader: Controller, crypto: Controller,
-             cases: list[paths.Case]) -> dict[str, Any]:
+             cases: list[paths.Case], fault: tuple[int, int] | None = None) -> dict[str, Any]:
     observer = _Observer(switch, reader, crypto, cases)
+    records = _terminal_records(switch, observer, fault)
+    first = switch.symbols["finish"][1] if fault is None else fault[0] & ((1 << 36) - 1)
+    reached = False
     digest = trace.CommitDigest()
     with log.open(encoding="utf-8") as lines:
         for line in lines:
@@ -365,9 +409,74 @@ def _observe(log: Path, switch: Controller, reader: Controller, crypto: Controll
                 continue
             kind, order, fields, normalized = parsed
             digest.add(normalized)
-            observer.feed(kind, order, fields)
-    observer._require("done")
+            if not reached:
+                observer.feed(kind, order, fields)
+                if kind != "I" or fields[0] != first:
+                    continue
+                if fault is not None:
+                    if first == _READER:
+                        observer._enter()
+                    if observer.index != 0 or observer.hashed or observer.writes:
+                        raise ValueError("late fault control")
+                reached = True
+            elif kind == "I":
+                if observer.order is None or order != observer.order + 1:
+                    raise ValueError("terminal retirement gap")
+                observer.order = order
+                observer.count += 1
+            expected = next(records, None)
+            if normalized != expected:
+                raise ValueError(f"integrity fault or cleanup: expected {expected}, got {normalized}")
+    if not reached or next(records, None) is not None:
+        raise ValueError("incomplete terminal path")
+    if fault is not None:
+        return {"trace_digest": digest.hexdigest(), "retired": observer.count}
+    observer._require("finish")
     return {"trace_digest": digest.hexdigest(), "retired": observer.count, "cases": observer.results}
+
+
+def _execute(root: Path, work: Path, simulator: Path, reader: Controller, crypto: Controller,
+             cases: list[paths.Case], fault: tuple[int, int] | None = None) -> dict[str, Any]:
+    elf, switch = _image(work, reader, crypto, cases)
+    identity = receipts.digest(elf)
+    log = work / "trace.log"
+    limit = "8000000" if fault is None else "100000"
+    with log.open("wb") as stream:
+        result = subprocess.run([simulator, "--config", root / PROFILE, "--inst-limit", limit,
+                                 "--trace-commit", elf], stdout=stream, stderr=subprocess.STDOUT, cwd=work,
+                                timeout=240, check=False)
+    with log.open("rb") as stream:
+        stream.seek(max(0, log.stat().st_size - 1024))
+        tail = stream.read().decode()
+    report = _observe(log, switch, reader, crypto, cases, fault)
+    verdict = ("pass", 0) if fault is None else ("fail", 111)
+    if (result.returncode != int(fault is not None)
+            or compiler_diff.htif_verdict(tail, result.returncode)[:2] != verdict or receipts.digest(elf) != identity):
+        raise ValueError(f"integrity target failed: {tail}")
+    report.update(elf_sha256=identity, htif_exit=verdict[1])
+    return report
+
+
+def _controls(root: Path, work: Path, simulator: Path, reader: Controller, crypto: Controller,
+              cases: list[paths.Case]) -> dict[str, Any]:
+    reports = {}
+    for name, service, reg in (("root", reader, 10), ("target", reader, 11), ("path", reader, 13),
+                               ("objects", reader, 14), ("reader-frame", reader, 0),
+                               ("hash-input", crypto, 10), ("hash-frame", crypto, 0)):
+        base = _READER if service is reader else _CRYPTO
+        entry = base if service is reader else crypto.symbols["vos_sha256"][1]
+        saved = _data_capability(base, len(service.text), 10) + entry - base
+        instruction = f"sb x0, 0(c{reg})" if reg else "cspecialrw c9, mtdc, cnull"
+        tval = (reg << 5) | 19 if reg else (61 << 5) | 24
+        word = storage_resident_join._assemble(f".text\n_start:\n {instruction}\n", entry).text[:4]
+        offset = entry - base
+        altered = replace(service, text=service.text[:offset] + word + service.text[offset + 4:])
+        directory = work / name
+        directory.mkdir()
+        result = _execute(root, directory, simulator, altered if service is reader else reader,
+                          altered if service is crypto else crypto, cases, (saved, tval))
+        reports[name] = dict(result, instruction=instruction, entry=entry, mtval=tval)
+    return reports
 
 
 def _inputs(root: Path) -> dict[str, str]:
@@ -395,29 +504,18 @@ def run(root: Path, lane: Path, build: Path, compiler: Path, output: str,
         work = Path(temporary)
         reader, crypto = _compile(root, work, compiler)
         cases, native = paths.publish(root, work, reader.text, (root / PROFILE).read_bytes())
-        elf, switch = _image(work, reader, crypto, cases)
-        identity = receipts.digest(elf)
         shared_simulator.read(root, simulator, receipt, build_source)
         sim, build_hash = receipts.digest(simulator), receipts.digest(receipt)
-        log = work / "trace.log"
-        with log.open("wb") as stream:
-            result = subprocess.run([simulator, "--config", root / PROFILE, "--inst-limit", "8000000",
-                                     "--trace-commit", elf], stdout=stream, stderr=subprocess.STDOUT, cwd=work,
-                                    timeout=240, check=False)
-        with log.open("rb") as stream:
-            stream.seek(max(0, log.stat().st_size - 1024))
-            tail = stream.read().decode()
-        report = _observe(log, switch, reader, crypto, cases)
-        if result.returncode or compiler_diff.htif_verdict(tail, result.returncode)[:2] != ("pass", 0):
-            raise ValueError(f"integrity target failed: {tail}")
-        if (receipts.digest(elf) != identity or _inputs(root) != bound or
+        controls = _controls(root, work, simulator, reader, crypto, cases)
+        report = _execute(root, work, simulator, reader, crypto, cases)
+        if (_inputs(root) != bound or
                 compiler_provenance.read(compiler, lock) != producer or
                 receipts.digest(simulator) != sim or receipts.digest(receipt) != build_hash):
             raise ValueError("integrity probe inputs changed")
     report.update(scope="isolated purecap reader and SHA-256 over reopened native replies",
                   native=native, inputs=bound, compiler=producer[0], simulator_sha256=sim,
-                  build_receipt_sha256=build_hash, elf_sha256=identity, reader_sha256=receipts.digest_bytes(reader.text),
-                  crypto_sha256=receipts.digest_bytes(crypto.text), htif_exit=0, production_admission=False)
+                  build_receipt_sha256=build_hash, controls=controls, reader_sha256=receipts.digest_bytes(reader.text),
+                  crypto_sha256=receipts.digest_bytes(crypto.text), production_admission=False)
     destination.mkdir(parents=True)
     path = destination / "report.json"
     with atomic_path(path) as pending:

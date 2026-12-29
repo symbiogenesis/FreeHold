@@ -3,7 +3,9 @@
 
 import hashlib
 import struct
+import tempfile
 from collections.abc import Callable
+from pathlib import Path
 
 from tests.harness import TOOLS, Case, ensure
 from vos import dialect, storage_resident_join
@@ -62,7 +64,7 @@ def _exports() -> None:
     _refuses(lambda: paths.cases(text, bytes(len(proposal))), "disagree")
 
 
-def _observer(case: paths.Case) -> target._Observer:
+def _programs() -> tuple[target.Controller, target.Controller, target.Controller]:
     raw = """.text
 integrity_target:
  cjal cra, vos_storage_integrity_read_entry
@@ -81,6 +83,11 @@ vos_sha256:
     _refuses(lambda: target._reader(raw + ".globl extra\n", imports), "imports")
     crypto = storage_resident_join._assemble(".text\n_start:\nvos_sha256:\n ret\n", target._CRYPTO)
     switch = target._controller(reader, crypto, 1)
+    return switch, reader, crypto
+
+
+def _observer(case: paths.Case) -> target._Observer:
+    switch, reader, crypto = _programs()
     obs = target._Observer(switch, reader, crypto, [case])
     for reg, (offset, size, mask) in target._CALLS.items():
         obs.registers[reg] = 1, _data_capability(target._ROWS + offset, size, 1 if mask == 2 else 2)
@@ -173,10 +180,41 @@ def _transfer() -> None:
     _refuses(lambda: obs.feed("W", None, (address, 1, 0, 0)), "differs from instruction")
 
 
+def _terminal() -> None:
+    switch, reader, crypto = _programs()
+    obs = target._Observer(switch, reader, crypto, [])
+    records = [f"I 0 {target._BASE:016X} {obs.words[target._BASE]:08X}", "X 10 0 0000000000000000"]
+    order = 0
+    for line in target._terminal_records(switch, obs, None):
+        if line.startswith("I "):
+            order += 1
+            records.append(f"I {order} {line[2:]}")
+        else:
+            records.append(line)
+    with tempfile.TemporaryDirectory() as directory:
+        log = Path(directory) / "trace.log"
+
+        def check(lines: list[str]) -> None:
+            log.write_text("\n".join(lines), encoding="utf-8")
+            target._observe(log, switch, reader, crypto, [])
+
+        check(records)
+        _refuses(lambda: check(records[:-1]), "incomplete")
+        _refuses(lambda: check([*records, records[-1]]), "cleanup")
+        for target_store in ("S 29 0 0000000000000000",
+                             *(f"W {base:016X} 8 0 0000000000000000" for base in
+                               (target._RSTACK, target._CSTACK, target._PRIVATE))):
+            ensure(records.count(target_store) == 1, "missing terminal erasure")
+            altered = records.copy()
+            altered.remove(target_store)
+            _refuses(lambda altered=altered: check(altered), "cleanup")
+
+
 def cases() -> list[Case]:
     return [
         Case("reopened path and selected roots on both volumes", _exports),
         Case("refusals leave payload and length untouched before scrubbing", _output),
         Case("isolated digest exact grants, bytes, result and return", _hashes),
         Case("sentry transfer, register clearance and retired store accounting", _transfer),
+        Case("terminal HTIF, private register, stacks and switch frame erasure", _terminal),
     ]
