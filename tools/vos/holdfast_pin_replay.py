@@ -1695,7 +1695,8 @@ def _q25ba_reuse_check(
         return None
     for requires in (holdfast_handoff_census.requires_packet_instance,
                      holdfast_handoff_census.requires_packet_execution,
-                     holdfast_handoff_census.requires_packet_sentry):
+                     holdfast_handoff_census.requires_packet_sentry,
+                     holdfast_handoff_census.requires_packet_roundtrip):
         if requires(target_revision) and not requires(baseline_rev):
             return None
     if not _git_is_ancestor(source, baseline_rev, target_revision):
@@ -1872,6 +1873,7 @@ def replay_q25ba(
     prepared_pilot: Path | None = None,
     prepared_header_sha256: str | None = None,
     prepared_history_sha256: str | None = None,
+    prepared_clight: Mapping[str, bytes] | None = None,
     reuse_ctx: Mapping[str, Any] | None = None,
 ) -> tuple[dict[str, Any], list[retained_evidence.Member]]:
     """Run HoldFast Q25ba packet-validator and protected-entry development replay."""
@@ -2186,6 +2188,8 @@ def replay_q25ba(
         )
         receipt_raw = receipt_path.read_bytes()
         receipt = json.loads(receipt_raw)
+        if holdfast_handoff_census.requires_packet_sentry(target_revision):
+            holdfast_q25ba.validate_packet_inputs(handoff, receipt)
         # Local receipt checks bind absolute paths. Portable checks still use the lane's own model.
         local_env = dict(env)
         if prepared_pilot is not None:
@@ -2256,6 +2260,8 @@ def replay_q25ba(
         def _run_clight(command: str) -> bytes:
             if command == header_command and prepared_header_sha256 is not None:
                 return _prepared_report(pilot_dir, prepared_header_sha256, "packet-header.json")
+            if prepared_clight is not None and command != header_command:
+                return prepared_clight[command]
             clight_env = dict(local_env)
             clight_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / command)
             # The immutable switch lives outside the isolated HoldFast build root.
@@ -2700,6 +2706,7 @@ def replay_q25ba(
     comparison = {
         "scope": "pinned HoldFast packet-validator and protected-entry development replay",
         "replay_mode": "full",
+        "prepared_clight_reports": sorted(prepared_clight or {}),
         "driver_path": "tools/vos/holdfast_pin_replay.py",
         "driver_sha256": _sha256_file(root / "tools/vos/holdfast_pin_replay.py"),
         "producer_revision": target_revision,
@@ -3627,6 +3634,7 @@ def stage_replay(
     prepared_pilot: Path | None = None,
     prepared_header_sha256: str | None = None,
     prepared_history_sha256: str | None = None,
+    prepared_clight_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Run selected HoldFast replays in WSL and stage bundle members under `staging_dir`."""
     pin_doc = holdfast_pin.load_pin(root)
@@ -3655,6 +3663,11 @@ def stage_replay(
                  "--prepared-history-sha256 requires --prepared-pilot, protected histories and a lowercase SHA-256")
     for scope in scopes:
         _require(scope in holdfast_pin.REPLAY_KINDS, f"unknown replay scope: {scope!r}")
+    prepared_clight = None
+    if prepared_clight_sha256 is not None:
+        _require(prepared_header_sha256 is not None and prepared_history_sha256 is not None,
+                 "prepared Clight reports require both instance and history reports")
+        prepared_clight = holdfast_pilot.prepared_clight(lane / "evidence", prepared_clight_sha256, resolved)
 
     simulator = simulator_build_dir / "c_emulator/sail_riscv_sim"
     for binary in (compiler, simulator, Path(cc)):
@@ -3713,6 +3726,7 @@ def stage_replay(
                     prepared_pilot=prepared_pilot,
                     prepared_header_sha256=prepared_header_sha256,
                     prepared_history_sha256=prepared_history_sha256,
+                    prepared_clight=prepared_clight,
                     reuse_ctx=q25ba_reuse,
                 )
                 bundle_name = f"holdfast-q25ba-{short}-{date_stamp}"

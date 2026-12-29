@@ -20,6 +20,7 @@ from vos import (
     holdfast_native_copy,
     holdfast_native_execution,
     holdfast_native_history,
+    holdfast_native_opt,
     holdfast_native_service,
     holdfast_native_slots,
     holdfast_pin,
@@ -36,6 +37,7 @@ _CLIENT_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/5"
 _SERVICE_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/6"
 _TRACE_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/7"
 _GUARDED_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/8"
+_OPTIMIZER_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/9"
 # The service proof folds local slices into indexed accesses. Keep the
 # payload and slot projections to check narrowing, spills and word access.
 _PROJECTIONS: Final = {
@@ -721,6 +723,8 @@ def _projections(revision: str) -> dict[str, tuple[str, str]]:
 
 
 def _client_schema(revision: str) -> str:
+    if holdfast_handoff_census.requires_packet_roundtrip(revision):
+        return _OPTIMIZER_OBSERVATIONS
     if holdfast_handoff_census.requires_packet_sentry(revision):
         return _GUARDED_OBSERVATIONS
     if holdfast_handoff_census.requires_packet_execution(revision):
@@ -913,6 +917,7 @@ def _read_exports(
     programs = {}
     schema2 = holdfast_handoff_census.requires_native_v2(inputs["holdfast_revision"])
     extensions = {}
+    extra: dict[str, object] = {}
     for name, raw in client_raw.items():
         summary = _obj(summaries[name], "report client")
         source_sha = summary.get("source_sha256")
@@ -936,6 +941,9 @@ def _read_exports(
                     _guarded_frame_input(certificate, name, doc, source)
                 frame_inputs = _GUARDED_FRAME_INPUTS if guarded else _FRAME_INPUTS
                 _equal(_sha(certificate), frame_inputs[name], f"{name} frame proof")
+            if name == "copy_service" and holdfast_handoff_census.requires_packet_roundtrip(inputs["holdfast_revision"]):
+                optimizer = _json((ir_dir / "native-opt.json").read_bytes(), "optimizer")
+                extra["optimizer"] = holdfast_native_opt.observe(optimizer, doc["erased_ir"], source)
             extensions[name] = {"schema1_sha256": _sha(original), **_check_extensions(doc, baseline, source)}
         else:
             observed[name] = _validate_client(name, doc, summary, source_sha)
@@ -943,7 +951,8 @@ def _read_exports(
         call_frames[name] = _call_frames(functions)
         programs[name] = {fn["name"]: fn for fn in functions}
     schema = _V2_OBSERVATIONS if schema2 else _OBSERVATION_SCHEMA
-    extra: dict[str, object] = {"schema2": extensions} if schema2 else {}
+    if schema2:
+        extra["schema2"] = extensions
     digests = {name: _sha(raw) for name, raw in client_raw.items()}
     if holdfast_handoff_census.requires_slots(inputs["holdfast_revision"]):
         schema = _SLOT_OBSERVATIONS
@@ -1177,6 +1186,9 @@ def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
                 if holdfast_handoff_census.requires_packet_sentry(str(revision)):
                     expected_sources = holdfast_handoff_census.SENTRY_SOURCES
                     paths.extend(f"tools/rocq/native_stage0_{unit}.v" for unit in ("guard", "entry", "depth", "erasure"))
+                if holdfast_handoff_census.requires_packet_roundtrip(str(revision)):
+                    expected_sources = holdfast_handoff_census.ROUNDTRIP_SOURCES
+                    paths.extend(holdfast_native_opt.SOURCES)
             for path in paths:
                 _equal(closure.get(path), expected_sources[path], f"native proof source {path}")
                 sources[path] = expected_sources[path]
@@ -1488,6 +1500,8 @@ def verify_active(
         fields.add("slot_replay")
     if client_proofs:
         fields.add("client_proofs")
+    if expected_schema == _OPTIMIZER_OBSERVATIONS:
+        fields.add("optimizer")
     _require(set(observations) == (fields if legacy else fields | {"call_frames"}), "native observation inventory mismatch")
     _equal(observations.get("report_sha256"), _sha(report_raw), "observations report binding")
     _require(observations.get("proof_replayed") is False and observations.get("source_interpretation_checked") is False,
@@ -1576,6 +1590,11 @@ def verify_active(
             observations["client_proofs"], inputs["sources_sha256"], clients, inputs["holdfast_revision"],
             comparison=comparison,
         ))
+    if expected_schema == _OPTIMIZER_OBSERVATIONS:
+        execution["optimizer"] = holdfast_native_opt.verify(
+            observations["optimizer"], inputs["sources_sha256"], observations["client_proofs"],
+            clients, call_frames["copy_service"],
+        )
     return {"schema": SCHEMA, "revision": inputs["holdfast_revision"], "native_manifest_sha256": expected_manifest_sha256,
             "handoff_sha256": inputs["holdfast_handoff_sha256"], "clients": clients, "theorems": len(_THEOREMS),
             "refusal_controls": len(_CONTROLS), "proof_replayed": False, "production_admission": False,

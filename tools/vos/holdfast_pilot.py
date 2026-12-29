@@ -74,6 +74,24 @@ def prepared_replays(pilot: Path, expected: str, *, base: str, target: str) -> t
     return header, history
 
 
+def prepared_clight(directory: Path, expected: str, revision: str) -> dict[str, bytes]:
+    """Read a reviewed group of supplemental reports once for the ordinary Clight readers."""
+    from vos.retained_evidence import _no_links
+
+    _no_links(directory)
+    reports = {}
+    inventory = [revision + "\n"]
+    for kind in ("caller", "clight", "loop", "read", "representation"):
+        path = directory / f"packet-{kind}.json"
+        _no_links(path)
+        ir._require(path.is_file(), f"missing prepared Clight report: {path.name}")
+        raw = path.read_bytes()
+        inventory.append(f"{ir._sha(raw)}  {path.name}\n")
+        reports[f"check-packet-{kind}"] = raw
+    ir._equal(ir._sha("".join(inventory).encode("ascii")), expected, "prepared Clight inventory digest")
+    return reports
+
+
 def _inventory(manifest: Mapping[str, Any]) -> dict[str, Any]:
     revision = manifest.get("git_revision")
     ir._require(isinstance(revision, str) and ir._REVISION.fullmatch(revision) is not None,

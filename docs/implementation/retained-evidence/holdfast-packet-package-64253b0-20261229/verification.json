@@ -1,0 +1,90 @@
+{
+  "artifact": "a45610ebeadfdf4eae872d8f703fe13812ab67ed19365bbb018a67dfe7553efe",
+  "call_layout_sha256": "75de0e4f2531e678deca358708e4e086984c332f37082b444369d1f864c382b0",
+  "cas_objects": {
+    "187a3770c8974e96ac2f9e242c75eb16ac569a0edfac5dbfca30cf0dacadf188": 24901,
+    "20f697e8d87788e6b50d3602fe8a5e1511f68a4467eb7de6366dabdccc2313b6": 10719,
+    "6d6c6600957a802e5c9e5a543bd91badb0c90fb9f61d0ca5dce8ed3edff19609": 3248,
+    "c2217dea185e9a14c5816f79d0874e92028aa278599c28eed3a181b4aae79067": 19160,
+    "e27f3499b2cec00a368905cc8d844828d9bcc5e1c689f31d676be7707c69d9ef": 22413
+  },
+  "checked_code_bases": [
+    2147483648,
+    2148532224,
+    2151677952
+  ],
+  "configuration_sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+  "encoding_comparison": {
+    "freehold_table_sha256": "1ee4e6d6bd072110987cfb65ad5f39b5a619a1f0c7866cf2aa84f54375387c04",
+    "holdfast_table_sha256": "21f4193822901bfa90a6e95e0946e7326ca107ed910dbdf2a811b77ed3824570",
+    "matched_words": 812,
+    "rx_sha256": "6d6c6600957a802e5c9e5a543bd91badb0c90fb9f61d0ca5dce8ed3edff19609",
+    "scope": "development-protected-packet-rx"
+  },
+  "image": {
+    "path": "out/packet-64253b0/packet.elf",
+    "sha256": "c054464a1735453f8566afda301d3a715bceeb92e55298e24572ff60401c9bf8"
+  },
+  "installed_wiring": "pending-import-sentry-and-caller-derivation",
+  "pin_revision": "64253b0ca177639fab60051a8e3f04486b571e96",
+  "producer_revision": "64253b0ca177639fab60051a8e3f04486b571e96",
+  "production_admission": false,
+  "protected_entry_replay": {
+    "cases": {
+      "overlap": {
+        "outcome": "FramingShort",
+        "packet_capability_length": 40,
+        "retired": 354,
+        "trace_digest": "73f0e3b4c711e4c7"
+      },
+      "short": {
+        "outcome": "FramingShort",
+        "packet_capability_length": 40,
+        "retired": 292,
+        "trace_digest": "d7ab3a94d451c798"
+      },
+      "truncated": {
+        "outcome": "descriptor-refused",
+        "packet_capability_length": 32,
+        "retired": 164,
+        "trace_digest": "a46cd0115397c4ef"
+      }
+    },
+    "producer_revision": "64253b0ca177639fab60051a8e3f04486b571e96",
+    "report_sha256": "9475120c4856b9703246bb36b170ed64830ff65e7d5d0969e2813b291ea1602e",
+    "scope": "compiled-development-protected-packet-entry"
+  },
+  "protected_report_sha256": "9475120c4856b9703246bb36b170ed64830ff65e7d5d0969e2813b291ea1602e",
+  "receipt_sha256": "9177f744aa9868b444d7f80904c1de69997e455c3a8b0cec7770ec02852a9049",
+  "recipe_sha256": "69ff865b724574ede1cbb8f844b3f801ec5e3a39e2c019cded3567d80dc284cc",
+  "retired_component": {
+    "call_layout_sha256": "75de0e4f2531e678deca358708e4e086984c332f37082b444369d1f864c382b0",
+    "cases": {
+      "overlap": {
+        "development_elf_sha256": "d51b5a27a269e4780af2c643c92f21d0d5af69b9dde391d345dd3225ab6d5fa9",
+        "guard_pc": 2147484148,
+        "ordered_words_sha256": "5c4a896a28830eee5b99b71b748e8ff464a2c6404e40c95bc23d3acf175ea2ba",
+        "retired": 241
+      },
+      "short": {
+        "development_elf_sha256": "72b849e847e5b0fb186e6d10fb1c9d5917cba39f90f2f938c3270241006672e0",
+        "guard_pc": 2147484108,
+        "ordered_words_sha256": "f36ac50e0aebe2d0f6edefaecafe3373311cddf201ed3f8802f48aa17998a2cc",
+        "retired": 189
+      },
+      "truncated": {
+        "development_elf_sha256": "7f34df7055c8b604e1b27713c2dc56118952b97eb55d1c21eb26ff4bd363f5a5",
+        "guard_pc": 2147484096,
+        "ordered_words_sha256": "61fdb2fb07621372fc76eef9f3028b35def4397154d241183de065f3a394e306",
+        "retired": 64
+      }
+    },
+    "composed_image_sha256": "c054464a1735453f8566afda301d3a715bceeb92e55298e24572ff60401c9bf8",
+    "distinct_offsets": 244,
+    "rx_sha256": "6d6c6600957a802e5c9e5a543bd91badb0c90fb9f61d0ca5dce8ed3edff19609"
+  },
+  "rx_bytes": 3248,
+  "rx_sha256": "6d6c6600957a802e5c9e5a543bd91badb0c90fb9f61d0ca5dce8ed3edff19609",
+  "scope": "active-holdfast-development-packet-package",
+  "status": "matched"
+}

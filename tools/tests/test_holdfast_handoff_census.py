@@ -144,7 +144,7 @@ def _reconstruction_census() -> None:
     handoff = json.loads(gzip.decompress(read_record(source / "verifiedos-handoff.json.gz")))
     core = json.loads(read_record(source / "core.json"))
     holdfast_handoff_census.validate_handoff_census(handoff, core_report=core)
-    handoff["git_revision"] = "1" * 40
+    handoff["git_revision"] = holdfast_handoff_census.SENTRY_REVISION
     ensure(holdfast_handoff_census.requires_packet_reconstruction(handoff["git_revision"]),
            "later pins require the reconstructed packet")
 
@@ -247,6 +247,58 @@ def _reconstruction_census() -> None:
         reject(changed, item)
     handoff["local_producers"]["Q25ba"]["live_check"]["missing_deployed_claims"].pop()
     reject(handoff, "missing_deployed_claims")
+
+
+def _roundtrip_census() -> None:
+    source = find_root() / "docs/implementation/retained-evidence/holdfast-q25ba-b8b4875-20261229"
+    handoff = json.loads(gzip.decompress(read_record(source / "verifiedos-handoff.json.gz")))
+    census = holdfast_handoff_census
+    census.validate_handoff_census(handoff)
+    ensure(not census.requires_packet_roundtrip(handoff["git_revision"]), "earlier assembler was tracked")
+
+    def reject(reason: str) -> None:
+        try:
+            census.validate_handoff_census(handoff)
+        except ValueError as error:
+            ensure(reason in str(error), f"unexpected roundtrip refusal: {error}")
+        else:
+            raise AssertionError(f"expected roundtrip refusal: {reason}")
+
+    # Preserve the producer results and update the reviewed sources and their references together.
+    handoff["git_revision"] = census.ROUNDTRIP_REVISION
+    reject("tracked CheriAsm")
+    closure = {p: d for p, d in handoff["source_closure"].items() if not p.startswith("tools/cheriasm/")}
+    handoff["source_closure"] = closure
+    reject("unreviewed source_closure")
+    closure.update(census.ROUNDTRIP_SOURCES)
+    for entry in handoff["local_producers"].values():
+        entry["module_sha256"] = closure[entry["module_path"]]
+        for sibling in entry["optional_sibling_modules"]:
+            entry["optional_sibling_modules"][sibling] = closure[sibling]
+    for revision in (census.ROUNDTRIP_REVISION, "1" * 40):
+        handoff["git_revision"] = revision
+        ensure(census.requires_packet_roundtrip(revision), "new pins require caller and compiler pass evidence")
+        census.validate_handoff_census(handoff)
+        for name in ("tools/cheriasm", "tools/cheriasm/asm.py", "tools/cheriasm/new.py"):
+            closure[name] = "1" * 64
+            reject("tracked CheriAsm")
+            del closure[name]
+    for path in ("tools/cheriasm-pin.json", "tools/toolchain/cheriasm_pin.py", "tools/rocq/packet_startup.v",
+                 "tools/rocq/packet_roundtrip.v", "tools/toolchain/native_stage0_pipeline.py",
+                 "tools/rocq/native_stage0_inline.v", "tools/rocq/native_stage0_loops.v",
+                 "tools/rocq/native_stage0_specialize.v", "tools/rocq/native_stage0_pipeline.v"):
+        closure[path] = "1" * 64
+        reject(f"unreviewed source_closure input {path}")
+        closure[path] = census.ROUNDTRIP_SOURCES[path]
+    for entry in handoff["local_producers"].values():
+        path = entry["module_path"]
+        closure[path] = entry["module_sha256"] = "1" * 64
+        reject(f"unreviewed source_closure input {path}")
+        closure[path] = entry["module_sha256"] = census.ROUNDTRIP_SOURCES[path]
+        for sibling in entry["optional_sibling_modules"]:
+            closure[sibling] = entry["optional_sibling_modules"][sibling] = "1" * 64
+            reject(f"unreviewed source_closure input {sibling}")
+            closure[sibling] = entry["optional_sibling_modules"][sibling] = census.ROUNDTRIP_SOURCES[sibling]
 
 
 def _native_export_transition() -> None:
@@ -443,6 +495,7 @@ def cases() -> list[Case]:
     return [
         Case("holdfast-handoff-census-reviewed-and-historical", _reviewed_and_historical),
         Case("holdfast-handoff-census-packet-reconstruction", _reconstruction_census),
+        Case("holdfast-handoff-census-resumed-caller-and-producer-bindings", _roundtrip_census),
         Case("holdfast-handoff-census-native-export-transition", _native_export_transition),
         Case("holdfast-handoff-census-item-and-module-inventory", _inventory_refusals),
         Case("holdfast-handoff-census-optional-sibling-inventory", _sibling_refusals),
