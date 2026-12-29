@@ -5,6 +5,7 @@ import io
 import json
 from contextlib import redirect_stdout
 from copy import deepcopy
+from functools import partial
 from typing import Any
 
 from tests.harness import TOOLS, Case, ensure
@@ -111,9 +112,9 @@ def _retained_analysis() -> None:
                is None, "no trial budget supplied")
         damaged = deepcopy(response)
         damaged["deliveries"][1]["publication_order"] = deliveries[0]["publication_order"]
-        _refused(lambda: runner._responses(damaged, charges, limits["max_batch_size"], runner.Trial(518, 8)),
+        _refused(partial(runner._responses, damaged, charges, limits["max_batch_size"], runner.Trial(518, 8)),
                  "response population")
-        _refused(lambda: copy_measurement.compare_responses(response, damaged), "translated deliveries")
+        _refused(partial(copy_measurement.compare_responses, response, damaged), "translated deliveries")
 
 
 def _controls() -> None:

@@ -76,7 +76,7 @@ def _partition() -> None:
         (replace(head, end=head.end - 2), "partition"),
         (replace(head, end=fall.end), "partition"),
         (replace(head, targets=head.targets[:1]), "wrong branch"),
-        (replace(head, targets=head.targets + (guard.start,)), "wrong branch"),
+        (replace(head, targets=(*head.targets, guard.start)), "wrong branch"),
         (replace(head, targets=head.targets[::-1]), "wrong branch"),
         (replace(head, kind="call"), "wrong branch"),
         (replace(head, incoming=head.incoming | {5}), "overclaimed"),
