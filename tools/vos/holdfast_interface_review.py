@@ -171,6 +171,76 @@ def _links(origins: Origins) -> Origins:
     return {name: origins[field] for name, field in fields.items()}
 
 
+def _copy_origins(source: bytes, ring: bytes, links: Origins) -> Origins:
+    """Check the reviewed literal, slot and opcode forms. HoldFast still owns parsing and proof."""
+    source.decode("utf-8")
+    # Keep original byte positions, including multibyte comments. This profile
+    # has only line comments and no quoted literals or division operators.
+    tokens = [token for token in re.finditer(rb"//[^\r\n]*|[A-Za-z_0-9]+|~>|==|=>|<=|[^ \t\r\n]", source)
+              if not token.group().startswith(b"//")]
+    words = [token.group().decode("ascii") for token in tokens]
+    if (words[:5] != ["module", "Examples", ".", "CopyService", ";"]
+            or any(word in {"/", "'", '"', "module"} for word in words[5:])):
+        raise ValueError("unsupported copy source syntax")
+
+    declarations: dict[str, tuple[int, int]] = {}
+    depth = 0
+    starts: list[int] = []
+    for i, word in enumerate(words):
+        if word in {"public", "private"} and depth == 0:
+            starts.append(i)
+        depth += (word == "{") - (word == "}")
+        if depth < 0:
+            raise ValueError("unbalanced copy source")
+    if depth != 0 or not starts or starts[0] != 5:
+        raise ValueError("invalid copy source declarations")
+    for start, end in pairwise([*starts, len(words)]):
+        if end - start < 3:
+            raise ValueError("incomplete copy declaration")
+        index = start + (3 if words[start + 1] in {"const", "definition"} else 2)
+        if index >= end or words[index] in declarations:
+            raise ValueError("missing or duplicate copy declaration")
+        declarations[words[index]] = start, end
+
+    def locate(name: str, expected: list[str]) -> int:
+        start, end = declarations.get(name, (0, 0))
+        if words[start:end] != expected:
+            raise ValueError(f"wrong copy declaration for {name}")
+        return start
+
+    bounds = {name: json.loads(ring[slice(*span)], object_pairs_hook=unique_object) for name, span in links.items()}
+    operations = bounds["OPERATION_COUNT"]
+    bounds["OPERATION_COUNT"] = len(operations)
+    capacity = bounds.pop("SlotIndex")
+    if capacity != 64:
+        raise ValueError("copy SlotIndex requires the reviewed 64-slot ring")
+    origins: Origins = {}
+    for name, value in bounds.items():
+        kind = "usize" if name == "MAX_PAYLOAD" or name.startswith("LIMIT_") else "u32"
+        head = ["public", "const", kind, name, "="]
+        start = locate(name, [*head, f"{value}{kind}", ";"])
+        origins[name] = list(tokens[start + len(head)].span())
+
+    head = "public u32 SlotIndex ( u32 index ) ~> none ensures result < CAPACITY { let raw =".split()
+    mask = ["index", "&", f"{capacity - 1}u32"]
+    tail = "; if ( raw < CAPACITY ) { return raw ; } return 0u32 ; }".split()
+    begin = locate("SlotIndex", head + mask + tail) + len(head)
+    origins["SlotIndex"] = [tokens[begin].start(), tokens[begin + len(mask) - 1].end()]
+
+    # Equal limits need distinct bindings even if a reordering would preserve every number.
+    table = "public definition usize SpecPayloadLimit ( u32 op ) =>".split()
+    body = ("public usize PayloadLimit ( u32 op ) ~> none ensures result <= MAX_PAYLOAD "
+            "ensures result == SpecPayloadLimit ( op ) {").split()
+    for i, op in enumerate(operations):
+        condition = ["if", "(", "op", "==", f"{i}u32", ")"]
+        limit = "LIMIT_" + op["name"].upper()
+        table.extend([*condition, limit, "else"])
+        body.extend([*condition, "{", "return", limit, ";", "}"])
+    locate("SpecPayloadLimit", [*table, "0usize", ";"])
+    locate("PayloadLimit", [*body, "return", "0usize", ";", "}"])
+    return origins
+
+
 def _digest(value: object) -> bool:
     return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) is not None
 
@@ -339,7 +409,7 @@ def _client(entry: Document, producer: Document, signatures: Signatures, units: 
 
 
 def compare(files: dict[str, bytes], raw: bytes, lock: object, report: object, *,
-            client: tuple[bytes, object] | None = None) -> dict[str, object]:
+            client: tuple[bytes, object] | None = None, copy_source: bytes | None = None) -> dict[str, object]:
     """Compare one external lock and report to a validated standalone package."""
     if not isinstance(lock, dict) or not lock or not isinstance(report, dict) or not report:
         raise ValueError("expected nonempty lock and report objects")
@@ -381,7 +451,18 @@ def compare(files: dict[str, bytes], raw: bytes, lock: object, report: object, *
     for (_, end, left), (start, _, right) in pairwise(sorted(copy_spans)):
         if end > start:
             raise ValueError(f"overlapping copy origins for {left} and {right}")
-    result = {} if client is None else {"client": _client(entry, producer, signatures, report["units_sha256"], *client)}
+    result: Document = {}
+    if client is not None:
+        result["client"] = _client(entry, producer, signatures, report["units_sha256"], *client)
+    if copy_source is not None:
+        if digest_bytes(copy_source) != report["copy_source_sha256"]:
+            raise ValueError("copy source digest differs from interface report")
+        ring = files[mappings["FreeHold.Ring"]["input"]]
+        origins = _copy_origins(copy_source, ring, expected_links)
+        for name, span in origins.items():
+            if links[name]["copy_span"] != span:
+                raise ValueError(f"wrong copy origin for {name}, expected bytes {span[0]}..{span[1]}")
+        result["checked_copy_origins"] = origins
     return {**result,
             "status": "compared", "scope": "offline interface consistency", "instance": entry["instance"],
             "reported_claims": report["claims"], "frontend_sha256": producer["frontend_sha256"],

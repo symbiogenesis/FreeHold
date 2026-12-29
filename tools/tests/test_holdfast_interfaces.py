@@ -14,6 +14,7 @@ from unittest.mock import patch
 from tests.harness import TOOLS, Case, ensure
 from vos import (
     composition_packet,
+    copy_service,
     device_registers,
     holdfast_interface_review,
     holdfast_interfaces,
@@ -30,6 +31,7 @@ _PACKET = composition_packet.CALL_LAYOUT_REL
 _RETURNED = ("out/interfaces.lock", "out/interfaces-report.json")
 _BYTECODE = TOOLS.parent / EVIDENCE / "holdfast-interfaces-36bfa91-20261227"
 _NATIVE = TOOLS.parent / EVIDENCE / "holdfast-interfaces-c010e0b-20261228"
+_PREPARED = TOOLS.parent / EVIDENCE / "holdfast-interfaces-b8b4875-20261229"
 
 
 @contextmanager
@@ -44,9 +46,9 @@ def _fixture() -> Generator[Path]:
 
 
 def _refuses(root: Path, message: str, *, check: bool = False, destination: str = _WORKSPACE,
-             comparison: tuple[str, str] | None = None) -> None:
+             comparison: tuple[str, str] | None = None, copy_source: str | None = None) -> None:
     try:
-        holdfast_interfaces.run(root, destination, check=check, comparison=comparison)
+        holdfast_interfaces.run(root, destination, check=check, comparison=comparison, copy_source=copy_source)
     except (ValueError, OSError) as exc:
         ensure(message in str(exc), f"unexpected refusal: {exc}")
     else:
@@ -356,6 +358,43 @@ def _native_comparison() -> None:
         refuses(changed, client, claims, f"wrong mapped assurance binding for {module}")
 
 
+def _prepared_comparison() -> None:
+    """Reconcile the prepared comparison with the fresh export and source check."""
+    files, raw, lock, report = _retained_inputs(_PREPARED)
+    if not isinstance(report, dict):
+        raise TypeError("missing prepared interface report")
+    review = read_record(_PREPARED / "review.lock")
+    claims = read_record(_PREPARED / "review-assurance.json")
+    decoded = json.loads(claims, object_pairs_hook=unique_object)
+    compare = holdfast_interface_review.compare
+    result = compare(files, raw, lock, report, client=(review, decoded))
+    previous = _retained_inputs(_NATIVE)
+    ensure(previous[0] == files and previous[2]["packages"] == lock["packages"]
+           and previous[2]["producer"]["frontend_sha256"] != result["frontend_sha256"],
+           "expected the same package under a new frontend")
+    for filename, prefix in (("interface-compare.json", "out/"), ("copy-compare.json", "out/b8/")):
+        receipt = json.loads(read_record(_PREPARED / filename), object_pairs_hook=unique_object)
+        ensure(all(receipt[key] == value for key, value in result.items()), "different offline comparison")
+        ensure(receipt["files_sha256"] == {"freehold/v1/" + name: receipts.digest_bytes(data)
+                                          for name, data in files.items()}, "different package bytes")
+        for name, data in (("interfaces.lock", raw), ("interfaces-report.json", read_record(_PREPARED / "interfaces-report.json")),
+                           ("client.lock", review), ("client-report.json", claims)):
+            ensure(receipt["inputs_sha256"][prefix + name] == receipts.digest_bytes(data), f"different input {name}")
+        if filename == "copy-compare.json":
+            links = {k: v["copy_span"] for k, v in report["utf8_byte_links"].items()}
+            ensure(receipt["checked_copy_origins"] == links
+                   and receipt["inputs_sha256"][prefix + "copy_service.hf"] == report["copy_source_sha256"],
+                   "copy origins differ from prepared report")
+
+    for stale in (read_record(_NATIVE / "review.lock"), raw):
+        try:
+            compare(files, raw, lock, report, client=(stale, decoded))
+        except ValueError as error:
+            ensure("client lock differs" in str(error), f"wrong stale client refusal: {error}")
+        else:
+            raise AssertionError("accepted a different client lock")
+
+
 def _return_files(root: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     """Pair a real producer with synthetic interface receipts for offline refusal tests."""
     holdfast_interfaces.run(root, _WORKSPACE, check=False)
@@ -471,6 +510,109 @@ def _compare_origins() -> None:
             _refuses(root, reason, check=True, comparison=_RETURNED)
 
 
+def _copy_example(root: Path) -> tuple[bytes, dict[str, list[int]]]:
+    """Generate an independent, compact fixture with a comment and noncanonical spacing."""
+    config = copy_service.configuration(root)
+    ops = ring.declaration(root)["worlds"][0]["operations"]
+    names = ["LIMIT_" + op["name"].upper() for op in ops]
+    limits = dict(zip(names, config.payloads, strict=True))
+    counts = {"CAPACITY": config.capacity, "OPERATION_COUNT": len(ops),
+              "INDEX_SPAN": config.span, "MAX_BATCH": config.batch}
+    code = "// µ 🧭 index & 63u32\r\nmodule Examples.CopyService;\n".encode()
+    origins: dict[str, list[int]] = {}
+    for kind, fields in (("u32", counts), ("usize", {"MAX_PAYLOAD": config.maximum, **limits})):
+        for name, value in fields.items():
+            literal = f"{value}{kind}".encode()
+            code += f"public const {kind} {name}=".encode()
+            origins[name] = [len(code), len(code) + len(literal)]
+            code += literal + b";\n"
+    code += b"public u32 SlotIndex(u32 index) ~> none ensures result<CAPACITY {let raw="
+    mask = f"index & {config.capacity - 1}u32".encode()
+    origins["SlotIndex"] = [len(code), len(code) + len(mask)]
+    code += mask + b"; if(raw<CAPACITY){return raw;} return 0u32;}\n"
+    code += b"public definition usize SpecPayloadLimit(u32 op)=>"
+    for i, name in enumerate(names):
+        code += f"if(op=={i}u32) {name} else ".encode()
+    code += (b"0usize;\npublic usize PayloadLimit(u32 op) ~> none ensures result<=MAX_PAYLOAD "
+             b"ensures result==SpecPayloadLimit(op) {\n")
+    for i, name in enumerate(names):
+        code += f"if(op=={i}u32){{return {name};}}\n".encode()
+    return code + b"return 0usize;}\n", origins
+
+
+def _copy_comparison() -> None:
+    with _fixture() as root:
+        _, report = _return_files(root)
+        location = "out/copy.hf"
+        source = root / location
+        path = root / _RETURNED[1]
+        data, origins = _copy_example(root)
+        for name, span in origins.items():
+            report["utf8_byte_links"][name]["copy_span"] = span
+
+        def publish(raw: bytes, answer: dict[str, Any] = report) -> None:
+            source.write_bytes(raw)
+            path.write_bytes(json.dumps(answer | {"copy_source_sha256": receipts.digest_bytes(raw)}).encode())
+
+        def refuse(reason: str) -> None:
+            _refuses(root, reason, check=True, comparison=_RETURNED, copy_source=location)
+
+        publish(data)
+        run = holdfast_interfaces.run
+        checked = run(root, _WORKSPACE, check=True, comparison=_RETURNED, copy_source=location)
+        ensure(checked["checked_copy_origins"] == origins and source.read_bytes() == data, "wrong source locations")
+        ensure("checked_copy_origins" not in run(root, _WORKSPACE, check=True, comparison=_RETURNED),
+               "reported a missing source as checked")
+        source.write_bytes(data + b"\n")
+        refuse("copy source digest")
+        redirected = deepcopy(report)
+        first, last = (redirected["utf8_byte_links"][name] for name in ("LIMIT_READ_EXTENT", "LIMIT_WRITE_EXTENT"))
+        first["copy_span"], last["copy_span"] = last["copy_span"], first["copy_span"]
+        publish(data, redirected)
+        refuse("wrong copy origin for LIMIT_")
+        commented = deepcopy(report)
+        start = data.index(b"index & 63u32")
+        commented["utf8_byte_links"]["SlotIndex"]["copy_span"] = [start, start + len(b"index & 63u32")]
+        publish(data, commented)
+        refuse("wrong copy origin for SlotIndex")
+
+        for old, new, reason in (
+            (b"CAPACITY=64u32", b"CAPACITY=32u32", "for CAPACITY"),
+            (b"MAX_BATCH=8u32", b"MAX_BATCH=8u64", "for MAX_BATCH"),
+            (b"raw=index & 63u32", b"raw=index & 31u32", "for SlotIndex"),
+            (b"raw<CAPACITY", b"raw>CAPACITY", "for SlotIndex"),
+            (b"0u32) LIMIT_READ_EXTENT", b"0u32) LIMIT_WRITE_EXTENT", "for SpecPayloadLimit"),
+            (b"return LIMIT_READ_EXTENT", b"return LIMIT_WRITE_EXTENT", "for PayloadLimit"),
+            (b"return 0usize", b"return MAX_PAYLOAD", "for PayloadLimit"),
+            (b"public const u32 CAPACITY", b"//public const u32 CAPACITY", "for CAPACITY"),
+        ):
+            ensure(data.count(old) == 1, "copy example anchor changed")
+            publish(data.replace(old, new))
+            refuse(reason)
+        publish(data + b"public const u32 CAPACITY=64u32;")
+        refuse("duplicate copy declaration")
+        publish(data + b"/* comment */")
+        refuse("unsupported copy source syntax")
+        publish(data)
+        _refuses(root, "standalone", check=True, copy_source=location)
+        _refuses(root, "outside", check=True, comparison=_RETURNED, copy_source=_WORKSPACE + "/copy.hf")
+        _refuses(root, "traversing", check=True, comparison=_RETURNED, copy_source="out/../copy.hf")
+        source.write_bytes(b"x" * 65_537)
+        refuse("exceeds")
+        publish(data)
+        check = holdfast_interfaces._check_tree
+
+        def change_source(workspace: Path, files: dict[str, bytes]) -> None:
+            check(workspace, files)
+            source.write_bytes(data.replace(b"MAX_BATCH=8u32", b"MAX_BATCH=7u32"))
+
+        with patch.object(holdfast_interfaces, "_check_tree", change_source):
+            refuse("changed during validation")
+        publish(data)
+        (root / "out/alias.hf").hardlink_to(source)
+        refuse("aliased")
+
+
 def _compare_report() -> None:
     with _fixture() as root:
         _, report = _return_files(root)
@@ -523,6 +665,8 @@ def cases() -> list[Case]:
             Case("review-client-foreign-authority", _client_foreign_authority),
             Case("review-client-moved-register-origins", _moved_registers),
             Case("review-client-native-assurance-bindings", _native_comparison),
+            Case("review-client-prepared-comparison", _prepared_comparison),
+            Case("copy-source-origins", _copy_comparison),
             Case("parser-identities", _parser_identities),
             Case("compare-origins", _compare_origins),
             Case("compare-report", _compare_report),
