@@ -43,11 +43,16 @@ def _worktree_startup() -> None:
                                capture_output=True, check=False, timeout=30)
     ensure(help_text.returncode == 0 and b"--dry-run" in help_text.stdout,
            f"cached worktree startup must need only the standard library: {help_text.stderr!r}")
-    for command in ("fanout", "check"):
-        result = subprocess.run([*runner, command, "--help"], env=env,
+    for command in ("init", "integrate", "status"):
+        help_text = subprocess.run([*runner, "fanout", command, "--help"], env=env,
+                                   capture_output=True, check=False, timeout=30)
+        ensure(help_text.returncode == 0 and b"batch" in help_text.stdout,
+               f"fanout {command} must work before uv setup: {help_text.stderr!r}")
+    for args in (("fanout", "complete"), ("fanout", "finish"), ("check",)):
+        result = subprocess.run([*runner, *args, "--help"], env=env,
                                 capture_output=True, check=False, timeout=30)
         ensure(result.returncode == 1 and b"uv is required" in result.stderr,
-               f"{command} must still require the locked environment: {result.stderr!r}")
+               f"{args} must still require the locked environment: {result.stderr!r}")
 
 
 def _refused(root: Path) -> None:
@@ -172,7 +177,7 @@ def _seed() -> None:
 
 def cases() -> list[Case]:
     return [Case("verified GitFanout import", _identity),
-            Case("GitFanout worktree startup without uv", _worktree_startup),
+            Case("GitFanout worktree and batch startup without uv", _worktree_startup),
             Case("GitFanout minimum Git before source discovery", _minimum_git),
             Case("GitFanout exact revision clone", _clone),
             Case("GitFanout offline worker bootstrap", _seed),

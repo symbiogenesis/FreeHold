@@ -921,8 +921,9 @@ bootstrap uses `-B` to avoid competing over `__pycache__` across 9p.
 [Environment paths](#where-a-file-lives-and-which-lane-touches-it)
 
 The [worktree command](#updating-gitfanout) uses the pinned Python standard
-library and Git directly. Commands using the managed environment, including
-`fanout` and direct `check.py`, refuse missing or stale locks before dispatch.
+library and Git directly. So do `fanout status`, `fanout init` and
+`fanout integrate`. `fanout complete`, `fanout finish` and direct `check.py`
+require a current lock before dispatch so the validation tools are ready.
 Children inherit the environment. Read-only gates write only ignored
 environments and caches.
 
