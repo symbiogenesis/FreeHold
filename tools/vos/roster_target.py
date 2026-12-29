@@ -65,6 +65,7 @@ class Lifecycle:
     manifest: bytes
     grants: list[dict[str, int | str | bool]]
     supervisor_stream: str
+    kernel_stream: str
 
 
 def _adapter(kernel_stream: str, supervisor_stream: str, windows: tuple[int, int],
@@ -137,7 +138,7 @@ def _lifecycle(root: Path, work: Path, compiler: Path, successor: int, tohost: i
         image.FixedSection(supervisor_manifest.SECTION, lifecycle_target.IMAGE_MANIFEST_BASE, policy),
     )
     grants = scalar_wiring.roster_sites(root, program, sections[0].data, sections[2].data, successor)
-    return Lifecycle(sections, symbols, windows, bitmap, bound, manifest, grants, supervisor_stream)
+    return Lifecycle(sections, symbols, windows, bitmap, bound, manifest, grants, supervisor_stream, kernel_stream)
 
 
 def _inventory(blob: bytes, sections: tuple[image.FixedSection, ...],

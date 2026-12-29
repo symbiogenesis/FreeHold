@@ -1,0 +1,175 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Controls on the [two installed boot paths](../vos/roster_bootstrap.py#inspect)."""
+
+from copy import deepcopy
+from dataclasses import replace
+from functools import partial
+
+from tests.harness import TOOLS, Case, ensure
+from tests.test_roster_rebuild import _refuse
+from vos import (
+    asm,
+    boot_handoff,
+    copy_service,
+    dialect,
+    encoding_sites,
+    kernel_target,
+    lifecycle_target,
+    roster_bootstrap,
+    roster_copy,
+    roster_inventory,
+    roster_kernel,
+    roster_rebuild,
+    roster_storage,
+    roster_target,
+    scalar_wiring,
+    supervisor_manifest,
+)
+from vos import (
+    authenticated_kernel_boot as boot,
+)
+
+
+def _change(code: bytes, pc: int, name: str, args: list[int], base: int = boot.ENTRY) -> bytes:
+    offset = pc - base
+    changed = dialect.encode(name, args, pc).to_bytes(4, "little")
+    ensure(code[offset:offset + 4] != changed, "selected an unchanged instruction")
+    return code[:offset] + changed + code[offset + 4:]
+
+
+def _bootstrap() -> None:
+    root = TOOLS.parent
+    capture = roster_rebuild._replay(root, {})
+    result = capture.bootstrap(root)
+    trace = result["paths"]["trace"]
+    target = result["paths"]["verification"]
+    ensure(result["kernel_entry"] == capture.layout.entry and trace["jump"] != target["jump"],
+           "conflated the two wrapper paths")
+    observation = capture.report["observations"]["comparison"]
+    code = bytes.fromhex(trace["text_hex"])
+    compare = partial(roster_bootstrap._comparison, layout=capture.layout, observation=observation)
+    words = encoding_sites.inspect_text(code, boot.ENTRY, {})
+    stop = next(pc for pc, (op, args) in words.items() if op == "bne" and args[0] == 9)
+    _refuse(partial(compare, _change(code, stop, "bne", [9, 10, trace["jump"]])), "bypasses")
+    _refuse(partial(compare, _change(code, trace["jump"], "cjalr", [1, 7, 0])), "cjalr")
+    _refuse(partial(compare, _change(code, trace["jump"] - 4, "cmove", [30, 0])), "cmove")
+    for key in observation:
+        corrupt = observation | {key: observation[key] - 1}
+        _refuse(partial(compare, code, observation=corrupt), "coverage")
+    prefix = bytes.fromhex(target["text_hex"])[:target["comparison"] - boot.ENTRY]
+    header = bytes.fromhex(capture.report["installation"]["authentication"]["message"])
+    arguments = partial(roster_bootstrap._arguments, signature=target["signature_check"],
+                        digest=target["digest"], jump=target["jump"], loads=target["loads"], header=header)
+    for grant in target["grants"].values():
+        _refuse(partial(arguments, _change(prefix, grant["pc"], "cmove", [4, 1])), "candperm")
+        if grant["object_bytes"] != grant["bytes"]:
+            loads = deepcopy(target["loads"])
+            loads["other"] = {"address": grant["base"] + grant["object_bytes"], "bytes": 1}
+            _refuse(partial(arguments, prefix, loads=loads), "another load")
+    for pc, (op, args) in encoding_sites.inspect_text(prefix, boot.ENTRY, {}).items():
+        if op in ("cjal", "bne"):
+            mutation = _change(prefix, pc, op, [*args[:-1], args[-1] + 4])
+            _refuse(partial(arguments, mutation), op)
+    for field, base, reason in (("target", boot.ENTRY, "staged code"), ("traced", boot.SNAPSHOT, "snapshot"),
+                                ("target", boot.SIGNATURE, "signature"), ("traced", capture.layout.entry, "kernel")):
+        changed = replace(capture, **{field: boot._flip_load(getattr(capture, field), base)})
+        _refuse(partial(changed.bootstrap, root), reason)
+
+
+def _kernel() -> None:
+    start = lifecycle_target.TEXT_BASE
+    source = """
+    .text
+    _start:
+    call next
+    cjalr cnull, c1, 0
+    next:
+    addi x10, x0, 1
+    cjalr cnull, c1, 0
+    """
+    program = asm.Assembler(source, text_base=start)
+    (text, _), _, _ = program.assemble()
+    code = bytes(text.data)
+    functions = {"_start": start, "next": start + 8}
+    counts = dict.fromkeys(functions, 2)
+    inspect = partial(roster_kernel._body, start=start, functions=functions, counts=counts)
+    ensure(inspect(code)["returns"] == [start + 4, start + 12], "bad return sites")
+    _refuse(partial(inspect, code, functions=dict.fromkeys(functions, start)), "aliased")
+    _refuse(partial(inspect, code, counts=counts | {"next": 3}), "step account")
+    for offset, op, args, reason in (
+        (0, "cjal", [1, start + 12], "bypasses"),
+        (4, "cjalr", [0, 2, 0], "unsupported indirect"),
+        (4, "addi", [0, 0, 0], "escapes"),
+        (8, "beq", [5, 0, start], "escapes"),
+        (12, "mret", [], "unexpected mret"),
+    ):
+        _refuse(partial(inspect, _change(code, start + offset, op, args, start)), reason)
+
+
+def _inventory() -> None:
+    root = TOOLS.parent
+    inputs = {}
+    replay = roster_rebuild._replay(root, inputs)
+    report, layout = replay.report, replay.layout
+    kernel = layout.sections[0]
+    windows = boot_handoff.timer_windows(root)
+    bitmap = kernel_target.revocation_window(root, lifecycle_target.DATA_BASE)
+    account = report["timer_account"]
+    successor = roster_target._STORAGE_BASE
+    source = roster_target._adapter("", "", windows, bitmap, account["padded_boundary_steps"], successor, layout.tohost)
+    externals = {item.args[0]: kernel.addr for item in asm.Assembler(source).items if item.text == "call"}
+    externals[supervisor_manifest.SYMBOL] = layout.manifest.addr
+    program = asm.Assembler(source, text_base=kernel.addr, data_base=lifecycle_target.DATA_BASE, externals=externals)
+    (code, data), _, _ = program.assemble(record_sites=True)
+    grants = scalar_wiring.roster_sites(root, program, bytes(code.data), bytes(data.data), successor)
+    # Resolve the labels of the lowered functions only for checking changes to the captured adapter.
+    # The qualified rebuild obtains them independently from the compiler.
+    first = program.symbols["lifecycle_halt"] + 4
+    sites = encoding_sites.inspect_text(kernel.data[:first - kernel.addr], kernel.addr, {})
+    calls = {pc: args[1] for pc, (op, args) in sites.items() if op == "cjal" and args[0] == 1}
+    functions = dict(zip(roster_kernel._CALLS, calls.values(), strict=True))
+    adapter = partial(roster_kernel._adapter, first=first, functions=functions, symbols=program.symbols)
+    adapter(kernel)
+    for pc, target in calls.items():
+        changed = replace(kernel, data=_change(kernel.data, pc, "cjal", [1, target + 4], kernel.addr))
+        _refuse(partial(adapter, changed), "kernel adapter call")
+    lifecycle = roster_target.Lifecycle(layout.sections[:4], program.symbols, windows, bitmap,
+                                        account, layout.manifest.data, grants, "", "")
+    entries = {name.removeprefix("copy-service."): pc for name, (section, pc) in layout.symbols.items()
+               if section == ".text.copy-service"}
+    wiring = roster_copy.inspect(layout.sections, entries, layout.tohost, copy_service.configuration(root),
+                                 report["observations"]["copy"])
+    resident = roster_storage.inspect(root, inputs, report, layout, replay.storage_grants)
+    export = partial(roster_inventory.export, root, layout, report=report, lifecycle=lifecycle,
+                     resident=resident, copy={"wiring": wiring})
+    inventory = export()
+    ensure(len(inventory["regions"]) == len(layout.sections) and not inventory["complete_authority"],
+           "incomplete load coverage or overstated authority")
+    ensure(len(inventory["grants"]) == len(grants) + len(wiring["grants"]) + len(replay.storage_grants),
+           "omitted installed grants")
+    groups = {"payload": list(inventory["regions"])}
+    _refuse(partial(roster_inventory._regions, layout, groups | {"another": [kernel.name]}), "assigned twice")
+    _refuse(partial(roster_inventory._regions, layout, {"payload": groups["payload"][1:]}), "unassigned load")
+    for index, site in enumerate(grants):
+        changed_grants = deepcopy(grants)
+        changed_grants[index]["base"] = 0
+        bad = replace(lifecycle, grants=changed_grants)
+        reason = "device grant" if site["slot"] in ("private+16", "private+24", "private+32") else "outside"
+        _refuse(partial(export, lifecycle=bad), reason)
+    for actor in (resident, wiring):
+        changed_record = deepcopy(actor)
+        grant = next(g for g in changed_record["grants"] if g["mask"] == 2)
+        grant["mask"] |= 4
+        if actor is resident:
+            _refuse(partial(export, resident=changed_record), "permissions")
+        else:
+            _refuse(partial(export, copy={"wiring": changed_record}), "permissions")
+    changed_record = deepcopy(report)
+    changed_record["observations"]["events"].reverse()
+    _refuse(partial(export, report=changed_record), "first entries")
+
+
+def cases() -> list[Case]:
+    return [Case("both M-mode wrapper loads, comparison coverage and no-link dispatch", _bootstrap),
+            Case("kernel function boundaries, charged sizes and indirect returns", _kernel),
+            Case("installed grants, kernel calls and physical membership", _inventory)]
