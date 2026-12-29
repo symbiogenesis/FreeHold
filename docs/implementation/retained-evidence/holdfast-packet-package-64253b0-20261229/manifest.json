@@ -1,0 +1,28 @@
+{
+  "files": {
+    "call-layout.json": {
+      "bytes": 1000,
+      "encoding": "identity",
+      "path": "call-layout.json",
+      "sha256": "75de0e4f2531e678deca358708e4e086984c332f37082b444369d1f864c382b0"
+    },
+    "packet-package.json": {
+      "bytes": 3730,
+      "encoding": "identity",
+      "path": "packet-package.json",
+      "sha256": "9177f744aa9868b444d7f80904c1de69997e455c3a8b0cec7770ec02852a9049"
+    },
+    "recipe.json": {
+      "bytes": 956,
+      "encoding": "identity",
+      "path": "recipe.json",
+      "sha256": "69ff865b724574ede1cbb8f844b3f801ec5e3a39e2c019cded3567d80dc284cc"
+    },
+    "verification.json": {
+      "bytes": 3978,
+      "encoding": "identity",
+      "path": "verification.json",
+      "sha256": "10e9cb7c25aae0715f4631ee7b3cfe03d17f9e772f45f004c4c1fbb6badeb7fa"
+    }
+  }
+}

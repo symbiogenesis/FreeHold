@@ -579,6 +579,25 @@ For a pilot prepared in the parent checkout, the [profile check](vos/holdfast_pi
 accepts its recorded absolute path only when that file and the worktree's
 profile both match the receipt. The portable verification uses the worktree.
 
+If the same producer lane also supplied the supplemental Clight reports,
+review their revision, input receipt and compiler. In the guest lane root,
+compute the inventory from the exact files under `evidence/`.
+
+```sh
+{
+    git -C source rev-parse HEAD
+    (cd evidence && sha256sum packet-caller.json packet-clight.json packet-loop.json \
+        packet-read.json packet-representation.json)
+} | sha256sum
+```
+
+Pass `--lane <guest-lane> --prepared-clight-sha256 <digest>` together
+with the prepared replay index. The [reader](vos/holdfast_pilot.py#prepared_clight)
+checks the revision and all five report digests before replay. The same
+Clight readers check the receipt, compiler, observations, assumptions and
+refusal controls in either mode. The comparison names the reports reused
+from the producer. Reuse supplies no new proof execution.
+
 If that lane has already run `prepare-freehold` alone, preserve its build directories and pass
 `--prepared-pilot <guest-directory>`. Two reports from that build can be
 reused independently. Save the exact JSON output of `check-packet-instance`
@@ -597,6 +616,17 @@ checks the header writes, payload copy and view publication in the same
 joint proof report. The specialized proof uses the exact observed function
 bodies and dispatcher. It still requires successful memory preparation.
 The installed compiler and caller need separate evidence.
+
+When composing the active packet package, pass `--active-q25ba`,
+`--protected-dir <original-run>`, `--compose-dir out/<package>` and
+`--encoding-table <holdfast-checkout>/tools/generated/dialect-table.json`.
+The [encoding comparison](vos/holdfast_packet_encoding.py#projection)
+checks each linked word, including unexecuted branches, against the two
+projects' tables. It checks the instruction, operand layout, resolved
+targets and reconstructed bytes. Source locations may differ. Offline
+readiness verifies the table and component digests and the extent from
+every protected history. Repeating the word comparison requires the
+producer table and executable bytes.
 
 To combine independent `replay --only` runs, use the same dedicated
 `--staging-dir` under `out/` and rename each `staging.json` before the next
@@ -625,7 +655,7 @@ command from the directory containing the reports.
 {
     git -C "$SOURCE" rev-parse HEAD
     sha256sum copy-ir.json copy_service-frames.v first_slice-frames.v \
-        native-packet.json native-payload.json native-service.json \
+        native-opt.json native-packet.json native-payload.json native-service.json \
         native-stage0-ir.json packet-ir.json
 } | sha256sum
 ```
@@ -637,6 +667,8 @@ with the checked pilot. Both modes regenerate schema 1 and the projections,
 check the proof reports and run the bounded interpreter. Reusing a report
 provides no new proof execution.
 
+The current inventory includes the output of `holdfast-parser check-native-opt`
+in `native-opt.json`. Earlier receipts predate that report.
 Fresh qualifications request `--frames-output` for each schema 2 client.
 The [native reader](vos/holdfast_native_ir.py#verify_active) checks the
 canonical annotated and erased bytes embedded in the frame proofs against
@@ -786,12 +818,14 @@ workspace. Put HoldFast's `examples/interface-packages/review/` beside
 ```text
 python tools/run.py holdfast-parser lock-package CLIENTS review v1 --output review.lock
 python tools/run.py holdfast-parser check-assurance CLIENTS review.lock --preset safe --replay-rocq > review-assurance.json
+python tools/run.py holdfast-parser build-package CLIENTS review.lock --linked-proofs > review-build.json
 ```
 
-Copy both new files to FreeHold's `out/` and include them in the comparison.
+Copy the lock, both reports and the reviewed `examples/copy_service.hf`
+to FreeHold's `out/` and include them in the comparison.
 
 ```text
-python tools/run.py holdfast-interfaces compare out/holdfast-interfaces --lock out/interfaces.lock --report out/interfaces-report.json --client-lock out/review.lock --client-report out/review-assurance.json
+python tools/run.py holdfast-interfaces compare out/holdfast-interfaces --lock out/interfaces.lock --report out/interfaces-report.json --client-lock out/review.lock --client-report out/review-assurance.json --client-build out/review-build.json --copy-source out/copy_service.hf
 ```
 
 The [client reader](vos/holdfast_interface_review.py#_client) rebuilds
@@ -808,13 +842,18 @@ It recomputes the claim binding using that signature, the module's Gallina
 digest from the standalone report, the client lock and dependency closure,
 the Safe policy and the reported assurance engine. This detects claims
 exchanged between equal payload limits even after the claim list is rehashed.
-HoldFast owns proof replay and the bindings for the client's own declarations.
+With `--client-build`, the reader also checks graph order, file names and
+instances, matches imported source and Gallina digests to the standalone
+report and verifies the client's own claim bindings. HoldFast owns kernel
+replay and source navigation.
 
-At `b8b4875e`, the prepared HoldFast replay reports no assumptions for the
-interface laws and accepts the Safe client. FreeHold compared both locks
-and reports against a fresh export from `9316dd30a` and checked the source
-locations against the same HoldFast revision. The
-[retained comparison](tests/test_holdfast_interfaces.py#_prepared_comparison)
+The [linked comparison](tests/test_holdfast_interfaces.py#_linked_comparison)
+checks the proofs of `Slot` and `Boundaries` and the definitions of
+`ReadsStatus` and `ContainsPermission` against the linked unit. The live
+comparison also checked the copy source against a fresh export at `0605006f0`.
+[HoldFast interface, linked client and copy-source comparison at `64253b0`](../docs/implementation/retained-evidence/holdfast-interfaces-64253b0-20261229/manifest.json), SHA256 `1d41c19509d08d254cb762c3a36ac79ca32a909d6245a090330b2f117a58aef8`.
+
+The [earlier comparison](tests/test_holdfast_interfaces.py#_prepared_comparison)
 checks that the export still matches the earlier native package, rejects
 the previous client lock and matches the recorded source locations to the
 report. Rechecking the source requires the external file.

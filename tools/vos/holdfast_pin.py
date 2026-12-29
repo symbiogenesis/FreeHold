@@ -596,7 +596,7 @@ def _render_pin_region(
         if history and (roundtrip := history.get("roundtrip")):
             histories += (
                 f"The caller checks cover startup and resumption for {roundtrip['validated']} validator calls "
-                f"and {roundtrip['refused']} guard refusals. "
+                f"and {roundtrip['refused']} guard refusal{'s' if roundtrip['refused'] != 1 else ''}. "
             )
         if history and (guard := history.get("guard_replay")):
             histories += (
