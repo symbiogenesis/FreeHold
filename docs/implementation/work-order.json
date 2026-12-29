@@ -38,6 +38,7 @@
       "M7.1e",
       "M7.1f",
       "M7.1g",
+      "M7.1h",
       "M7.2",
       "M7.3a",
       "M7.3b",
@@ -670,6 +671,13 @@
       "item": "M7.1g",
       "start": ["M7.1d-ii-h"],
       "artifacts": ["docs/languages/typed-assembly-language.md", "tools/vos/tal_copy_checker.py"],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.1h",
+      "start": ["M7.1g"],
+      "artifacts": ["tools/vos/copy_returns.py", "tools/vos/tal_copy_decode.py"],
       "unmet": [],
       "join": []
     },
