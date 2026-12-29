@@ -118,6 +118,8 @@ def _generated_missing_and_drift() -> None:
         ensure(bool(evidence.check(root)), "missing generated output must fail")
         evidence.emit(root)
         first = (root / evidence.ARTIFACT).read_bytes()
+        ensure(b"](../../tools/cheriasm-pin.json)" in first and b"`tools/cheriasm/asm.py`" in first
+               and b"](../../tools/cheriasm/" not in first, "only the tracked assembler pin should be linked")
         ensure(not evidence.check(root), "emitted view must reproduce")
         evidence.emit(root)
         ensure((root / evidence.ARTIFACT).read_bytes() == first, "emission must be deterministic")
