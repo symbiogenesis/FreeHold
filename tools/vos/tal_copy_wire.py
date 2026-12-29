@@ -1,0 +1,254 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Bounded [copy certificate transport](../admission/README.md#signed-copy-certificate-replay).
+
+The installation comes from a separate checked reconstruction. No word,
+authority, trip policy or installed address is accepted from the sender.
+"""
+
+from dataclasses import asdict, dataclass
+from typing import TYPE_CHECKING, Any, Final
+
+from vos import composer, copy_service, ring
+from vos import tal_copy_certificate as cert
+from vos import tal_copy_cost as cost
+from vos.receipts import digest, digest_bytes, file_digests
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+MAX_BYTES: Final = 65536
+_BLOCKS: Final = 1024
+_LOOPS: Final = 64
+_MAGIC: Final = b"FH-COPY\x01"
+_KINDS: Final = ("next", "branch", "jump", "call", "return", "guard")
+_ARITY: Final = (1, 2, 1, 2, 0, 0)
+_DECODER: Final = "canonical-rv64-copy-v1"
+_PROFILE: Final = "copy-frames-and-instructions-v1"
+
+
+def _hash(value: object) -> str:
+    return digest_bytes(composer.canonical_bytes(value))
+
+
+@dataclass(frozen=True)
+class Installation:
+    text: bytes
+    base: int
+    entries: tuple[tuple[str, int], ...]
+    obligations: tuple[tuple[str, int], ...]
+    stack_limit: int
+    layout: str
+    initializer: str
+    tables: str
+    wiring: str
+    decoder: str
+    profile: str
+
+    def binding(self) -> dict[str, str]:
+        return {
+            "code": digest_bytes(self.text), "layout": _hash([self.base, len(self.text), self.layout]),
+            "entries": _hash(self.entries), "initializer": self.initializer, "tables": self.tables,
+            "wiring": _hash([self.wiring, self.stack_limit]), "decoder": self.decoder,
+            "profile": _hash([self.profile, self.obligations]),
+        }
+
+    def prefix(self) -> bytes:
+        return _MAGIC + b"".join(bytes.fromhex(value) for value in self.binding().values())
+
+
+def installation(root: Path, record: dict[str, Any]) -> Installation:
+    """Take only the local [checked export](roster_rebuild.py#export_copy) as input."""
+    regions = record["regions"]
+    service = regions[".text.copy-service"]
+    text = bytes.fromhex(record["text_hex"])
+    entries = record["entries"]
+    wiring = record["wiring"]
+    stacks = [g["bytes"] for g in wiring["grants"] if g["role"] == "service_stack"]
+    if (len(stacks) != 1 or record["member_rodata"] or record["member_initializer"]["bytes"]
+            or not 0 < len(text) <= 16384 or len(text) != service["bytes"]
+            or digest_bytes(text) != service["sha256"] or entries["_start"] != service["address"]):
+        raise ValueError("expected a code-only installed service with a single stack")
+    declaration = record["source_record"]["sources"][ring.DECLARATION]
+    if digest(root / ring.DECLARATION) != declaration:
+        raise ValueError("installed copy declaration changed")
+    config = copy_service.configuration(root)
+    if digest(root / ring.DECLARATION) != declaration:
+        raise ValueError("copy declaration changed while binding")
+    reader = file_digests(root, ("tools/vos/tal_copy_certificate.py", "tools/vos/tal_copy_cost.py",
+                                 "tools/vos/tal_copy_wire.py", "tools/vos/copy_returns.py"))
+    return Installation(
+        text, service["address"], tuple(sorted(entries.items())), tuple(cost.premises(config).items()), stacks[0],
+        _hash([record["payload_sha256"], record["image_sha256"], regions]),
+        _hash([record["member_initializer"], regions[".copy.data"]["sha256"]]),
+        _hash([record["capture_tables"], record["current_tables"], declaration]),
+        _hash(wiring), _hash([_DECODER, digest(root / "tools/vos/tal_copy_decode.py")]),
+        _hash([_PROFILE, record["profile_sha256"], reader]),
+    )
+
+
+def _number(value: int) -> bytes:
+    if type(value) is not int or not 0 <= value < 1 << 64:
+        raise ValueError("copy certificate expects unsigned 64-bit numerals")
+    result = bytearray()
+    while value >= 128:
+        result.append(128 | (value & 127))
+        value >>= 7
+    result.append(value)
+    return bytes(result)
+
+
+def encode(home: Installation, proof: cert.Certificate, plan: cost.Plan) -> bytes:
+    """Use register masks and word positions relative to the independently bound base."""
+    if (proof.base != home.base or proof.entries != home.entries or proof.text_sha256 != digest_bytes(home.text)
+            or len(proof.blocks) > _BLOCKS or len(plan.loops) > _LOOPS or len(plan.order) > _BLOCKS):
+        raise ValueError("copy proof binding or table size differs")
+    out = bytearray(home.prefix())
+
+    def position(pc: int) -> bytes:
+        if pc % 4 or not home.base <= pc < home.base + len(home.text):
+            raise ValueError("copy certificate position outside installed text")
+        return _number((pc - home.base) // 4)
+
+    out.extend(_number(len(proof.blocks)))
+    cursor = home.base
+    for block in proof.blocks:
+        tag = _KINDS.index(block.kind)
+        if (cursor != block.start or block.end <= cursor or block.end % 4
+                or len(block.targets) != _ARITY[tag]):
+            raise ValueError("invalid copy block extent or arity")
+        out.extend(_number((block.end - cursor) // 4))
+        for registers in (block.incoming, block.outgoing):
+            if any(type(r) is not int or not 0 <= r < 32 for r in registers):
+                raise ValueError("invalid register number")
+            out.extend(_number(sum(1 << r for r in registers)))
+        out.append(tag)
+        for target in block.targets:
+            out.extend(position(target))
+        cursor = block.end
+    out.extend(_number(len(plan.loops)))
+    for loop in plan.loops:
+        out.extend(position(loop.header))
+        out.extend(position(loop.latch))
+        out.extend(_number(loop.visits))
+    out.extend(_number(len(plan.order)))
+    for pc in plan.order:
+        out.extend(position(pc))
+    if len(out) > MAX_BYTES:
+        raise ValueError("copy certificate exceeds byte limit")
+    return bytes(out)
+
+
+def produce(home: Installation) -> bytes:
+    from vos import tal_copy_checker
+
+    proof = tal_copy_checker.produce(home.text, home.base, dict(home.entries))
+    plan = cost.propose(proof, tuple(n for _, n in home.obligations))
+    return encode(home, proof, plan)
+
+
+@dataclass
+class _Reader:
+    data: bytes
+    offset: int
+
+    def byte(self) -> int:
+        if self.offset >= len(self.data):
+            raise ValueError("truncated copy certificate")
+        self.offset += 1
+        return self.data[self.offset - 1]
+
+    def number(self, limit: int) -> int:
+        value = 0
+        for shift in range(0, 64, 7):
+            part = self.byte()
+            value |= (part & 127) << shift
+            if part < 128:
+                if shift and not part:
+                    raise ValueError("non-minimal copy numeral")
+                if value > limit:
+                    raise ValueError("copy numeral exceeds limit")
+                return value
+        raise ValueError("unterminated or overflowing copy numeral")
+
+    def count(self, limit: int, minimum: int) -> range:
+        size = self.number(limit)
+        if size * minimum > len(self.data) - self.offset:
+            raise ValueError("truncated copy table")
+        return range(size)
+
+    def mask(self) -> frozenset[int]:
+        bits = self.number((1 << 32) - 1)
+        return frozenset(i for i in range(32) if bits & (1 << i))
+
+
+def decode(home: Installation, data: bytes) -> tuple[cert.Certificate, cost.Plan]:
+    """Parse a single canonical derivation, prior to checking its semantic claims."""
+    if len(data) > MAX_BYTES:
+        raise ValueError("copy certificate exceeds byte limit")
+    prefix = home.prefix()
+    if not data.startswith(prefix):
+        raise ValueError("copy certificate version or installation binding differs")
+    reader = _Reader(data, len(prefix))
+    words = len(home.text) // 4
+
+    def address() -> int:
+        return home.base + 4 * reader.number(words - 1)
+
+    cursor = home.base
+    blocks = []
+    for _ in reader.count(min(words, _BLOCKS), 4):
+        end = cursor + reader.number(words) * 4
+        if end == cursor or end > home.base + len(home.text):
+            raise ValueError("invalid copy block length")
+        incoming, outgoing = reader.mask(), reader.mask()
+        tag = reader.byte()
+        if tag >= len(_KINDS):
+            raise ValueError("unknown copy block kind")
+        targets = tuple(address() for _ in range(_ARITY[tag]))
+        blocks.append(cert.Block(cursor, end, incoming, outgoing, _KINDS[tag], targets))
+        cursor = end
+    loops = tuple(cost.Loop(address(), address(), reader.number((1 << 64) - 1))
+                  for _ in reader.count(min(len(blocks), _LOOPS), 3))
+    order = tuple(address() for _ in reader.count(len(blocks), 1))
+    if reader.offset != len(data):
+        raise ValueError("trailing copy certificate bytes")
+    return (cert.Certificate(home.base, digest_bytes(home.text), home.entries, tuple(blocks)),
+            cost.Plan(loops, order))
+
+
+def check(home: Installation, data: bytes) -> dict[str, Any]:
+    proof, plan = decode(home, data)
+    visits = tuple(n for _, n in home.obligations)
+    checked = cost.check(home.text, home.base, dict(home.entries), proof, plan, visits, home.stack_limit)
+    costs = checked.bounds
+    return {
+        "schema_version": 1, "scope": "installed development copy block and conditional cost certificate",
+        "production_admission": False, "tal_metatheory_proved": False, "qualified_wcet": False,
+        "decoder": _DECODER, "profile": _PROFILE, "binding": home.binding(),
+        "certificate_sha256": digest_bytes(data), "certificate_bytes": len(data),
+        "blocks": len(proof.blocks), "edges": sum(len(b.targets) for b in proof.blocks),
+        "routines_and_entries": len(costs), "stack_grant_bytes": home.stack_limit,
+        "entry_bounds": {name: asdict(costs[pc]) for name, pc in home.entries},
+        "loops": [{"routine": name, "header": loop.header, "latch": loop.latch,
+                   "header_visit_limit": checked.header_visits[loop.header],
+                   "conditional_header_visits": n or None,
+                   "evidence": "R-05-107 pending" if n else "decoded register count"}
+                  for (name, n), loop in zip(home.obligations, plan.loops, strict=True)],
+    }
+
+
+def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str, Any]:
+    """Emit and self-check, or replay a separate bounded binary certificate."""
+    home = installation(root, record)
+    if source is None:
+        raw = produce(home)
+    else:
+        with source.open("rb") as stream:
+            raw = stream.read(MAX_BYTES + 1)
+    result = check(home, raw)
+    stacks = {key: value["stack_bytes"] for key, value in result["entry_bounds"].items() if key != "_start"}
+    if stacks != record["stack_bounds_bytes"]:
+        raise ValueError("certificate disagrees with the installed per-entry stack analysis")
+    if source is None:
+        result["certificate_hex"] = raw.hex()
+    return result

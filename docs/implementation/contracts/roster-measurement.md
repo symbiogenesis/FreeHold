@@ -587,6 +587,33 @@ after recheck with no further arrivals needed after the last publication.
 The other arm interleavings, credit cases, installed schedule and declared
 progress bound remain open.
 
+#### Retired work within each visit
+
+The [replay](../../../tools/vos/roster_measurements_runner.py#analyze_retained_captures)
+reports `work` for each placement. The [instruction observer](../../../tools/vos/copy_work.py#Observer)
+receives the same ordered instructions the ring reader matched against the
+ELF. It checks entry from the caller's indirect call, direct calls and
+continuations, both possible successors of each branch and the return to
+the instruction after the external call. It counts header visits per
+invocation and checks each return against the [conditional instruction
+bound](../../../tools/admission/README.md#copy-loop-and-frame-costs).
+Public totals include nested work once. A zero call count identifies
+an unobserved routine.
+
+Each visit begins at its first clock instruction and excludes the final
+clock instruction. The observer assigns every instruction in that interval
+to the caller or a take, including the empty take. It joins a nonempty
+take's entry and tail store to the corresponding charged publication.
+Initialization, arming, submissions and notification calls occur outside
+these intervals. Full queues include the extra refused submission.
+The matched visits must have identical counts at both placements.
+
+The [prefix controls](../../../tools/tests/test_copy_work.py) exercise
+an extra loop iteration, a changed return, a missing call and a shifted
+charge window. Instruction counts, CLINT ticks and declaration debits
+are distinct measurements. Neither workload establishes a general trip
+bound, installed timing or full roster coverage.
+
 ### Shared target evidence
 
 The [joined checks](../../../tools/tests/test_roster_capture.py) compare the

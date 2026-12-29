@@ -54,6 +54,28 @@ def _retained_analysis() -> None:
                and saved["written_granules"] == saved["tags_before_sweep"] == saved["stores"] == 4
                and saved["cleared_tags"] == 2, "holder store coverage differs from the reclaimed footprint")
         observed = queue["rings"][0]
+        work = item["work"]
+        entries = work["entries"]
+        windows = work["visits"]
+        expected_takes = observed["request_count"] + 2
+        ensure(entries["vos_copy_take"]["calls"] == expected_takes
+               and entries["vos_copy_notify"]["calls"] == observed["request_count"]
+               and entries["vos_copy_submit"]["calls"] == observed["request_count"] + (4 if name == "upper" else 0)
+               and entries["vos_copy_prepare_sleep"]["calls"] == observed["observed_notifications"]
+               and entries["vos_copy_init_generation"]["calls"] == 1, "unexpected public routine counts")
+        ensure(work["nested_calls"] > work["public_calls"] and work["body_sha256"] == archive["service_sha256"]
+               and all(e["maximum"] <= e["conditional_bound"] for e in entries.values())
+               and sum(e["instructions"] for e in entries.values()) == work["service_instructions"],
+               "missing nested work or exceeded call bound")
+        ensure(sum(w["service_instructions"] for w in windows) == entries["vos_copy_take"]["instructions"]
+               and sum(w["requests"] for w in windows) == observed["request_count"]
+               and all(w["caller_instructions"] > 0 and w["service_instructions"] > 0
+                       and w["caller_instructions"] + w["service_instructions"] == w["end_order"] - w["begin_order"]
+                       for w in windows), "service work missing from visit clocks")
+        loops = work["loops"]
+        ensure(loops["vos_copy_init_generation_slots"]["observed_peak"] == limits["capacity"] + 1
+               and loops["vos_copy_submit_snapshot"]["observed_peak"] == observed["queue_high_water"]
+               and loops["vos_copy_stage"]["observed_peak"] == 2, "missing loop visits")
         ensure(queue["verdict"] == "within_limits" and observed["max_activation_cost"] == 11889
                and observed["batch_high_water"] == limits["max_batch_size"]
                and observed["observed_notifications"] == observed["generated_notifications"]

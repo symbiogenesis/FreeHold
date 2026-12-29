@@ -86,6 +86,9 @@ def _replay_copy(argv: list[str]) -> int:
             for size, policy in item["matched_policies"].items():
                 print(f"    batch {size}: {policy['requests']} matched requests, {policy['visits']} visits, "
                       f"{policy['visit_ticks']} visit ticks, {policy['notifications']} notifications")
+            work = item["work"]
+            print(f"    {work['service_instructions']} service instructions over {work['public_calls']} "
+                  f"public calls including {work['nested_calls']} nested calls")
             for group, counts in item["response"]["groups"].items():
                 print(f"    {group}: publication through client read at most {counts['max_client_ticks']} "
                       f"ticks over {counts['requests']} observed requests")
