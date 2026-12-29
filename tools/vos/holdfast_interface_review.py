@@ -26,6 +26,16 @@ _REVIEWERS: Final = {"copy_live_id_binding.py", "interface_review.py", "verifica
 # predates both foreign authority inventories.
 _PRE_AUTHORITY_LOCK: Final = "7d37e7892491d0a00d6fec87ff9afc4ed9a220f1c8af1537605c7ad92968b45d"
 
+# For the single client source in [the reviewed lock](holdfast_interface_review.py#_client).
+# These bind the declaration kind and name, located parameter and result types,
+# and the exact UTF-8 contract slices from the full-surface parser.
+_CLIENT_SIGNATURES: Final = {
+    "Slot": "eb7d6e0b26b9adb660e799f138fc8e183f628478d4b6c4efd7d99908d1799044",
+    "ReadsStatus": "cc131d204705081fb4359c9e5558fa8072e9c3197230b932fa3d7a509fbe2b44",
+    "ContainsPermission": "1a247ae5ea4ad516943620377bb6f05fd9794f1dab2bfd05574f6c6ca197b76d",
+    "Boundaries": "280d66a5251e178e0aebcd1528e0db810453e4d424a5b96dbcff59dd78828365",
+}
+
 
 def _encoded(value: object) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
@@ -309,8 +319,36 @@ def _lock_mismatch(lock: Document, entry: Document) -> str:
     return "lock differs from the canonical interface package"
 
 
+def _client_build(build: object, lock_sha256: str, entry: Document, review: Document, units: Document) -> str:
+    """Check the linked build against the standalone units and the reviewed importing module."""
+    client = "Review.Interfaces"
+    imports = entry["mappings"]
+    if (not isinstance(build, dict) or not isinstance(order := build.get("build_order"), list)
+            or not all(isinstance(module, str) for module in order)
+            or len(order) != len(imports) + 1 or order[-1] != client or set(order[:-1]) != imports.keys()):
+        raise ValueError("invalid linked client build order")
+    modules = build.get("modules")
+    if (not isinstance(modules, dict) or not isinstance(row := modules.get(client), dict)
+            or not isinstance(digest := row.get("gallina_sha256"), str) or not _digest(digest)):
+        raise ValueError("invalid linked client Gallina digest")
+    expected: Document = {}
+    for module, mapping in imports.items():
+        unit = _unit_name(entry, module)
+        expected[module] = {
+            "instance": entry["instance"], "source_sha256": mapping["source_sha256"],
+            "gallina_sha256": units[unit], "file": unit, "dependencies": [],
+        }
+    expected[client] = {
+        "instance": review["instance"], "source_sha256": review["files"]["Interfaces.hf"],
+        "gallina_sha256": digest, "file": _unit_name(review, client), "dependencies": sorted(imports),
+    }
+    if build != {"status": "elaborated", "lock_sha256": lock_sha256, "build_order": order, "modules": expected}:
+        raise ValueError("linked client build differs from the lock or standalone module identities")
+    return digest
+
+
 def _client(entry: Document, producer: Document, signatures: Signatures, units: Document,
-            raw: bytes, report: object) -> Document:
+            raw: bytes, report: object, build: object | None = None) -> Document:
     """Compare the [review client](../README.md#offline-holdfast-interface-export) to the same mapped package."""
     review: Document = {
         "edition": "math-2", "revision": "v1", "target": "rocq-gallina", "dependencies": {"freehold": "v1"},
@@ -390,29 +428,42 @@ def _client(entry: Document, producer: Document, signatures: Signatures, units: 
         if _encoded(report[key]) != _encoded(value):
             raise ValueError(f"client assurance report mismatch: {key}")
 
-    # The standalone proof report supplies the Gallina identity for every imported module.
-    # Reconstruct the client's binding even when its enclosing claim digest was recomputed.
+    result: Document = {"instance": review["instance"], "reported_kernel_proofs": sorted(proofs), "claims": len(claims)}
+    if build is not None:
+        result["checked_client_gallina_sha256"] = _client_build(build, lock_sha256, entry, review, units)
+    # The standalone report supplies each import's Gallina identity. A linked
+    # build supplies the remaining module for the client's own declarations.
     context = {
-        "lock_sha256": lock_sha256, "closure_sha256": required["closure_sha256"], "package_instance": entry["instance"],
+        "lock_sha256": lock_sha256, "closure_sha256": required["closure_sha256"],
         "kernel_checked": True, "engine_sha256": report["engine_sha256"], "policy_sha256": digest_bytes(_encoded(policy)),
-        "endpoint": policy["endpoint"], "package": "freehold", "clause_role": "baseline",
+        "endpoint": policy["endpoint"],
     }
     for row in claims:
-        if row["package"] != "freehold":
+        package, module, name = row["package"], row["module"], row["declaration"]
+        if package == "freehold":
+            signature = signatures[module, name]
+            source = entry["mappings"][module]["source_sha256"]
+            gallina = units[_unit_name(entry, module)]
+        elif build is not None:
+            signature = _CLIENT_SIGNATURES[name]
+            source = review["files"]["Interfaces.hf"]
+            gallina = result["checked_client_gallina_sha256"]
+        else:
             continue
-        module, name = row["module"], row["declaration"]
         binding = digest_bytes(_encoded({
-            **context, "module": module, "declaration": name, "signature_sha256": signatures[module, name],
-            "source_sha256": entry["mappings"][module]["source_sha256"],
-            "gallina_sha256": units[_unit_name(entry, module)],
+            **context, "package": package, "package_instance": packages[package]["instance"],
+            "module": module, "declaration": name, "clause_role": row["clause_role"],
+            "signature_sha256": signature, "source_sha256": source, "gallina_sha256": gallina,
         }))
         if binding != row["binding_sha256"]:
-            raise ValueError(f"wrong mapped assurance binding for {module}.{name}")
-    return {"instance": review["instance"], "reported_kernel_proofs": sorted(proofs), "claims": len(claims)}
+            kind = "mapped" if package == "freehold" else "client"
+            raise ValueError(f"wrong {kind} assurance binding for {module}.{name}")
+    return result
 
 
 def compare(files: dict[str, bytes], raw: bytes, lock: object, report: object, *,
-            client: tuple[bytes, object] | None = None, copy_source: bytes | None = None) -> dict[str, object]:
+            client: tuple[bytes, object] | None = None, copy_source: bytes | None = None,
+            client_build: object | None = None) -> dict[str, object]:
     """Compare one external lock and report to a validated standalone package."""
     if not isinstance(lock, dict) or not lock or not isinstance(report, dict) or not report:
         raise ValueError("expected nonempty lock and report objects")
@@ -456,7 +507,9 @@ def compare(files: dict[str, bytes], raw: bytes, lock: object, report: object, *
             raise ValueError(f"overlapping copy origins for {left} and {right}")
     result: Document = {}
     if client is not None:
-        result["client"] = _client(entry, producer, signatures, report["units_sha256"], *client)
+        result["client"] = _client(entry, producer, signatures, report["units_sha256"], *client, build=client_build)
+    elif client_build is not None:
+        raise ValueError("linked build requires the client lock and assurance report")
     if copy_source is not None:
         if digest_bytes(copy_source) != report["copy_source_sha256"]:
             raise ValueError("copy source digest differs from interface report")
