@@ -20,6 +20,7 @@ from vos import (
     holdfast_handoff_census,
     holdfast_native_history,
     holdfast_native_ir,
+    holdfast_native_opt,
     holdfast_native_replay,
     holdfast_native_service,
     holdfast_pin,
@@ -655,7 +656,11 @@ def _trace_inputs() -> None:
 
 
 def _prepared_native() -> None:
-    revision = holdfast_handoff_census.SENTRY_REVISION
+    _stage_qualifications(holdfast_handoff_census.SENTRY_REVISION, optimizer=False)
+    _stage_qualifications(holdfast_handoff_census.ROUNDTRIP_REVISION, optimizer=True)
+
+
+def _stage_qualifications(revision: str, *, optimizer: bool) -> None:
     producer = holdfast_native_replay.replay
     take = holdfast_native_replay._stage_native
     with tempfile.TemporaryDirectory() as tmp:
@@ -667,10 +672,12 @@ def _prepared_native() -> None:
         _reject_execution(lambda: stage(work, work, prepared_native_sha256="a" * 64), "--prepared-native")
         _reject_execution(lambda: stage(work, work, prepared_native=directory, prepared_native_sha256="a" * 64),
                           "--prepared-pilot")
-        inventory = (
+        inventory: tuple[str, ...] = (
             "copy-ir.json", "copy_service-frames.v", "first_slice-frames.v", "native-packet.json",
             "native-payload.json", "native-service.json", "native-stage0-ir.json", "packet-ir.json",
         )
+        if optimizer:
+            inventory = tuple(sorted((*inventory, "native-opt.json")))
         body = "".join(f"{_sha(name.encode())}  {name}\n" for name in inventory)
         digest = _sha(f"{revision}\n{body}".encode())
         _reject_execution(lambda: take(directory, digest, revision, work), "missing or redirected")
@@ -698,6 +705,87 @@ def _prepared_native() -> None:
             holdfast_native_replay.emit(work, revision, "unused", work, prepared=True, native_staged=True)
             ensure(not cli.called, "prepared native replay repeated a qualification")
             ensure(probe.call_count == 5, "prepared native replay lost a schema 1 export or projection")
+
+
+def _optimizer_proofs() -> None:
+    evidence = ROOT / holdfast_pin.EVIDENCE_REL
+    native = evidence / "holdfast-native-ir-64253b0-20261229"
+    observed = json.loads(read_record(native / "native-observations.json"))
+    sources = json.loads(read_record(native / "input-bindings.json"))["sources_sha256"]
+    execution = json.loads(read_record(evidence / "holdfast-native-execution-64253b0-20261229/verification.json"))
+    frames = observed["call_frames"]["copy_service"]
+
+    def verify(value: dict[str, Any]) -> dict[str, Any]:
+        return holdfast_native_opt.verify(value, sources, observed["client_proofs"], execution["clients"], frames)
+
+    report = observed["optimizer"]
+    ensure(verify(report) == execution["optimizer"], "native optimizer execution binding")
+    changes: tuple[Callable[[dict[str, Any]], object], ...] = (
+        lambda r: r.update(production_admission=True),
+        lambda r: r.update(rocq_verified=1),
+        lambda r: r.update(translation_verified=False),
+        lambda r: r.update(axioms=["unreviewed"]),
+        lambda r: r["pipeline_sha256"].pop("native_stage0_inline.v"),
+        lambda r: r["pipeline_theorems"].remove("StagePipeline.publication"),
+        lambda r: r["clients"]["copy_service"].update(depth=4096),
+        lambda r: r["clients"]["first_slice"].update(input_ir_sha256=r["clients"]["first_slice"]["optimized_ir_sha256"]),
+        lambda r: r["clients"]["copy_service"]["projected_functions"].remove("ViewValid"),
+        lambda r: r["clients"]["first_slice"]["rewrites_by_pass"].update(ghost_erasure=2),
+        lambda r: r.update(checksum_offsets=[4, 6, 5, 7]),
+        lambda r: r.update(view_valid_frame_peak=[2, 2]),
+        lambda r: r["slot_index"][0]["callers"].pop(),
+        lambda r: r["slot_index"][1].update(ir_sha256=r["slot_index"][0]["ir_sha256"]),
+        lambda r: r["slot_index"][1].update(decision="eliminated"),
+        lambda r: r["slot_index"][1]["index_64"].update(result=64),
+    )
+    for mutate in changes:
+        changed = deepcopy(report)
+        mutate(changed)
+        _reject_execution(lambda bad=changed: verify(bad), "translation validation")
+    frames["Take"]["callees"]["SlotIndex"] = 2
+    _reject_execution(lambda: verify(report), "static calls")
+
+
+def _optimizer_index() -> None:
+    source = bytearray()
+
+    def site(text: str) -> dict[str, Any]:
+        start = len(source)
+        source.extend(text.encode())
+        return {"span": [start, len(source)], "site_id": f"example@{start}:{len(source)}#op"}
+
+    raw = {"op": "var", "name": "raw"}
+    mask = {"op": "scalar_binary", "operator": "&", **site("index & 63u32"),
+            "left": {"op": "var", "name": "index"}, "right": {"op": "const_nat", "literal": "63", "span": [8, 13]}}
+    condition = {"op": "scalar_binary", "operator": "<", **site("raw < CAPACITY"), "left": raw, "right": _literal(64)}
+    statements = [
+        {"op": "val_assign", "dst": "raw", "expr": mask},
+        {"op": "branch", "cond": condition, "then": {"op": "ret", "loans_restored": True, "value": raw},
+         "else": {"op": "nop"}},
+        {"op": "ret", "loans_restored": True, "value": _literal(0)},
+    ]
+    functions: list[dict[str, Any]] = [
+        {"name": "SlotIndex", "parameters": [{"name": "index", "mode": "byval"}],
+         "frame": {"body": {"op": "seq", "stmts": statements}}},
+    ]
+    for caller, operand in holdfast_native_opt._ARGUMENTS.items():
+        base, dot, field = operand.partition(".")
+        arg: dict[str, Any] = {"op": "var", "name": base}
+        if dot:
+            arg = {"op": "read_field", "target": arg, "field": field}
+        call = {"op": "call_static", "callee": "SlotIndex", "args": [arg], **site(f"SlotIndex({operand})")}
+        functions.append({"name": caller, "frame": call})
+    program = {"functions": functions}
+    test = holdfast_native_opt._index
+    wide, expanded = holdfast_native_opt._widen(program, bytes(source))
+    original = test(program, bytes(source), 63)
+    control = test(wide, expanded, 127)
+    ensure(original["decision"] == "eliminated" and control["decision"] == "retained", "guard elimination")
+    ensure(control["calls"][-1]["span"][0] == original["calls"][-1]["span"][0] + 1, "stale call span")
+    wide["functions"][0]["frame"]["body"]["stmts"][1]["cond"]["operator"] = "<="
+    _reject_execution(lambda: test(wide, expanded, 127), "SlotIndex(64)")
+    functions[-1]["frame"]["args"][0]["field"] = "Produced"
+    _reject_execution(lambda: test(program, bytes(source), 63), "SlotIndex operand")
 
 
 def _frame_export() -> None:
@@ -1474,6 +1562,8 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-frame-and-packet-inputs", _trace_inputs),
         Case("holdfast-native-ir-checked-frame-exports", _frame_export),
         Case("holdfast-native-ir-prepared-qualifications", _prepared_native),
+        Case("holdfast-native-ir-optimizer-export-bindings", _optimizer_proofs),
+        Case("holdfast-native-ir-optimizer-index-control", _optimizer_index),
         Case("holdfast-native-ir-annotated-frame-inputs", _erasure_inputs),
         Case("holdfast-native-ir-trace-certificates", _trace_proofs),
         Case("holdfast-native-ir-service-dispatch", _service_dispatch),

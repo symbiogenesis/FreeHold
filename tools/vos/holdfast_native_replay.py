@@ -92,6 +92,8 @@ def _stage_native(directory: Path, digest: str, revision: str, work: Path) -> No
         raise ValueError("prepared native reports require annotated frame proofs")
     names = {"native-stage0-ir.json", "first_slice-frames.v", "copy_service-frames.v"}
     names.update(f"native-{kind}.json" for kind in holdfast_native_ir._projections(revision))
+    if holdfast_handoff_census.requires_packet_roundtrip(revision):
+        names.add("native-opt.json")
     clients = {name: f"{client}-ir.json" for client, name in holdfast_native_ir._PILOT_CLIENTS.items()}
     inventory = [revision + "\n"]
     files = {}
@@ -123,11 +125,15 @@ def emit(
     )
     variables = replay._holdfast_env(work, build_root=build)
     if not native_staged:
-        run = replay._run_holdfast_cli(source, ["holdfast-parser", "check-native-ir"], env=variables)
-        if run.returncode:
-            raise ValueError(f"HoldFast native IR replay failed ({run.returncode}):\n{run.stdout}\n{run.stderr}")
-        report = holdfast_native_ir._json(run.stdout.encode(), "Stage 0 qualification")
-        replay._write_json(work / "native-stage0-ir.json", report)
+        commands = {"check-native-ir": "native-stage0-ir.json"}
+        if holdfast_handoff_census.requires_packet_roundtrip(revision):
+            commands["check-native-opt"] = "native-opt.json"
+        for command, output in commands.items():
+            run = replay._run_holdfast_cli(source, ["holdfast-parser", command], env=variables)
+            if run.returncode:
+                raise ValueError(f"HoldFast {command} failed ({run.returncode}):\n{run.stdout}\n{run.stderr}")
+            report = holdfast_native_ir._json(run.stdout.encode(), command)
+            replay._write_json(work / output, report)
     pilot = holdfast_handoff_census.requires_packet_decision(revision)
     if prepared:
         if not pilot:
