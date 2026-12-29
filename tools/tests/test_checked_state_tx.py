@@ -4,14 +4,17 @@
 import hashlib
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from tests import test_package_admission as pa_fixtures
 from tests.harness import Case, ensure
 from vos import package_admission
 from vos.checked_state_tx import (
     AuthenticatedGenerationAnchor,
+    CheckedSlots,
     CheckedStateTxError,
     GenerationRootRecord,
+    Selection,
     empty_checked_set,
 )
 
@@ -137,7 +140,148 @@ def _lifecycle_reuse_and_refusals() -> None:
             raise AssertionError("forged/stale staged commit must be refused")
 
 
+class _Boot:
+    def __init__(self) -> None:
+        self.selected: Selection | None = None
+        self.cut = ""
+
+    def current(self) -> Selection | None:
+        return self.selected
+
+    def publish(self, expected: Selection | None, successor: Selection) -> bool:
+        if self.cut == "before" or self.selected != expected:
+            return False
+        self.selected = successor
+        if self.cut == "after":
+            raise OSError("cut after selection")
+        return True
+
+
+def _persistent_publication() -> None:
+    with tempfile.TemporaryDirectory(prefix="checked-slots-") as tmp:
+        root = Path(tmp)
+        boot = _Boot()
+        key = b"host-test-boot-key"
+        first = CheckedSlots(root, key, boot).initialize(b"original", b"boot")
+        artifact = pa_fixtures._artifact(root, "service")
+        context = pa_fixtures._context(artifact)
+        requests = pa_fixtures._requests((artifact,), (context,))
+        image = pa_fixtures._image(root, requests)
+        checks = pa_fixtures._Checks({artifact.identity: context})
+
+        def install() -> Selection:
+            return CheckedSlots(root, key, boot).install(first, requests, image, b"next", checks.checkers())
+
+        def unchanged() -> None:
+            ensure(boot.current() == first, "interruption advanced selection")
+            ensure(CheckedSlots(root, key, boot).restore(first).snapshot == empty_checked_set(),
+                   "uncommitted packages survived reboot")
+
+        with patch.object(Path, "replace", side_effect=OSError("cut before replacement")):
+            pa_fixtures._refused(install, "cut before replacement")
+        unchanged()
+        ensure(not (root / "checked-b").exists(), "failed replacement installed a slot")
+        ensure(not list(root.glob(".checked-*.tmp")), "pending slot leaked")
+        boot.cut = "before"
+        pa_fixtures._refused(install, "refused publication")
+        unchanged()
+        pending = root / "checked-b"
+        ensure(pending.is_file(), "missing unselected candidate")
+        checks.linkage_ok = False
+        pa_fixtures._refused(install, "linkage checks refused")
+        unchanged()
+        checks.linkage_ok = True
+        original_replace = Path.replace
+
+        def corrupt(path: Path, target: Path) -> Path:
+            installed = original_replace(path, target)
+            installed.write_bytes(installed.read_bytes()[:-1])
+            return installed
+
+        boot.cut = ""
+        with patch.object(Path, "replace", corrupt):
+            pa_fixtures._refused(install, "initial checked set")
+        unchanged()
+        boot.cut = "after"
+        pa_fixtures._refused(install, "cut after selection")
+        second = boot.current()
+        if second is None or second.generation != 2:
+            raise AssertionError("cut after publication did not recover successor")
+        boot.cut = ""
+        pa_fixtures._refused(install, "stale boot selection")
+        pa_fixtures._refused(lambda: CheckedSlots(root, key, boot).initialize(image, b"changed"),
+                             "stale boot selection")
+        pa_fixtures._refused(lambda: CheckedSlots(root, key[::-1], boot).restore(second),
+                             "authentication failed")
+        fresh = CheckedSlots(root, key, boot)
+        prior = fresh.restore(second)
+        saved = pending.read_bytes()
+        for offset in (0, 8, 16, 48, 80, 112, 144, 176, len(saved) - 1):
+            changed = bytearray(saved)
+            changed[offset] ^= 1
+            pending.write_bytes(changed)
+            try:
+                fresh.restore(second)
+            except CheckedStateTxError:
+                pass
+            else:
+                raise AssertionError(f"accepted corrupt slot at {offset}")
+        pending.write_bytes(saved)
+        moved = pa_fixtures._requests((artifact,), (context,), base=0x80010000)
+        relocated = pa_fixtures._image(root, moved)
+        after = pa_fixtures._Checks({artifact.identity: context})
+        third = fresh.install(second, moved, relocated, b"third", after.checkers())
+        ensure(third.generation == 3 and not after.packages and after.layouts == [0x80010000]
+               and after.linkages == after.generations == [b"third"], "incorrect reuse on new layout")
+        ensure(CheckedSlots(root, key, boot).restore(third).snapshot == prior.snapshot,
+               "unchanged package lost after two slot changes")
+        pa_fixtures._refused(lambda: package_admission.prepare_generation(
+            moved, relocated, b"third", after.checkers(), prior=prior), "stale boot selection")
+
+
+def _restaging_invalidates_handles() -> None:
+    with tempfile.TemporaryDirectory(prefix="checked-prepare-") as tmp:
+        root = Path(tmp)
+        artifact = pa_fixtures._artifact(root, "worker")
+        context = pa_fixtures._context(artifact)
+        requests = pa_fixtures._requests((artifact,), (context,))
+        image = pa_fixtures._image(root, requests)
+        checks = pa_fixtures._Checks({artifact.identity: context})
+        empty = empty_checked_set()
+        record = GenerationRootRecord(1, _h("image"), _h("description"), hashlib.sha256(empty).hexdigest(), None)
+        anchor = AuthenticatedGenerationAnchor(b"host-test-boot-key", record, empty)
+        old = anchor.stage_successor(record.digest(), requests, image, b"new", checks.checkers())
+        replacement = anchor.stage_successor(record.digest(), requests, image, b"new", checks.checkers())
+        pa_fixtures._refused(lambda: anchor.commit_staged(old), "no matching")
+        checks.generation_ok = False
+        pa_fixtures._refused(lambda: anchor.stage_successor(record.digest(), requests, image,
+                                                             b"other", checks.checkers()), "schedule checks")
+        pa_fixtures._refused(lambda: anchor.commit_staged(replacement), "no matching")
+        ensure(anchor.reboot_recover() == record, "restaging altered committed generation")
+
+
+def _ordinary_slot_required() -> None:
+    with tempfile.TemporaryDirectory(prefix="checked-path-") as tmp:
+        root = Path(tmp)
+        slots = CheckedSlots(root, b"host-test-boot-key", _Boot())
+        first = slots.initialize(b"initial", b"boot")
+        live = root / "checked-a"
+        spare = root / "checked-b"
+        live.rename(spare)
+        try:
+            live.symlink_to(spare)
+        except OSError as error:
+            if getattr(error, "winerror", None) != 1314:
+                raise
+            # Windows hosts without link creation rights still exercise a non-file.
+            live.mkdir()
+        pa_fixtures._refused(lambda: slots.restore(first), "ordinary file")
+
+
 def cases() -> list[Case]:
     return [
+        Case("checked_state_tx_ordinary_live_slot", _ordinary_slot_required),
+        Case("checked_state_tx_disk_reopen_and_publication_cuts", _persistent_publication),
+        Case("checked_state_tx_restage_and_refusal", _restaging_invalidates_handles),
         Case("checked_state_tx_lifecycle_and_refusals", _lifecycle_reuse_and_refusals),
     ]

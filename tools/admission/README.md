@@ -142,7 +142,17 @@ The local prerequisite tools advance M7.1c while keeping
   [package_admission.py](../vos/package_admission.py) reuse keys to an
   HMAC-authenticated booted generation root, stages private successor verdicts
   while re-running fresh layout/TAL, linkage and generation checks, and discards
-  staged state on interrupted commit or reboot. Run
+  staged state on interrupted commit or reboot.
+  [CheckedSlots](../vos/checked_state_tx.py#CheckedSlots) stores the snapshot,
+  generation identities, predecessor digest and authentication tag in alternating
+  files. An independent protected selector commits the version and record digest
+  together after readback. A new reader accepts only that selection. A later flip
+  invalidates cached handles even when the same packages remain installed.
+  The host assumes a serialized writer, a trusted directory and an atomic
+  selector. File synchronization and replacement exercise process interruption.
+  Device power-loss durability and the installed selector still need the
+  [target campaign](../../docs/implementation/contracts/object-transactor.md#persistent-update-and-fallback-observations).
+  Run
   `python tools/run.py test --only test_checked_state_tx`.
 - **Structural CHERI-TAL preflight for `copy-service`
   ([tal_copy_checker.py](../vos/tal_copy_checker.py)).** Checks the

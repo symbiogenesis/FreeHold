@@ -74,6 +74,31 @@ floor/witness, next-boot and health-fallback observations. It owns those policy
 decisions and their refinement; it does not duplicate the storage transaction
 engine or treat a successful storage publication as generation admission.
 
+### Checked package handoff
+
+The bounded [reuse transaction](production-admission.md#fixed-artifacts-and-authenticated-checking-reuse)
+uses a single trusted writer. Store the complete authenticated generation
+record and canonical package snapshot together in the inactive host slot.
+Read them back before advancing the separately protected boot selection.
+A fresh reader uses that selection alone. Test cuts before slot replacement
+and before and after selection, stale writers, wrong keys, substituted bytes
+and reuse after reopening with fresh layout, linkage and generation checks.
+
+For the native comparison, the signed root object has one child naming the
+base DAG. Its payload is the eight bytes `VOSCHK1\0`, a positive little-endian
+64-bit version, then the SHA-256 identities of the image, generation input
+and checked set in that order. Require agreement with the trusted checker
+outputs and the signed version. Check the [snapshot](fixed-packages.md#reusing-checked-proofs-across-generations)
+extent, ordered membership and digest before the protected commit entry
+can flip. Reuse the existing signature, floor, witness and whole-DAG checks.
+Restore only from the verified live root, including after health fallback.
+Cross-check host-produced bytes with native C and refuse changes to each
+binding, malformed snapshots and missing children without releasing a
+checked root or changing the live selection.
+
+The host selection and checker callbacks are trusted fixtures. The installed
+RoT, persistent device, checker refinement and measured boots remain required.
+
 ### Persistent update and fallback observations
 
 Adapt the [VioletOS staged update and reboot test](https://github.com/Immortal-Protocols/VioletOS/blob/9dd12980b26fe04e2988a78fe897cfa14e92ebfc/targets/qemu/test_system.py#L515-L551)

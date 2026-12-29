@@ -39,6 +39,7 @@
       "M7.1f",
       "M7.1i",
       "M7.1j",
+      "M7.1k",
       "M7.2",
       "M7.3a",
       "M7.3b",
@@ -814,6 +815,13 @@
       "item": "M7.1j",
       "start": ["M7.1g", "M7.1i"],
       "artifacts": ["tools/vos/roster_rebuild.py", "docs/implementation/retained-evidence/m71-single-image-20261227/manifest.json"],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.1k",
+      "start": ["M5.4-i"],
+      "artifacts": ["tools/vos/checked_state_tx.py", "docs/implementation/contracts/object-transactor.md"],
       "unmet": [],
       "join": []
     },
