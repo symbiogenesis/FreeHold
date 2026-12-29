@@ -154,18 +154,22 @@ def cmd_replay_copy(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_probe_resident(args: argparse.Namespace) -> int:
-    from vos import dialect, storage_resident_controls
+def cmd_probe_storage(args: argparse.Namespace) -> int:
+    from vos import dialect, storage_integrity_target, storage_resident_controls
 
     try:
-        result = storage_resident_controls.paired(corpus.find_root(), env.load().lane_root, args.build,
-                                                   args.ccomp, args.out, args.build_source, reclaim=args.reclaim,
-                                                   authenticated=args.authenticated)
+        root, lane = corpus.find_root(), env.load().lane_root
+        if args.command == "probe-integrity":
+            result = storage_integrity_target.run(root, lane, args.build, args.ccomp, args.out, args.build_source)
+        else:
+            result = storage_resident_controls.paired(root, lane, args.build, args.ccomp, args.out,
+                                                       args.build_source, reclaim=args.reclaim,
+                                                       authenticated=args.authenticated)
     except (OSError, subprocess.TimeoutExpired) as error:
-        print(f"FAIL boot probe-resident: {error}")
+        print(f"FAIL boot {args.command}: {error}")
         return 2
     except (RuntimeError, ValueError, TypeError, dialect.AsmError) as error:
-        print(f"FAIL boot probe-resident: {error}")
+        print(f"FAIL boot {args.command}: {error}")
         return 1
     print(json.dumps(result, indent=2))
     return 0
@@ -421,14 +425,17 @@ def main(argv: list[str] | None = None) -> int:
     replay.set_defaults(run=cmd_replay_copy)
     resident = sub.add_parser("probe-resident", suggest_on_error=True,
                               help="check same-version resident reads and compiled traffic controls on Sail")
-    resident.add_argument("--build", type=Path, required=True, help="focused simulator output directory")
-    resident.add_argument("--build-source", type=Path, help="original checkout for a shared simulator")
-    resident.add_argument("--ccomp", type=Path, required=True, help="qualified contained compiler")
-    resident.add_argument("--out", required=True, help="fresh checkout-relative directory under out/")
+    integrity = sub.add_parser("probe-integrity", suggest_on_error=True,
+                               help="check isolated root-to-object reads from both reopened stores on Sail")
+    for command in (resident, integrity):
+        command.add_argument("--build", type=Path, required=True, help="focused simulator output directory")
+        command.add_argument("--build-source", type=Path, help="original checkout for a shared simulator")
+        command.add_argument("--ccomp", type=Path, required=True, help="qualified contained compiler")
+        command.add_argument("--out", required=True, help="fresh checkout-relative directory under out/")
+        command.set_defaults(run=cmd_probe_storage)
     resident.add_argument("--reclaim", action="store_true", help="relocate, sweep and reuse the two service grants")
     resident.add_argument("--authenticated", action="store_true",
                           help="replay Q39 with real typed lookup, checkpoint and leaf controls")
-    resident.set_defaults(run=cmd_probe_resident)
     probe = sub.add_parser("probe-roster", suggest_on_error=True,
                            help="capture and replay a signed scalar development image on focused Sail")
     probe.add_argument("--build", type=Path, required=True, help="focused simulator output directory")

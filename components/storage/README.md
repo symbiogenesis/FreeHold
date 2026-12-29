@@ -202,6 +202,33 @@ This experiment leaves the signing policy, typed publication, reopen,
 health transition and selection on the host. Installed kernel transfers,
 measured boot and proof correspondence retain their production owners.
 
+Run this from the checkout root with a fresh output directory.
+
+```console
+python tools/run.py boot probe-integrity --build BUILD --ccomp CCOMP --out out/integrity
+```
+
+`CCOMP` is the [retained Q39 compiler](../../tools/vos/compiler_provenance.py#q39_lock).
+For a shared focused simulator, add `--build-source CHECKOUT` identifying its
+original checkout. The [case generator](../../tools/vos/storage_integrity_cases.py#publish)
+uses the assembled reader and scalar profile identities in a synthetic checked
+pair. It checks both native exports against independently encoded objects
+and hashes. The native compiler controls also export the path from the
+relocated package below.
+
+The [bridge](test/integrity_target.c) lets the compiler pass the reader's
+ninth argument on the bounded stack. The [linker](../../tools/vos/storage_integrity_target.py#_reader)
+substitutes the [SHA-256 import](test/integrity_import.s) for a refusing C
+definition. The [switcher](../../tools/vos/storage_integrity_target.py#_controller)
+gives the reader and crypto code separate sentries and stacks. The crypto
+entry receives only a read-only object copy, its length and a digest buffer.
+The [observer](../../tools/vos/storage_integrity_target.py#_Observer) checks
+the code bounds, return links and cleared registers at each call. It derives
+each reader and crypto store from the retired instruction and live registers,
+then checks its address, width, tag and value against the memory effect.
+These checks cover the tested image with an assembly import adaptation.
+They leave the C-to-machine correspondence obligation open.
+
 #### Native reader and typed handoff
 
 The [contained extent adapter](src/storage_base_extent.c) opens an

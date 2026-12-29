@@ -137,7 +137,15 @@ static void malformed(void)
     expect_read(&root, &root, 0u, &empty, &block, 1u, 0u, VOS_TX_ERR_INVALID, NULL, 0u);
 }
 
-static void typed_handoff(uint32_t slot, const char *proposal)
+static void export_hex(const uint8_t *bytes, size_t length)
+{
+    putchar(' ');
+    for (size_t i = 0u; i < length; ++i) {
+        printf("%02x", (unsigned)bytes[i]);
+    }
+}
+
+static void typed_handoff(uint32_t slot, const char *proposal, int export_path)
 {
     const struct vos_tx_object leaf = {.payload_len = 4u, .payload = {7u, 0u, 4u, 3u}};
     const struct vos_tx_object outside = {.payload_len = 1u, .payload = {42u}};
@@ -270,6 +278,7 @@ static void typed_handoff(uint32_t slot, const char *proposal)
     const struct vos_tx_signed_root *live = vos_tx_ab_live(&ab);
     expect_read(&live->root, &target, 2u, &via_base, path, 3u, 4u,
                 VOS_TX_OK, leaf.payload, leaf.payload_len);
+    const struct vos_tx_hash committed = live->root;
     path[0].bytes[VOS_BASE_HEADER_BYTES + 80u] ^= 1u;
     expect_read(&live->root, &target, 2u, &via_base, path, 3u, 4u,
                 VOS_TX_ERR_HASH_MISMATCH, NULL, 0u);
@@ -278,6 +287,16 @@ static void typed_handoff(uint32_t slot, const char *proposal)
                                  sizeof(snapshot), &checked) == VOS_TX_ERR_UNVERIFIED);
     expect_read(&vos_tx_ab_live(&ab)->root, &target, 1u, &witness, replies, 2u, 4u,
                 VOS_TX_OK, leaf.payload, leaf.payload_len);
+    if (export_path) {
+        printf("%u", (unsigned)slot);
+        export_hex(committed.bytes, VOS_TX_DIGEST_BYTES);
+        export_hex(vos_tx_ab_live(&ab)->root.bytes, VOS_TX_DIGEST_BYTES);
+        export_hex(target.bytes, VOS_TX_DIGEST_BYTES);
+        for (uint32_t i = 0u; i < tx.entry_count; ++i) {
+            export_hex(replies[i].bytes, replies[i].length);
+        }
+        putchar('\n');
+    }
 
     /* A valid extent with a valid older signature still lacks a link. */
     replies[1] = replies[2];
@@ -291,9 +310,10 @@ static void typed_handoff(uint32_t slot, const char *proposal)
 
 int main(int argc, char **argv)
 {
-    CHECK(argc == 2);
-    typed_handoff(VOS_CRYPTO_DOMAIN_SYSTEM, argv[1]);
-    typed_handoff(VOS_CRYPTO_DOMAIN_USER, argv[1]);
+    const int export_path = argc == 3 && strcmp(argv[2], "--export-path") == 0;
+    CHECK(argc == 2 || export_path);
+    typed_handoff(VOS_CRYPTO_DOMAIN_SYSTEM, argv[1], export_path);
+    typed_handoff(VOS_CRYPTO_DOMAIN_USER, argv[1], export_path);
     malformed();
     generated_paths();
     puts("storage integrity: ok");

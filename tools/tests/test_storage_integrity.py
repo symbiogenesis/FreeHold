@@ -12,7 +12,7 @@ from tests import test_checked_state_tx as tx
 from tests import test_package_admission as packages
 from tests.harness import Case, ensure
 from tests.host_c import SANITIZER_FLAGS, compile_support_objects
-from vos import checked_state_tx, toolenv
+from vos import checked_state_tx, storage_integrity_cases, toolenv
 
 ROOT = Path(__file__).resolve().parents[2]
 STORAGE = ROOT / "components/storage"
@@ -90,7 +90,8 @@ def _native() -> None:
             built = subprocess.run([*args, "-o", str(binary)], capture_output=True, text=True,
                                    check=False, timeout=90)
             ensure(built.returncode == 0, f"{label} did not compile: {built.stderr}")
-            ran = subprocess.run([str(binary), str(proposal)], capture_output=True, text=True,
+            options = [] if expected else ["--export-path"]
+            ran = subprocess.run([str(binary), str(proposal), *options], capture_output=True, text=True,
                                  check=False, timeout=60)
             if expected:
                 ensure(ran.returncode != 0 and expected in ran.stderr,
@@ -98,6 +99,7 @@ def _native() -> None:
             else:
                 ensure(ran.returncode == 0 and "storage integrity: ok" in ran.stdout,
                        f"{label} failed: {ran.stderr or ran.stdout}")
+                storage_integrity_cases.cases(ran.stdout, proposal.read_bytes())
 
         execute("strict", [clang, "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror",
                            "-Wstrict-prototypes", "-pedantic", *includes,
