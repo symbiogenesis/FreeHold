@@ -158,9 +158,49 @@ def _induction() -> None:
            "adapter limit must follow its guard")
 
 
+def _coincident_edges() -> None:
+    """A guard's two outcomes must not collapse to a single predecessor of the loop."""
+    source = _frame("""sd x12, 32(c2)
+beq x11, x0, invalid
+ld x13, 32(c2)
+addi x14, x13, 0
+addi x31, x0, 8
+sltu x10, x31, x14
+j gate
+invalid:
+addiw x10, x0, 1
+gate:
+addi x15, x10, 0
+beq x15, x0, init
+j done
+init:
+addi x10, x0, 0
+sd x10, 16(c2)
+head:
+ld x10, 16(c2)
+addi x10, x10, 0
+ld x12, 32(c2)
+addi x13, x12, 0
+bgeu x10, x13, done
+ld x10, 16(c2)
+addi x10, x10, 1
+sd x10, 16(c2)
+j head
+done:""").replace("-32", "-48")
+
+    def checked(body: str) -> cost.Checked:
+        text = _assemble(body)
+        proof = producer.produce(text, _BASE, _EXPORTS)
+        return cost.check(text, _BASE, _EXPORTS, proof, cost.propose(proof, (0,)), (0,), 48)
+
+    ensure(list(checked(source).header_visits.values()) == [9], "guarded count not inferred")
+    _refused(partial(checked, source.replace("j done\n", "")), "structural bound")
+
+
 def cases() -> list[Case]:
     return [Case("nested visit charges and saturation", _nested),
             Case("inferred register induction and counter clobbers", _counted),
             Case("header entry, rank and independent maxima", _edges),
             Case("both compiled placements with private routine costs", _installed),
+            Case("batch guard with both edges entering the loop", _coincident_edges),
             Case("decoded frame induction, entry guards and active parent cells", _induction)]

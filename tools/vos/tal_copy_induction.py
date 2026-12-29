@@ -29,7 +29,7 @@ def _batch_limit(start: int, code: dict[int, Word], blocks: dict[int, Block],
         return None
     gate = blocks[next(iter(incoming[start]))]
     if (gate.start in entries or len(incoming[gate.start]) != 2 or gate.kind != "branch"
-            or gate.targets[1] != start or _body(gate, code) != (
+            or gate.targets[0] == start or gate.targets[1] != start or _body(gate, code) != (
                 ("addi", (15, 10, 0)), ("beq", (15, 0, start)))):
         return None
     arms = sorted(incoming[gate.start])
