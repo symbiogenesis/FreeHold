@@ -3,6 +3,8 @@
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -13,6 +15,7 @@ from gitfanout import bootstrap
 import gitfanout_bootstrap as pin
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from tests.test_worktree import _commit
+from vos import toolenv
 
 
 def gitfanout_sources() -> dict[str, Path]:
@@ -30,6 +33,21 @@ def _identity() -> None:
     ensure(gitfanout_sources() == {f"gitfanout/{name}": package / name for name in files},
            "the imported package must come from the verified checkout cache")
     ensure(not (TOOLS / "gitfanout/__init__.py").exists(), "a vendored copy can shadow the pin")
+
+
+def _worktree_startup() -> None:
+    env = {**os.environ, "PATH": "", "GITFANOUT_OFFLINE": "1"}
+    env.pop(toolenv.READY, None)
+    runner = [sys.executable, "-I", "-S", "-B", str(TOOLS / "run.py")]
+    help_text = subprocess.run([*runner, "worktree", "create", "--help"], env=env,
+                               capture_output=True, check=False, timeout=30)
+    ensure(help_text.returncode == 0 and b"--dry-run" in help_text.stdout,
+           f"cached worktree startup must need only the standard library: {help_text.stderr!r}")
+    for command in ("fanout", "check"):
+        result = subprocess.run([*runner, command, "--help"], env=env,
+                                capture_output=True, check=False, timeout=30)
+        ensure(result.returncode == 1 and b"uv is required" in result.stderr,
+               f"{command} must still require the locked environment: {result.stderr!r}")
 
 
 def _refused(root: Path) -> None:
@@ -55,6 +73,13 @@ def _prepare() -> None:
             _refused(root)
             with patch.dict(os.environ, GITFANOUT_REPO=str(repo), GIT_DIR=str(root / ".git")):
                 directory_path = pin.prepare(root)
+            repo.copy(root.parent / "GitFanout")
+            worker = root / ".worktrees/fh-worker"
+            (worker / "tools").mkdir(parents=True)
+            manifest.copy(worker / "tools" / manifest.name)
+            ensure(pin.prepare(worker) == worker / "out/gitfanout" / revision,
+                   "a linked worker must find the sibling clone and prepare its own cache offline")
+            bootstrap.verify(worker)
             with patch("subprocess.run", side_effect=AssertionError("offline cache invoked Git")):
                 ensure(pin.prepare(root) == directory_path, "cache must work without any repository")
                 package = directory_path / "gitfanout"
@@ -80,4 +105,5 @@ def _prepare() -> None:
 
 def cases() -> list[Case]:
     return [Case("verified GitFanout import", _identity),
+            Case("GitFanout worktree startup without uv", _worktree_startup),
             Case("GitFanout Git objects and offline cache", _prepare)]
