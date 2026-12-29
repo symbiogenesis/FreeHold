@@ -73,10 +73,10 @@ def _archive(scratch: Path, revision: str) -> bytes:
                               capture_output=True, timeout=90).stdout
 
     try:
-        if configured := os.environ.get("MARKGUARD_REPO"):
+        if configured := env.get("MARKGUARD_REPO", ""):
             repo = Path(configured)
         else:
-            if os.environ.get("MARKGUARD_OFFLINE") == "1":
+            if env.get("MARKGUARD_OFFLINE") == "1":
                 raise ValueError("missing MarkGuard cache, set MARKGUARD_REPO to a local checkout")
             repo = scratch / "git"
             git("init", "--bare", str(repo))
