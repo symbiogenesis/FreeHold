@@ -8,7 +8,9 @@ from vos import (
     composition,
     composition_roster_image,
     copy_activation,
+    holdfast_packet_caller,
     lifecycle_target,
+    roster_slots,
     supervisor_manifest,
 )
 from vos.receipts import digest_bytes
@@ -67,7 +69,19 @@ def _ranges(sections: dict[str, image.FixedSection], issuer: str, grants: list[d
                     or (role == "payload" and mask != 2) or (role == "c11" and mask != 3)
                     or (home.executable and (cursor == base + size or cursor % 4))):
                 raise ValueError(f"grant {role} conflicts with {name} permissions")
+        if issuer == ".text.kernel":
+            sealed = grant["sealed"]
+        elif issuer == ".copy.switcher":
+            seal = grant["packed"] & (holdfast_packet_caller._FORWARD | holdfast_packet_caller._BACKWARD)
+            if seal not in (0, holdfast_packet_caller._FORWARD):
+                raise ValueError(f"unexpected copy seal for {role}")
+            sealed = seal != 0
+        else:
+            # [The storage reader](roster_wiring.py#storage_sites) reports executable
+            # grants at the seal instruction. Its trap vector stays in MTCC.
+            sealed = bool(mask & 0x100)
         result.append({"issuer": issuer, "pc": pc, "role": role, "target": name, "base": base,
+                       "slot": grant["slot"], "sealed": sealed,
                        "bytes": size, "cursor": cursor, "mask": mask})
     if pending:
         raise ValueError(f"missing {issuer} grant {min(pending)}")
@@ -125,6 +139,7 @@ def export(root: Path, layout: authenticated_kernel_boot._Payload, report: dict[
     }
     inventory = _regions(layout, groups)
     bindings = _bindings(sections, lifecycle, resident, copy)
+    slots = roster_slots.resolve(root, layout, lifecycle, bindings)
     raw, source, roster, contract = composition._load(root, composition.EXAMPLE)
     graph = composition._graph(root, raw, roster)
     installed_graph = sections[".handler_graph"]
@@ -160,6 +175,7 @@ def export(root: Path, layout: authenticated_kernel_boot._Payload, report: dict[
     if first != order or tuple(raw["startup"]["order"]) != first[3:]:
         raise ValueError("first entries differ from the installed order")
     return {"input": source, "roster": contract, "members": members, "regions": inventory, "grants": bindings,
+            "installed_slots": slots,
             "startup": raw["startup"], "supervisor_authority": raw["supervisor"]["authority"],
             "handler_graph": composer.graph_document(graph), "tohost": layout.tohost,
             "switcher_entries": {k: sections[k].addr for k in (".storage.switch", ".copy.switcher")},

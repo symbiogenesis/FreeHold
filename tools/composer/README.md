@@ -1134,6 +1134,23 @@ supervisor's context. The caller's copy payload and the supervisor's
 acknowledgment require read-only grants even though each shares a writable
 load. Multiple members can hold authority over a placement group.
 
+Use `inventory.installed_slots` to trace a bounded memory grant from
+its issuer and role in `inventory.grants` to the instruction that installs
+it. The [recipient check](../vos/roster_slots.py#resolve) compares the store's
+source register, destination register and offset with the recipient ABI.
+It checks the mask, seal and cleared destination and rejects distinct slots
+at the same physical address. Each record locates both the store and the
+slot initializer in the signed payload. The same resident import stores
+populate separate slots on the two client stacks. The supervisor restore
+slots hold the stack, policy, acknowledgment, request and sealed entry.
+The old and fresh root arrays also have separate slots.
+
+These are static installation sites in the checked adapters. Register-only
+grants, broad bootstrap roots and dynamic call frames lie outside this
+slot list. A store site cannot establish which tags survived a restart.
+The [stopped-state comparison](../../docs/assurance/proof-reuse/hardware.md#installed-authority-and-isolation-probes)
+requires separate machine observations.
+
 The [bootstrap reader](../vos/roster_bootstrap.py#inspect) keeps separate
 records for the traced image and the signature-verifying image. It matches
 both images to the signed payload, reads each comparison loop, follows

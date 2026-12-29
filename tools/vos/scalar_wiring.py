@@ -164,8 +164,11 @@ class _Wiring(GrantReader):
         if actual != expected:
             names = {address: name for name, address in self.s.items()}
             # Entry aliases and the first compiled function can share an address.
-            for name in ("supervisor_text_base", "scalar_join_copy_code"):
-                names[self.s[name]] = name
+            names[self.s["supervisor_text_base"]] = "supervisor_text_base"
+            if self.storage_entry is None:
+                names[self.s["scalar_join_copy_code"]] = "scalar_join_copy_code"
+            else:
+                names[self.storage_entry] = "storage switcher"
             names.update({self.send: "IMSIC.seteipnum", self.pending: "IMSIC.eip",
                           self.timer: "mtimecmp", self.clock: "mtime", self.bitmap: "bitmap"})
             name = names.get(actual.base, "unknown")

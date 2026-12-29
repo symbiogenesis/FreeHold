@@ -4,6 +4,7 @@
 from copy import deepcopy
 from dataclasses import replace
 from functools import partial
+from typing import Any
 
 from tests.harness import TOOLS, Case, ensure
 from tests.test_roster_rebuild import _refuse
@@ -20,6 +21,7 @@ from vos import (
     roster_inventory,
     roster_kernel,
     roster_rebuild,
+    roster_slots,
     roster_storage,
     roster_target,
     scalar_wiring,
@@ -122,6 +124,20 @@ def _inventory() -> None:
     program = asm.Assembler(source, text_base=kernel.addr, data_base=lifecycle_target.DATA_BASE, externals=externals)
     (code, data), _, _ = program.assemble(record_sites=True)
     grants = scalar_wiring.roster_sites(root, program, bytes(code.data), bytes(data.data), successor)
+    for original, altered, reason in (
+        ("sc c20, 96(c31)", "sc c20, 88(c31)", "expected ('sc', (20, 96, 31))"),
+        ("sc cnull, 96(c31)", "sc c20, 96(c31)", "expected ('sc', (0, 96, 31))"),
+        ("sc c20, 88(c19)", "sc c20, 88(c19)\n    sc c20, 112(c19)", "c14 installed acknowledgment"),
+        ("sc c20, 256(c19)", "sc c18, 256(c19)", "retained bootstrap root"),
+    ):
+        ensure(source.count(original) == 1, "ambiguous roster adapter mutation")
+        changed_source = source.replace(original, altered)
+        rebuilt = asm.Assembler(changed_source, text_base=kernel.addr, data_base=lifecycle_target.DATA_BASE,
+                                externals=externals)
+        (changed_code, changed_data), _, _ = rebuilt.assemble(record_sites=True)
+        ensure(changed_code.data != code.data, "roster mutation left assembled bytes unchanged")
+        _refuse(partial(scalar_wiring.roster_sites, root, rebuilt, bytes(changed_code.data),
+                        bytes(changed_data.data), successor), reason)
     # Resolve the labels of the lowered functions only for checking changes to the captured adapter.
     # The qualified rebuild obtains them independently from the compiler.
     first = program.symbols["lifecycle_halt"] + 4
@@ -147,6 +163,7 @@ def _inventory() -> None:
            "incomplete load coverage or overstated authority")
     ensure(len(inventory["grants"]) == len(grants) + len(wiring["grants"]) + len(replay.storage_grants),
            "omitted installed grants")
+    _slot_controls(replay, lifecycle, inventory)
     groups = {"payload": list(inventory["regions"])}
     _refuse(partial(roster_inventory._regions, layout, groups | {"another": [kernel.name]}), "assigned twice")
     _refuse(partial(roster_inventory._regions, layout, {"payload": groups["payload"][1:]}), "unassigned load")
@@ -167,6 +184,67 @@ def _inventory() -> None:
     changed_record = deepcopy(report)
     changed_record["observations"]["events"].reverse()
     _refuse(partial(export, report=changed_record), "first entries")
+
+
+def _slot_controls(replay: roster_rebuild.Replay, lifecycle: roster_target.Lifecycle,
+                   inventory: dict[str, Any]) -> None:
+    """Exercise the recipient check beneath the signed image identity check."""
+    layout = replay.layout
+    slots = inventory["installed_slots"]
+    bindings = inventory["grants"]
+    ensure(len({row["address"] for row in slots}) == len(slots), "duplicate physical slots")
+    for domain in range(2):
+        stack = inventory["regions"][f".storage.{domain}.4"]["address"]
+        edges = {row["role"]: row["address"] for row in slots if row["holder"] == f"resident {domain}"}
+        ensure(edges == {"edge_binding": stack, "edge_digest": stack + 8, "done": stack + 16},
+               "resident sentries do not follow the selected stack")
+    covered = set()
+    resolve = partial(roster_slots.resolve, TOOLS.parent, lifecycle=lifecycle, bindings=bindings)
+    _refuse(partial(resolve, layout, bindings=[*bindings, bindings[0]]), "duplicate bounded grant")
+    _refuse(partial(resolve, layout, bindings=[*bindings, bindings[0] | {"role": "unused"}]),
+            "incomplete recipient classification")
+    for row in slots:
+        address = row["slot_payload_offset"]
+        initial = replay.payload[address:address + 8]
+        ensure(initial == bytes(8), "slot offset misses cleared initializer")
+        pc = row["store_pc"]
+        if pc in covered:
+            continue
+        covered.add(pc)
+        start = row["store_payload_offset"]
+        operation, args = encoding_sites.inspect_text(replay.payload[start:start + 4], pc, {})[pc]
+        ensure(operation == "sc" and args == (row["source_register"], row["displacement"], row["base_register"])
+               and args[0] != 0, "grant store offset misses capability source")
+        sections = list(layout.sections)
+        index = next(i for i, s in enumerate(sections) if s.name == row["issuer"])
+        section = sections[index]
+        sections[index] = replace(section, data=_change(section.data, pc, "sc", [0, *args[1:]], section.addr))
+        mutant = replace(layout, sections=tuple(sections))
+        _refuse(partial(resolve, mutant), "wrong installed capability store")
+        if row["role"] in ("edge_binding", "edge_0"):
+            unsealed = _change(section.data, row["grant_pc"], "cmove", [7, 7], section.addr)
+            sections[index] = replace(section, data=unsealed)
+            _refuse(partial(resolve, replace(layout, sections=tuple(sections))), "missing installed sentry seal")
+    symbols = lifecycle.symbols
+    alias = replace(lifecycle, symbols=symbols | {"fresh_roots": symbols["old_roots"]})
+    _refuse(partial(resolve, layout, lifecycle=alias), "aliased recipient slots")
+    misaligned = replace(lifecycle, symbols=symbols | {"restore_context": symbols["restore_context"] + 1})
+    _refuse(partial(resolve, layout, lifecycle=misaligned), "invalid slot initializer")
+    for issuer, role, key, value in (
+        (".text.kernel", "mepcc", "sealed", False),
+        (".text.kernel", "c11", "base", symbols["request"]),
+        (".text.kernel", "fresh root 0", "base", symbols["grant_slots"]),
+        (".storage.switch", "0 service", "mask", 0xff),
+        (".storage.switch", "1 service", "slot", 104),
+        (".copy.switcher", "ring", "slot", "client+8"),
+        (".copy.switcher", "destination", "bytes", 8),
+        (".copy.switcher", "edge_0", "sealed", False),
+    ):
+        changed = deepcopy(bindings)
+        grant = next(g for g in changed if g["issuer"] == issuer and g["role"] == role)
+        ensure(grant[key] != value, "unchanged recipient control")
+        grant[key] = value
+        _refuse(partial(resolve, layout, bindings=changed), "recipient contract")
 
 
 def cases() -> list[Case]:
