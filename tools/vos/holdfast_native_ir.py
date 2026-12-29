@@ -1177,6 +1177,8 @@ def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
                 if holdfast_handoff_census.requires_packet_sentry(str(revision)):
                     expected_sources = holdfast_handoff_census.SENTRY_SOURCES
                     paths.extend(f"tools/rocq/native_stage0_{unit}.v" for unit in ("guard", "entry", "depth", "erasure"))
+                if holdfast_handoff_census.requires_packet_roundtrip(str(revision)):
+                    expected_sources = holdfast_handoff_census.ROUNDTRIP_SOURCES
             for path in paths:
                 _equal(closure.get(path), expected_sources[path], f"native proof source {path}")
                 sources[path] = expected_sources[path]
