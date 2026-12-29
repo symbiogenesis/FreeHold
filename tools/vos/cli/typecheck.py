@@ -28,7 +28,7 @@ from itertools import groupby
 from pathlib import Path
 from typing import NamedTuple
 
-from vos import arenaplan_pin, pyversion, toolenv
+from vos import arenaplan_pin, markguard_pin, pyversion, toolenv
 from vos import corpus as corpus_mod
 from vos.jsonutil import unique_object
 from vos.report import Reporter
@@ -299,12 +299,18 @@ def _run_ty(rep: Reporter, root: Path, tracked: frozenset[str] | None) -> None:
                    [f"PYTHONPATH is set to {search!r}, and ty searches each directory it "
                     "names ahead of the standard library in the gate's run"])
         held = " under the settings refused above"
+    try:
+        markguard_root = markguard_pin.prepare(_PROJECT_ROOT)
+    except (OSError, ValueError) as exc:
+        rep.report("ty", "cannot prepare MarkGuard:", [str(exc)])
+        return
     _run_checker(
         rep, "ty", TY_VERSION,
         [Pass(["check", "--config-file", str(tools / "ty.toml"), "--error", "all",
                "--python", sys.executable, "--python-version", PYTHON_VERSION,
                "--python-platform", platform,
                "--extra-search-path", str(_ARENAPLAN_ROOT),
+               "--extra-search-path", str(markguard_root),
                "--output-format", "gitlab", "--color", "never"],
               f"ty under python-platform {platform}",
               f"type error(s) under python-platform {platform}:",

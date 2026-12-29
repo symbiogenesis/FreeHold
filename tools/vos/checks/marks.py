@@ -7,6 +7,7 @@ license. A mark asserts provenance, so even a repair run must leave it to the au
 
 from typing import TYPE_CHECKING
 
+from vos import markguard_pin
 from vos.corpus import COMPRESSED_EVIDENCE, UNREAD_PREFIX
 
 if TYPE_CHECKING:
@@ -29,10 +30,7 @@ def validate(policy: Policy) -> None:
 
 
 def _verify_inputs(ctx: Context) -> None:
-    from markguard import pin
-
-    pin.verify_index(ctx.root / "tools", ctx.corpus.indexed)
-    if missing := {POLICY, LICENSE_MAP} - ctx.corpus.indexed:
+    if missing := {POLICY, LICENSE_MAP, markguard_pin.MANIFEST} - ctx.corpus.indexed:
         raise ValueError(f"missing indexed licensing input: {', '.join(sorted(missing))}")
     if drift := ctx.corpus.indexed.symmetric_difference(ctx.corpus.tracked):
         raise ValueError(f"missing or unmerged licensing inputs: {sorted(drift)}")
@@ -42,9 +40,10 @@ def run(ctx: Context) -> None:
     reporter, root = ctx.reporter, ctx.root
     reporter.line(HEADING)
     try:
+        _verify_inputs(ctx)
+        markguard_pin.activate(root)
         import markguard
 
-        _verify_inputs(ctx)
         policy = markguard.load(root)
         validate(policy)
         result = markguard.scan_marks(root, policy, ctx.corpus.tracked,

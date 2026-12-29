@@ -383,7 +383,7 @@
       "id": "K-53",
       "group": "marks",
       "meaning": "every tracked file kind is either given a comment syntax or refused by name, and every ruling covers a file that exists",
-      "ground": "The [file-kind rules](../licensing.toml) bind syntax and exemptions to tracked files. The [checker](vos/checks/marks.py) rejects missing inputs and a damaged or incomplete [MarkGuard snapshot](markguard-pin.json).",
+      "ground": "The [file-kind rules](../licensing.toml) bind syntax and exemptions to tracked files. The [checker](vos/checks/marks.py) rejects missing inputs and verifies the external package against the [MarkGuard pin](markguard.json).",
       "reach": "total"
     },
     {

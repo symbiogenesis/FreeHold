@@ -1306,7 +1306,15 @@ python tools/run.py test --only test_holdfast_q35
 ## Licensing checks
 
 `python tools/run.py check` runs [K-52 and K-53](vos/checks/marks.py) using
-the [tracked MarkGuard snapshot](markguard/) and [FreeHold policy](../licensing.toml).
+the [pinned MarkGuard package](markguard.json) and [FreeHold policy](../licensing.toml).
+The [loader](vos/markguard_pin.py) verifies the package outside the checkout
+before import. It caches each commit under `~/.cache/markguard/<commit>/`
+or `$MARKGUARD_CACHE/<commit>/`. For a missing revision it reads Git objects
+from a checkout selected by `MARKGUARD_REPO`, a sibling MarkGuard checkout
+or GitHub. Set `MARKGUARD_OFFLINE=1` to prevent network access. A local
+checkout containing the commit can populate the cache offline. An altered
+or incomplete cache fails verification.
+
 To check only file marks, trace a ruling or list the indexed files, run
 
 ```console
@@ -1332,24 +1340,20 @@ assignments. This diagnostic is separate from the offline host gate.
 
 ### Updating MarkGuard
 
-Make shared changes in MarkGuard and review the selected commit, license and
-notice under the [incorporation rules](../AGENTS.md#before-incorporating-an-upstream).
-From a FreeHold worktree use a trusted local MarkGuard checkout and the full
-reviewed commit ID.
+Review the selected MarkGuard commit, license and notice under the
+[incorporation rules](../AGENTS.md#before-incorporating-an-upstream).
+From a FreeHold worktree, use a trusted MarkGuard checkout and the full
+reviewed commit ID to refresh the [pin](markguard.json). Commit the pin
+and update the [third-party record](../THIRD-PARTY.md#markguard) if needed.
 
 ```console
-python <MarkGuard>/scripts/sync.py tools --revision <commit>
-python <MarkGuard>/scripts/sync.py tools --revision <commit> --check
+python <MarkGuard>/scripts/sync.py tools --revision <commit> --pin-only
+python <MarkGuard>/scripts/sync.py tools --revision <commit> --pin-only --check
+python tools/run.py licensing check
 python tools/run.py test --only test_marks
 python tools/run.py selftest --rule K-52
 python tools/run.py selftest --rule K-53
 ```
-
-Review and commit the package and [pin](markguard-pin.json) together.
-The offline checks compare the package inventory and hashes with the pin
-and Git index. The exporter's `--check` compares the files with committed
-Git blobs. Update [attribution](../THIRD-PARTY.md#vendored-and-redistributed-here)
-if the upstream notice changes.
 
 ## Updating GitFanout
 

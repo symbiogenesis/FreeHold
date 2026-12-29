@@ -452,8 +452,10 @@ def _ty_runs_every_platform() -> None:
                and run.label == f"type error(s) under python-platform {platform}:"
                and run.who == f"ty under python-platform {platform}",
                f"the {platform} pass must name its platform: {run!r}")
-        ensure(run.args[run.args.index("--extra-search-path") + 1] == str(typecheck._ARENAPLAN_ROOT),
-               "ty must resolve the planner against the same verified package as the dispatcher")
+        paths = [run.args[i + 1] for i, arg in enumerate(run.args) if arg == "--extra-search-path"]
+        ensure(paths == [str(typecheck._ARENAPLAN_ROOT),
+                         str(typecheck.markguard_pin.prepare(typecheck._PROJECT_ROOT))],
+               "ty must resolve ArenaPlan and MarkGuard against the verified packages")
         ensure(run.targets == {"kept.py"} and "." not in run.args
                and run.args[run.args.index("--python-version") + 1] == typecheck.PYTHON_VERSION,
                f"the {platform} pass must name its indexed input files: {run!r}")
