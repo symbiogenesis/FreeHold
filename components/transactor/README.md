@@ -31,6 +31,23 @@ HMAC-SHA-256 from the storage crypto core.
   identity, floor compliance, proof admission and DAG integrity. A restage
   invalidates the predecessor. Refused rollback preserves the live slot.
 
+## Generation and checked packages
+
+The [protected commit entry](src/transactor.c) checks a staged signed
+object against independent checker outputs for the version, image,
+generation input, package set and base DAG. It verifies the complete
+snapshot, including the order of adjacent artifact and context pairs,
+before calling `vos_tx_verify_and_flip`. The caller must hold the store,
+snapshot and verdict inputs stable throughout the call.
+
+After boot or fallback, `vos_tx_restore_checked` requires the exact live
+signed root observed at boot. It checks the signature, floors, snapshot
+and full DAG before returning the checked-set digest. The lower-level
+slot primitives remain available to the reference harness. The
+[bounded handoff](../../docs/implementation/contracts/object-transactor.md#checked-package-handoff)
+does not establish installed entry isolation, proof checking or durable
+device publication.
+
 ## Validation
 
 Run `python tools/run.py test --only test_transactor` on Windows or

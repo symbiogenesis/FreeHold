@@ -411,8 +411,126 @@ static int test_transactor_ab_and_health(void)
     return 0;
 }
 
-int main(void)
+/* Host case supplies a real two-package proposal and independent checker outputs. */
+static int test_checked_generation(const char *path)
 {
+    const struct vos_tx_policy policy = make_policy(3u);
+    struct vos_tx_store store;
+    vos_tx_store_init(&store);
+    const struct vos_tx_object leaf = make_obj("installed-base", NULL, 0u);
+    struct vos_tx_checked_generation expected = { .version = 2u };
+    CHECK(vos_tx_store_put(&store, &leaf, &expected.base) == VOS_TX_OK, "put base");
+    struct vos_tx_object root = make_obj(NULL, &expected.base, 1u);
+    root.payload_len = 112u;
+    uint8_t snapshot[12u + 2u * 64u];
+    FILE *input = fopen(path, "rb");
+    CHECK(input != NULL, "open host proposal");
+    CHECK(fread(root.payload, 1u, root.payload_len, input) == root.payload_len &&
+          fread(snapshot, 1u, sizeof(snapshot), input) == sizeof(snapshot) &&
+          fread(expected.image.bytes, 1u, 32u, input) == 32u &&
+          fread(expected.generation.bytes, 1u, 32u, input) == 32u &&
+          fgetc(input) == EOF && !ferror(input), "exact proposal bytes");
+    CHECK(fclose(input) == 0, "close proposal");
+    CHECK(vos_sha256(snapshot, sizeof(snapshot), expected.checked.bytes) == 1, "snapshot digest");
+    struct vos_tx_hash next_hash;
+    CHECK(vos_tx_store_put(&store, &root, &next_hash) == VOS_TX_OK, "put successor");
+    const struct vos_tx_signed_root next = make_signed_root(&policy, &next_hash, 2u, 1u, 3u);
+    uint8_t empty[12] = "VOSPKG1";
+    struct vos_tx_object initial = root;
+    initial.payload[8] = 1u;
+    CHECK(vos_sha256(empty, sizeof(empty), initial.payload + 80u) == 1, "empty digest");
+    struct vos_tx_hash prev_hash;
+    CHECK(vos_tx_store_put(&store, &initial, &prev_hash) == VOS_TX_OK, "put predecessor");
+    const struct vos_tx_signed_root prev = make_signed_root(&policy, &prev_hash, 1u, 1u, 3u);
+    struct vos_tx_ab ab;
+    vos_tx_ab_init(&ab, &prev, &prev, 1u, NULL);
+    struct vos_tx_witness_evidence ev = {
+        .checkpoint_accepted = 1u, .checkpoint_consistent = 1u, .base_included = 1u,
+        .proof_admitted = 1u, .verdict_root = next_hash, .offered_checkpoint = make_checkpoint(9u)
+    };
+    CHECK(vos_tx_stage(&ab, &next) == VOS_TX_OK, "stage host proposal");
+    const struct vos_tx_hash sentinel = make_checkpoint(19u);
+    struct vos_tx_hash out = sentinel;
+    CHECK(vos_tx_restore_checked(&policy, &store, &ab, 1u, &next, snapshot, sizeof(snapshot),
+                                 &out) == VOS_TX_ERR_UNVERIFIED, "staging gives no reuse");
+    for (unsigned i = 0u; i < 5u; ++i) {
+        struct vos_tx_checked_generation wrong = expected;
+        if (i == 0u) { ++wrong.version; }
+        if (i == 1u) { wrong.image.bytes[0] ^= 1u; }
+        if (i == 2u) { wrong.generation.bytes[0] ^= 1u; }
+        if (i == 3u) { wrong.checked.bytes[0] ^= 1u; }
+        if (i == 4u) { wrong.base.bytes[0] ^= 1u; }
+        CHECK(vos_transactor_commit_entry(&policy, &store, &ab, 1u, &ev, &wrong,
+                                          snapshot, sizeof(snapshot)) == VOS_TX_ERR_NOT_ADMITTED,
+              "refuse changed checker binding");
+    }
+    /* Sign malformed snapshots under matching verdicts, including a valid digest. */
+    for (unsigned i = 0u; i < 6u; ++i) {
+        uint8_t bad[sizeof(snapshot)];
+        memcpy(bad, snapshot, sizeof(bad));
+        size_t n = sizeof(bad);
+        if (i == 0u) { bad[7] = 1u; }
+        if (i == 1u) { bad[8] = 1u; }
+        if (i == 2u) { --n; }
+        if (i == 3u) { memcpy(bad + 12u, snapshot + 76u, 64u); }
+        if (i == 4u) {
+            memcpy(bad + 12u, snapshot + 76u, 64u);
+            memcpy(bad + 76u, snapshot + 12u, 64u);
+        }
+        struct vos_tx_checked_generation wrong = expected;
+        CHECK(vos_sha256(bad, n, wrong.checked.bytes) == 1, "malformed digest");
+        struct vos_tx_object forged = root;
+        memcpy(forged.payload + 80u, wrong.checked.bytes, 32u);
+        if (i == 5u) { forged.payload[8] ^= 1u; }
+        struct vos_tx_witness_evidence bad_ev = ev;
+        CHECK(vos_tx_store_put(&store, &forged, &bad_ev.verdict_root) == VOS_TX_OK, "put malformed");
+        const struct vos_tx_signed_root signed_bad =
+            make_signed_root(&policy, &bad_ev.verdict_root, 2u, 1u, 3u);
+        struct vos_tx_ab trial = ab;
+        CHECK(vos_tx_stage(&trial, &signed_bad) == VOS_TX_OK, "stage malformed");
+        CHECK(vos_transactor_commit_entry(&policy, &store, &trial, 1u, &bad_ev, &wrong,
+                                          bad, n) == VOS_TX_ERR_NOT_ADMITTED && trial.b_live == 0u,
+              "malformed candidate must not flip");
+    }
+    CHECK(vos_transactor_commit_entry(&policy, &store, &ab, 3u, &ev, &expected,
+                                      snapshot, sizeof(snapshot)) == VOS_TX_ERR_ROLLBACK_FLOOR, "floor");
+    ev.checkpoint_consistent = 0u;
+    CHECK(vos_transactor_commit_entry(&policy, &store, &ab, 1u, &ev, &expected,
+                                      snapshot, sizeof(snapshot)) == VOS_TX_ERR_WITNESS_PIN, "pin");
+    ev.checkpoint_consistent = 1u;
+    struct vos_tx_store missing = store;
+    CHECK(vos_tx_store_remove(&missing, &expected.base) == VOS_TX_OK, "remove child");
+    CHECK(vos_transactor_commit_entry(&policy, &missing, &ab, 1u, &ev, &expected,
+                                      snapshot, sizeof(snapshot)) == VOS_TX_ERR_INCOMPLETE_DAG, "missing child");
+    CHECK(ab.b_live == 0u && ab.staged == 1u, "refusals preserve predecessor");
+    CHECK(vos_transactor_commit_entry(&policy, &store, &ab, 1u, &ev, &expected,
+                                      snapshot, sizeof(snapshot)) == VOS_TX_OK, "commit checked set");
+    CHECK(vos_tx_restore_checked(&policy, &store, &ab, 3u, &next, snapshot, sizeof(snapshot),
+                                 &out) == VOS_TX_ERR_ROLLBACK_FLOOR, "raised floor on reopen");
+    CHECK(vos_tx_restore_checked(&policy, &missing, &ab, 1u, &next, snapshot, sizeof(snapshot),
+                                 &out) == VOS_TX_ERR_INCOMPLETE_DAG, "no release with missing base");
+    snapshot[sizeof(snapshot) - 1u] ^= 1u;
+    CHECK(vos_tx_restore_checked(&policy, &store, &ab, 1u, &next, snapshot, sizeof(snapshot),
+                                 &out) == VOS_TX_ERR_NOT_ADMITTED, "changed snapshot");
+    snapshot[sizeof(snapshot) - 1u] ^= 1u;
+    CHECK(memcmp(out.bytes, sentinel.bytes, 32u) == 0, "refusals preserve output");
+    CHECK(vos_tx_restore_checked(&policy, &store, &ab, 1u, &next, snapshot, sizeof(snapshot),
+                                 &out) == VOS_TX_OK && memcmp(out.bytes, expected.checked.bytes, 32u) == 0,
+          "restore committed set");
+    CHECK(vos_tx_health_check(&policy, &store, &ab, 1u, 0u, 1u) == VOS_TX_OK, "fall back");
+    CHECK(vos_tx_restore_checked(&policy, &store, &ab, 1u, &next, snapshot, sizeof(snapshot),
+                                 &out) == VOS_TX_ERR_UNVERIFIED, "unhealthy set no longer current");
+    CHECK(vos_tx_restore_checked(&policy, &store, &ab, 1u, &prev, empty, sizeof(empty),
+                                 &out) == VOS_TX_OK && memcmp(out.bytes, initial.payload + 80u, 32u) == 0,
+          "restore predecessor set");
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc == 2 && test_checked_generation(argv[1]) != 0) {
+        return 1;
+    }
     if (test_path_read() != 0) {
         return 1;
     }

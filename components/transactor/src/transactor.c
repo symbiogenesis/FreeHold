@@ -630,3 +630,125 @@ enum vos_tx_status vos_tx_health_check(const struct vos_tx_policy *policy,
     ab->admitted = 0u;
     return VOS_TX_OK;
 }
+
+/* [Checked package handoff](../../../docs/implementation/contracts/object-transactor.md#checked-package-handoff). */
+enum {
+    CHECKED_HEADER = 12u,
+    CHECKED_PAIR = 2u * VOS_TX_DIGEST_BYTES,
+    CHECKED_MAX = 65536u,
+    ROOT_IMAGE = 16u,
+    ROOT_GENERATION = ROOT_IMAGE + VOS_TX_DIGEST_BYTES,
+    ROOT_CHECKED = ROOT_GENERATION + VOS_TX_DIGEST_BYTES,
+    ROOT_LENGTH = ROOT_CHECKED + VOS_TX_DIGEST_BYTES
+};
+
+_Static_assert((unsigned)ROOT_LENGTH <= (unsigned)VOS_TX_MAX_PAYLOAD, "checked root must fit");
+
+static int checked_snapshot(const uint8_t *snapshot, size_t length,
+                            const uint8_t *expected_digest)
+{
+    static const uint8_t magic[8] = "VOSPKG1";
+    if (snapshot == NULL || length < CHECKED_HEADER ||
+        length > CHECKED_HEADER + CHECKED_PAIR * CHECKED_MAX ||
+        !equal_bytes_ct(snapshot, magic, sizeof(magic))) {
+        return 0;
+    }
+    const size_t entries = (length - CHECKED_HEADER) / CHECKED_PAIR;
+    uint8_t count[4];
+    put_le32(count, (uint32_t)entries);
+    if (length != CHECKED_HEADER + entries * CHECKED_PAIR ||
+        !equal_bytes_ct(snapshot + sizeof(magic), count, sizeof(count))) {
+        return 0;
+    }
+    /* Each big-endian byte string must strictly exceed its predecessor. */
+    for (size_t i = 1u; i < entries; ++i) {
+        const uint8_t *previous = snapshot + CHECKED_HEADER + (i - 1u) * CHECKED_PAIR;
+        const uint8_t *current = previous + CHECKED_PAIR;
+        size_t j = 0u;
+        while (j < CHECKED_PAIR && previous[j] == current[j]) {
+            ++j;
+        }
+        if (j == CHECKED_PAIR || previous[j] > current[j]) {
+            return 0;
+        }
+    }
+    struct vos_tx_hash digest;
+    return vos_sha256(snapshot, length, digest.bytes) == 1 &&
+           equal_bytes_ct(digest.bytes, expected_digest, VOS_TX_DIGEST_BYTES);
+}
+
+static const struct vos_tx_object *checked_object(
+    const struct vos_tx_store *store, const struct vos_tx_signed_root *slot,
+    const uint8_t *snapshot, size_t length)
+{
+    static const uint8_t magic[8] = "VOSCHK1";
+    const struct vos_tx_store_entry *entry = store_find(store, &slot->root);
+    if (entry == NULL || slot->version == 0u) {
+        return NULL;
+    }
+    const struct vos_tx_object *obj = &entry->obj;
+    uint8_t version[8];
+    put_le64(version, slot->version);
+    struct vos_tx_hash actual;
+    if (obj->payload_len != ROOT_LENGTH || obj->kid_count != 1u ||
+        vos_tx_hash_object(obj, &actual) != VOS_TX_OK || !equal_hashes(&actual, &slot->root) ||
+        !equal_bytes_ct(obj->payload, magic, sizeof(magic)) ||
+        !equal_bytes_ct(obj->payload + sizeof(magic), version, sizeof(version)) ||
+        !checked_snapshot(snapshot, length, obj->payload + ROOT_CHECKED)) {
+        return NULL;
+    }
+    return obj;
+}
+
+enum vos_tx_status vos_transactor_commit_entry(
+    const struct vos_tx_policy *policy, const struct vos_tx_store *store,
+    struct vos_tx_ab *ab, uint64_t rot_floor,
+    const struct vos_tx_witness_evidence *evidence,
+    const struct vos_tx_checked_generation *expected,
+    const uint8_t *snapshot, size_t length)
+{
+    if (policy == NULL || store == NULL || ab == NULL || evidence == NULL || expected == NULL) {
+        return VOS_TX_ERR_INVALID;
+    }
+    if (ab->staged != 1u) {
+        return VOS_TX_ERR_NOT_STAGED;
+    }
+    const struct vos_tx_signed_root *spare = vos_tx_ab_spare(ab);
+    const struct vos_tx_object *obj = checked_object(store, spare, snapshot, length);
+    if (obj == NULL || spare->version != expected->version ||
+        !equal_bytes_ct(obj->payload + ROOT_IMAGE, expected->image.bytes, VOS_TX_DIGEST_BYTES) ||
+        !equal_bytes_ct(obj->payload + ROOT_GENERATION, expected->generation.bytes, VOS_TX_DIGEST_BYTES) ||
+        !equal_bytes_ct(obj->payload + ROOT_CHECKED, expected->checked.bytes, VOS_TX_DIGEST_BYTES) ||
+        !equal_hashes(&obj->kids[0], &expected->base)) {
+        return VOS_TX_ERR_NOT_ADMITTED;
+    }
+    return vos_tx_verify_and_flip(policy, store, ab, rot_floor, evidence);
+}
+
+enum vos_tx_status vos_tx_restore_checked(
+    const struct vos_tx_policy *policy, const struct vos_tx_store *store,
+    const struct vos_tx_ab *ab, uint64_t rot_floor,
+    const struct vos_tx_signed_root *booted,
+    const uint8_t *snapshot, size_t length, struct vos_tx_hash *out_checked)
+{
+    if (ab == NULL || policy == NULL || store == NULL || booted == NULL || out_checked == NULL) {
+        return VOS_TX_ERR_INVALID;
+    }
+    const struct vos_tx_signed_root *live = vos_tx_ab_live(ab);
+    if (!signed_roots_equal(booted, live) || !vos_tx_verify_root(policy, live)) {
+        return VOS_TX_ERR_UNVERIFIED;
+    }
+    if (live->version < rot_floor || live->version < ab->floor_version ||
+        live->version < live->declared_floor) {
+        return VOS_TX_ERR_ROLLBACK_FLOOR;
+    }
+    const struct vos_tx_object *obj = checked_object(store, live, snapshot, length);
+    if (obj == NULL) {
+        return VOS_TX_ERR_NOT_ADMITTED;
+    }
+    if (vos_tx_dag_intact(store, &live->root, policy->walk_depth) != VOS_TX_OK) {
+        return VOS_TX_ERR_INCOMPLETE_DAG;
+    }
+    copy_bytes(out_checked->bytes, obj->payload + ROOT_CHECKED, VOS_TX_DIGEST_BYTES);
+    return VOS_TX_OK;
+}

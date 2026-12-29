@@ -11,8 +11,10 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from tests import test_package_admission as packages
 from tests.harness import Case, ensure
 from tests.host_c import check_replacement_mutants, compile_support_objects
+from vos import checked_state_tx, package_admission
 from vos.proofs import strip_comments
 
 INDEPENDENT_CASES = True
@@ -346,6 +348,22 @@ def _select_sanitizer_compiler(tmp_path: Path) -> tuple[str, list[str]]:
     raise AssertionError("no C17 compiler with ASan/UBSan runtime available in Linux guest")
 
 
+def _write_proposal(root: Path) -> Path:
+    artifacts = (packages._artifact(root, "left"), packages._artifact(root, "right"))
+    contexts = tuple(packages._context(artifact) for artifact in artifacts)
+    requests = packages._requests(artifacts, contexts)
+    checks = packages._Checks({r.placement.artifact.identity: r.context for r in requests})
+    image = packages._image(root, requests)
+    generation = b"generation two"
+    candidate = package_admission.prepare_generation(requests, image, generation, checks.checkers())
+    record = checked_state_tx.GenerationRootRecord(
+        2, candidate.image_sha256, candidate.generation_sha256, candidate.checked_root, None)
+    proposal = root / "proposal.bin"
+    proposal.write_bytes(record.publication_payload() + candidate.checked_set
+                         + hashlib.sha256(image).digest() + hashlib.sha256(generation).digest())
+    return proposal
+
+
 def _native_c_and_mutation_controls() -> None:
     """Compile and run `transactor` tests with ASan/UBSan + Clang and kill all 6 behavioral mutants."""
     if sys.platform == "win32":
@@ -360,7 +378,8 @@ def _native_c_and_mutation_controls() -> None:
         cmd = [*compile_args, str(TRANSACTOR_C), *support_objects, "-o", str(binary)]
         built = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=60)
         ensure(built.returncode == 0, f"transactor C build failed: {built.stderr}")
-        ran = subprocess.run([str(binary)], capture_output=True, text=True, check=False, timeout=60)
+        proposal = _write_proposal(tmp)
+        ran = subprocess.run([str(binary), str(proposal)], capture_output=True, text=True, check=False, timeout=60)
         ensure(ran.returncode == 0 and "transactor_test: ok" in ran.stdout,
                f"transactor C test failed: {ran.stderr or ran.stdout}")
 

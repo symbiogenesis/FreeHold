@@ -176,4 +176,26 @@ enum vos_tx_status vos_tx_health_check(const struct vos_tx_policy *policy,
                                        uint32_t healthy,
                                        uint32_t predecessor_proof_admitted);
 
+/* Trusted outputs of the fresh generation check, held apart from slot data. */
+struct vos_tx_checked_generation {
+    uint64_t version;
+    struct vos_tx_hash image;
+    struct vos_tx_hash generation;
+    struct vos_tx_hash checked;
+    struct vos_tx_hash base;
+};
+
+enum vos_tx_status vos_transactor_commit_entry(
+    const struct vos_tx_policy *policy, const struct vos_tx_store *store,
+    struct vos_tx_ab *ab, uint64_t rot_floor,
+    const struct vos_tx_witness_evidence *evidence,
+    const struct vos_tx_checked_generation *expected,
+    const uint8_t *snapshot, size_t length);
+
+enum vos_tx_status vos_tx_restore_checked(
+    const struct vos_tx_policy *policy, const struct vos_tx_store *store,
+    const struct vos_tx_ab *ab, uint64_t rot_floor,
+    const struct vos_tx_signed_root *booted,
+    const uint8_t *snapshot, size_t length, struct vos_tx_hash *out_checked);
+
 #endif
