@@ -1,0 +1,12 @@
+{
+  "files": {
+    "report.json.gz": {
+      "bytes": 209318,
+      "encoding": "gzip",
+      "path": "report.json.gz",
+      "sha256": "2d20090f24b9fc3bd4f3c9f8c15b0c11f11cd1ad0f985f9e8b4ab5033122c08c",
+      "stored_bytes": 53753,
+      "stored_sha256": "e0f4204a0c1461708e938b9a2dea8a7c402f55e30d1813266cd4f6cef84330a3"
+    }
+  }
+}

@@ -356,8 +356,9 @@ the interrupted case. The service waits once after initializing the fresh
 queue and again after publishing request 7, before notification. The timer
 handler reads the clock, both queue indices, the armed word and the
 generation, then advances a visit counter in the second byte of the
-service's read-only input. The service rechecks that byte after each
-`wfi` because a wait can return before the timer fires. The kernel programs
+service's read-only input. On each visit the service executes `wfi` once.
+If it wakes early, it polls the byte until the timer advances it. Repeating
+`wfi` near the deadline can add a wakeup tick to just one visit. The kernel programs
 the next deadline from the previous deadline, restores the interrupted
 register image and resumes the same service.
 
@@ -410,7 +411,15 @@ destination and the stack clear after each return. Run
 controls and `python tools/run.py test --only test_supervisor_wiring` for
 the assembled grant sites. Use the focused probe above for target execution.
 
-Keep both timer restorations, the private reset and the manifest checks.
+The four focused Sail cases passed with the checked projections and
+`qual-v2-1`. In the scheduled trace the client saved byte 123 under
+session 11, generation one, request 7. It observed one `peer_restarted`,
+refused the old descriptor and delayed reply while request 7 was live in
+generation two, then wrote byte 124 once. It rejected a duplicate delivery.
+Both register images and their tags survived the timer visits. The clock
+reads at 40,346,270 and 40,608,414 each followed the deadline by 59 logical ticks.
+[Scheduled recovery client on focused Sail](../../docs/implementation/retained-evidence/m71b-scheduled-client-20261229/manifest.json), SHA256 `fd0a91007eadd215b76b69a85e92ae32dab112c717f278f76ac9c1ff167a8eea`.
+
 The probe covers a serialized observer under development reset authority.
 The [installed campaign](../../docs/implementation/contracts/supervisor-context.md#copy-service-recovery-across-publication)
 still requires authenticated roster execution, an independent submitting
