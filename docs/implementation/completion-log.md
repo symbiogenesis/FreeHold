@@ -4865,6 +4865,30 @@ admission handoff retain M7.1d's estimate. No separate calibration estimate.
 
 Landed: Tier A.
 
+<a id="m71d-ii-k-join-the-kernel-and-boot-wrappers-to-the-complete-signed-development-inventory"></a>
+
+#### M7.1d-ii-k · Join the kernel and boot wrappers to the complete signed development inventory
+
+**Archived estimate** · M7 · 0.25 h actual · agent-parallel
+
+On 2026-12-29 at `748381563`, the [inventory reader](../../tools/composer/README.md#exporting-the-complete-development-roster)
+covered 25 loads, 60 grant sites, six verifier grants and all 53 kernel
+functions. The kernel body occupied 41,772 bytes and included twelve
+adapter calls. Three member and three rebuild cases passed.
+The joined Q39 `qual-v2-1` rebuild at `2d011a6c1` reproduced payload SHA256
+`5651cb335c16c9510b04983ab6ef02bbe0cf92b510142c1ca628c0ac97b6db5c`.
+The canonical member export had SHA256
+`f0ed3e8ab6b23b361826e7ecdb942dc3ba47b82fa2257eef9e8870fc79d13f91`.
+
+Only the supervisor descriptor matched the historical capture.
+Rounding gave the public key, signature and snapshot 1,504, 3,565
+and 1,578,296 excess readable bytes respectively. None reached another
+load. The rebuild uses the historical execution. Production firmware,
+the separate RoT, authority and final admission retain M7.1d-ii-b's
+estimate. No separate calibration estimate.
+
+Landed: Tier A.
+
 <a id="m71e-realize-the-copy-based-service"></a>
 
 #### M7.1e · Realize the copy-based service
@@ -4952,6 +4976,43 @@ open. Estimate at `8add4a3f2` was 3–7 h.
 
 Landed: Tier A.
 
+<a id="m71i-check-instruction-and-frame-bounds-across-the-compiled-copy-loops"></a>
+
+#### M7.1i · Check instruction and frame bounds across the compiled copy loops
+
+**Archived estimate** · M7 · 0.14 h actual · agent-parallel
+
+On 2026-12-29 at `636883ffb`, the [cost reader](../../tools/admission/README.md#copy-loop-and-frame-costs)
+checked 28 public and private roots at each placement. The largest
+frame chain occupied 336 of 4,096 bytes. The checker derived the slot
+initializer's visit limit from its register counter and exposed that
+limit to both consumers at `03ec33419`. Four focused cases passed,
+including nested loops, overflow, clobbers, bypasses, recursion and
+the independent frame comparison. Both return-analysis cases passed.
+Five trip obligations remain under R-05-107. The counts use one unit
+per instruction. Cycle latency remains open. Estimate at `4fdd9cc51` was 4–12 h.
+
+Landed: Tier A.
+
+<a id="m71j-bind-and-replay-a-canonical-copy-certificate-on-the-signed-installation"></a>
+
+#### M7.1j · Bind and replay a canonical copy certificate on the signed installation
+
+**Archived estimate** · M7 · 0.12 h actual · agent-parallel
+
+On 2026-12-29 at `5dfc5e7aa`, the [offline certificate reader](../../tools/admission/README.md#signed-copy-certificate-replay)
+bound eight categories of installed inputs and checker identity.
+Three controls passed after the source refresh at `2b499cb74`,
+including truncations, noncanonical forms, substituted bindings
+and detached replay with the producer disabled. At `2d011a6c1`
+the signed export covered 283 blocks and 355 edges in 4,473 bytes,
+SHA256 `65bf6db4e2dd4f1bc71c8d7d06b7ec0d40fa20865f4ac9f956820502e4e29798`.
+[Signed development capture](retained-evidence/m71-single-image-20261227/manifest.json), SHA256 `2dfb4d463fbb38f94fc8c656c2057fd659639c46fb5b3f6f427b58d68b84b289`.
+Production admission, metatheory and qualified timing remain open.
+Estimate at `4fdd9cc51` was 3–9 h.
+
+Landed: Tier A.
+
 <a id="m72a-reconstruct-the-swept-spans-from-the-loaded-image-and-stores"></a>
 
 #### M7.2a · Reconstruct the swept spans from the loaded image and stores
@@ -4996,6 +5057,28 @@ trace cases passed alongside the shared measurement checks at `99928f3f2`.
 The retained executions supply no deployed deadline. This observation
 had no separate prior estimate. M7.3b retains the other arm placements,
 credits, installed roster and schedule.
+
+Landed: Tier A.
+
+<a id="m73d-attribute-retired-copy-instructions-to-calls-and-charged-visits"></a>
+
+#### M7.3d · Attribute retired copy instructions to calls and charged visits
+
+**Archived estimate** · M7 · 0.11 h actual · agent-parallel
+
+On 2026-12-29 at `fa8e74dab`, the [visit observer](contracts/roster-measurement.md#retired-work-within-each-visit)
+followed direct edges, continuations, loop visits and public calls
+during the existing trace pass. With the shared decoded limit from
+`03ec33419`, the replay at `2d011a6c1` attributed 44,839 service instructions
+to 105 lower public calls with 907 nested calls. The upper run accounted
+for 780,375 in 881 public calls with 15,387 nested calls, including
+full queues and wrap. Matched visits agreed. Both runs met the trial
+limits of 518 scan ticks, eight quarantine bytes and 77,880 response
+ticks. The runner and prefix controls detected shifted windows,
+redirected returns, extra iterations and missing calls.
+[Timed copy captures](retained-evidence/m72-m73-copy-visits-20261224/manifest.json), SHA256 `a2bf6f643fccd315cc889cb31bbd7ac44c8bc8850c38b88ffe59a4412fd09ea4`.
+The installed schedule and qualified latency remain open.
+Estimate at `511be901a` was 2–6 h.
 
 Landed: Tier A.
 
@@ -5400,6 +5483,50 @@ fetch and the structural and prediction audits. Hosted acceptance is pending.
 
 Landed: Tier A.
 
+<a id="r1b-ix-stop-the-scalar-core-on-late-store-errors-and-nested-faults"></a>
+
+#### R1b-ix · Stop the scalar core on late store errors and nested faults
+
+**Archived estimate** · RTL · 0.18 h actual · agent-parallel
+
+On 2026-12-29 at `087a6985d`, the [scalar fault guard](../hardware/core-port-contract.md#scalar-fail-stop)
+stopped retirement on a failed reply to a retired tagged SRAM store.
+The bench checked that the FIFO, data and tag stayed unchanged. Two
+nested synchronous faults preserved the first saved trap state.
+The stopped core suppressed visible writes through a service period
+and reset released it. Thirteen width and 34 elaboration controls
+passed. The combined R1b-x comparison repeated the stop controls.
+
+Of the prior 10–20 h for R1b-iii, 2–4 h covered this work.
+No separate prior estimate. Watchdog delivery, die-wide containment
+and recovery stay open. Hosted acceptance is pending.
+
+Landed: Tier A.
+
+<a id="r1b-x-deliver-pending-timer-events-after-scalar-trap-return"></a>
+
+#### R1b-x · Deliver pending timer events after scalar trap return
+
+**Archived estimate** · RTL · 0.21 h actual · agent-parallel
+
+On 2026-12-29 at `e1c901c7f`, the [boundary timer comparison](../hardware/core-port-contract.md#scalar-boundary-timer)
+matched Verilator 5.054 with 313 Sail records across 147 retirements.
+A pending event survived comparator reprogramming and a write to
+`mip` inside each handler. Delivery followed `mret` for both settings
+of `MIE` and both attempted `mie` values. The bus and shim checks
+covered 32-bit halves, 64-bit accesses, denial and backpressure.
+The combined run also matched 22,907 device records and all 64
+revocation phases. Focused lint, 380 flat-port checks and eleven
+host execution cases passed. The retained record landed at `16bce95a9`.
+[Scalar fail-stop and deferred timer comparison](retained-evidence/r1b-timer-20261229/manifest.json), SHA256 `8cad3d495023d9fc3d919f9fa2ab00892799664c1eb5f2c21a84cf0cfcbf199a`.
+
+This work accounted for a further 2–4 h of R1b-iii with no separate
+prior estimate. Its remaining 6–12 h includes platform time, ordinary
+interrupt arrival and latency, other instructions and CSRs, production
+grants, encoded fetch and audits. Hosted acceptance is pending.
+
+Landed: Tier A.
+
 <a id="r3a-rehearse-verified-image-loading-and-reset-release"></a>
 
 #### R3a · Rehearse verified image loading and reset release
@@ -5744,6 +5871,30 @@ Landed: Tier A. Local C17 compilation, ASan/UBSan test run, differential trace c
 Calibration: retained estimate 8 h (range 5–11 h); actual execution time recorded as `n/a · agent-parallel` in the agent-parallel series; excluded from the human fit.
 
 Landed: Tier A. Local correspondence proofs, tampered-model rejection, ASan/UBSan execution, and mutant checks passed; hosted proof CI remains user-managed.
+
+<a id="q44-x-read-both-durable-volumes-and-open-their-protected-roots-on-purecap"></a>
+
+### Q44-x · Read both durable volumes and open their protected roots on purecap
+
+**Archived estimate** · Q · 0.43 h actual · agent-parallel
+
+On 2026-12-29 at `6a69460e0`, the [paired device trial](../../components/storage/resident-reads.md#protected-reads-from-both-modeled-volumes)
+ran with Q39 `qual-v2-1` on focused Sail. The independent replay matched
+fourteen ordered block reads, their fences and the disjoint snapshots.
+Each client refused one-bit changes to the 320-byte leaf and 39-byte
+extent, accepted clean retries and returned 79 bytes in six reads.
+Each made 42 private stores and no common stores. The pinned user
+predecessor supplied its 38-byte suffix. The system predecessor refused
+the changed generation. HTIF reported success at 110,428,094 retirements.
+The resident join, typed device and signed storage controls passed.
+[Paired target evidence](retained-evidence/q44-resident-device-20261229/manifest.json), SHA256 `bf5943a8ac4682c015159a10278429487809df8679ebb97bcd45cd00836e0613`.
+
+The bootstrap issues serial device reads. The trial uses a native
+publisher, a single leaf per volume and public fixture keys. It ends
+at quarantine. Installed I/O, publication, holders and sweep retain
+the Q44-ii and M5.3d estimates. No separate calibration estimate.
+
+Landed: Tier A.
 
 <a id="q44-ix-open-authenticated-successor-extents-through-protected-calls-on-purecap"></a>
 

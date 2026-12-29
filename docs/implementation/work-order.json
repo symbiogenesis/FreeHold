@@ -804,6 +804,20 @@
       ]
     },
     {
+      "item": "M7.1i",
+      "start": ["M7.1g", "M7.1h"],
+      "artifacts": ["tools/vos/tal_copy_certificate.py", "docs/languages/typed-assembly-language.md"],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.1j",
+      "start": ["M7.1g", "M7.1i"],
+      "artifacts": ["tools/vos/roster_rebuild.py", "docs/implementation/retained-evidence/m71-single-image-20261227/manifest.json"],
+      "unmet": [],
+      "join": []
+    },
+    {
       "item": "M7.2",
       "start": [],
       "artifacts": [
@@ -846,6 +860,13 @@
           "output": "executable queue and notification producer"
         }
       ]
+    },
+    {
+      "item": "M7.3d",
+      "start": ["M7.1i"],
+      "artifacts": ["docs/implementation/contracts/roster-measurement.md", "docs/implementation/retained-evidence/m72-m73-copy-visits-20261224/manifest.json"],
+      "unmet": [],
+      "join": []
     },
     {
       "item": "M8a",
