@@ -441,7 +441,8 @@ def measure(elf: bytes, log: bytes | Path, expected: ring_trace.CopyRingInputs,
             sites: dict[str, int], visits: list[Visit], world: ring.World, *, divisor: int) -> dict[str, Any]:
     """Check the executable debits and payloads against each particular submission and take."""
     effects = _Effects(expected.layout, sites, divisor)
-    observation = ring_trace.observe_bound_copy_ring(elf, log, expected, effect=effects.record)
+    observation = ring_trace.observe_bound_copy_ring(elf, log, expected, effect=effects.record,
+                                                     on_load=effects.sweep.bind)
     costs = _costs(world)
     bursts = _Bursts(effects, observation, world)
     charges: list[Any] = []
@@ -497,6 +498,7 @@ def measure(elf: bytes, log: bytes | Path, expected: ring_trace.CopyRingInputs,
         raise ValueError(", ".join(findings))
     reclamation = effects.sweep.report(last, previous, observation.terminal_order)
     return {"visits": intervals, "activations": activations, "charges": charges, "reclamation": reclamation,
+            "holder_history": {name: holder.report() for name, holder in effects.sweep.holders.items()},
             "response": progress,
             "trace_sha256": observation.normalized_trace_sha256, "terminal_order": observation.terminal_order}
 

@@ -45,6 +45,13 @@ def _retained_analysis() -> None:
                and domain["quarantine_peak_tick"] + 536 == churn["window"]["end_tick"],
                "retirement interval, sweep service or grant size differs")
         ensure(not item["reclamation"]["scheduled_kernel_sweep"], "misreported sweep authority")
+        history = item["holder_history"]
+        stack, saved = history["stack"], history["saved"]
+        ensure(stack["checked_bytes"] + saved["checked_bytes"] == domain["swept_capability_bytes_total"]
+               and stack["written_granules"] == 31 and stack["tags_before_sweep"] == 29
+               and stack["cleared_tags"] == 0 and stack["stores"] == (3153 if name == "lower" else 49985)
+               and saved["written_granules"] == saved["tags_before_sweep"] == saved["stores"] == 4
+               and saved["cleared_tags"] == 2, "holder store coverage differs from the reclaimed footprint")
         observed = queue["rings"][0]
         ensure(queue["verdict"] == "within_limits" and observed["max_activation_cost"] == 11889
                and observed["batch_high_water"] == limits["max_batch_size"]

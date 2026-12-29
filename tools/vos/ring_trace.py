@@ -110,7 +110,8 @@ class CopyRingInputs:
 
 def observe_bound_copy_ring(elf_bytes: bytes, raw_trace: bytes | Path,
                             expected: CopyRingInputs, *,
-                            effect: EffectObserver | None = None) -> CopyRingObservation:
+                            effect: EffectObserver | None = None,
+                            on_load: Callable[[image.FixedElfLoads], None] | None = None) -> CopyRingObservation:
     """Replay one scalar image and trace, streaming a trace supplied as a file."""
     if hashlib.sha256(elf_bytes).hexdigest() != expected.elf_sha256:
         raise ValueError("scalar ELF differs from its expected digest")
@@ -148,6 +149,8 @@ def observe_bound_copy_ring(elf_bytes: bytes, raw_trace: bytes | Path,
             or any(send < segment.address + len(segment.data) and segment.address < send + 8
                    for segment in elf.segments)):
         raise ValueError("copy notification word requires aligned MMIO outside loaded extents")
+    if on_load is not None:
+        on_load(elf)
     if isinstance(raw_trace, bytes):
         return _observe_copy_ring(raw_trace.decode("utf-8").splitlines(), layout,
                                   capacity=expected.capacity, span=expected.span, elf=elf, effect=effect)

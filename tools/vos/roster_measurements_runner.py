@@ -221,10 +221,15 @@ def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
         charges = canonical({**bindings, "cost_unit": "declaration_units", "activations": observed["charges"]})
         if charges != member(f"{name}.charges.json") or digest_bytes(charges) != row["charge_evidence_sha256"]:
             raise ValueError(f"{name}: measured debits differ from the retained charges")
-        # The archived report predates arm-to-client observations. Compare the
-        # original fields byte for byte, then join the new events by publication.
+        # The archive predates the additional observations. Keep its exact
+        # comparison, then join the new events by publication and scanned span.
         timing = observed.pop("response")
+        history = observed.pop("holder_history")
         item = _analyze(root, row, observed, declaration, tick_hz, trial, report["profile_sha256"])
+        if [(h["base"], h["checked_bytes"]) for h in history.values()] != [
+                (q["base"], q["bytes"]) for q in row["reclamation"]["sweep_quanta"]]:
+            raise ValueError("holder history does not cover the recorded sweep")
+        item["holder_history"] = history
         item["response"] = _responses(timing, row["charges"], bounds["max_batch_size"], trial)
         if item["response"]["within_budget"] is False:
             item["within_trial_limits"] = False

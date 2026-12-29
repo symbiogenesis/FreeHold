@@ -530,6 +530,26 @@ projection. The standalone runs establish no scheduled background
 reservation, installed allocator capacity or accepted roster identity.
 [Qualified copy-service visits and reclamation on Sail](../retained-evidence/m72-m73-copy-visits-20261224/manifest.json), SHA256 `a2bf6f643fccd315cc889cb31bbd7ac44c8bc8850c38b88ffe59a4412fd09ea4`.
 
+#### Reconstructing the two swept spans
+
+The [holder reader](../../../tools/vos/copy_sweep.py#_HolderImage) starts
+with the writable physical data loads used by the ring observer. It treats
+the initial stack and saved-grant bytes as untagged. Every store into these
+disjoint, block-aligned spans before retirement updates the affected bytes
+and the containing granule's tag. The reader checks every granule fetched
+by the post-barrier scan against this reconstruction, including untouched
+bytes. The reclamation checks still require the observed tag clears, preservation
+of the other values and tags, and the expected group results.
+
+For each span, `holder_history` reports its address, checked bytes,
+pre-retirement stores, distinct written granules, tags at retirement and
+tag clears. The [controls](../../../tools/tests/test_copy_measurement.py#_refusals)
+change loaded bytes in the scan and alter a prior store's value or tag while
+preserving the reported group mask. This comparison covers the two holder
+spans selected by the scalar caller. A complete roster still needs an
+independent inventory of holders and the installed retirement barrier,
+allocator and scheduled sweep.
+
 #### Publication through the caller's last read
 
 ```console

@@ -9,8 +9,10 @@ from typing import Any
 from tests.harness import TOOLS, Case, ensure
 from tests.test_composition_copy import _refused
 from vos import (
+    compiler_diff,
     copy_measurement,
     copy_sweep,
+    image,
     receipts,
     ring,
     ring_measurement,
@@ -73,6 +75,20 @@ def _refusals() -> None:
     end = raw.index(neighbor, start) + len(neighbor)
     refuse(raw[start:end], raw[start:end - 2] + b"0 ", "live neighbor")
     refuse(zero, b"W " + saved + b"1 0000000000000000\n" + zero, "holder region")
+    # Preserve the group result and revocation decision. These changes differ
+    # only from loaded memory or the store that established the last value.
+    stack = sites["__vos_stack"]
+    for address in (stack, sites["saved_grants"] + 16):
+        unused = f"R {address:016X} 8 0 0000000000000000".encode()
+        refuse(unused, unused[:-1] + b"1", "holder store history")
+    writes = [line for line in raw.splitlines() if line.startswith(b"W ") and b" 8 1 " in line
+              and stack <= int(line.split()[1], 16) < stack + compiler_diff.STACK_BYTES]
+    latest = writes[-1]
+    start = raw.rindex(latest)
+    prefix = raw[raw.rindex(b"\nI ", 0, start):start]
+    refuse(prefix + latest, prefix + latest.replace(b" 8 1 ", b" 8 0 "), "holder store history")
+    different = latest[:-1] + f"{int(latest[-1:], 16) ^ 1:X}".encode()
+    refuse(prefix + latest, prefix + different, "holder store history")
 
 
 def _response_controls() -> None:
@@ -114,7 +130,32 @@ def _response_controls() -> None:
         flip(pc, b"R", "CLINT sample")
 
 
+def _partial_holder_store() -> None:
+    """A subword store preserves the other bytes but removes the containing tag."""
+    base = 0x1000
+    block = bytes(range(copy_sweep.BLOCK))
+    loads = image.FixedElfLoads(0, (image.LoadSegment(base, image.PF_R | image.PF_W, block),))
+    _refused(lambda: copy_sweep._HolderImage(loads, base + 1, len(block)), "aligned sweep blocks")
+    _refused(lambda: copy_sweep._HolderImage(loads, base, 2 * len(block)), "writable physical load")
+    holder = copy_sweep._HolderImage(loads, base, len(block))
+    _refused(lambda: holder.store(base + 2, 4, 0, 0), "invalid pre-retirement")
+    _refused(lambda: holder.store(base, 4, 1, 0), "invalid pre-retirement")
+    holder.store(base, 8, 1, 0xFFEEDDCCBBAA9988)
+    holder.store(base + 4, 4, 0, 0x12345678)
+    mixed = 0x12345678BBAA9988
+    _refused(lambda: holder.check(base, 1, mixed, False), "holder store history")
+    holder.check(base, 0, mixed, False)
+    _refused(lambda: holder.check(base, 0, mixed, False), "reordered holder")
+    _refused(holder.report, "incomplete sweep")
+    for offset in range(8, len(block), 8):
+        holder.check(base + offset, 0, int.from_bytes(block[offset:offset + 8], "little"), False)
+    record = holder.report()
+    ensure(record["stores"] == 2 and record["written_granules"] == 1 and record["tags_before_sweep"] == 0,
+           "partial stores changed untouched bytes, retained the tag or double-counted the granule")
+
+
 def cases() -> list[Case]:
     return [Case("independent scalar projection matches measured lower activation charges", _project_lower),
             Case("rehashed debit, delivery, send, release and stale grant errors are refused", _refusals),
-            Case("rehashed arm, recheck, generation, atomic, client and clock changes fail", _response_controls)]
+            Case("rehashed arm, recheck, generation, atomic, client and clock changes fail", _response_controls),
+            Case("sweep reconstruction retains partial stores and checks every loaded byte", _partial_holder_store)]
