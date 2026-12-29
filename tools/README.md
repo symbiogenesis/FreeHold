@@ -1475,12 +1475,18 @@ prepares and verifies the package under `out/gitfanout/<commit>/`. Windows
 and WSL share this cache. Each run checks it offline and refuses missing,
 extra or altered modules.
 
-You can run `python tools/run.py worktree list --json` before installing uv.
-Each worker prepares its own cache. On first use, `worktree`, `compiler-build`,
-`test` and `typecheck` look for the pinned commit in a GitFanout clone next to
-the primary FreeHold checkout and fall back to fetching it from GitHub.
-Set `GITFANOUT_REPO` to select another local clone or `GITFANOUT_OFFLINE=1`
-to forbid fetching.
+With Git 2.53 or newer and the pinned Python, run
+`python tools/run.py worktree list --json` in the primary checkout before
+installing uv or going offline. Each new worker can then copy that revision
+into its own cache without a clone or network access. It checks the loader
+and every module against the worker's own pin before publishing the copy.
+
+On a cache miss, `GITFANOUT_REPO` selects a local clone in preference to
+the primary cache. Otherwise, if the primary lacks the pinned revision,
+the launcher checks for a sibling GitFanout clone. With no local source,
+`worktree`, `compiler-build`, `test` and `typecheck` can use a temporary bare
+clone of just the pinned revision from GitHub. Set `GITFANOUT_OFFLINE=1` to
+forbid network access for this dependency.
 
 `fanout` and its preparation checks always keep GitFanout offline.
 Before integrating a pin change, make the new commit available locally.
@@ -1511,11 +1517,11 @@ scouts and reviewers can inspect a clean, quiescent checkout (such as clean
 without creating a worktree, provided they write nothing and run no gates or
 builds; provision a dedicated worktree for a reader only if its target checkout
 is concurrently mutated. Any host or guest Git that opens the repository must be
-2.48 or newer. The command finds the primary checkout with
+2.53 or newer. The command finds the primary checkout with
 `git worktree list --porcelain -z`, creates lanes under its `.worktrees/` and
 uses `--relative-paths` with
 `extensions.relativeWorktrees` so Windows lanes work through WSL.
-[Ownership](../AGENTS.md#worktree-isolation-and-ownership) · [Worktree command](vos/cli/worktree.py) · [Git worktree](https://git-scm.com/docs/git-worktree/2.48.0)
+[Ownership](../AGENTS.md#worktree-isolation-and-ownership) · [Worktree command](vos/cli/worktree.py) · [Git worktree](https://git-scm.com/docs/git-worktree/2.53.0)
 
 Create lanes serially (or in one pre-validated `worktree create` batch) at the
 intended committed base before dispatch. Land

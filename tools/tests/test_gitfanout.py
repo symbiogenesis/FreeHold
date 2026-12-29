@@ -58,6 +58,26 @@ def _refused(root: Path) -> None:
     raise AssertionError("accepted missing, modified or unpinned GitFanout sources")
 
 
+def _minimum_git() -> None:
+    with (tempfile.TemporaryDirectory() as tmp,
+          patch.object(pin, "repository", side_effect=AssertionError("probed a source before checking Git"))):
+        root = Path(tmp).resolve()
+        (root / "tools").mkdir()
+        (TOOLS / "gitfanout-pin.json").copy_into(root / "tools")
+        for version in ("2.52.9.windows.1", "2.53.0-rc1", "unknown"):
+            with patch.object(pin, "git", return_value=f"git version {version}".encode()) as probe:
+                try:
+                    pin.prepare(root)
+                except ValueError as exc:
+                    ensure("Git 2.53" in str(exc) and version in str(exc), "identify the incompatible Git")
+                else:
+                    raise AssertionError(f"bootstrap accepted Git {version}")
+                probe.assert_called_once_with("version")
+        for version in ("2.53.0", "2.56.1.windows.2", "3.0.0"):
+            with patch.object(pin, "git", return_value=f"git version {version}".encode()):
+                pin._require_git()
+
+
 def _clone() -> None:
     with sandbox_tree({"file": "fixture"}) as repo, tempfile.TemporaryDirectory() as scratch:
         _commit(repo, "parent")
@@ -85,8 +105,6 @@ def _prepare() -> None:
         manifest.write_text(json.dumps(record), encoding="utf-8")
         with patch.dict(os.environ, GITFANOUT_REPO="", GITFANOUT_OFFLINE="1"):
             _refused(root)
-            with patch.dict(os.environ, GITFANOUT_REPO=str(repo), GIT_DIR=str(root / ".git")):
-                directory_path = pin.prepare(root)
             repo.copy(root.parent / "GitFanout")
             worker = root / ".worktrees/fh-worker"
             (worker / "tools").mkdir(parents=True)
@@ -94,6 +112,8 @@ def _prepare() -> None:
             ensure(pin.prepare(worker) == worker / "out/gitfanout" / revision,
                    "a linked worker must find the sibling clone and prepare its own cache offline")
             bootstrap.verify(worker)
+            with patch.dict(os.environ, GITFANOUT_REPO=str(repo), GIT_DIR=str(root / ".git")):
+                directory_path = pin.prepare(root)
             with patch("subprocess.run", side_effect=AssertionError("offline cache invoked Git")):
                 ensure(pin.prepare(root) == directory_path, "cache must work without any repository")
                 package = directory_path / "gitfanout"
@@ -117,8 +137,43 @@ def _prepare() -> None:
                 raise AssertionError("accepted a mutable GitFanout revision")
 
 
+def _seed() -> None:
+    with (tempfile.TemporaryDirectory() as tmp,
+          patch.dict(os.environ, GITFANOUT_REPO="", GITFANOUT_OFFLINE="1"),
+          patch("subprocess.run", side_effect=AssertionError("seeding invoked Git"))):
+        primary = Path(tmp).resolve()
+        worker = primary / ".worktrees/fh-offline"
+        (worker / "tools").mkdir(parents=True)
+        manifest = (TOOLS / "gitfanout-pin.json").copy_into(worker / "tools")
+        revision, _ = pin.read(worker)
+        cache = Path("out/gitfanout") / revision
+        package = primary / cache / "gitfanout"
+        package.mkdir(parents=True)
+        for path in gitfanout_sources().values():
+            path.copy_into(package)
+
+        loader = package / "bootstrap.py"
+        original = loader.read_bytes()
+        loader.write_bytes(b"raise AssertionError('ran unverified primary loader')")
+        _refused(worker)
+        loader.write_bytes(original)
+        record = json.loads(manifest.read_bytes())
+        record["files"]["manager.py"] = "0" * 64
+        manifest.write_text(json.dumps(record), encoding="utf-8")
+        _refused(worker)
+        ensure(not (worker / cache).exists(), "a seed that differs from the worker pin cannot publish")
+
+        (TOOLS / manifest.name).copy(manifest)
+        ensure(pin.prepare(worker) == worker / cache, "a fresh offline worker must own its cache")
+        (package / "manager.py").write_bytes(b"drift")
+        bootstrap.verify(worker)
+        ensure(pin.prepare(worker) == worker / cache, "a warm worker must be independent of the primary")
+
+
 def cases() -> list[Case]:
     return [Case("verified GitFanout import", _identity),
             Case("GitFanout worktree startup without uv", _worktree_startup),
+            Case("GitFanout minimum Git before source discovery", _minimum_git),
             Case("GitFanout exact revision clone", _clone),
+            Case("GitFanout offline worker bootstrap", _seed),
             Case("GitFanout Git objects and offline cache", _prepare)]
