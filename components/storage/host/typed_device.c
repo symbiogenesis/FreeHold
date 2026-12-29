@@ -857,7 +857,7 @@ static void print_hex(const uint8_t *bytes, size_t length)
 
 /* Export the authenticated one-leaf successor from the same publication
  * as the two reservations. The public test keys stay in the crypto core. */
-static int export_successor(const struct vos_storage_typed_store *store)
+static int export_successor(const struct vos_storage_typed_store *store, const struct capture *capture)
 {
     const struct vos_storage_typed_checkpoint *cp = &store->medium->checkpoint;
     const size_t block = store->medium->geometry.block_bytes;
@@ -875,6 +875,8 @@ static int export_successor(const struct vos_storage_typed_store *store)
     print_hex(serialized, length);
     putchar(' ');
     print_hex(root, block);
+    putchar(' ');
+    print_hex(capture->durable, sizeof(capture->durable));
     putchar('\n');
     return !ferror(stdout);
 }
@@ -1068,7 +1070,7 @@ static int version_check(struct capture *capture, struct resident_environment *e
     if (export_resident) {
         REQUIRE(export_admission(old, payload));
         REQUIRE(export_admission(next, replacement));
-        if (export_tree) REQUIRE(export_successor(store));
+        if (export_tree) REQUIRE(export_successor(store, capture));
     }
 
     if (change == CLOSE_FIRST) {

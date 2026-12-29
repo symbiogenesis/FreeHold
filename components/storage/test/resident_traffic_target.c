@@ -81,12 +81,28 @@ static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
     medium->checkpoint.snapshot_count = 1u;
     medium->checkpoint.snapshots[0] = 2u;
     medium->checkpoint.commit_mode = VOS_STORAGE_COMMIT_ROLLBACKABLE;
-    copy_bytes(medium->checkpoint.checkpoint_mac, row + CHECKPOINT, 32u);
 #ifdef VOS_RESIDENT_TREE
+    /* The bootstrap provides three checkpoint blocks, three node blocks
+     * and the extent block in a read-only grant after the admission rows. */
     const uint8_t *checkpoint = pair + 2u * ROW_BYTES;
+    const uint8_t *mac = checkpoint + TREE_CHECKPOINT_BYTES;
+    const uint8_t *encrypted = checkpoint + 3u * VOS_STORAGE_BLKDEV_BLOCK_BYTES;
+    const uint8_t *cipher = encrypted + 3u * VOS_STORAGE_BLKDEV_BLOCK_BYTES;
+    copy_bytes(medium->checkpoint.checkpoint_mac, mac, 32u);
     copy_bytes(store->active_checkpoint_bytes, checkpoint, TREE_CHECKPOINT_BYTES);
+    store->key_epoch = 1u;
     uint8_t *block = store->plain_arena + 2u * TREE_BLOCK_BYTES;
-    copy_bytes(block, checkpoint + TREE_CHECKPOINT_BYTES, TREE_BLOCK_BYTES);
+    uint8_t changed[TREE_BLOCK_BYTES];
+    copy_bytes(changed, encrypted, sizeof(changed));
+    changed[0] ^= 1u;
+    for (size_t i = 0u; i < TREE_BLOCK_BYTES; ++i) block[i] = 0xa5u;
+    if (open_root(store, domain, changed)) return 22;
+    for (size_t i = 0u; i < TREE_BLOCK_BYTES; ++i)
+        if (block[i] != 0u) return 23;
+    if (!open_root(store, domain, encrypted)) return 24;
+#else
+    const uint8_t *mac = row + CHECKPOINT;
+    copy_bytes(medium->checkpoint.checkpoint_mac, mac, 32u);
 #endif
 
     struct vos_storage_typed_resident_receipt *r = &s->receipt[1];
@@ -96,7 +112,7 @@ static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
     r->crypto = &s->core;
     r->pinned = get_le32(row + RECORD + 48u);
     r->length = PAYLOAD_BYTES;
-    copy_bytes(r->checkpoint_mac, row + CHECKPOINT, 32u);
+    copy_bytes(r->checkpoint_mac, mac, 32u);
     if (!vos_storage_typed_key_decode(row + TYPED_KEY, 48u, &r->key)) return 1;
     r->identity.owner = 7u;
     r->identity.domain = domain;
@@ -108,10 +124,9 @@ static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
     struct vos_resident_owner *owner = &s->owner;
     const uint8_t *payload = row;
 #ifdef VOS_RESIDENT_TREE
-    store->key_epoch = 1u;
     uint8_t opened[PAYLOAD_BYTES];
     uint8_t damaged[PAYLOAD_BYTES];
-    copy_bytes(damaged, row + CIPHER, PAYLOAD_BYTES);
+    copy_bytes(damaged, cipher, PAYLOAD_BYTES);
     damaged[0] ^= 1u;
     for (size_t i = 0u; i < sizeof(opened); ++i) opened[i] = 0xa5u;
     size_t length = 999u;
@@ -119,7 +134,7 @@ static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
                                       opened, sizeof(opened), &length) || length != 999u) return 19;
     for (size_t i = 0u; i < sizeof(opened); ++i)
         if (opened[i] != 0xa5u) return 20;
-    if (!vos_storage_typed_read_extent(store, domain, &r->key, row + CIPHER, PAYLOAD_BYTES,
+    if (!vos_storage_typed_read_extent(store, domain, &r->key, cipher, PAYLOAD_BYTES,
                                        opened, sizeof(opened), &length) ||
         length != PAYLOAD_BYTES) return 21;
     payload = opened;
