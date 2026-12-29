@@ -802,7 +802,7 @@
         },
         {
           "path": "tools/vos/copy_partition.py",
-          "sha256": "7c6e6fcab7d3559f48ba86e5af885745d97f111e961ff093dba56706ecb654b8"
+          "sha256": "e689d89fc0b1204098682d9cbe26be9ff8e09fe8a4b049b110a310d2809db358"
         },
         {
           "path": "tools/vos/copy_service.py",
@@ -1039,7 +1039,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "bb215e9748b6476d3f13cb680a3921aea21b1ae3652d89121970d89762a9f422"
+        "sha256": "9ceb6f28b67729595d58842c1184fded4f206f31867bf9535931e52a9c612744"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,

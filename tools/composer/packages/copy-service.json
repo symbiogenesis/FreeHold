@@ -252,7 +252,7 @@
     },
     {
       "path": "tools/vos/copy_partition.py",
-      "sha256": "7c6e6fcab7d3559f48ba86e5af885745d97f111e961ff093dba56706ecb654b8"
+      "sha256": "e689d89fc0b1204098682d9cbe26be9ff8e09fe8a4b049b110a310d2809db358"
     },
     {
       "path": "tools/vos/copy_service.py",
