@@ -12,7 +12,7 @@ _EXAMPLE = re.compile(
     rf"^\x60{{3}}text\r?\n# {TAG}: ([A-Za-z0-9.+-]+)\r?\n\x60{{3}}\r?$", re.MULTILINE
 )
 _IDENT = re.compile(rf"{TAG}:\s*([A-Za-z0-9.+-]+)")
-_PREFIX = r"(?:[#*]|;+|--|//|/\*|\(\*|<!--)"
+_PREFIX = r"(?:#+|\*+|;+|-{2,}|/{2,}!?|/\*+!?|\(\*+|<!--)"
 _DECLARATION = re.compile(
     rf"[ \t]*(?:{_PREFIX}[ \t]*)?({TAG}|{HOLDER}):[ \t]*(.*?)[ \t]*(?:\*/|\*\)|-->)?[ \t]*"
 )
@@ -57,12 +57,16 @@ def opening_fault(
 
 
 def _declarations(policy: Policy, path: str, text: str) -> list[str]:
-    if TAG not in text and HOLDER not in text and "REUSE-Ignore" not in text:
+    if (
+        (TAG not in text or (policy.kind(path) in policy.syntax and text.count(TAG) == 1))
+        and HOLDER not in text
+        and "REUSE-Ignore" not in text
+    ):
         return []
     expected = policy.expected(path)
     problems: list[str] = []
     ignored = 0
-    for number, line in enumerate(text.split("\n"), 1):
+    for number, line in enumerate(text.splitlines(), 1):
         if "REUSE-Ignore" in line and (marker := _IGNORE.fullmatch(line)):
             if (marker[1] == "Start") == bool(ignored):
                 problems.append(f"{path}:{number}: unbalanced REUSE ignore marker")

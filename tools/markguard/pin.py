@@ -3,6 +3,7 @@
 
 import hashlib
 import json
+import os
 import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -87,3 +88,21 @@ def verify_index(tools: Path, tracked: Iterable[str]) -> None:
     expected.add(manifest)
     if indexed != expected:
         raise ValueError(f"MarkGuard index membership differs: {sorted(indexed ^ expected)}")
+
+
+def git_environment() -> dict[str, str]:
+    """Keep child Git and REUSE processes bound to the selected checkout."""
+    # A caller running in a Git hook may have a different checkout or index selected.
+    env = os.environ.copy()
+    for name in (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_NAMESPACE",
+    ):
+        env.pop(name, None)
+    env["GIT_NO_LAZY_FETCH"] = "1"
+    return env
