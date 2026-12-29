@@ -3,9 +3,10 @@
 module vos_scalar_fault_guard (
   input logic clk_i, rst_ni,
   input logic memory_failure_i, trap_i, interrupt_i, mret_i,
-  output logic take_trap_o, halt_o, stopped_o, fail_stop_o
+  output logic take_trap_o, halt_o, stopped_o, fail_stop_o, trap_live_o
 );
   logic trap_live_q;
+  assign trap_live_o = trap_live_q;
 
   // Trap detection consumes the commit decision. Do not feed the
   // combinational nested-fault decision back into that same decision.

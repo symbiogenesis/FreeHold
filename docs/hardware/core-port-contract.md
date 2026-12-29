@@ -332,7 +332,7 @@ This checkpoint covers successful first-class SRAM and bitmap accesses. The core
 performs permission checks and the adapter applies the load's strip bit.
 The bench ties the additional fabric authority and ordinary-access inputs
 high and its strip input low except in the explicit denial control.
-Interrupts stay inactive. Unexpected bus errors fail the run.
+Only the timer program enables comparator events. Unexpected bus errors fail the run.
 The two service patterns exercise data paths without establishing timing.
 
 ### Synchronous traps
@@ -354,8 +354,7 @@ the fault. The fetch comparison includes the discarded sequential word
 and the repeated fetch of `mret` after writing `mepc`.
 
 Verilator 5.054 matched all 396 Sail records over 189 retirements,
-including nine handler entries and returns. Interrupt delivery and the
-full CSR bank remain open.
+including nine handler entries and returns.
 [Synchronous scalar trap and return comparison](../implementation/retained-evidence/r1b-traps-20261227/manifest.json), SHA256 `fd2f0301d66b087dc00064880edc1c0eb5e1749df2312b5371ac904187c635df`.
 
 ### Machine trap capabilities
@@ -528,11 +527,42 @@ Sail execution, including the final successor. Reset must release the latch.
 These controls end at the core output. They do not establish watchdog
 delivery, die-wide containment of in-flight transactions or recovery.
 
+### Scalar boundary timer
+
+The [ordered bus](../../rtl/vos_scalar_bus.sv) implements hart zero's
+`mtimecmp` at CLINT offset `0x4000`. It waits for the SRAM drain before
+accepting an authorized, ordinary 64-bit transfer or an aligned 32-bit
+half. Stores require exact byte lanes and a clear tag. The
+[shim test](../../tools/cheri-equiv/vos_scalar_shim_tb.sv) checks
+readback of both halves, refusal without mutation, response stalls,
+one pulse per expired comparison and rearming.
+
+Each comparator write arms one event against a local free-running
+cycle count. The [flat core edits](../../tools/rtl-width-transforms.json)
+latch that event in `mip.MTIP`. Reprogramming the comparator leaves an
+outstanding event pending. The only set bit in `mie` is `MTIE`. Writes to
+either CSR have no effect. The private trap bit defers delivery through
+the handler, independent of `mstatus.MIE`. Timer entry consumes the
+pending bit. [Timer rule](../spec.md#r-15-066a)
+
+The [timer program](../../tools/vos/rtl_execution.py#_timer_source)
+crosses clear and set `MIE` with all-zero and all-one `mie` writes.
+For each pair it attempts to set `mip` and takes an illegal instruction
+trap. The handler programs an expired threshold followed by a future
+threshold, tries to clear `mip`, checks the pending bit and returns.
+The [comparison](../../tools/vos/rtl_execution.py#_check_timer)
+requires a timer entry immediately after each synchronous return and
+a second return to the same PC. Check the actual word fetched there
+even though the interrupt packet records a zero word. Both handlers,
+each comparator store and every saved trap field must match Sail.
+
 ## What stays owed at the boundary
 
 The [staged core](scalar-width-transform-contract.md#acceptance-evidence)
 uses the cursor for boot, commit, exception return, trap vector and data
-addresses. Cover interrupt delivery, die-wide fault containment, the remaining
+addresses. Bind the platform time source and `mtime` accesses. Check
+timer arrival during ordinary execution, wakeup and delivery latency.
+Cover die-wide fault containment, the remaining
 CSRs and instructions, and static prediction under encoded fetch. Bind composition
 authority, encoded fetch, the production scheduler in both classes and
 the core fail-stop output to the watchdog. Cover the

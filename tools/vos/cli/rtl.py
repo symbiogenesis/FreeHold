@@ -1658,7 +1658,7 @@ def _flags(name: str, sub: argparse.ArgumentParser) -> None:
         sub.add_argument("--capabilities", action="store_true",
                          help="compare cap-inspect, cap-derive and cap-control against live Sail")
         sub.add_argument("--traps", action="store_true",
-                         help="compare capability and device faults, handler CSRs and mret with live Sail")
+                         help="compare faults, timer interrupts, handler CSRs and mret with live Sail")
         sub.add_argument("--models", action="store_true",
                          help="also execute the replacement RVFI model vectors on the staged core and Sail")
         sub.add_argument("--memory", action="store_true",

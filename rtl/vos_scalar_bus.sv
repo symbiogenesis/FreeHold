@@ -63,6 +63,7 @@ module vos_scalar_bus
   output logic route_uart_o, route_block_o, route_revocation_o,
   output logic uart_valid_o, block_valid_o, revocation_valid_o,
   output logic memory_grant_o, device_accept_o,
+  output logic timer_access_o, time_irq_o,
   output logic [63:0] raw_data_o,
   output logic raw_tag_o, forwarded_o,
   output logic issue_o,
@@ -129,7 +130,19 @@ module vos_scalar_bus
   assign dispatch = !reset_i && state_q == Execute && !reject_q && !decode_error &&
                     addr_q[63:VosPhysAddrBits] == 0 && (addr_q & (64'(bytes_q) - 1)) == 0;
   assign ram = dispatch && memory;
-  assign device = dispatch && aperture;
+  // The hart-zero compare register is a separate ordered destination.
+  // [Scalar boundary timer](../docs/hardware/core-port-contract.md#scalar-boundary-timer)
+  localparam logic [63:0] Compare = VosApertures[VosApClint].base + 64'h4000;
+  logic timer, armed_q;
+  logic [63:0] time_q, compare_q, timer_mask;
+  logic [7:0] timer_lanes;
+  assign timer = dispatch && aperture && addr_q[63:3] == Compare[63:3] &&
+                 endpoint == $bits(endpoint)'(VosApClint);
+  assign timer_lanes = bytes_q == 8 ? 8'hFF : addr_q[2] ? 8'hF0 : 8'h0F;
+  for (genvar lane = 0; lane < 8; lane++) begin : gen_timer_mask
+    assign timer_mask[8*lane+:8] = {8{timer_lanes[lane]}};
+  end
+  assign device = dispatch && aperture && !timer;
   assign rom = dispatch && dtb && authorized_q;
 
   logic sram_drain, sram_drained, store_error, load_error, load_valid;
@@ -138,8 +151,26 @@ module vos_scalar_bus
   logic delivered_tag, raw_tag, forwarded, load_tag, filtered_tag, stripped;
   assign dtb_read_o = rom && sram_drained;
   assign dtb_addr_o = dtb_read_o ? {addr_q[63:3], 3'b0} : '0;
-  assign sram_drain = device || rom || (state_q == Idle && drain_i);
+  assign sram_drain = device || timer || rom || (state_q == Idle && drain_i);
   assign drained_o = !reset_i && state_q == Idle && drain_i && sram_drained;
+  assign timer_access_o = timer && sram_drained && authorized_q && ordinary_q && !fetch_q &&
+                          (bytes_q == 4 || bytes_q == 8) &&
+                          (!write_q || (!tag_q && strb_q == timer_lanes));
+  assign time_irq_o = !reset_i && armed_q && time_q >= compare_q;
+  always_ff @(posedge clk_i) begin
+    if (reset_i) begin
+      time_q <= '0;
+      compare_q <= '0;
+      armed_q <= 1'b0;
+    end else begin
+      time_q <= time_q + 1'b1;
+      if (timer_access_o && write_q) begin
+        compare_q <= (compare_q & ~timer_mask) | (data_q & timer_mask);
+        armed_q <= 1'b1;
+      end else if (time_irq_o) armed_q <= 1'b0;
+    end
+  end
+
   vos_sram_path #(.Base(Base), .Rows(Rows), .Depth(Depth), .IdBits(4)) sram(
     .clk_i, .reset_i, .slot_i, .drain_i(sram_drain), .drained_o(sram_drained), .wbuffer_empty_o,
     .data_req_i(ram), .data_we_i(write_q), .authorized_i(authorized_q),
@@ -248,6 +279,12 @@ module vos_scalar_bus
               result_q <= store_error ? SlaveError : Okay;
               state_q <= Reply;
             end else state_q <= LoadTag;
+          end
+        end else if (timer) begin
+          if (sram_drained) begin
+            result_q <= timer_access_o ? Okay : SlaveError;
+            result_data_q <= timer_access_o && !write_q ? compare_q & timer_mask : '0;
+            state_q <= Reply;
           end
         end else if (device) begin
           if (device_accept_o) state_q <= DeviceResult;
