@@ -25,9 +25,6 @@ Production support carriage remains with Q35q and Q35n-ii.
   Strict compilation of the handwritten support and both emitted modules
   produced no diagnostics. The recursive kernel check found the 31
   classified floating-point axioms.
-- [December 27 IO and UART emissions](../implementation/retained-evidence/q35o-holdfast-refresh-20261227/manifest.json), SHA256 `2576e8cf4f744c69965cfd981b837ec83e06db98e017ba00b72115697b04c771`.
-- [December 27 frozen comparisons](../implementation/retained-evidence/q35o-holdfast-main-20261227/manifest.json), SHA256 `9897f3e683c096eba5112a92eb6ef2aac3c0ee0586059a816b00f80d2ab2b54e`.
-- [December 27 candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261227/manifest.json), SHA256 `bf1d0cdbd57b2e547a370fc0ed8032d7aea45cb57e4777b8c454db93842a919d`.
 - [December 4 emission receipts](../implementation/retained-evidence/q35o-holdfast-refresh-20261204/manifest.json), SHA256 `0c9b30c1afdef682066b2c526cc60ac0f6d37f53fc64352c0053b7547e051cc4`.
   These inputs underpin the [retained HoldFast evaluation](canonical-machine-term.md#8-what-stays-owed-and-the-blocking-input).
 - [December 4 canonical main frozen comparison](../implementation/retained-evidence/q35o-holdfast-main-20261204/manifest.json), SHA256 `3889781c0c4915ab855ffc328027a9161add68e949afff3350d711c2c206a4e3`.

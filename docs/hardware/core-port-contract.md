@@ -238,8 +238,6 @@ checks source, image and trace identity against the retained Sail campaign.
 [Scalar observer after the WFI trace correction](../implementation/retained-evidence/r2-capability-observer-wfi-20261228/manifest.json), SHA256 `0423857b82ccb8ed82d009ecdcba2c53b2903609896a5889bcc82f4accbc4354`.
 The focused Sail replay reproduced the tagged, filtered and adjacent-granule
 traces byte for byte. It ran the synthetic observer controls without executing RTL.
-[Original observer with corpus v15](../implementation/retained-evidence/r2-capability-observer-v15-20261228/manifest.json), SHA256 `87f9e6ea876e67006b0dd505bf54be54885cf1f2d01858615f0630842801499c`.
-[Previous scalar observer with corpus v14](../implementation/retained-evidence/r2-capability-observer-20261227/manifest.json), SHA256 `cdeba69d42a0e6516b24009a3926b12771ffde7d6d5f768c11c2400f120ae559`.
 
 With a built Sail simulator, select any combination of these comparisons.
 
