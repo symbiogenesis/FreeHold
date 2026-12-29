@@ -179,6 +179,80 @@ buffers, registers, spills and caller frames retain their
 
 ### Independent base-image reads
 
+#### Purecap reader acceptance
+
+For the first isolated reader in M5.3d, run `boot probe-integrity` with
+the qualified compiler and a source-matched Sail build. Export exact
+reopened replies from both instances of the [native exercise](host/storage_integrity.c)
+and the independently selected root after commit and after failed health.
+Use a bounded checked-set fixture and the native signed-root policy. Keep
+the boot root and requested address in separate read-only grants from the
+untrusted path and objects. Invoke the compiled [reader](src/storage_integrity.c)
+without system authority. Call SHA-256 through a separate entry with a
+private stack and narrowed input and digest grants.
+
+For each volume require the exact descendant through both selected roots
+and refuse a changed checked-set digest, changed parent, changed leaf,
+substituted root or target, missing link, depth exhaustion and insufficient
+capacity. Check executed words, call arguments, hash inputs and results,
+reader status, every public output store and stack clearing. A refusal must
+make no output or length store, including transient stores. Bind the
+report to sources, native export, compiler, image, simulator and trace.
+This experiment leaves the signing policy, typed publication, reopen,
+health transition and selection on the host. Installed kernel transfers,
+measured boot and proof correspondence retain their production owners.
+
+Run this from the checkout root with a fresh output directory.
+
+```console
+python tools/run.py boot probe-integrity --build BUILD --ccomp CCOMP --out out/integrity
+```
+
+`CCOMP` is the [retained Q39 compiler](../../tools/vos/compiler_provenance.py#q39_lock).
+For a shared focused simulator, add `--build-source CHECKOUT` identifying its
+original checkout. The [case generator](../../tools/vos/storage_integrity_cases.py#publish)
+uses the assembled reader and scalar profile identities in a synthetic checked
+pair. It checks both native exports against independently encoded objects
+and hashes. The native compiler controls also export the path from the
+relocated package below.
+
+The [bridge](test/integrity_target.c) lets the compiler pass the reader's
+ninth argument on the bounded stack. The [linker](../../tools/vos/storage_integrity_target.py#_reader)
+substitutes the [SHA-256 import](test/integrity_import.s) for a refusing C
+definition. The [switcher](../../tools/vos/storage_integrity_target.py#_controller)
+gives the reader and crypto code separate sentries and stacks. The crypto
+entry receives only a read-only object copy, its length and a digest buffer.
+The [observer](../../tools/vos/storage_integrity_target.py#_Observer) checks
+the code bounds, return links and cleared registers at each call. It derives
+each reader and crypto store from the retired instruction and live registers,
+then checks its address, width, tag and value against the memory effect.
+These checks cover the tested image with an assembly import adaptation.
+They leave the C-to-machine correspondence obligation open.
+
+The [isolation controls](../../tools/vos/storage_integrity_target.py#_controls)
+replace the first instruction at one entry per image. A byte store to the
+boot root, target, witness, objects or SHA input must raise a store permission
+fault. A read of the switcher's private MTDC register by either service must
+raise a system register access fault. The [terminal trace](../../tools/vos/storage_integrity_target.py#_terminal)
+checks the saved PC, capability fault and register, clears the saved fault
+capability and checks every subsequent effect. Normal and fault exits clear
+both stacks, the switch frame and MTDC before reporting. A write to a special
+register uses a general register holding zero because a `cnull` source
+suppresses the write.
+
+The focused Q39 and Sail run at `0f2b0d6d8` passed all 24 cases on the two
+reopened stores. Both supplied the same object path. The reader returned
+the signed successor's 112-byte payload and reached the same four-byte
+descendant after commit and after fallback. All 18 refusals left length
+and payload untouched. The observer checked 42 protected SHA-256 calls
+over 2,828,900 retirements through HTIF exit 0. Each of the seven separate
+controls trapped at its injected instruction with cause 28 and reached
+the expected HTIF exit 111 after cleanup.
+
+[Isolated integrity reads on both reopened stores](../../docs/implementation/retained-evidence/m53d-integrity-reader-20261229/manifest.json), SHA256 `38f7493ca95bf57779c5cac92b56d8a1c98bac8ae744df605457e552d3cccca2`.
+
+#### Native reader and typed handoff
+
 The [contained extent adapter](src/storage_base_extent.c) opens an
 authenticated typed extent into a bounded, pointer-free reply. The
 [integrity reader](src/storage_integrity.c) treats the reply as untrusted
