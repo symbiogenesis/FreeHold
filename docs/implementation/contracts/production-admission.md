@@ -315,6 +315,62 @@ and the slot-indexed decoder and soundness proofs remain with the executable
 profile. The [independent decoder](../../../tools/admission/README.md#copy-block-certificates)
 covers the canonical development words. No result of this trial admits a package.
 
+### Payload flow through installed copy calls
+
+Use the [signed development copy](../../../tools/composer/README.md#exporting-the-installed-copy-service)
+and both translated bodies in the [return trial](#return-rights-in-the-copy-export).
+The offline admission tools own this finite check of the
+[state attributes](../../languages/typed-assembly-language.md#85-attributes-transfer-and-joins).
+Decode the actual words. Start with the checked initializer, ABI and grants.
+Run initialization, submission and take in order with the installed public
+arguments. Treat the source byte as an arbitrary symbol. Track its identity
+through staging and delivery. Check each effective address, width, alignment,
+direction, initialization and capability spill against the live argument or
+private stack. Check the return chain and the certificate's instruction and
+stack limits. No symbol may select a branch, address, transfer, metadata
+value or variable-latency operand. Refuse unsupported operations.
+
+Match the public effects at the captured input and the standalone lower
+placement's retained Sail instruction path. Require identical relative paths
+at both standalone placements. Check the signed entry prefix and the three
+captured outcomes during detached replay. Under coherent substitutions reject
+an unauthorized access, an invalid reload, payload-dependent control or
+addressing, lost or misdirected delivery and an exhausted budget. Exercise
+the last slot, cursor wrap, a full ring and a duplicate live request on the
+compiled body with separate generated inputs. Check the decoded ordering
+fences around the header, publication and signal exchange against the
+[atomic adapter](../../../components/copy-service/src/atomic_target.s).
+Use the remaining public entries at both placements with synthetic grants.
+Check partial through full batches, mixed refusal and success, the next
+oversize count, arming with and without pending work, and the exact
+ordered device accesses of the
+[notification adapter](../../../components/copy-service/src/notification_target.s).
+Refuse a weakened fence, a misdirected request load or result and a
+wrong notification word. Keep these additional cases distinct from
+the installed client. Other argument histories, interrupts,
+concurrency, full architectural correspondence and production admission
+retain their existing owners.
+
+### Private loop counters
+
+For the [copy cost trial](../../../tools/admission/README.md#copy-loop-and-frame-costs),
+derive header visits from the compiled activation and both batch loops.
+Check the private stack counter, its zero initialization, every incoming
+edge, the unsigned test, the latch increment and the stable bound. Check
+the batch argument guard before giving the saved count a numeric bound.
+For the live request scan accept a conservative bound from the occupancy
+helper's decoded result mask. Keep the staging length as an explicit
+source obligation. The [stack analysis](../../../tools/admission/README.md#copy-stack-arguments)
+supplies the disjoint external argument convention. Reject an overlapping
+write through any frame alias, including during a call.
+
+Require agreement at both translated placements and during detached
+signed replay with the assembler disabled. Refuse a substituted trip
+premise, guard bypass, altered comparison, clobber of a live counter
+or bound and a missing or changed increment. The result bounds visits
+under this private stack convention. It supplies no WCET, concurrency
+or full-profile verdict.
+
 ## Offline CIC consumer
 
 Select **the bounded Gallina PCUIC checker evaluated at composition time**

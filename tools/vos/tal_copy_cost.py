@@ -2,15 +2,15 @@
 """Check the [copy loop trial](../admission/README.md#copy-loop-and-frame-costs).
 
 The producer orders dependencies. The reader validates that order against the
-decoded blocks, charging a single instruction per word. All trip obligations
-are conditional. No result here establishes cycle latency or termination.
+decoded blocks, charging a single instruction per word. Staging retains a
+source obligation. No result here establishes cycle latency or termination.
 """
 
 from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 from typing import TYPE_CHECKING, Final
 
-from vos import copy_returns
+from vos import copy_returns, tal_copy_induction, tal_copy_stack
 from vos.tal_copy_certificate import Block, Certificate, verify
 
 if TYPE_CHECKING:
@@ -49,14 +49,14 @@ class Checked:
 
 
 def premises(config: Config) -> dict[str, int]:
-    """Header visits in back-edge order. Zero requests an inferred register bound."""
+    """Header visits in back-edge order. Zero requests an inferred bound."""
     return {
-        "vos_copy_batch": config.batch + 1,
+        "vos_copy_batch": 0,
         "vos_copy_stage": config.maximum + 1,
-        "vos_copy_activation": 6,  # steps 0 through 4 and the final test
+        "vos_copy_activation": 0,
         "vos_copy_init_generation_slots": 0,
-        "vos_copy_submit_snapshot": config.capacity,  # fewer live slots than capacity
-        "vos_copy_submit_batch": config.batch + 1,
+        "vos_copy_submit_snapshot": 0,
+        "vos_copy_submit_batch": 0,
     }
 
 
@@ -195,11 +195,14 @@ def check(text: bytes, base: int, entries: Mapping[str, int], proof: Certificate
     blocks = {b.start: b for b in proof.blocks if b.kind != "guard"}
     roots = set(entries.values()) | {pc for pc, w in code.items() if w.op == "cmove" and w.args[1] == 2}
     headers, scopes = _structure(blocks, roots, plan, visits)
-    predecessors: dict[int, set[int]] = {pc: set() for pc in headers}
+    predecessors: dict[int, set[int]] = {pc: set() for pc in blocks}
+    targets = set(entries.values())
+    protected: dict[int, frozenset[int]] = {}
     for block in blocks.values():
+        if block.kind == "call":
+            targets.add(block.targets[0])
         for dest in _flow(block):
-            if dest in headers:
-                predecessors[dest].add(block.start)
+            predecessors[dest].add(block.start)
     peaks = _frames(blocks, roots, code)
     if (type(stack_limit) is not int or not 0 <= stack_limit <= _MAX
             or len(plan.order) != len(blocks) or any(type(pc) is not int for pc in plan.order)
@@ -240,6 +243,8 @@ def check(text: bytes, base: int, entries: Mapping[str, int], proof: Certificate
             if pc not in exits:
                 raise ValueError(f"{pc:#x}: loop lacks an exit")
             inferred = _counted(headers[pc], code, blocks, predecessors[pc], roots)
+            if inferred is None:
+                inferred = tal_copy_induction.infer(headers[pc], code, blocks, predecessors, targets, protected)
             if (inferred is None) != bool(headers[pc].visits):
                 raise ValueError(f"{pc:#x}: required structural bound or unexpected premise")
             limits[pc] = inferred or headers[pc].visits
@@ -249,4 +254,6 @@ def check(text: bytes, base: int, entries: Mapping[str, int], proof: Certificate
         if peak > stack_limit:
             raise ValueError(f"{pc:#x}: frame chain exceeds stack grant")
         costs[pc] = Cost(count, peak)
+    if protected:
+        tal_copy_stack.check(code, dict(entries), stack_limit, protected=protected)
     return Checked({pc: costs[pc] for pc in sorted(roots)}, limits)

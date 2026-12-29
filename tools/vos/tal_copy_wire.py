@@ -8,7 +8,7 @@ authority, trip policy or installed address is accepted from the sender.
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any, Final
 
-from vos import composer, copy_service, ring
+from vos import composer, copy_service, ring, tal_copy_flow
 from vos import tal_copy_certificate as cert
 from vos import tal_copy_cost as cost
 from vos.receipts import digest, digest_bytes, file_digests
@@ -23,7 +23,7 @@ _MAGIC: Final = b"FH-COPY\x01"
 _KINDS: Final = ("next", "branch", "jump", "call", "return", "guard")
 _ARITY: Final = (1, 2, 1, 2, 0, 0)
 _DECODER: Final = "canonical-rv64-copy-v1"
-_PROFILE: Final = "copy-frames-and-instructions-v1"
+_PROFILE: Final = "copy-frames-instructions-and-payload-v2"
 
 
 def _hash(value: object) -> str:
@@ -58,6 +58,10 @@ class Installation:
 
 def installation(root: Path, record: dict[str, Any]) -> Installation:
     """Take only the local [checked export](roster_rebuild.py#export_copy) as input."""
+    return _inputs(root, record)[0]
+
+
+def _inputs(root: Path, record: dict[str, Any]) -> tuple[Installation, copy_service.Config]:
     regions = record["regions"]
     service = regions[".text.copy-service"]
     text = bytes.fromhex(record["text_hex"])
@@ -75,8 +79,11 @@ def installation(root: Path, record: dict[str, Any]) -> Installation:
     if digest(root / ring.DECLARATION) != declaration:
         raise ValueError("copy declaration changed while binding")
     reader = file_digests(root, ("tools/vos/tal_copy_certificate.py", "tools/vos/tal_copy_cost.py",
-                                 "tools/vos/tal_copy_wire.py", "tools/vos/copy_returns.py"))
-    return Installation(
+                                 "tools/vos/tal_copy_wire.py", "tools/vos/copy_returns.py",
+                                 "tools/vos/tal_copy_flow.py", "tools/vos/copy_authority.py",
+                                 "tools/vos/tal_copy_induction.py", "tools/vos/tal_copy_stack.py",
+                                 "tools/vos/composition_copy_activation.py", "tools/vos/copy_activation.py"))
+    home = Installation(
         text, service["address"], tuple(sorted(entries.items())), tuple(cost.premises(config).items()), stacks[0],
         _hash([record["payload_sha256"], record["image_sha256"], regions]),
         _hash([record["member_initializer"], regions[".copy.data"]["sha256"]]),
@@ -84,6 +91,7 @@ def installation(root: Path, record: dict[str, Any]) -> Installation:
         _hash(wiring), _hash([_DECODER, digest(root / "tools/vos/tal_copy_decode.py")]),
         _hash([_PROFILE, record["profile_sha256"], reader]),
     )
+    return home, config
 
 
 def _number(value: int) -> bytes:
@@ -232,14 +240,14 @@ def check(home: Installation, data: bytes) -> dict[str, Any]:
         "loops": [{"routine": name, "header": loop.header, "latch": loop.latch,
                    "header_visit_limit": checked.header_visits[loop.header],
                    "conditional_header_visits": n or None,
-                   "evidence": "R-05-107 pending" if n else "decoded register count"}
+                   "evidence": "R-05-107 pending" if n else "decoded counter"}
                   for (name, n), loop in zip(home.obligations, plan.loops, strict=True)],
     }
 
 
 def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str, Any]:
     """Emit and self-check, or replay a separate bounded binary certificate."""
-    home = installation(root, record)
+    home, config = _inputs(root, record)
     if source is None:
         raw = produce(home)
     else:
@@ -249,6 +257,7 @@ def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str,
     stacks = {key: value["stack_bytes"] for key, value in result["entry_bounds"].items() if key != "_start"}
     if stacks != record["stack_bounds_bytes"]:
         raise ValueError("certificate disagrees with the installed per-entry stack analysis")
+    result["payload_flow"] = tal_copy_flow.installed(record, config, result["entry_bounds"])
     if source is None:
         result["certificate_hex"] = raw.hex()
     return result

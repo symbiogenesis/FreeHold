@@ -246,15 +246,19 @@ They supply neither a cycle bound nor a proof of termination.
 
 The [trip obligations](../vos/tal_copy_cost.py#premises) follow the reviewed
 loop order in this qualified product. The slot initializer has a direct
-zero-based register count. The reader checks initialization, the unsigned
-immediate limit, every write to the counter and the unit increment. A
-supplied bound for this form is refused. The two batch loops assume the
-declared batch maximum. Staging assumes a valid payload length even for
-the incoming slot on a take. The live request scan assumes a stable view
-with room for one submission. Activation runs through step four inclusive.
-These [source obligations](../../components/copy-service/src/copy_service.c)
-and the [batch adapter](../../components/copy-service/src/atomic_target.s)
-still need R-05-107 evidence. A new product needs a new loop review.
+zero-based register count. The [frame counter reader](../vos/tal_copy_induction.py#infer)
+checks the compiled zero store and unit increment, the activation's
+inclusive limit, both batch guards and the result mask in the occupancy
+helper. A supplied count is refused for each recognized form. The scan
+uses the mask even if the live window is smaller. Its worst-case charge
+can therefore exceed the charge under the former live-window premise.
+The [alias pass](../vos/tal_copy_stack.py#check) rejects stores through
+borrowed pointers that overlap a live counter or saved limit, including
+from nested calls. The external arguments must exclude the stack.
+
+Staging still assumes a valid payload length even for an incoming slot
+on a take. This [source obligation](../../components/copy-service/src/copy_service.c)
+still needs R-05-107 evidence. A new product needs a new loop review.
 
 Run `python tools/run.py test --only test_tal_copy_cost` for the
 [placement and refusal controls](../tests/test_tal_copy_cost.py).
@@ -294,5 +298,40 @@ exercise each commitment and coherently changed code.
 The report covers register initialization, control flow, direct frame
 discipline and [conditional costs](#copy-loop-and-frame-costs) on the
 canonical development words. The [stack argument analysis](#copy-stack-arguments)
-remains a separate part of reconstruction. Production admission still
+also runs on the independent decode to protect private counters. Production admission still
 needs the slot decoder, full profile, proof checking and metatheory.
+
+## Payload flow on installed calls
+
+Both certificate commands also run the [payload trial](../../docs/implementation/contracts/production-admission.md#payload-flow-through-installed-copy-calls).
+The reader binds its implementation under the second trial profile.
+Regenerate certificates from the first profile. The wire grammar is unchanged.
+
+The [interpreter](../vos/tal_copy_flow.py#Machine) starts from the
+[checked client and switcher](../vos/roster_copy.py#inspect) arguments and
+grants. It decodes the service bytes independently, including the entry
+jump. It evaluates public scalars at RV64 width and keeps each payload
+byte symbolic. A byte can pass through a byte mask, staging store and
+reload. Using it as an address, condition, arithmetic input or public
+result fails. Each call has its own stack and return links. Reads require
+an initialized cell of matching width and kind. Writes invalidate any
+overlapping cell. The adapter checks the grant, alignment, access direction
+and ring field on every external effect.
+
+`payload_flow` gives the path digest, instruction count, stack peak,
+capability traffic, ordering fences and external access counts for each call.
+Each fence must order the expected groups of external effects with the
+declared predecessor and successor masks. For the
+recorded public arguments the delivered byte must be the original symbol.
+The interpreter substitutes the recorded value only when comparing with
+captured effects. The [standalone controls](../tests/test_tal_copy_flow.py)
+compare both translated instruction paths and external traffic with Sail.
+They also run separate generated inputs across wrap, full and duplicate
+submissions and the declared payload limits. Larger payloads use synthetic
+grants. The [adapter controls](../tests/test_tal_copy_adapters.py) supply
+separate request arrays with tagged sources and distinct result and signal
+cells. They check delivery after mixed refusals, arm and recheck on empty
+and occupied rings, and ordered device accesses across the identity space.
+Only the test adapter permits tagged request loads outside the stack.
+These synthetic cases have no target verdict. Neither this serial replay nor
+the static cost bound establishes all-path safety or constant time.

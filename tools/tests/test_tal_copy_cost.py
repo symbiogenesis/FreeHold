@@ -85,7 +85,13 @@ def _installed() -> None:
         plan = cost.propose(proof, visits)
         with (patch.object(encoding_sites, "inspect_text", side_effect=AssertionError),
               patch.object(dialect, "TABLE", {}), patch.object(cost, "propose", side_effect=AssertionError)):
-            checked = cost.check(text, base, entries, proof, plan, visits, copy_activation.STACK_BYTES).bounds
+            report = cost.check(text, base, entries, proof, plan, visits, copy_activation.STACK_BYTES)
+            checked = report.bounds
+        config = product.config
+        ensure([report.header_visits[loop.header] for loop in plan.loops] == [
+            config.batch + 1, config.maximum + 1, 6, config.capacity + 1, config.span, config.batch + 1],
+            "expected both batches, staging premise, activation, initialization and conservative scan")
+        ensure([i for i, n in enumerate(visits) if n] == [1], "only staging retains a source obligation")
         separate = copy_returns._analyze(encoding_sites.inspect_text(text, base, {}), entries, copy_activation.STACK_BYTES)
         ensure({key: checked[pc].stack_bytes for key, pc in entries.items()} == separate.bounds,
                "cost stack differs from direct return analysis")
@@ -98,8 +104,103 @@ def _installed() -> None:
     ensure(len(results) == 2 and results[0] == results[1], "translated cost changed")
 
 
+def _induction() -> None:
+    product = copy_replay._load(TOOLS.parent, {})
+    layout = product.record["layouts"]["upper"]
+    base, entries = layout["loads"][2]["base"], layout["public_abi_addresses"]
+    text = product.body
+    visits = tuple(cost.premises(product.config).values())
+    proof = producer.produce(text, base, entries)
+    plan = cost.propose(proof, visits)
+    blocks = {b.start: b for b in proof.blocks}
+    batch, _, activation, _, scan, adapter = plan.loops
+    source = encoding_sites.inspect_text(text, base, {})
+
+    def changed(pc: int, op: str, args: list[int]) -> cost.Checked:
+        offset = pc - base
+        replacement = dialect.encode(op, args, pc).to_bytes(4, "little")
+        body = text[:offset] + replacement + text[offset + 4:]
+        new = producer.produce(body, base, entries)
+        return cost.check(body, base, entries, new, cost.propose(new, visits), visits, copy_activation.STACK_BYTES)
+
+    for loop in (batch, activation, scan, adapter):
+        update = blocks[loop.latch].end - 12
+        op, args = source[update]
+        for step in (0, 2):
+            _refused(partial(changed, update, op, [*args[:2], step]), "structural bound")
+        supplied = tuple(3 if loop.header == item.header else item.visits for item in plan.loops)
+        _refused(partial(cost.check, text, base, entries, proof, cost.propose(proof, supplied),
+                         supplied, copy_activation.STACK_BYTES), "unexpected premise")
+
+    adapter_entry = entries["vos_copy_submit_batch"]
+    store, = (pc for pc, w in source.items() if adapter.header < pc < adapter.latch and w == ("sw", (0, 64, 2)))
+    for target in (36, 56):
+        _refused(partial(changed, store, "sw", [0, target, 2]), "direct write")
+    # A signal write in the nested call must preserve the private cells.
+    for target in (32, 60):
+        _refused(partial(changed, store + 4, "cincoffsetimm", [17, 2, target]), "indirect write")
+    refusal = source[adapter_entry + 4][1][-1]
+    _refused(partial(changed, adapter_entry + 4, "bne", [0, 0, refusal]), "structural bound")
+    extra = {**entries, "unguarded": adapter_entry + 8}
+    exposed = producer.produce(text, base, extra)
+    _refused(partial(cost.check, text, base, extra, exposed, cost.propose(exposed, visits),
+                     visits, copy_activation.STACK_BYTES), "structural bound")
+    test = blocks[activation.header].end - 4
+    _refused(partial(changed, test, "bgeu", list(source[test][1])), "structural bound")
+    gate = batch.header - 20
+    _refused(partial(changed, gate, "bne", list(source[gate][1])), "structural bound")
+    helper = blocks[scan.header].targets[0]
+    mask = blocks[helper].end - 16
+    _refused(partial(changed, mask, "addi", [10, 6, 255]), "structural bound")
+    ensure(changed(mask, "andi", [10, 6, 127]).header_visits[scan.header] == 128,
+           "scan limit must follow the decoded result mask")
+    ensure(changed(adapter_entry, "addiw", [5, 0, 3]).header_visits[adapter.header] == 4,
+           "adapter limit must follow its guard")
+
+
+def _coincident_edges() -> None:
+    """A guard's two outcomes must not collapse to a single predecessor of the loop."""
+    source = _frame("""sd x12, 32(c2)
+beq x11, x0, invalid
+ld x13, 32(c2)
+addi x14, x13, 0
+addi x31, x0, 8
+sltu x10, x31, x14
+j gate
+invalid:
+addiw x10, x0, 1
+gate:
+addi x15, x10, 0
+beq x15, x0, init
+j done
+init:
+addi x10, x0, 0
+sd x10, 16(c2)
+head:
+ld x10, 16(c2)
+addi x10, x10, 0
+ld x12, 32(c2)
+addi x13, x12, 0
+bgeu x10, x13, done
+ld x10, 16(c2)
+addi x10, x10, 1
+sd x10, 16(c2)
+j head
+done:""").replace("-32", "-48")
+
+    def checked(body: str) -> cost.Checked:
+        text = _assemble(body)
+        proof = producer.produce(text, _BASE, _EXPORTS)
+        return cost.check(text, _BASE, _EXPORTS, proof, cost.propose(proof, (0,)), (0,), 48)
+
+    ensure(list(checked(source).header_visits.values()) == [9], "guarded count not inferred")
+    _refused(partial(checked, source.replace("j done\n", "")), "structural bound")
+
+
 def cases() -> list[Case]:
     return [Case("nested visit charges and saturation", _nested),
             Case("inferred register induction and counter clobbers", _counted),
             Case("header entry, rank and independent maxima", _edges),
-            Case("both compiled placements with private routine costs", _installed)]
+            Case("both compiled placements with private routine costs", _installed),
+            Case("batch guard with both edges entering the loop", _coincident_edges),
+            Case("decoded frame induction, entry guards and active parent cells", _induction)]

@@ -83,7 +83,15 @@ def _signed() -> None:
     ensure(result["entry_bounds"]["_start"]["instructions"] ==
            result["entry_bounds"]["vos_copy_init_generation"]["instructions"] + 1,
            "entry prefix omitted")
+    flow = result["payload_flow"]
+    ensure(not flow["all_paths_checked"] and list(flow["calls"]) == [
+        row["entry"] for row in record["observed_calls"]], "incomplete or overstated payload trial")
     for row in record["observed_calls"]:
+        observed = flow["calls"][row["entry"]]
+        entry = "_start" if row["entry"] == "vos_copy_init_generation" else row["entry"]
+        ensure(0 < observed["instructions"] <= result["entry_bounds"][entry]["instructions"]
+               and observed["stack_bytes"] == row["stack_displacement_bytes"]
+               and observed["external_writes"] > 0, "missing or unbounded replay")
         ensure(result["entry_bounds"][row["entry"]]["stack_bytes"] >= row["stack_displacement_bytes"],
                "observed displacement exceeds conditional stack bound")
     with tempfile.TemporaryDirectory(prefix="copy-wire-") as work:
@@ -94,6 +102,10 @@ def _signed() -> None:
               patch.object(encoding_sites, "inspect_text", side_effect=AssertionError),
               patch.object(dialect, "TABLE", {})):
             ensure(wire.replay(root, record, saved) == result, "replay differs from producer verdict")
+            for key in ("capability_loads", "capability_stores", "stack_displacement_bytes"):
+                first, *rest = record["observed_calls"]
+                changed = {**record, "observed_calls": [{**first, key: first[key] + 1}, *rest]}
+                _refused(partial(wire.replay, root, changed, saved), "symbolic replay disagrees")
         saved.write_bytes(bytes(wire.MAX_BYTES + 8))
         _refused(partial(wire.replay, root, record, saved), "byte limit")
     for alternate in (
