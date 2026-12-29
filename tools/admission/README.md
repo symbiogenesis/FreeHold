@@ -214,3 +214,37 @@ This offline analysis assumes disjoint external grants, including
 capabilities loaded from external objects, and the protected caller's
 stack allowance. It does not establish object boundaries within the
 frame, external memory initialization, erasure, or a production judgment.
+
+## Copy loop and frame costs
+
+The [cost trial](../vos/tal_copy_cost.py#check) uses the [block certificate](#copy-block-certificates)
+and [direct frame rules](../vos/copy_returns.py#_transfer) on both translated
+service bodies. The reader decodes the words itself. Each loop occupies a
+contiguous interval from its header through its sole backward branch or
+jump. Intervals can nest up to eight deep. An entry may only enter a loop
+at its header. An exit crosses one level. A call must enter a separate
+routine outside every interval. Removing the declared latch edges must
+leave successors and callees before their users in the supplied order.
+
+Charge one instruction per word. Add a callee's total to its call site
+and add its stack peak to the active frame. Keep both maxima separately
+across branches. Charge the longest body for every header visit, including
+the last test, then charge the longest exit continuation once. Iterations
+reuse the same frame. Reject unsigned 64-bit overflow and a peak above
+the stack grant. These are [conditional costs](../../docs/languages/typed-assembly-language.md#85-attributes-transfer-and-joins).
+They supply neither a cycle bound nor a proof of termination.
+
+The [trip obligations](../vos/tal_copy_cost.py#premises) follow the reviewed
+loop order in this qualified product. The slot initializer has a direct
+zero-based register count. The reader checks initialization, the unsigned
+immediate limit, every write to the counter and the unit increment. A
+supplied bound for this form is refused. The two batch loops assume the
+declared batch maximum. Staging assumes a valid payload length even for
+the incoming slot on a take. The live request scan assumes a stable view
+with room for one submission. Activation runs through step four inclusive.
+These [source obligations](../../components/copy-service/src/copy_service.c)
+and the [batch adapter](../../components/copy-service/src/atomic_target.s)
+still need R-05-107 evidence. A new product needs a new loop review.
+
+Run `python tools/run.py test --only test_tal_copy_cost` for the
+[placement and refusal controls](../tests/test_tal_copy_cost.py).

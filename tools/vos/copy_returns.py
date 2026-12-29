@@ -33,7 +33,8 @@ class _Context:
 _ENTRY = _Context()
 
 
-def _transfer(pc: int, state: _Context, instruction: encoding_sites.Instruction) -> _Context:
+def _transfer(pc: int, state: _Context, instruction: encoding_sites.Instruction,
+              *, registers: tuple[int, ...] | None = None) -> _Context:
     op, args = instruction
     if op == "cmove" and args[1] == 2:
         if state != _ENTRY or args[0] in (0, 1, 2):
@@ -72,10 +73,12 @@ def _transfer(pc: int, state: _Context, instruction: encoding_sites.Instruction)
         return state
     if op not in _WIDTH and op not in _BRANCH and op not in _OTHER:
         raise ValueError(f"{pc:#x}: unsupported return-trial opcode {op}")
-    regs = [value for value, slot in zip(args, dialect.TABLE[op].slots, strict=True) if slot.kind == "reg"]
-    if 1 in regs:
+    if registers is None:
+        registers = tuple(value for value, slot in zip(args, dialect.TABLE[op].slots, strict=True)
+                          if slot.kind == "reg")
+    if 1 in registers:
         raise ValueError(f"{pc:#x}: undeclared use of link register")
-    if 2 in regs:
+    if 2 in registers:
         if op in _WIDTH and args[2] == 2 and args[0] != 2:
             offset, width = args[1], _WIDTH[op]
             if offset < 16 or offset % width or offset + width > state.frame:
