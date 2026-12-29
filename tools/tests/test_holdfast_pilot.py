@@ -124,6 +124,35 @@ def _portable() -> None:
         _verify(index, files, previous, directory, reject=True)
 
 
+def _profile() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        main = Path(tmp).resolve()
+        lane = main / ".worktrees" / "integration"
+        relative = "model/config/verifiedos.json"
+        profile: Row = {"sha256": ir._sha(b"reviewed")}
+        receipt = {"execution_inputs": {"files": {"profile": profile}}}
+
+        def check(path: Path, *, reject: bool = False) -> None:
+            profile["path"] = str(path)
+            try:
+                model = holdfast_pilot.receipt_model(lane, receipt)
+            except ValueError:
+                ensure(reject, "matching recorded profile rejected")
+            else:
+                ensure(not reject and model == path.parent.parent, "wrong pilot simulator profile")
+
+        for checkout in (lane, main, main / ".worktrees" / "other"):
+            path = checkout / relative
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"reviewed")
+            check(path, reject=checkout not in (lane, main))
+        (main / relative).write_bytes(b"changed")
+        check(main / relative, reject=True)
+        profile["sha256"] = ir._sha(b"changed")
+        check(main / relative, reject=True)
+        check(lane / relative, reject=True)
+
+
 def _prepared() -> None:
     review, _, previous = _fixture()
     base, target = previous["git_revision"], review["git_revision"]
@@ -176,4 +205,5 @@ def cases() -> list[Case]:
         Case("holdfast-pilot-offline-index", _offline),
         Case("holdfast-pilot-portable-inputs", _portable),
         Case("holdfast-pilot-prepared-replays", _prepared),
+        Case("holdfast-pilot-simulator-profile", _profile),
     ]

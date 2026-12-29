@@ -2187,9 +2187,13 @@ def replay_q25ba(
         )
         receipt_raw = receipt_path.read_bytes()
         receipt = json.loads(receipt_raw)
+        # Local receipt checks bind absolute paths. Portable checks still use the lane's own model.
+        local_env = dict(env)
+        if prepared_pilot is not None:
+            local_env["VOS_MODEL"] = str(holdfast_pilot.receipt_model(root, receipt))
 
         def _run_verify() -> tuple[dict[str, Any], bytes]:
-            v_env = dict(env)
+            v_env = dict(local_env)
             v_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "verify")
             proc = _run_holdfast_cli(
                 source, ["holdfast-parser", handoff_command, "--verify", str(handoff_path)], env=v_env,
@@ -2229,7 +2233,7 @@ def replay_q25ba(
             }
 
         def _run_bindings() -> tuple[dict[str, Any], bytes]:
-            b_env = dict(env)
+            b_env = dict(local_env)
             b_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "bindings")
             proc = _run_holdfast_cli(
                 source, ["holdfast-parser", "first-slice-bindings", str(receipt_path)], env=b_env,
@@ -2238,7 +2242,7 @@ def replay_q25ba(
             return json.loads(proc.stdout), proc.stdout.encode("utf-8")
 
         def _run_proof_probe() -> dict[str, Any]:
-            pr_env = dict(env)
+            pr_env = dict(local_env)
             pr_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "proof-probe")
             return _run_holdfast_probe(
                 source,
@@ -2252,7 +2256,7 @@ def replay_q25ba(
         def _run_clight(command: str) -> bytes:
             if command == header_command and prepared_header_sha256 is not None:
                 return _prepared_report(pilot_dir, prepared_header_sha256, "packet-header.json")
-            clight_env = dict(env)
+            clight_env = dict(local_env)
             clight_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / command)
             # The immutable switch lives outside the isolated HoldFast build root.
             clight_env.setdefault("HOLDFAST_Q39_SWITCH", str(proofenv.build_root() / _Q39_SWITCH))
@@ -2279,7 +2283,7 @@ def replay_q25ba(
         f_portable = pool.submit(_run_portable)
         f_bindings = pool.submit(_run_bindings)
         f_probe = pool.submit(_run_proof_probe)
-        f_controls = pool.submit(_check_q25ba_refusals, source, handoff, previous_rev, q_lane, env)
+        f_controls = pool.submit(_check_q25ba_refusals, source, handoff, previous_rev, q_lane, local_env)
 
         core_proc = f_core.result()
         core = json.loads(core_proc.stdout)

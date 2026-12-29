@@ -20,6 +20,31 @@ def _digest(value: object) -> bool:
     return isinstance(value, str) and ir._SHA256.fullmatch(value) is not None
 
 
+def receipt_model(root: Path, receipt: Mapping[str, Any]) -> Path:
+    """Match HoldFast's absolute simulator profile to this lane or its parent checkout."""
+    from vos.retained_evidence import _no_links
+
+    execution = ir._obj(receipt.get("execution_inputs"), "pilot execution inputs")
+    files = ir._obj(execution.get("files"), "pilot execution files")
+    profile = ir._obj(files.get("profile"), "pilot simulator profile")
+    relative = "model/config/verifiedos.json"
+    root = root.resolve(strict=True)
+    active = root / relative
+    _no_links(active)
+    digest = ir._sha(active.read_bytes())
+    ir._equal(profile.get("sha256"), digest, "pilot simulator profile digest")
+    candidates = [root]
+    if root.parent.name == ".worktrees":
+        candidates.append(root.parent.parent)
+    for checkout in candidates:
+        path = checkout / relative
+        if str(path) == profile.get("path"):
+            _no_links(path)
+            ir._equal(ir._sha(path.read_bytes()), digest, "prepared simulator profile digest")
+            return checkout / "model"
+    raise ValueError("pilot simulator profile outside the lane and parent checkout")
+
+
 def prepared_replays(pilot: Path, expected: str, *, base: str, target: str) -> tuple[str, str]:
     """Resolve both prepared reports from one reviewed index without following producer paths."""
     from vos.retained_evidence import _no_links
