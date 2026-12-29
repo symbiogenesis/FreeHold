@@ -4,6 +4,7 @@
 from pathlib import Path
 
 from gitfanout import worktree
+
 from vos import env
 from vos.corpus import find_root
 

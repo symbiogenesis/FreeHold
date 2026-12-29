@@ -11,6 +11,7 @@ from typing import cast
 
 from gitfanout import native, retire
 from gitfanout.retire import LaneRecord, RetirementError, _entries, _plain, _tree_safe
+
 from vos import env
 from vos.cli.worktree import worktree
 
@@ -25,6 +26,7 @@ def _guest(record: LaneRecord, batch: str, root: Path) -> dict[str, object]:
     if sys.platform != "win32":
         return retain_native(record.lane, record.lane_root, record.log_root, batch, peers)
     code = ("import json,sys;sys.path.insert(0,'tools');"
+            "import gitfanout_bootstrap;gitfanout_bootstrap.activate(offline=True);"
             "from vos.fanout_retire import retain_native;"
             "print(json.dumps(retain_native(**json.load(sys.stdin))))")
     payload = {"lane": record.lane, "lane_root": record.lane_root,

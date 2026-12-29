@@ -193,6 +193,7 @@ def _git_dir_override() -> None:
         _commit(path, "different worker HEAD")
         before = [_git(where, "show-ref") for where in (root, foreign)]
         script = ("import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
+                  "import gitfanout_bootstrap; gitfanout_bootstrap.activate(offline=True); "
                   "from vos.cli.worktree import worktree; worktree.find_root = lambda: Path(sys.argv[2]); "
                   "raise SystemExit(worktree.main(sys.argv[3:]))")
         for args in (["create", "blocked-lane", "--base", "HEAD"],

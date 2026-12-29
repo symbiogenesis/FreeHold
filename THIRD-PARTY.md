@@ -26,13 +26,12 @@ Contents: [Vendored](#vendored-and-redistributed-here) · [Fetched](#fetched-at-
 
 ## Vendored, and redistributed here
 
-Each component retains its upstream license file unmodified. ArenaPlan, CheriAsm, GitFanout
+Each component retains its upstream license file unmodified. ArenaPlan, CheriAsm
 and MarkGuard share the identical root license text.
 
 | Component | Version or pin | Upstream | License | License text |
 | --- | --- | --- | --- | --- |
 | [CheriAsm Python package](tools/cheriasm/) | [Git commit and file hashes](tools/cheriasm-pin.json) | [symbiogenesis/CheriAsm](https://github.com/symbiogenesis/CheriAsm) | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
-| [GitFanout Python package](tools/gitfanout/) | [Git commit and file hashes](tools/gitfanout-pin.json) | [symbiogenesis/GitFanout](https://github.com/symbiogenesis/GitFanout) | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
 | [MarkGuard Python package](tools/markguard/) | [Git commit and file hashes](tools/markguard-pin.json) | symbiogenesis/MarkGuard | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
 | [ArenaPlan Rocq models](tools/README.md#updating-arenaplan) | [Git commit and file hashes](tools/memory-planner/arenaplan.json) | [symbiogenesis/ArenaPlan](https://github.com/symbiogenesis/ArenaPlan) | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
 | [CycloneDX 1.5 and referenced JSON schemas](tools/cyclonedx/) | [`840bcd79`](https://github.com/CycloneDX/specification/tree/840bcd79c9a190ed51d1eda2db904abc85f78f32/schema) | OWASP Foundation | `Apache-2.0` | [LICENSE.md](tools/cyclonedx/LICENSE.md) |
@@ -48,10 +47,6 @@ unchanged for offline assembly and ELF processing. Its upstream notice reads
 > CheriAsm\
 > Copyright 2026 Edward Miller\
 > Adapted from FreeHold and HoldFast.
-
-FreeHold redistributes GitFanout's Python package unchanged for offline worktree
-management and local integration. [Update procedure](tools/README.md#updating-gitfanout)
-GitFanout is copyright 2026 Edward Miller, adapted from FreeHold and HoldFast.
 
 FreeHold redistributes the [MarkGuard snapshot](tools/README.md#updating-markguard)
 unchanged for offline checks of license marks and file kinds. Its upstream notice reads
@@ -199,6 +194,18 @@ for qualification. The official archive at commit
 Its Apache-2.0 notice and the bundled Perl template license both match the
 reviewed 3.5.9 archive. Ordinary oracle consumers select 3.5.9 pending the
 complete hosted comparison. [Oracle qualification](tools/ci/README.md#openssl-oracle-refresh)
+
+### Worktree management
+
+FreeHold [loads GitFanout](tools/README.md#updating-gitfanout) for worktree
+provisioning, local integration and retirement. The [Git commit and module
+hashes](tools/gitfanout-pin.json) identify the external source. FreeHold
+redistributes no GitFanout code. The reviewed
+[license](https://github.com/symbiogenesis/GitFanout/blob/bbf05617e0a7756d884811449b87d813653fef7a/LICENSE)
+is Apache-2.0. The
+[notice](https://github.com/symbiogenesis/GitFanout/blob/bbf05617e0a7756d884811449b87d813653fef7a/NOTICE)
+credits Edward Miller, copyright 2026, and records adaptation from FreeHold
+and HoldFast.
 
 ### Optional static-memory research tools
 

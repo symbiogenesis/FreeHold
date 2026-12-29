@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from gitfanout.manager import _exclusive, _location
+
 from tests.fanout_fixture import commit, finish_args, fixture, git, init, refuses
 from tests.harness import Case, ensure
 from vos import ci_scope, fanout_ci

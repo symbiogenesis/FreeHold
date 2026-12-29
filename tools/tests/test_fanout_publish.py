@@ -257,8 +257,9 @@ def _preparation_timeouts() -> None:
                        timeout: int, env: dict[str, str] | None = None,
                        selector: str = selector) -> subprocess.CompletedProcess[bytes]:
                 if argv[-1] == selector:
-                    ensure(env is not None and env.get("VOS_ARENAPLAN_OFFLINE") == "1",
-                           "preparation must keep ArenaPlan offline")
+                    ensure(env is not None and env.get("VOS_ARENAPLAN_OFFLINE") == "1"
+                           and env.get("GITFANOUT_OFFLINE") == "1",
+                           "preparation must keep ArenaPlan and GitFanout offline")
                     ensure(cwd == root and timeout == 300,
                            "preparation uses the settled checkout and bounded local timeout")
                     raise subprocess.TimeoutExpired(argv, timeout)

@@ -74,7 +74,7 @@ allowed-confusables = ["−", "–"]
 
 [lint.isort]
 # An old bytecode directory left by the vendored package can otherwise change import order.
-known-third-party = ["arenaplan"]
+known-third-party = ["arenaplan", "gitfanout"]
 
 [lint.flake8-annotations]
 # A function that returns nothing still says so. The point of the group here is that
