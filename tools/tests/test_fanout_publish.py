@@ -153,6 +153,11 @@ def _legacy_completed_resume() -> None:
         state["ci"] = _legacy_ci(revision, passed=True)
         state["status"] = "complete"
         fanout._save(path, state)
+        refuses(lambda: fanout.manager._load(path, root), "unfinished workers")
+        host = fanout_retire.snapshot(root, lane, owned=False)
+        state["lanes"] = [fanout_retire.record_dict(host)]
+        state["retired"][host.path] = fanout_retire.retire(root, host, revision, path.parent / "retained")
+        fanout._save(path, state)
         saved = path.read_bytes()
         with (_local_only(), patch.object(fanout.manager, "_prepare") as prepare,
               patch.object(fanout_retire, "retire") as retire):
