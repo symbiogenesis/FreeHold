@@ -207,7 +207,7 @@ def source(kernel_stream: str, supervisor_stream: str,
            service_text: str = "", service_data: str = "", init_extra: str = "",
            after_ack: str = "", retire_extra: str = "", fault_handler: str = "",
            dispatch_handler: str = "", supervisor_publish_extra: str = "",
-           timer_extra: str = "", initial_empty: bool = False, image_manifest: bool = False,
+           timer_extra: str = "", kernel_tail: str = "", initial_empty: bool = False, image_manifest: bool = False,
            initial_epoch: int = 0x100000001) -> str:
     """Compose original compiled units with explicit authority and timer adapters.
 
@@ -218,6 +218,8 @@ def source(kernel_stream: str, supervisor_stream: str,
     injected hook's finite work before supplying its admitted boundary_bound.
     timer_extra runs only after timer-cause validation, with trusted c31/c18 roots
     and c2 stack, before any supervisor request consumption or completion check.
+    kernel_tail places called helpers past the halt loop to keep earlier
+    conditional branches within range of the common failure exit.
     """
     if defect not in {"none", "stale", "incomplete", "ack-write", "manifest-write", "asr",
                       "partial", "fault-before", "fault-after", "fault-backoff", "publication"}:
@@ -405,6 +407,7 @@ def source(kernel_stream: str, supervisor_stream: str,
               "    slli x6, x3, 1", "    ori x6, x6, 1"]
     lines += _address(20, "tohost")
     lines += ["    sd x6, 0(c20)", "lifecycle_halt:", "    j lifecycle_halt",
+              *([kernel_tail] if kernel_tail else []),
               namespace(kernel_stream, "k_"), ".align 17", "kernel_text_end:",
               "supervisor_text_base:", "supervisor_entry:"]
     for reg in (1, 4):

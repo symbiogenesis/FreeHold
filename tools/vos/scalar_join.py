@@ -3,7 +3,7 @@
 
 This joins the real non-ASR context protocol and copy payload/notification path.
 The copy allocation remains continuously owned; only the separate small exposed
-grant slots are retired. Physical WCET, external clients and full boot remain
+grant slots are retired. Physical WCET, independent submission and full boot remain
 outside this checkpoint.
 """
 
@@ -34,6 +34,7 @@ from vos import (
     lifecycle_target,
     model_build_receipt,
     receipts,
+    scalar_client,
     scalar_wiring,
     shared_simulator,
     supervisor_context,
@@ -44,8 +45,10 @@ from vos import compiler_diff as cd
 from vos.boot_target import compiler_inputs
 
 LIMITS = ("Explicit reset composition; persistent private copy allocation, separate small retired "
-          "grant slots. No external clients, physical WCET, full boot roster or ring bitmap claim.")
+          "grant slots. Serialized observation only. Independent submission, physical WCET, "
+          "full boot roster and ring bitmap coverage remain open.")
 INPUTS = (*lifecycle_target.INPUTS, *copy_partition.INPUTS, "tools/vos/scalar_join.py",
+          scalar_client.UNIT, "tools/vos/scalar_client.py",
           "tools/vos/scalar_wiring.py", "tools/vos/encoding_sites.py", "tools/vos/composition_packet.py",
           "tools/vos/supervisor_context.py", "tools/vos/boot.py",
           "tools/vos/shared_simulator.py", "tools/vos/simulator_build.py",
@@ -235,10 +238,12 @@ def table_rows(first_deadline: int, boundary: int, copy_slot: int,
 def source(root: Path, kernel: str, supervisor: str, copy: str,
            windows: tuple[int, int], bitmap: tuple[int, int], boundary: int,
            service_slot: int, defect: str = "none", *, generated_manifest: bool = False,
-           image_manifest: bool = False) -> str:
+           image_manifest: bool = False, client: str | None = None) -> str:
     """Compose stable owner hooks; never rewrite another emitter's assembly."""
     generated_manifest = generated_manifest or image_manifest
     scheduled = defect == "scheduled"
+    if scheduled and (client is None or not client):
+        raise ValueError("scheduled recovery requires the compiled client")
     interrupted = defect in ("interrupted", "scheduled")
     if interrupted and not image_manifest:
         raise ValueError("interrupted publication requires the image manifest")
@@ -262,6 +267,7 @@ def source(root: Path, kernel: str, supervisor: str, copy: str,
             "    li x3, 20", "    bne x5, x6, lifecycle_fail",
             "    li x5, scalar_join_copy_entry", "    csetaddr c20, c20, x5",
             "    sc c20, 112(c31)", "    sd x0, 120(c31)",
+            *(scalar_client.bootstrap() if scheduled else []),
             *address(20, "service_state"), "    sd x0, 0(c20)", "    sd x0, 16(c20)",
             "    li x5, 123", "    sd x5, 64(c20)"]
     after = [*address(20, "acknowledgment"),
@@ -342,6 +348,7 @@ def source(root: Path, kernel: str, supervisor: str, copy: str,
     if interrupted:
         fault += ["    ld x7, 120(c31)", "    li x6, 1", "    bne x7, x6, scalar_join_terminal",
                   "    li x6, vos_copy_partition_interrupted", "    bne x5, x6, lifecycle_fail",
+                  *(["    call scalar_client_dispatch"] if scheduled else []),
                   *address(20, "service_state"), "    li x5, 124", "    sd x5, 64(c20)",
                   "    j scalar_join_recover", "scalar_join_terminal:"]
     fault += ["    li x6, vos_copy_partition_fault",
@@ -349,7 +356,9 @@ def source(root: Path, kernel: str, supervisor: str, copy: str,
              "    bne x5, x6, scalar_join_second_fault", "scalar_join_recover:",
              "    li x5, 2", "    sd x5, 120(c31)",
              "    j scalar_join_return_supervisor", "scalar_join_second_fault:", "    li x6, 3",
-             "    bne x5, x6, lifecycle_fail", "    li x5, 4", "    sd x5, 120(c31)",
+             "    bne x5, x6, lifecycle_fail",
+             *(["    call scalar_client_dispatch"] if scheduled else []),
+             "    li x5, 4", "    sd x5, 120(c31)",
              "    j lifecycle_finish_check"]
     # The first RETIRE reaction has the initial START receipt's old clock.
     # Withhold its publication once; the next real timer refreshes that clock.
@@ -385,6 +394,7 @@ def source(root: Path, kernel: str, supervisor: str, copy: str,
                   "    ld x6, 48(c31)", f"    li x7, {service_slot}",
                   "    add x6, x6, x7", "    sd x6, 48(c31)", "    lc c20, 16(c31)",
                   "scalar_visit_deadline:", "    sd x6, 0(c20)",
+                  "    call scalar_client_dispatch",
                   *address(31, "saved_clear"), "    j vos_restore_setup",
                   "scalar_join_timer_idle:"]
     timer += ["    ld x5, 16(c20)", "    bnez x5, lifecycle_control_pass",
@@ -397,15 +407,19 @@ def source(root: Path, kernel: str, supervisor: str, copy: str,
              "    bne x6, x7, vos_copy_partition_failed_fault", "    j vos_copy_partition_entry",
              "scalar_join_copy_idle:", "    wfi", "    j scalar_join_copy_idle",
              "scalar_join_copy_code_end:"])
+    if scheduled and client is not None:
+        service += scalar_client.code(client)
     return lifecycle_target.source(kernel, supervisor, windows, bitmap, boundary,
         defect=defect if defect in {"incomplete", "manifest-write"} else "none",
         owned_bytes=copy_partition.OWNED_BYTES, initial_empty=generated_manifest,
         image_manifest=image_manifest, initial_epoch=1,
-        service_text=service, init_extra="\n".join(init), after_ack="\n".join(after),
+        service_text=service, service_data=scalar_client.DATA if scheduled else "",
+        init_extra="\n".join(init), after_ack="\n".join(after),
         retire_extra="\n".join(["    lc c20, 96(c31)", copy_partition.clear_span("scalar_join")]),
         fault_handler="" if defect == "manifest-write" else "\n".join(fault),
         supervisor_publish_extra="\n".join(publish_lines),
         timer_extra="\n".join(timer),
+        kernel_tail="\n".join(scalar_client.dispatch()) if scheduled else "",
         dispatch_handler="\n".join([*roots(), "    ld x5, 120(c31)", "    li x6, 4",
                                       "    li x3, 27", "    bne x5, x6, lifecycle_fail"]))
 
@@ -596,6 +610,7 @@ class _ScalarJoinObserver:
         self.send, _, _ = copy_notification.layout(Path(cast(str, bound["root"])))
         self.recovery = _Recovery(symbols, self.send) if defect in ("interrupted", "scheduled") else None
         self.visits = _TimedVisits(symbols, windows) if defect == "scheduled" else None
+        self.client = scalar_client.Observation(symbols) if defect == "scheduled" else None
         self.expected_slots = {symbols[name] + offset for name in ("saved_clear", "restore_context")
                                for offset in range(0, 264, 8)}
         self.mepcc: tuple[int, ...] | None = None
@@ -683,6 +698,8 @@ class _ScalarJoinObserver:
             pc = self.pc
             order = parsed_order if parsed_order is not None else 0
             self.order = order
+            if self.client is not None and (pc == self.client.entry or pc == self.client.resume):
+                self.client.transition(order, pc, self.previous_pc, self.registers)
             if self.visits is not None and self.phase == 3:
                 self.visits.instruction(order, pc, self.previous_pc, self.registers)
             self.no_ecall &= fields[1] != 0x73
@@ -828,6 +845,8 @@ class _ScalarJoinObserver:
                 self.payloads.append(order)
             if self.recovery is not None:
                 self.recovery.write(order, pc, fields, self.owned)
+            if self.client is not None:
+                self.client.write(order, pc, fields)
             if self.sym_supervisor_text_base <= pc < self.sym_supervisor_text_end:
                 self.confined &= (
                     (self.wt_req_addr <= address and address + width <= self.wt_req_addr + 512) or
@@ -954,6 +973,9 @@ class _ScalarJoinObserver:
                     bool(self.releases) and self.releases[-1]["kind"] == "copy"
                     and self.visits.valid(self.recovery, cast(int, self.releases[-1]["expected_deadline"]),
                                           cast(int, self.bound["copy_slot_steps"])))
+                facts["separate_client_recovery"] = (
+                    self.client is not None and len(wire.requests) == 3
+                    and self.client.valid(self.recovery.events, self.visits.events, wire.requests[1].trace_order))
         elif self.defect != "none":
             facts["refusal_preserves_next_idle_copy_row"] = (
                 bool(self.releases) and self.releases[-1]["idle"] is True and bool(self.idle_traps) and
@@ -981,6 +1003,7 @@ class _ScalarJoinObserver:
                 "retirement_acknowledgments": retirements, "retirement_finding": retirement_finding,
                 "copy_reset": copy_reset,
                 "scheduled_queue_visits": self.visits.events if self.visits is not None else None,
+                "client_results": self.client.events if self.client is not None else None,
                 "copy_recovery_events": self.recovery.events if self.recovery is not None else None}
 
 
@@ -1162,6 +1185,22 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
     service_slot = 1 << copy_steps.bit_length()
     hooks = 4 * (copy_partition.OWNED_BYTES // 8 + 33) + 4096
     hooks += 4 * sum(counts.values())  # actual fault helper and dispatch predicates
+    client = None
+    if image_manifest:
+        compiled = cd.compile_c([str(ccomp), *arguments, "-fverifiedos-typed", f"-I{out}",
+                                 f"-I{root / 'components/copy-service/include'}"],
+                                root / scalar_client.UNIT, out / "client", timeout)
+        if compiled.stream is None:
+            raise ValueError(f"typed recovery client refused: {compiled.diagnostics}")
+        client = compiled.stream
+        # At the live visit three publish attempts and one delayed delivery
+        # can each check the key. Only the terminal visit copies a byte.
+        # Charge eight full traversals, the adapter and stack scrub.
+        visit = 8 * sum(lifecycle_target.instruction_counts(client).values()) + 4096
+        if visit >= service_slot:
+            raise ValueError("client reaction exceeds the timer period")
+        bound["client_visit_steps"] = visit
+        hooks += visit
     bound["joined_hook_steps"] = hooks
     bound["longest_path_steps"] = cast(int, bound["longest_path_steps"]) + hooks
     boundary = 1 << bound["longest_path_steps"].bit_length()
@@ -1199,7 +1238,8 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
         controls = ("none", "interrupted", "scheduled", "manifest-write")
     for defect in controls:
         emitted = source(root, kernel.stream, supervisor.stream, copy.stream, windows, bitmap, boundary,
-                         service_slot, defect, generated_manifest=generated_manifest, image_manifest=image_manifest)
+                         service_slot, defect, generated_manifest=generated_manifest, image_manifest=image_manifest,
+                         client=client)
         source_path = out / f"{defect}.s"
         source_path.write_bytes(emitted.encode("utf-8"))
         elf = out / f"{defect}.elf"

@@ -25,8 +25,9 @@ def _source(*, image_manifest: bool = False, defect: str = "none") -> str:
     root = TOOLS.parent
     windows = boot_handoff.timer_windows(root)
     bitmap = kernel_target.revocation_window(root, lifecycle_target.DATA_BASE)
+    client = "vos_client_visit:\n    ebreak\n" if defect == "scheduled" else None
     source = scalar_join.source(root, "", "", "", windows, bitmap, 1 << 20, 1 << 19, defect,
-                                generated_manifest=True, image_manifest=image_manifest)
+                                generated_manifest=True, image_manifest=image_manifest, client=client)
     items = asm.Assembler(source).items
     calls = {i.args[0] for i in items if i.kind == "insn" and i.text == "call"}
     imports = calls - {i.text for i in items if i.kind == "label"}
@@ -37,7 +38,7 @@ def _source(*, image_manifest: bool = False, defect: str = "none") -> str:
 
     return scalar_join.source(root, stubs("k_vos_", "k_"), stubs("s_vos_", "s_"), stubs("vos_copy_"),
                               windows, bitmap, 1 << 20, 1 << 19, defect, generated_manifest=True,
-                              image_manifest=image_manifest)
+                              image_manifest=image_manifest, client=client)
 
 
 def _build(source: str) -> bytes:
@@ -142,11 +143,20 @@ def supervisor_image_wiring() -> None:
                and ("vos_copy_partition_interrupted" in built.symbols) == (control != "none")
                and ("scalar_visit_deadline" in built.symbols) == (control == "scheduled"),
                "wrong installed producer or recovery cut")
-        for original, altered, diagnostic in (
+        changes = [
                 ("li x5, 3\n    candperm c11, c11, x5", "li x5, 7\n    candperm c11, c11, x5", "manifest c11"),
                 ("li x12, 0x1\n    call k_vos_kernel_effect_init",
                  "li x12, 0x2\n    call k_vos_kernel_effect_init", "initial epoch"),
-                ("call k_vos_join_bind", "call k_vos_kernel_effect_init", "expected ('cjal'")):
+                ("call k_vos_join_bind", "call k_vos_kernel_effect_init", "expected ('cjal'")]
+        if control == "scheduled":
+            changes += [
+                ("li x5, 3\n    candperm c13, c13, x5", "li x5, 7\n    candperm c13, c13, x5", "c13 installed"),
+                ("li x5, client_destination", "li x5, service_state + 72", "c11 installed"),
+                ("la c20, client_entry", "la c20, scalar_join_copy_code", "client sentry installed"),
+                ("cclear 1, 0xfffc", "cclear 1, 0xfff8", "expected ('cclear'"),
+                ("scalar_client_scrub:\n    sc cnull, 0(c20)", "scalar_client_scrub:\n    sc c18, 0(c20)",
+                 "expected ('sc'")]
+        for original, altered, diagnostic in changes:
             ensure(source.count(original) == 1, f"ambiguous image mutation: {original}")
             mutant = source.replace(original, altered)
             _, changed = scalar_wiring.assemble(mutant, policy)

@@ -15,7 +15,7 @@ from unittest.mock import call, patch
 
 from tests import compiler_fixture
 from tests.harness import TOOLS, Case, ensure
-from vos import boot, dialect, scalar_join, supervisor, supervisor_context
+from vos import boot, dialect, scalar_client, scalar_join, supervisor, supervisor_context
 
 
 def wire_publication_order() -> None:
@@ -383,6 +383,9 @@ def generated_pipeline(generated: bool = True, drift: str = "", *,
             elif role == "supervisor":
                 ensure(unit == root / "components/supervisor/test/context_join.c",
                        "reactor compiled a replacement implementation")
+            elif role == "client":
+                ensure(installed and unit == root / "components/supervisor/test/recovery_client.c",
+                       "wrong client producer")
             else:
                 ensure(unit == root / "components/copy-service/test/target_unit.c",
                        "joined source omitted the real copy producer")
@@ -397,7 +400,7 @@ def generated_pipeline(generated: bool = True, drift: str = "", *,
             emitted.append(text)
             return SimpleNamespace(symbols={"grant_slots": 512, "scalar_join_copy_code": 0,
                                              "scalar_join_copy_code_end": 16},
-                                   assemble=lambda: ([], {}, 0))
+                                   assemble=lambda *, record_sites=False: ([], {}, 0))
 
         def execute(case: scalar_join.TargetCase) -> dict[str, object]:
             ensure(case.expected_manifest == (expected if generated else None),
@@ -443,14 +446,17 @@ def generated_pipeline(generated: bool = True, drift: str = "", *,
                                      image_manifest=installed, focused_simulator_root=root if focused else None)
             ensure(complete.call_count == (0 if focused else 1) and probe.call_count == (2 if focused else 0),
                    "recovery probe bypassed the selected simulator validator")
-        ensure(compiled_roles == ["kernel", "supervisor", "copy"], "joined compile membership changed")
+        ensure(compiled_roles == ["kernel", "supervisor", "copy", *(["client"] if installed else [])],
+               "joined compile membership changed")
         expected_controls = ["none", "stale", "incomplete", "manifest-write"] if generated else ["none", "stale", "incomplete"]
         if installed:
             expected_controls = (["none", "interrupted", "scheduled", "manifest-write"] if focused
                                  else [*expected_controls, "interrupted", "scheduled"])
             scheduled = emitted[expected_controls.index("scheduled") + 1]
             ensure("scalar_visit_clock:" in scheduled and "vos_copy_partition_live_wait:" in scheduled
-                   and "vos_copy_partition_empty_wait:" in scheduled and "j vos_restore_setup" in scheduled,
+                   and "vos_copy_partition_empty_wait:" in scheduled and "j vos_restore_setup" in scheduled
+                   and "client_client_body:" in scheduled and "scalar_client_scrub:" in scheduled
+                   and scheduled.count("call scalar_client_dispatch") == 3,
                    "scheduled case lacks queue waits or timer restoration")
         ensure(sorted(executed) == sorted(expected_controls), "joined controls omitted a required path")
         ensure(report["ok"] is True and report["production_admission"] is False and
@@ -743,6 +749,54 @@ def scheduled_queue_visits() -> None:
     ensure(not reader.valid(recovery, 100, 100), "live sample before publication accepted")
 
 
+def scheduled_client() -> None:
+    symbols = {"client_stack": 0x4000, "client_state": 0x5000, "client_destination": 0x5080,
+               "client_entry": 0x6000, "client_end": 0x7000, "scalar_client_call": 0x1000,
+               "scalar_client_return": 0x1004, "scalar_client_scrub": 0x1100}
+    visits = [(10000 * (i + 1), "visit", 1) for i in range(18)]
+    recovery = [(1, "fault", 28), (190000, "fault", 28)]
+
+    def client(*, extra_tag: bool = False, missing_clear: bool = False,
+               third_party_store: bool = False) -> scalar_client.Observation:
+        reader = scalar_client.Observation(symbols)
+        for index, (order, stores) in enumerate((
+                (2, ((48, 4, 11), (52, 4, 1), (56, 4, 7), (72, 1, 123), (0, 4, 1))),
+                (81000, ((4, 4, 2), (84, 4, 0))),
+                (171000, ((60, 4, 11), (64, 4, 2), (68, 4, 7), (76, 4, 0), (8, 4, 0))),
+                (190001, ((128, 1, 124), (12, 4, 1), (80, 4, 0)))), start=1):
+            regs = dict.fromkeys(range(32), (0, 0))
+            for reg in (1, 2, 10, 11, 12, 13):
+                regs[reg] = (1, 42)
+            if extra_tag:
+                regs[18] = (1, 42)
+            regs[14] = (0, 1 if index == 1 else 2)
+            reader.transition(order, 0x6000, 0x1000, regs)
+            for step, (offset, width, value) in enumerate(stores, start=1):
+                reader.write(order + step, 0x2000 if third_party_store else 0x6010,
+                             (0x5000 + offset, width, 0, value))
+            regs[10] = (0, index)
+            reader.transition(order + 8, 0x1004, 0x6080, regs)
+            for address in range(0x4000, 0x5000 - int(missing_clear) * 8, 8):
+                reader.write(order + 9 + address - 0x4000, 0x1100, (address, 8, 0, 0))
+        return reader
+
+    reader = client()
+    ensure(reader.valid(recovery, visits, 6000), f"valid client refused: {reader.events}")
+    ensure(not reader.valid(recovery, visits, 3), "client acquired after retirement")
+    for changed in (client(extra_tag=True), client(missing_clear=True), client(third_party_store=True)):
+        ensure(not changed.valid(recovery, visits, 6000), "accepted invalid client authority or scrub")
+    original = reader.events
+    for index, (order, name, value) in enumerate(original):
+        for changed_events in ([], [(order, name, value + 1)], [(order, name, value)] * 2):
+            reader.events = original[:index] + changed_events + original[index + 1:]
+            ensure(not reader.valid(recovery, visits, 6000), f"accepted changed client {name}")
+    reader.events = original
+    for early in (0x5000, 0x5080, 0x5081):
+        changed = client()
+        changed.write(1, 0x2000, (early, 1, 0, 123))
+        ensure(not changed.valid(recovery, visits, 6000), "accepted early or foreign result")
+
+
 def image_launch_controls() -> None:
     with tempfile.TemporaryDirectory() as temporary:
         out = Path(temporary)
@@ -805,6 +859,7 @@ def cases() -> list[Case]:
             Case("focused replay refuses compiler drift during qualification", retained_compiler_drift),
             Case("copy recovery requires exact interrupted and fresh transfers", interrupted_trace_controls),
             Case("two timer visits sample the fresh queue and preserve its registers", scheduled_queue_visits),
+            Case("scheduled client rejects stale outcomes, excess grants and incomplete scrub", scheduled_client),
             Case("joined manifest, image and assembly drift block launch", image_launch_controls),
             Case("focused recovery binds the shared producer without promoting its verdict", focused_producer),
             Case("joined real boot observer streams target output and retains refusals", joined_boot_observer)]

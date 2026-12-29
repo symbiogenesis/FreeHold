@@ -343,11 +343,11 @@ activation read byte 124. Only its publication produced a notification.
 The write control trapped at the named store before any request.
 [Interrupted copy on the focused simulator](../../docs/implementation/retained-evidence/m71b-interrupted-copy-20261224/manifest.json), SHA256 `6ada475d8ab191054bc52b133d7e1391ed4faea4475e1d0f5b43e8cebaa23e6b`.
 
-The copy activation contains both endpoints. The result read belongs to
-that activation. The [installed recovery contract](../../docs/implementation/contracts/supervisor-context.md#copy-service-recovery-across-publication)
-still requires an external client's interrupted result, delayed old replies,
-the other publication cuts and an independent peer under the authenticated
-full roster. Neither command supplies those claims.
+The copy activation contains both endpoints. The result read in the
+interrupted case belongs to that activation. The [scheduled client](#client-observation-across-target-recovery)
+adds a separate observer. The [installed recovery contract](../../docs/implementation/contracts/supervisor-context.md#copy-service-recovery-across-publication)
+still requires the other publication cuts and an independent peer under
+the authenticated full roster.
 
 ### Timer visits during copy recovery
 
@@ -371,7 +371,8 @@ recovery reader still requires exactly one notification and the fresh byte.
 These periods belong to the finite experiment. The installed peer's release
 times and the full roster schedule remain open.
 
-All four development cases passed on the focused simulator with
+The retained campaign predates the separate client. All four development
+cases passed on the focused simulator with
 `qual-v2-1` and the checked projections from the recovery worktree.
 In the scheduled case, the first clock sample was 40,346,257 and the
 second was 40,608,401. Each followed its deadline by 59 logical ticks.
@@ -397,6 +398,17 @@ one trace. Require the following sequence.
    with its byte, despite reuse of the session and request number.
 4. After terminal publication deliver exactly the new byte. Refuse a second
    delivery and detect a missing, early, stale or duplicate write.
+
+The [client adapter](test/recovery_client.c) uses the same session and
+request number in both generations. At the empty visit it consumes the
+restart result and rejects a second retirement. At the live visit it tries
+the old descriptor before and after recording the fresh submission. It
+presents the saved byte as a delayed reply. The [trace reader](../../tools/vos/scalar_client.py#Observation)
+checks both identities, the recorded outcomes, every write to the private
+destination and the stack clear after each return. Run
+`python tools/run.py test --only test_scalar_join` for the observation
+controls and `python tools/run.py test --only test_supervisor_wiring` for
+the assembled grant sites. Use the focused probe above for target execution.
 
 Keep both timer restorations, the private reset and the manifest checks.
 The probe covers a serialized observer under development reset authority.
