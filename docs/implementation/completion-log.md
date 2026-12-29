@@ -4385,6 +4385,8 @@ The prior 14–58 h assigns 2–6 h to native declaration reconstruction, 1–3 
 
 Landed: Tier A.
 
+<a id="m62b-0a-iv-check-two-serialized-recursive-proofs-with-a-standalone-bounded-cic-fragment"></a>
+
 #### M6.2b-0a-iv · Check two serialized recursive proofs with a standalone bounded CIC fragment
 
 **Archived estimate** · M6 · 0.23 h actual · agent-parallel
@@ -4910,6 +4912,8 @@ Retained evidence: [`/root/build/lane-bootcrypto-20260927/host-common-final/repo
 
   * Landed: Tier A. The integrator held the chain campaign's freeze against this item's staged manifest and read its main-die ML-DSA runs before recording the join. The landing revision follows the Host CI and Guest CI handoff; a pending guest verdict is not counted as passed.
 
+<a id="m71g-check-copy-service-block-and-register-certificates-from-installed-bytes"></a>
+
 #### M7.1g · Check copy-service block and register certificates from installed bytes
 
 **Archived estimate** · M7 · 0.18 h actual · agent-parallel
@@ -4926,6 +4930,8 @@ ABI. The production profile still needs slot decoding, remaining state
 attributes and soundness. Estimate at `c863001fd` was 3–9 h.
 
 Landed: Tier A.
+
+<a id="m71h-follow-stack-arguments-across-compiled-copy-calls"></a>
 
 #### M7.1h · Follow stack arguments across compiled copy calls
 
@@ -4945,6 +4951,8 @@ Object bounds within a frame, other memory, erasure and metatheory stay
 open. Estimate at `8add4a3f2` was 3–7 h.
 
 Landed: Tier A.
+
+<a id="m72a-reconstruct-the-swept-spans-from-the-loaded-image-and-stores"></a>
 
 #### M7.2a · Reconstruct the swept spans from the loaded image and stores
 
@@ -4971,6 +4979,8 @@ On 2026-12-23 at `d9c6b59c1`, the [native burst harness](../../components/superv
 The fixture uses serial interleavings, synthetic roster identity, logical ticks, issue credits and declared costs. This native campaign had no separate prior estimate. M7.3b retains the complete 2–4 h installed measurement scope including actual charges and credit policy. The fixture supplies no target timing or WCET evidence.
 
 Landed: Tier A.
+
+<a id="m73c-measure-copy-response-through-the-callers-last-read"></a>
 
 #### M7.3c · Measure copy response through the caller's last read
 
@@ -5365,6 +5375,8 @@ until reset. R1c-ii-b receives no second reduction. This split has no
 separate prior estimate for calibration.
 
 Landed: Tier A.
+
+<a id="r1b-viii-check-machine-trap-capabilities-across-authority-changes"></a>
 
 #### R1b-viii · Check machine trap capabilities across authority changes
 

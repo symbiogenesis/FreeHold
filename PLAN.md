@@ -481,20 +481,20 @@ These figures cover the priced reference-build, assessment and named hardening b
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 4,882.9 |
-| Total estimate range h | 3,378.7–6,387.3 |
-| Completed scope h | 1,504.8 |
-| Complete by estimate % | 30.8 |
-| Remaining h | 3,378.1 |
-| Committed remaining h | 1,915.7 |
+| Total estimate midpoint h | 4,873 |
+| Total estimate range h | 3,375.7–6,370.3 |
+| Completed scope h | 1,505.8 |
+| Complete by estimate % | 30.9 |
+| Remaining h | 3,367.2 |
+| Committed remaining h | 1,904.7 |
 | Open class I h | 504.1 |
-| Open class X h | 2,874.1 |
+| Open class X h | 2,863.1 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
-| Calibrated total h | 5,943.9 |
+| Calibrated total h | 5,929.3 |
 | Committed M8a open h | 46.8 |
-| Committed M8b open h | 48.5 |
-| Other committed open h | 1,820.4 |
+| Committed M8b open h | 45.5 |
+| Other committed open h | 1,812.4 |
 | Conditional open h | 998 |
 | Unfunded option open h | 464.5 |
 | Committed M8a open class X h | 11.5 |
@@ -1950,7 +1950,7 @@ The ring data plane is brought up in its contract order: the common ring schema 
     * **Check:** both generations admitted by the ordinary path and booted by the transactor with health-gated rollback intact, the mint reachable only through the consent act, the composition mode entered and left as R-11-018 requires, and the install's proof checking staying inside R-06-015a's declared budget. **Join:** Q26 prices the occupancy and the storage this act needs; Q9 measures its turnaround beside the remote path's.
     * **Done when** the device composes, signs, admits and boots its own generation twice over, once for a package change and once for the base image, with nothing reachable and no artifact another machine produced, and the run records what it occupied rather than only that it finished.
 
-**M6 subtotal:** 657 h · 13% · 160.5 h complete · open range 220–773 h.
+**M6 subtotal:** 649.2 h · 13% · 160.8 h complete · open range 218–759 h.
 
 ### M7 · Full emulated system
 
@@ -2113,7 +2113,7 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
   * **Dispatch. Start:** the [roster measurement contract](docs/implementation/contracts/roster-measurement.md#ring-parameters) and existing ring declaration fix the analyzer's inputs and limits. **Owns:** ring capture analysis and per-operation accounting tests. **Check:** `run.py test --only ring_measurement` for host instrumentation, then the measurement below over the accepted capture. **Join:** M7.1's accepted roster and its executable queue/notification producer. Abstract declaration costs supply no target WCET or progress proof.
   * Queue depths, batch sizes, notification cadence, and slot budgets read off the composed system against the [§12](docs/spec.md#12-system-servers-contained-outside-the-tcb) per-operation accounting.
 
-**M7 subtotal:** 70.5 h · 1% · 40.8 h complete · open range 19.6–39.8 h.
+**M7 subtotal:** 71 h · 1% · 41.3 h complete · open range 19.6–39.8 h.
 
 ### RTL track
 
@@ -2255,7 +2255,7 @@ The RTL track, in parallel from the M0 freeze:
   * **Done when:** the evidence states a maximum confidentiality-relevant recoverability window for each claimed storage path, its tested scope and uncertainty; an operational minimum retention guarantee cannot supply it. The [remanence threat decision](docs/hardware/remanence-threat-decision.md) requires these lifetimes together with R5's bulk evidence for the production all-copy power-loss gate under Q50d. Missing evidence holds the production laptop release.
   * **Estimate boundary:** engineering protocol and evidence analysis only, sharing R5's lab infrastructure where possible. Specimen procurement, fabrication and lab calendar are external dependencies; new erase hardware, memory cryptography or laboratory campaigns receive a separate priced scope before commissioning. No physical qualification is credited at M8a.
 
-**RTL subtotal:** 130 h · 3% · 28 h complete · open range 69–135 h.
+**RTL subtotal:** 127.3 h · 3% · 28.3 h complete · open range 67–131 h.
 
 ### M8–M10 and later
 
@@ -2376,8 +2376,8 @@ against the first real clients before widening scope.
 | attended | All | 63 | 323.9 | 238.4 | 0.74 |
 | agent-parallel | I | 59 | 408.4 | 133.2 | 0.33 |
 | agent-parallel | X-read | 11 | 107.5 | 36.9 | 0.34 |
-| agent-parallel | X-authored | 43 | 352.9 | 46.2 | 0.13 |
-| agent-parallel | All | 113 | 868.8 | 216.3 | 0.25 |
+| agent-parallel | X-authored | 45 | 363.9 | 46.6 | 0.13 |
+| agent-parallel | All | 115 | 879.8 | 216.7 | 0.25 |
 <!-- calibration-results:end -->
 
 ### Calibration record
