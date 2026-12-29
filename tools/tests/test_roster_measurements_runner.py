@@ -9,7 +9,7 @@ from typing import Any
 
 from tests.harness import TOOLS, Case, ensure
 from tests.test_composition_copy import _refused
-from vos import ring
+from vos import copy_measurement, ring
 from vos import roster_measurements_runner as runner
 from vos.cli import ring_measurement
 from vos.jsonutil import unique_object
@@ -19,7 +19,8 @@ _ROOT = TOOLS.parent
 
 
 def _retained_analysis() -> None:
-    args = ["--replay-copy", "--sweep-budget-ticks", "518", "--quarantine-bytes", "8", "--json"]
+    args = ["--replay-copy", "--sweep-budget-ticks", "518", "--quarantine-bytes", "8",
+            "--response-budget-ticks", "77880", "--json"]
     with redirect_stdout(io.StringIO()) as stream:
         status = ring_measurement.main(args)
     report = json.loads(stream.getvalue(), object_pairs_hook=unique_object)
@@ -28,6 +29,7 @@ def _retained_analysis() -> None:
            and report["milestone_acceptance"] == "open", "overstated standalone evidence")
     ensure(set(report["placements"]) == {"lower", "upper"}, "missing placements")
     limits = ring.declaration(_ROOT)["worlds"][0]["ring"]
+    archive = json.loads(read_record(_ROOT / runner.ARCHIVE / "report.json"), object_pairs_hook=unique_object)
     for name, item in report["placements"].items():
         churn, queue = item["allocation"], item["ring"]
         ensure(churn["window"] == queue["window"] and queue["window"]["tick_hz"] == 500_000_000,
@@ -43,6 +45,13 @@ def _retained_analysis() -> None:
                and domain["quarantine_peak_tick"] + 536 == churn["window"]["end_tick"],
                "retirement interval, sweep service or grant size differs")
         ensure(not item["reclamation"]["scheduled_kernel_sweep"], "misreported sweep authority")
+        history = item["holder_history"]
+        stack, saved = history["stack"], history["saved"]
+        ensure(stack["checked_bytes"] + saved["checked_bytes"] == domain["swept_capability_bytes_total"]
+               and stack["written_granules"] == 31 and stack["tags_before_sweep"] == 29
+               and stack["cleared_tags"] == 0 and stack["stores"] == (3153 if name == "lower" else 49985)
+               and saved["written_granules"] == saved["tags_before_sweep"] == saved["stores"] == 4
+               and saved["cleared_tags"] == 2, "holder store coverage differs from the reclaimed footprint")
         observed = queue["rings"][0]
         ensure(queue["verdict"] == "within_limits" and observed["max_activation_cost"] == 11889
                and observed["batch_high_water"] == limits["max_batch_size"]
@@ -61,6 +70,50 @@ def _retained_analysis() -> None:
                and one["visits"] == one["overhead_cost"] == 17
                and batch["visits"] == batch["overhead_cost"] == 4
                and (one["visit_ticks"], batch["visit_ticks"]) == (5120, 4944), "unmatched scalar workloads")
+        response = item["response"]
+        divisor = response["instructions_per_tick"]
+        bursts = {burst["arm_order"]: burst for burst in response["bursts"]}
+        deliveries = response["deliveries"]
+        ensure(response["within_budget"] is True and not response["late_publications"]
+               and len(deliveries) == observed["request_count"] and len(bursts) == observed["observed_notifications"],
+               "missing response or terminal equality failed")
+        ensure([b["offered"] for b in bursts.values() if "refused_snapshot_order" in b]
+               == ([limits["capacity"]] * 4 if name == "upper" else []), "missing full-queue snapshots")
+        for d in deliveries:
+            arm = d["arm_order"]
+            burst = bursts[arm]
+            pub = d["publication_order"]
+            ensure(arm < burst["recheck_order"] < pub < d["exchange_order"] < d["service_order"]
+                   < d["tail_order"] < d["client_order"]
+                   and (d["exchange_order"] < burst["send_order"]) == (d["request"] == 1),
+                   "arm, service and completion ordered incorrectly")
+            for field in ("tail", "client"):
+                ensure(d[f"{field}_ticks"] == d[f"{field}_order"] // divisor - pub // divisor,
+                       "rounded latency after subtraction rather than each endpoint")
+        groups = response["groups"]
+        single, multi = groups["1"], groups[str(limits["max_batch_size"])]
+        ensure(single["max_tail_ticks"] == multi["max_tail_ticks"] == 3206
+               and single["max_client_ticks"] == multi["max_client_ticks"] == 3226
+               and (single["total_client_ticks"], multi["total_client_ticks"]) == (42244, 41341),
+               "matched response populations differ")
+        if name == "upper":
+            ensure(groups["full_queues"]["max_client_ticks"] == 77880
+                   and groups["full_queues"]["requests"] == limits["index_span"], "missing wrap responses")
+        else:
+            ensure("full_queues" not in groups, "invented a full queue")
+        peak = max(d["client_ticks"] for d in deliveries)
+        charges = archive["results"][name]["charges"]
+        shorter = runner._responses(response, charges, limits["max_batch_size"], runner.Trial(518, 8, peak - 1))
+        ensure(shorter["within_budget"] is False and shorter["late_publications"]
+               == [d["publication_order"] for d in deliveries if d["client_ticks"] == peak],
+               "misattributed a late response across reused IDs")
+        ensure(runner._responses(response, charges, limits["max_batch_size"], runner.Trial(518, 8))["within_budget"]
+               is None, "no trial budget supplied")
+        damaged = deepcopy(response)
+        damaged["deliveries"][1]["publication_order"] = deliveries[0]["publication_order"]
+        _refused(lambda: runner._responses(damaged, charges, limits["max_batch_size"], runner.Trial(518, 8)),
+                 "response population")
+        _refused(lambda: copy_measurement.compare_responses(response, damaged), "translated deliveries")
 
 
 def _controls() -> None:
@@ -69,6 +122,8 @@ def _controls() -> None:
     declaration = (_ROOT / ring.DECLARATION).read_bytes()
     _refused(lambda: runner.Trial(0, 8), "positive integers")
     _refused(lambda: runner.Trial(518, True), "positive integers")
+    _refused(lambda: runner.Trial(518, 8, False), "positive integers")
+    _refused(lambda: runner.Trial(518, 8, 0), "positive integers")
 
     def check(row: dict[str, Any]) -> dict[str, Any]:
         return runner._analyze(_ROOT, retained, row, declaration, 500_000_000, runner.Trial(517, 7),

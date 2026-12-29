@@ -6,7 +6,7 @@ after the last copy visit. The privileged fixture serializes its own quanta.
 from dataclasses import dataclass
 from pathlib import Path
 
-from vos import compiler_diff, copy_envelope, kernel_target
+from vos import compiler_diff, copy_envelope, image, kernel_target
 
 # A separate revocable physical load below both placements' private data.
 GRANT = 0x8000_FE00
@@ -64,12 +64,61 @@ def coordinates(symbols: dict[str, int], sweep: Sweep) -> dict[str, int]:
     return {**{name: symbols[name] for name in names}, "word": sweep.word, "mask": sweep.mask}
 
 
+class _HolderImage:
+    """Reconstruct one pre-retirement holder span from its physical load and stores."""
+
+    def __init__(self, loads: image.FixedElfLoads, base: int, size: int) -> None:
+        self.base = base
+        self.end = base + size
+        if base % BLOCK or size <= 0 or size % BLOCK:
+            raise ValueError("expected whole aligned sweep blocks")
+        segment = next((s for s in loads.segments if s.address <= base and self.end <= s.address + len(s.data)
+                        and s.flags == image.PF_R | image.PF_W), None)
+        if segment is None:
+            raise ValueError("sweep holder lacks a writable physical load")
+        self.data = bytearray(segment.data[base - segment.address:self.end - segment.address])
+        self.tags = bytearray(size // 8)
+        self.written: set[int] = set()
+        self.stores = 0
+        self.checked = 0
+        self.cleared = 0
+
+    def store(self, address: int, width: int, tag: int, bits: int) -> None:
+        if address >= self.end or address + width <= self.base:
+            return
+        if (address < self.base or address + width > self.end or width not in (1, 2, 4, 8)
+                or address % width or tag not in (0, 1) or (tag and width != 8)):
+            raise ValueError("invalid pre-retirement holder store")
+        offset = address - self.base
+        self.data[offset:offset + width] = bits.to_bytes(width, "little")
+        self.tags[offset // 8] = tag
+        self.written.add(offset // 8)
+        self.stores += 1
+
+    def check(self, address: int, tag: int, bits: int, revoked: bool) -> None:
+        offset = address - self.base
+        if address >= self.end or offset != self.checked * 8:
+            raise ValueError("missing or reordered holder granule")
+        if tag != self.tags[self.checked] or bits != int.from_bytes(self.data[offset:offset + 8], "little"):
+            raise ValueError(f"sweep differs from holder store history at {address:#x}")
+        self.checked += 1
+        self.cleared += int(revoked)
+
+    def report(self) -> dict[str, int]:
+        if self.checked != len(self.tags):
+            raise ValueError("incomplete sweep of the reconstructed holder")
+        return {"base": self.base, "checked_bytes": self.checked * 8, "stores": self.stores,
+                "written_granules": len(self.written), "tags_before_sweep": sum(self.tags),
+                "cleared_tags": self.cleared}
+
+
 class Observer:
     """Match ordered CLINT, bitmap, block results and post-release accesses."""
 
     def __init__(self, sites: dict[str, int], clock: int) -> None:
         self.sites = sites
         self.clock = clock
+        self.holders: dict[str, _HolderImage] = {}
         self.labels = {address: name for name, address in sites.items()
                        if name not in {"mask", "word", "saved_grants", "__vos_stack",
                                        "balance", "signal", "delivered", "begin_clock"}}
@@ -80,10 +129,21 @@ class Observer:
         self.saved: dict[int, int] = {}
         self.group: list[tuple[str, tuple[int, ...]]] = []
 
+    def bind(self, loads: image.FixedElfLoads) -> None:
+        """Use the same physical loads the ring observer validated against the trace."""
+        if self.holders:
+            raise ValueError("sweep already bound to an image")
+        stack = _HolderImage(loads, self.sites["__vos_stack"], compiler_diff.STACK_BYTES)
+        saved = _HolderImage(loads, self.sites["saved_grants"], BLOCK * 2)
+        if stack.base < saved.end and saved.base < stack.end:
+            raise ValueError("overlapping sweep holder spans")
+        self.holders = {"stack": stack, "saved": saved}
+
     def _group(self, name: str, fields: tuple[int, ...]) -> tuple[int, int]:
         if self.cursor is None or fields[:2] != (7, 0):
             raise ValueError("missing tagged sweep cursor or group result")
         effects = iter(self.group)
+        holder = self.holders[name.removesuffix("_group")]
         surviving = 0
         for index in range(BLOCK // 8):
             address = self.cursor + index * 8
@@ -94,7 +154,9 @@ class Observer:
             if name == "saved_group" and index < 2 and (tag != 1 or self.saved.get(address) != bits):
                 raise ValueError("sweep did not read the saved tagged grants")
             # Every retired grant in this fixture has its cursor at the base.
-            if tag and bits & copy_envelope.CAP_ADDR_MASK == GRANT:
+            revoked = bool(tag and bits & copy_envelope.CAP_ADDR_MASK == GRANT)
+            holder.check(address, tag, bits, revoked)
+            if revoked:
                 if next(effects, None) != ("W", (address, 8, 0, bits)):
                     raise ValueError("sweep must clear the revoked tag without changing its bits")
             else:
@@ -105,6 +167,8 @@ class Observer:
         return self.cursor, surviving
 
     def record(self, order: int, pc: int, kind: str, fields: tuple[int, ...]) -> bool:
+        if not self.holders:
+            raise ValueError("sweep requires bound holder loads")
         label = self.labels.get(pc)
         if kind == "X":
             if fields[0] == 12:
@@ -122,6 +186,9 @@ class Observer:
             return False
         if label == "retire_clock":
             self.retiring = True
+        if kind == "W" and not self.retiring:
+            for holder in self.holders.values():
+                holder.store(address, width, fields[2], fields[3])
         saved = self.sites["saved_grants"]
         if kind == "W" and saved <= address < saved + 2 * BLOCK and not self.retiring:
             if (fields[1:3] != (8, 1) or address in self.saved or (address - saved) % BLOCK not in (0, 8)
@@ -129,10 +196,7 @@ class Observer:
                 raise ValueError("invalid saved grant before retirement")
             self.saved[address] = fields[3]
         if self.retiring:
-            if kind == "W" and any(
-                address < base + length and base < address + width
-                for base, length in ((saved, 2 * BLOCK), (self.sites["__vos_stack"], compiler_diff.STACK_BYTES))
-            ):
+            if kind == "W" and any(address < h.end and h.base < address + width for h in self.holders.values()):
                 raise ValueError("write into a holder region during reclamation")
             if label is None and address < saved + 2 * BLOCK and saved < address + width:
                 label = f"neighbor_{(address - saved) // BLOCK}"
@@ -186,8 +250,8 @@ class Observer:
                 raise ValueError("unexpected register clear before reclamation")
         stamp("barrier_clock")
         quanta = []
-        for name, start, size in (("stack", self.sites["__vos_stack"], compiler_diff.STACK_BYTES),
-                                  ("saved", self.sites["saved_grants"], BLOCK * 2)):
+        for name, holder in self.holders.items():
+            start, size = holder.base, holder.end - holder.base
             begin = stamp(f"{name}_start")
             for address in range(start, start + size, BLOCK):
                 cursor, tags = consume(f"{name}_group", "X")

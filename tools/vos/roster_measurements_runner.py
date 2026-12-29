@@ -5,7 +5,6 @@ through both finite-capture analyzers, using one trace pass per placement.
 
 import gzip
 import io
-import json
 import shutil
 import tempfile
 from dataclasses import asdict, dataclass
@@ -17,13 +16,11 @@ from vos import (
     composition_copy,
     copy_measurement,
     copy_replay,
-    jsonc,
     python_dependencies,
     ring,
     ring_measurement,
     ring_trace,
 )
-from vos.jsonutil import unique_object
 from vos.package_artifacts import canonical
 from vos.receipts import digest_bytes, file_digests
 from vos.roster_measurement import join_allocation
@@ -40,19 +37,14 @@ class Trial:
 
     sweep_budget_ticks: int
     quarantine_capacity_bytes: int
+    response_budget_ticks: int | None = None
 
     def __post_init__(self) -> None:
-        if any(type(n) is not int or n <= 0 for n in (self.sweep_budget_ticks, self.quarantine_capacity_bytes)):
+        limits = (self.sweep_budget_ticks, self.quarantine_capacity_bytes)
+        if (any(type(n) is not int or n <= 0 for n in limits)
+                or (self.response_budget_ticks is not None
+                    and (type(self.response_budget_ticks) is not int or self.response_budget_ticks <= 0))):
             raise ValueError("trial limits must be positive integers")
-
-
-def _timebase(profile: bytes) -> int:
-    """Use the [model timebase](../../model/model/postlude/device_tree.sail#generate_dts) for CLINT rates."""
-    platform = json.loads(jsonc.strip_comments(profile.decode()), object_pairs_hook=unique_object)["platform"]
-    clock, divisor = platform["clock_frequency"], platform["instructions_per_tick"]
-    if type(clock) is not int or type(divisor) is not int or divisor <= 0 or clock < divisor:
-        raise ValueError("invalid model clock frequency or instructions per tick")
-    return clock // divisor
 
 
 def _captures(row: dict[str, Any], identity: dict[str, str], tick_hz: int,
@@ -120,6 +112,33 @@ def _policies(visits: list[dict[str, int]], summary: ring_measurement.RingSummar
     return matched
 
 
+def _responses(timing: dict[str, Any], charges: list[dict[str, Any]], batch: int, trial: Trial) -> dict[str, Any]:
+    """Keep full-queue trials separate from both policies' matching bursts."""
+    bursts = {item["arm_order"]: item for item in timing["bursts"]}
+    deliveries = timing["deliveries"]
+    if (len(bursts) != len(timing["bursts"]) or not deliveries
+            or [r["publication_order"] for r in deliveries]
+            != [r["publication_order"] for visit in charges for r in visit["requests"]]):
+        raise ValueError("copy response population differs from charged publications")
+    groups: dict[str, list[dict[str, int]]] = {}
+    exceeded = []
+    for delivery in deliveries:
+        burst = bursts[delivery["arm_order"]]
+        group = "full_queues" if burst["offered"] > batch else str(burst["policy"])
+        groups.setdefault(group, []).append(delivery)
+        if trial.response_budget_ticks is not None and delivery["client_ticks"] > trial.response_budget_ticks:
+            exceeded.append(delivery["publication_order"])
+    summaries = {
+        name: {"requests": len(rows), "max_wait_ticks": max(row["wait_ticks"] for row in rows),
+               "max_tail_ticks": max(row["tail_ticks"] for row in rows),
+               "max_client_ticks": max(row["client_ticks"] for row in rows),
+               "total_client_ticks": sum(row["client_ticks"] for row in rows)}
+        for name, rows in groups.items()
+    }
+    return {**timing, "groups": summaries, "late_publications": exceeded,
+            "within_budget": not exceeded if trial.response_budget_ticks is not None else None}
+
+
 def _analyze(root: Path, retained: dict[str, Any], observed: dict[str, Any], declaration: bytes,
              tick_hz: int, trial: Trial, profile_sha256: str) -> dict[str, Any]:
     """Derive expected capture identities from the pinned report, independent of replay."""
@@ -157,7 +176,7 @@ def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
             or set(report["results"]) != {"lower", "upper"}):
         raise ValueError("unexpected standalone measurement population")
     profile = composition_copy._capture(snapshots, root / "model/config/verifiedos.json", report["profile_sha256"])
-    tick_hz = _timebase(profile)
+    tick_hz, divisor = copy_measurement.timebase(profile)
     declaration = composition_copy._capture(snapshots, root / ring.DECLARATION)
     world = ring_measurement._read_declaration(root, declaration)["worlds"][0]
     if world["world"] != "ring_reference":
@@ -198,18 +217,31 @@ def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
             compressed = io.BytesIO(member(f"{name}.log.gz"))
             with gzip.GzipFile(fileobj=compressed) as source, log.open("wb") as destination:
                 shutil.copyfileobj(source, destination)
-            observed = copy_measurement.measure(elf, log, expected, sites, visits, world)
+            observed = copy_measurement.measure(elf, log, expected, sites, visits, world, divisor=divisor)
         charges = canonical({**bindings, "cost_unit": "declaration_units", "activations": observed["charges"]})
         if charges != member(f"{name}.charges.json") or digest_bytes(charges) != row["charge_evidence_sha256"]:
             raise ValueError(f"{name}: measured debits differ from the retained charges")
-        placements[name] = _analyze(root, row, observed, declaration, tick_hz, trial, report["profile_sha256"])
+        # The archive predates the additional observations. Keep its exact
+        # comparison, then join the new events by publication and scanned span.
+        timing = observed.pop("response")
+        history = observed.pop("holder_history")
+        item = _analyze(root, row, observed, declaration, tick_hz, trial, report["profile_sha256"])
+        if [(h["base"], h["checked_bytes"]) for h in history.values()] != [
+                (q["base"], q["bytes"]) for q in row["reclamation"]["sweep_quanta"]]:
+            raise ValueError("holder history does not cover the recorded sweep")
+        item["holder_history"] = history
+        item["response"] = _responses(timing, row["charges"], bounds["max_batch_size"], trial)
+        if item["response"]["within_budget"] is False:
+            item["within_trial_limits"] = False
+        placements[name] = item
     if placements["lower"]["matched_policies"] != placements["upper"]["matched_policies"]:
         raise ValueError("translated placements disagree on the matched workload")
+    copy_measurement.compare_responses(placements["lower"]["response"], placements["upper"]["response"])
     composition_copy._stable(snapshots)
     if helpers != file_digests(root, sources):
         raise ValueError("measurement sources changed during replay")
     return {
-        "schema_version": 2, "scope": "retained standalone copy workload and trial limits",
+        "schema_version": 3, "scope": "retained standalone copy workload and trial limits",
         "milestone_acceptance": "open", "full_roster": False, "production_admission": False,
         "installed_reservations": False, "archive_revision": _REVISION, "manifest_sha256": _MANIFEST,
         "report": reference, "profile_sha256": report["profile_sha256"], "sources_sha256": helpers,

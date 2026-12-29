@@ -9,8 +9,10 @@ from typing import Any
 from tests.harness import TOOLS, Case, ensure
 from tests.test_composition_copy import _refused
 from vos import (
+    compiler_diff,
     copy_measurement,
     copy_sweep,
+    image,
     receipts,
     ring,
     ring_measurement,
@@ -48,12 +50,13 @@ def _refusals() -> None:
     elf = gzip.decompress((_ARCHIVE / "lower.elf.gz").read_bytes())
     sites = row["sites"]
     visits = copy_measurement.schedule(world, wrap=False)
+    _, divisor = copy_measurement.timebase((_ROOT / "model/config/verifiedos.json").read_bytes())
 
     def refuse(old: bytes, new: bytes, reason: str) -> None:
         mutant = raw.replace(old, new, 1)
         ensure(raw != mutant, f"missing control effect {old!r}")
         binding = replace(expected, raw_trace_sha256=receipts.digest_bytes(mutant))
-        _refused(lambda: copy_measurement.measure(elf, mutant, binding, sites, visits, world), reason)
+        _refused(lambda: copy_measurement.measure(elf, mutant, binding, sites, visits, world, divisor=divisor), reason)
 
     budget = world["ring"]["slot_budget"]
     balance = f"W {sites['balance']:016X} 8 0 "
@@ -72,8 +75,87 @@ def _refusals() -> None:
     end = raw.index(neighbor, start) + len(neighbor)
     refuse(raw[start:end], raw[start:end - 2] + b"0 ", "live neighbor")
     refuse(zero, b"W " + saved + b"1 0000000000000000\n" + zero, "holder region")
+    # Preserve the group result and revocation decision. These changes differ
+    # only from loaded memory or the store that established the last value.
+    stack = sites["__vos_stack"]
+    for address in (stack, sites["saved_grants"] + 16):
+        unused = f"R {address:016X} 8 0 0000000000000000".encode()
+        refuse(unused, unused[:-1] + b"1", "holder store history")
+    writes = [line for line in raw.splitlines() if line.startswith(b"W ") and b" 8 1 " in line
+              and stack <= int(line.split()[1], 16) < stack + compiler_diff.STACK_BYTES]
+    latest = writes[-1]
+    start = raw.rindex(latest)
+    prefix = raw[raw.rindex(b"\nI ", 0, start):start]
+    refuse(prefix + latest, prefix + latest.replace(b" 8 1 ", b" 8 0 "), "holder store history")
+    different = latest[:-1] + f"{int(latest[-1:], 16) ^ 1:X}".encode()
+    refuse(prefix + latest, prefix + different, "holder store history")
+
+
+def _response_controls() -> None:
+    """A new raw trace identity cannot excuse an inconsistent machine observation."""
+    world = ring.declaration(_ROOT)["worlds"][0]
+    row, expected = _bound("lower", world)
+    layout = expected.layout
+    raw = gzip.decompress((_ARCHIVE / "lower.log.gz").read_bytes())
+    elf = gzip.decompress((_ARCHIVE / "lower.elf.gz").read_bytes())
+    visits = copy_measurement.schedule(world, wrap=False)
+    _, divisor = copy_measurement.timebase((_ROOT / "model/config/verifiedos.json").read_bytes())
+
+    def changed(blob: bytes, reason: str) -> None:
+        ensure(blob != raw, f"missing response control for {reason}")
+        binding = replace(expected, raw_trace_sha256=receipts.digest_bytes(blob))
+        _refused(lambda: copy_measurement.measure(elf, blob, binding, row["sites"], visits, world,
+                                                  divisor=divisor), reason)
+
+    def flip(pc: int, kind: bytes, reason: str) -> None:
+        # Keep the width, tag, PC and instruction intact. Change only the low result bit.
+        start = raw.index(f" {pc:016X} ".encode())
+        position = raw.index(b"\n" + kind + b" ", start)
+        end = raw.index(b"\n", position + 1)
+        ensure(b"\nI " not in raw[start:end], "effect belongs to a later instruction")
+        digit = int(raw[end - 1:end], 16) ^ 1
+        changed(raw[:end - 1] + f"{digit:X}".encode() + raw[end:], reason)
+
+    flip(layout.take.stop + 20, b"W", "expected arm")
+    flip(layout.take.stop + 32, b"R", "expected recheck_tail")
+    flip(layout.submit.start + 24, b"W", "submission differs")
+    flip(layout.submit.start + 52, b"R", "expected submit_head")
+    exchange = layout.submit.start + 112
+    for kind, field in ((b"R", "old_arm"), (b"W", "disarm"), (b"X", "observed_arm")):
+        flip(exchange, kind, f"expected {field}")
+    for addr, width, name in ((layout.request_output, 4, "client_request"), (layout.length_output, 8, "client_length")):
+        line = f"R {addr:016X} {width} 0 {1:0{2 * width}X}".encode()
+        changed(raw.replace(line, line[:-1] + b"0", 1), f"expected {name}")
+    for pc in (layout.drain_checkpoint, row["sites"]["reuse_clock"]):
+        flip(pc, b"R", "CLINT sample")
+
+
+def _partial_holder_store() -> None:
+    """A subword store preserves the other bytes but removes the containing tag."""
+    base = 0x1000
+    block = bytes(range(copy_sweep.BLOCK))
+    loads = image.FixedElfLoads(0, (image.LoadSegment(base, image.PF_R | image.PF_W, block),))
+    _refused(lambda: copy_sweep._HolderImage(loads, base + 1, len(block)), "aligned sweep blocks")
+    _refused(lambda: copy_sweep._HolderImage(loads, base, 2 * len(block)), "writable physical load")
+    holder = copy_sweep._HolderImage(loads, base, len(block))
+    _refused(lambda: holder.store(base + 2, 4, 0, 0), "invalid pre-retirement")
+    _refused(lambda: holder.store(base, 4, 1, 0), "invalid pre-retirement")
+    holder.store(base, 8, 1, 0xFFEEDDCCBBAA9988)
+    holder.store(base + 4, 4, 0, 0x12345678)
+    mixed = 0x12345678BBAA9988
+    _refused(lambda: holder.check(base, 1, mixed, False), "holder store history")
+    holder.check(base, 0, mixed, False)
+    _refused(lambda: holder.check(base, 0, mixed, False), "reordered holder")
+    _refused(holder.report, "incomplete sweep")
+    for offset in range(8, len(block), 8):
+        holder.check(base + offset, 0, int.from_bytes(block[offset:offset + 8], "little"), False)
+    record = holder.report()
+    ensure(record["stores"] == 2 and record["written_granules"] == 1 and record["tags_before_sweep"] == 0,
+           "partial stores changed untouched bytes, retained the tag or double-counted the granule")
 
 
 def cases() -> list[Case]:
     return [Case("independent scalar projection matches measured lower activation charges", _project_lower),
-            Case("rehashed debit, delivery, send, release and stale grant errors are refused", _refusals)]
+            Case("rehashed debit, delivery, send, release and stale grant errors are refused", _refusals),
+            Case("rehashed arm, recheck, generation, atomic, client and clock changes fail", _response_controls),
+            Case("sweep reconstruction retains partial stores and checks every loaded byte", _partial_holder_store)]
