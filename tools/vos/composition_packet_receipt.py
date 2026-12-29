@@ -11,7 +11,9 @@ from vos import (
     composition_packet,
     fixed_boot,
     fixed_composition,
+    holdfast_handoff_census,
     holdfast_packet_caller,
+    holdfast_packet_encoding,
     holdfast_packet_entry,
     holdfast_pin,
     holdfast_pin_replay,
@@ -207,7 +209,23 @@ def _bases(receipt: Mapping[str, Any]) -> list[int]:
     return cast(list[int], bases)
 
 
-def verify_active(root: Path, receipt_path: Path, protected_directory: Path) -> dict[str, object]:
+def _encoding_comparison(
+    root: Path, receipt: Mapping[str, Any], q25ba_dir: Path, manifest: Mapping[str, Any], *,
+    encoding_table: Path | None = None, rx: bytes | None = None,
+) -> dict[str, object]:
+    def read(name: str) -> dict[str, Any]:
+        raw = holdfast_pin_replay._bundle_member_bytes(q25ba_dir, manifest, name)
+        return _object(json.loads(raw, object_pairs_hook=unique_object), name)
+
+    return holdfast_packet_encoding.projection(
+        root, receipt, read("verifiedos-handoff.json.gz"), read("qualification.json.gz"),
+        read("protected-history.json"), encoding_table=encoding_table, rx=rx,
+    )
+
+
+def verify_active(
+    root: Path, receipt_path: Path, protected_directory: Path, *, encoding_table: Path | None = None,
+) -> dict[str, object]:
     """Check an existing composed package against the active pin and local protected replay bytes."""
     pin_revision, revision, active_report, recorded_replay, q25ba_dir, q25ba_manifest = _active_inputs(root)
     digest = package_artifacts.digest(active_report)
@@ -216,6 +234,8 @@ def verify_active(root: Path, receipt_path: Path, protected_directory: Path) -> 
     _equal(receipt.get("q25ba_pin_revision"), pin_revision, "active pin")
     _equal(receipt.get("producer_revision"), revision, "producer revision")
     _equal(receipt.get("protected_report_sha256"), digest, "protected report")
+    if encoding_table is None and holdfast_handoff_census.requires_packet_roundtrip(revision):
+        raise composition_packet.PacketPackageError("active packet verification requires --encoding-table")
     bases = _bases(receipt)
     layout = (root / composition_packet.CALL_LAYOUT_REL).read_bytes()
     replay = holdfast_packet_entry.replay(protected_directory / "report.json", digest, revision, call_layout=layout)
@@ -244,6 +264,9 @@ def verify_active(root: Path, receipt_path: Path, protected_directory: Path) -> 
         configuration=configuration, call_layout=layout,
     )
     result["protected_entry_replay"] = replay
+    if encoding_table is not None:
+        result["encoding_comparison"] = _encoding_comparison(
+            root, receipt, q25ba_dir, q25ba_manifest, encoding_table=encoding_table, rx=assembled["rx"])
     observations = _retained_trace_observations(q25ba_dir, q25ba_manifest, active_report, recorded_replay,
                                                  layout, receipt, rx=assembled["rx"],
                                                  stack_bound=assembled["stack_bound_bytes"])
@@ -291,10 +314,13 @@ def verify_retained(root: Path, manifest_path: Path, expected_manifest_sha256: s
     recipe = read(manifest_path.parent, manifest, "recipe.json")
     observations = _retained_trace_observations(q25ba_dir, q25ba_manifest, active_report,
                                                  recorded_replay, layout, receipt)
+    comparison = None
+    if holdfast_handoff_census.requires_packet_roundtrip(revision) or "encoding_comparison" in verification:
+        comparison = _encoding_comparison(root, receipt, q25ba_dir, q25ba_manifest)
     result = _compare_retained_metadata(
         receipt, receipt_raw, verification, recipe, layout, configuration_path, configuration,
         pin_revision, revision, active_report, recorded_replay, expected_manifest_sha256,
-        observations["retired_component"])
+        observations["retired_component"], encoding_comparison=comparison)
     return {**result, **observations}
 
 
@@ -379,7 +405,7 @@ def _compare_retained_metadata(
     receipt: Mapping[str, Any], receipt_raw: bytes, verification: Mapping[str, Any],
     recipe: bytes, layout_bytes: bytes, configuration_path: Path, configuration: bytes,
     pin_revision: str, revision: str, active_report: bytes, recorded_replay: Mapping[str, Any],
-    manifest_sha256: str, projection: object,
+    manifest_sha256: str, projection: object, *, encoding_comparison: dict[str, object] | None = None,
 ) -> dict[str, object]:
     sha = package_artifacts.digest
     report = _object(json.loads(active_report, object_pairs_hook=unique_object), "active report")
@@ -444,6 +470,10 @@ def _compare_retained_metadata(
     # A new package for that same revision must include the join too.
     if manifest_sha256 != "5b62fc9045f01dd638a7dc5a67c8efb624e33e60a0fb7fbf0c2a8289217cfe62":
         expected_verification["retired_component"] = projection
+    if encoding_comparison is not None:
+        expected_verification["encoding_comparison"] = encoding_comparison
     _equal(verification, expected_verification, "retained verification")
+    if encoding_comparison is not None:
+        expected_verification["encoding_words_replayed"] = False
     return {**expected_verification, "scope": "retained-holdfast-development-package-metadata",
             "manifest_sha256": manifest_sha256, "exact_elf_cas_replayed": False}
