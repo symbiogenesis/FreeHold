@@ -60,7 +60,7 @@ def _verify(directory: Path, files: dict[str, str]) -> None:
         raise ValueError(f"MarkGuard cache differs from {MANIFEST}: {directory}")
 
 
-def _archive(root: Path, scratch: Path, revision: str) -> bytes:
+def _archive(scratch: Path, revision: str) -> bytes:
     # Git hooks may select a different checkout or object database.
     env = os.environ.copy()
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_NAMESPACE",
@@ -68,18 +68,15 @@ def _archive(root: Path, scratch: Path, revision: str) -> bytes:
         env.pop(key, None)
     env.update(GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0")
 
-    def git(*args: str, check: bool = True) -> bytes:
-        return subprocess.run(["git", "--no-replace-objects", *args], check=check, env=env,
+    def git(*args: str) -> bytes:
+        return subprocess.run(["git", "--no-replace-objects", *args], check=True, env=env,
                               capture_output=True, timeout=90).stdout
 
-    project = root.parent.parent if root.parent.name == ".worktrees" else root
-    repo = Path(os.environ.get("MARKGUARD_REPO", project.parent / "MarkGuard"))
     try:
-        if "MARKGUARD_REPO" not in os.environ and not (
-            (repo / ".git").exists()
-            and git("-C", str(repo), "cat-file", "-t", revision, check=False).strip() == b"commit"
-        ):
-            if os.environ.get("MARKGUARD_OFFLINE") == "1":
+        if configured := env.get("MARKGUARD_REPO", ""):
+            repo = Path(configured)
+        else:
+            if env.get("MARKGUARD_OFFLINE") == "1":
                 raise ValueError("missing MarkGuard cache, set MARKGUARD_REPO to a local checkout")
             repo = scratch / "git"
             git("init", "--bare", str(repo))
@@ -108,7 +105,7 @@ def prepare(root: Path) -> Path:
             package = stage / "markguard"
             package.mkdir(parents=True)
             try:
-                source = ZipFile(BytesIO(_archive(root, scratch, revision)))
+                source = ZipFile(BytesIO(_archive(scratch, revision)))
             except BadZipFile as exc:
                 raise ValueError("invalid MarkGuard Git archive") from exc
             with source as archive:
