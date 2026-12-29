@@ -920,9 +920,11 @@ manifest, lock and per-OS uv download cache. For WSL on a Windows checkout,
 bootstrap uses `-B` to avoid competing over `__pycache__` across 9p.
 [Environment paths](#where-a-file-lives-and-which-lane-touches-it)
 
-Top-level commands, including direct `check.py`, refuse missing or stale locks
-before dispatch. Children inherit the environment. Read-only gates write only
-ignored environments and caches.
+The [worktree command](#updating-gitfanout) uses the pinned Python standard
+library and Git directly. Commands using the managed environment, including
+`fanout` and direct `check.py`, refuse missing or stale locks before dispatch.
+Children inherit the environment. Read-only gates write only ignored
+environments and caches.
 
 Run these examples from the checkout root or pass the script's absolute path.
 The script locates its checkout and uses it as the WSL working directory.
@@ -1473,15 +1475,16 @@ prepares and verifies the package under `out/gitfanout/<commit>/`. Windows
 and WSL share this cache. Each run checks it offline and refuses missing,
 extra or altered modules.
 
-On first use, `worktree`, `compiler-build`, `test` and `typecheck` use committed
-objects from a sibling GitFanout checkout or fetch the pinned commit from
-GitHub if unavailable. Set `GITFANOUT_REPO` to select another local clone or
-`GITFANOUT_OFFLINE=1` to forbid fetching.
+You can run `python tools/run.py worktree list --json` before installing uv.
+Each worker prepares its own cache. On first use, `worktree`, `compiler-build`,
+`test` and `typecheck` look for the pinned commit in a GitFanout clone next to
+the primary FreeHold checkout and fall back to fetching it from GitHub.
+Set `GITFANOUT_REPO` to select another local clone or `GITFANOUT_OFFLINE=1`
+to forbid fetching.
 
 `fanout` and its preparation checks always keep GitFanout offline.
 Before integrating a pin change, make the new commit available locally.
-To prime an empty cache with network access, run `python tools/run.py worktree list`
-in the checkout that needs the pin.
+To prime an empty cache, run the listing command in the checkout that needs the pin.
 
 Make shared changes upstream. Review the selected commit, license and
 notice under the [incorporation rules](../AGENTS.md#before-incorporating-an-upstream).
@@ -1521,9 +1524,14 @@ required uncommitted inputs first or record their explicit transfer.
 
 ```console
 $ python tools/run.py worktree list --json
-$ python tools/run.py worktree create review-20260909-a review-20260909-b --base HEAD --json
-$ python tools/run.py worktree verify <absolute-worktree> --base <revision> --exact --json
+$ python tools/run.py worktree create fh-review-a fh-review-b --base HEAD --dry-run --json
+$ python tools/run.py worktree create fh-review-a fh-review-b --base <full-commit-id> --json
+$ python tools/run.py worktree verify <absolute-worktree> --base <full-commit-id> --exact --json
 ```
+
+The optional preview checks the requested paths and branches without reserving
+them. Use the full commit ID from its `base` field for creation and verification
+to keep the same starting point if `HEAD` moves. Creation repeats the checks.
 
 Use a unique lowercase lane name across all projects that share the guest build
 root. For example, use a `fh-` prefix here and `hf-` in HoldFast. Git derives lane

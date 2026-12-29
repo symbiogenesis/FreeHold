@@ -20,6 +20,8 @@ After workers commit their handoffs and stop using their lanes, start with a cle
 
 ```console
 python tools/run.py fanout complete batch-name --worktree <absolute-worker-path>
+python tools/run.py fanout status batch-name --json
+python tools/run.py worktree list --json
 ```
 
 Use `complete` for the standard one-shot pass (initialize, integrate, repair,
@@ -31,12 +33,14 @@ Stepped subcommands remain available when integrating incrementally:
 python tools/run.py fanout init batch-name --worktree <absolute-worker-path>
 python tools/run.py fanout integrate batch-name
 python tools/run.py fanout finish batch-name
-python tools/run.py fanout status batch-name
+python tools/run.py fanout status batch-name --json
 ```
 
 Repeat `--worktree` for each batch-owned lane, including temporary integration
 lanes. Use `--host-worktree` to merge a lane whose checkout and branch the host
-retains. Omit both for an integrator-only batch.
+retains. A locked checkout can participate through `--host-worktree` only.
+Omit both for an integrator-only batch. Confirm the completed journal and
+check the worktree list for any batch-owned lanes that remain.
 
 - `--remote` selects a remote's local tracking ref for `main`. It defaults to `origin`.
 - `--full-ci` recommends full Host CI and all guest lanes when acceptance requires them.

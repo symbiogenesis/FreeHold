@@ -107,7 +107,8 @@ def main(argv: list[str] | None = None) -> int:
 
     root = corpus_mod.find_root()
     guest = command.guest_only(command_args) and sys.platform == "win32"
-    if not guest and (bootstrap_status := toolenv.bootstrap(root, args)) is not None:
+    if (not guest and command_name != "worktree"
+            and (bootstrap_status := toolenv.bootstrap(root, args)) is not None):
         return bootstrap_status
 
     # Test workers and static analysis read CheriAsm directly. Prepare the
