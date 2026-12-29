@@ -39,10 +39,11 @@ class Observer:
         limits = tal_copy_cost.premises(product.config)
         visits = tuple(limits.values())
         plan = tal_copy_cost.propose(proof, visits)
-        self.bounds = tal_copy_cost.check(product.body, base, entries, proof, plan, visits,
-                                           copy_activation.STACK_BYTES)
-        self.limits = {loop.header: (name, n or product.config.capacity + 1)
-                       for loop, (name, n) in zip(plan.loops, limits.items(), strict=True)}
+        checked = tal_copy_cost.check(product.body, base, entries, proof, plan, visits,
+                                      copy_activation.STACK_BYTES)
+        self.bounds = checked.bounds
+        self.limits = {loop.header: (name, checked.header_visits[loop.header])
+                       for loop, name in zip(plan.loops, limits, strict=True)}
         self.code = digest_bytes(product.body)
         self.lo, self.hi = base, base + len(copy_activation.padded(product.body, base))
         self.ends = {b.end - 4: b for b in proof.blocks}

@@ -42,6 +42,12 @@ class Cost:
     stack_bytes: int
 
 
+@dataclass(frozen=True)
+class Checked:
+    bounds: dict[int, Cost]
+    header_visits: dict[int, int]
+
+
 def premises(config: Config) -> dict[str, int]:
     """Header visits in back-edge order. Zero requests an inferred register bound."""
     return {
@@ -183,7 +189,7 @@ def _max(a: Cost, b: Cost) -> Cost:
 
 
 def check(text: bytes, base: int, entries: Mapping[str, int], proof: Certificate, plan: Plan,
-          visits: tuple[int, ...], stack_limit: int) -> dict[int, Cost]:
+          visits: tuple[int, ...], stack_limit: int) -> Checked:
     """Check conditional costs for every public entry and private prologue."""
     code = verify(text, base, entries, proof)
     blocks = {b.start: b for b in proof.blocks if b.kind != "guard"}
@@ -202,6 +208,7 @@ def check(text: bytes, base: int, entries: Mapping[str, int], proof: Certificate
 
     costs: dict[int, Cost] = {}
     exits: dict[int, Cost] = {}
+    limits: dict[int, int] = {}
     for pc in plan.order:
         block = blocks[pc]
         scope = scopes[pc]
@@ -235,10 +242,11 @@ def check(text: bytes, base: int, entries: Mapping[str, int], proof: Certificate
             inferred = _counted(headers[pc], code, blocks, predecessors[pc], roots)
             if (inferred is None) != bool(headers[pc].visits):
                 raise ValueError(f"{pc:#x}: required structural bound or unexpected premise")
-            count = _bounded(pc, count * (inferred or headers[pc].visits))
+            limits[pc] = inferred or headers[pc].visits
+            count = _bounded(pc, count * limits[pc])
             count = _bounded(pc, count + exits[pc].instructions)
             peak = max(peak, exits[pc].stack_bytes)
         if peak > stack_limit:
             raise ValueError(f"{pc:#x}: frame chain exceeds stack grant")
         costs[pc] = Cost(count, peak)
-    return {pc: costs[pc] for pc in sorted(roots)}
+    return Checked({pc: costs[pc] for pc in sorted(roots)}, limits)

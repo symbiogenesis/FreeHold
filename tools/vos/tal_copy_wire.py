@@ -219,7 +219,8 @@ def decode(home: Installation, data: bytes) -> tuple[cert.Certificate, cost.Plan
 def check(home: Installation, data: bytes) -> dict[str, Any]:
     proof, plan = decode(home, data)
     visits = tuple(n for _, n in home.obligations)
-    costs = cost.check(home.text, home.base, dict(home.entries), proof, plan, visits, home.stack_limit)
+    checked = cost.check(home.text, home.base, dict(home.entries), proof, plan, visits, home.stack_limit)
+    costs = checked.bounds
     return {
         "schema_version": 1, "scope": "installed development copy block and conditional cost certificate",
         "production_admission": False, "tal_metatheory_proved": False, "qualified_wcet": False,
@@ -229,6 +230,7 @@ def check(home: Installation, data: bytes) -> dict[str, Any]:
         "routines_and_entries": len(costs), "stack_grant_bytes": home.stack_limit,
         "entry_bounds": {name: asdict(costs[pc]) for name, pc in home.entries},
         "loops": [{"routine": name, "header": loop.header, "latch": loop.latch,
+                   "header_visit_limit": checked.header_visits[loop.header],
                    "conditional_header_visits": n or None,
                    "evidence": "R-05-107 pending" if n else "decoded register count"}
                   for (name, n), loop in zip(home.obligations, plan.loops, strict=True)],

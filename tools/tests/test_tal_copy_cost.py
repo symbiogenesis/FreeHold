@@ -22,7 +22,7 @@ def _nested() -> None:
     visits = (3, 5)
     plan = cost.propose(proof, visits)
     run = partial(cost.check, text, _BASE, _EXPORTS, proof, visits=visits, stack_limit=32)
-    ensure(run(plan)[_BASE] == cost.Cost(4 + (1 + 2 * 3 + 1) * 5 + 3, 32), "wrong nested cost weights")
+    ensure(run(plan).bounds[_BASE] == cost.Cost(4 + (1 + 2 * 3 + 1) * 5 + 3, 32), "wrong nested cost weights")
     first, second = plan.loops
     for loops, reason in (
         ((first,), "count"),
@@ -52,8 +52,8 @@ def _edges() -> None:
     # A larger stack on one arm and a longer path on the other must both survive.
     alternative = _assemble("beq x10, x0, short\n" + "addi x10, x10, 1\n" * 10 + "ret\nshort:\n" + _frame("fence rw, rw"))
     choice = producer.produce(alternative, _BASE, _EXPORTS)
-    bounds = cost.check(alternative, _BASE, _EXPORTS, choice, cost.propose(choice, ()), (), 32)
-    ensure(bounds[_BASE] == cost.Cost(12, 32), "the two maxima can come from different branches")
+    checked = cost.check(alternative, _BASE, _EXPORTS, choice, cost.propose(choice, ()), (), 32)
+    ensure(checked.bounds[_BASE] == cost.Cost(12, 32), "the two maxima can come from different branches")
 
 
 def _counted() -> None:
@@ -64,7 +64,9 @@ def _counted() -> None:
         text = _assemble(source)
         proof = producer.produce(text, _BASE, _EXPORTS)
         plan = cost.propose(proof, (bound,))
-        return cost.check(text, _BASE, _EXPORTS, proof, plan, (bound,), 0)[_BASE]
+        checked = cost.check(text, _BASE, _EXPORTS, proof, plan, (bound,), 0)
+        ensure(checked.header_visits == {_BASE + 4: 8}, "wrong decoded header visit limit")
+        return checked.bounds[_BASE]
 
     ensure(check(template, 0) == cost.Cost(1 + 8 * 7 + 1, 0), "missing exit test")
     _refused(partial(check, template, 8), "unexpected premise")
@@ -83,7 +85,7 @@ def _installed() -> None:
         plan = cost.propose(proof, visits)
         with (patch.object(encoding_sites, "inspect_text", side_effect=AssertionError),
               patch.object(dialect, "TABLE", {}), patch.object(cost, "propose", side_effect=AssertionError)):
-            checked = cost.check(text, base, entries, proof, plan, visits, copy_activation.STACK_BYTES)
+            checked = cost.check(text, base, entries, proof, plan, visits, copy_activation.STACK_BYTES).bounds
         separate = copy_returns._analyze(encoding_sites.inspect_text(text, base, {}), entries, copy_activation.STACK_BYTES)
         ensure({key: checked[pc].stack_bytes for key, pc in entries.items()} == separate.bounds,
                "cost stack differs from direct return analysis")
