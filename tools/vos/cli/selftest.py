@@ -1169,23 +1169,21 @@ CASES: list[Case] = [
     ("K-52", "an authored Lustre node whose license mark has gone",
      _literal("components/supervisor/route/start_restart.lus", "-- SPDX-License-Identifier: Apache-2.0\n", "")),
 
-    ("K-53", "a tracked file whose kind the tool no longer rules on",
-     _literal("tools/vos/checks/marks.py",
-              '    ".json": "JSON admits no comment, so a mark would make the file '
-              'unparseable",\n', "")),
-    ("K-53", "a generated lockfile whose metadata ruling has gone",
-     _literal("tools/vos/checks/marks.py",
-              '    ".lock": "resolver-generated dependency metadata rather than authored '
-              'content",\n', "")),
-    ("K-53", "an authored template language whose explicit ruling has gone",
-     _literal("tools/vos/checks/marks.py", '    ".ml.in": ("(* ", " *)"),\n', "")),
-    ("K-53", "the Yosys script type has lost its marking rule",
-     _literal("tools/vos/checks/marks.py", '    ".ys": ("# ", ""),\n', "")),
-    ("K-53", "the authored native OCaml language whose ruling has gone",
-     _literal("tools/vos/checks/marks.py", '    ".ml": ("(* ", " *)"),\n', "")),
-    ("K-53", "an upstream patch whose byte-preserving ruling has gone",
-     _literal("tools/vos/checks/marks.py",
-              '    ".patch": "a unified diff must preserve upstream context and hunk bytes",\n', "")),
+    ("K-52", "a valid opening mark is followed by a conflicting declaration",
+     _literal("tools/vos/checks/marks.py", "# SPDX-License-Identifier: Apache-2.0\n",
+              "# SPDX-License-Identifier: Apache-2.0\n# SPDX-License-Identifier: MIT\n")),
+    ("K-52", "the declared license differs from the opening marks",
+     _literal("COPYRIGHT.md", "# SPDX-License-Identifier: Apache-2.0\n", "# SPDX-License-Identifier: MIT\n")),
+    ("K-52", "the opening window is widened", _literal("licensing.toml", "depth = 5", "depth = 6")),
+
+    *(("K-53", f"the {kind} ruling has gone",
+       _first_match("licensing.toml", rf'^"{re.escape(kind)}" = .+$', lambda _: ""))
+      for kind in (".json", ".lock", ".ml.in", ".ys", ".ml", ".patch", ".json.archive.gz")),
+    ("K-53", "an exemption no tracked file uses",
+     _literal("licensing.toml", "[exempt]", '[exempt]\n".unused" = "obsolete exemption"')),
+    ("K-53", "a pinned MarkGuard source changed",
+     _literal("tools/markguard/__init__.py", "# SPDX-License-Identifier: Apache-2.0\n",
+              "# SPDX-License-Identifier: Apache-2.0\n# unexpected edit\n")),
 
     ("K-54", "the tag granule moved out from under every figure derived from it",
      _renumber(REGISTER, r"one validity tag per \*\*(\d+)-bit\*\* granule", 1, "128")),
