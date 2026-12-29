@@ -2,21 +2,69 @@
 """Project [elastic pool](elastic_pool.py#Pool) histories onto HoldFast's bounded pool.
 
 Reader identities and retained copies belong to this client. FreeHold clears
-its register holder only after both readers close. HoldFast sees a single
+its register holder only after the last reader closes. HoldFast sees a single
 reclaim for the completed barrier and sweep. Its metadata budget describes
 the model, leaving target layout, authority and stack measurements open.
 """
 
 from collections.abc import Callable
 from copy import deepcopy
+from dataclasses import dataclass, field
 from typing import Any
 
-from vos import elastic_pool, revocation
+from vos import elastic_pool, holdfast_handoff_census, revocation
 
 type Record = dict[str, Any]
 
 
-def _trials() -> list[tuple[Record, Record]]:
+@dataclass(frozen=True, eq=False)
+class _Loan:
+    """A distinct local receipt even for two borrows by the same holder."""
+
+    holder: str
+    grant: elastic_pool.Grant
+
+
+@dataclass
+class _Readers:
+    pool: elastic_pool.Pool
+    active: set[_Loan] = field(default_factory=set)
+
+    def borrow(self, grant: elastic_pool.Grant, holder: str) -> _Loan:
+        self.pool.live(grant)
+        loan = _Loan(holder, grant)
+        self.active.add(loan)
+        return loan
+
+    def close(self, holder: str, loan: _Loan) -> None:
+        if loan not in self.active or loan.holder != holder:
+            raise elastic_pool.PoolError("no matching reader")
+        self.pool.check_parent()
+        slot = self.pool.slots[loan.grant.slot]
+        if slot.grant != loan.grant or slot.phase not in ("live", "pending"):
+            raise elastic_pool.PoolError("retired reader")
+        self.active.remove(loan)
+
+    def count(self, grant: elastic_pool.Grant) -> int:
+        return sum(loan.grant == grant for loan in self.active)
+
+    def write(self, grant: elastic_pool.Grant, byte: int) -> None:
+        if self.count(grant):
+            raise elastic_pool.PoolError("live reader")
+        self.pool.write(grant, 0, byte)
+
+    def drain(self, grant: elastic_pool.Grant) -> None:
+        if self.count(grant):
+            raise elastic_pool.PoolError("live reader")
+        if self.pool.slots[grant.slot].grant != grant:
+            raise elastic_pool.PoolError("stale or foreign grant")
+        self.pool.clear_registers(grant.slot)
+        self.pool.barrier()
+        self.pool.sweep_begin()
+        self.pool.sweep_end()
+
+
+def _trials(revision: str) -> list[tuple[Record, Record]]:
     pool = elastic_pool.Pool(elastic_pool.Plan(
         0, 0, 64, 32, (elastic_pool.SizeClass(16, 16),), ((64, 0), (80, 0)), 32,
     ))
@@ -26,7 +74,8 @@ def _trials() -> list[tuple[Record, Record]]:
     initial = [7, 8, 9]
     budget = pool.plan.span + metadata + len(initial)
     lengths: dict[int, int] = {}
-    readers: dict[str, elastic_pool.Grant] = {}
+    readers = _Readers(pool)
+    extended = holdfast_handoff_census.requires_packet_sentry(revision)
     owned: list[int] = []
     peak: dict[str, int] = {}
     steps: list[Record] = []
@@ -77,19 +126,20 @@ def _trials() -> list[tuple[Record, Record]]:
 
     def refuse(call: Callable[[], object], reason: str) -> None:
         before = deepcopy(pool, {id(pool.issuer): pool.issuer})
+        loans = readers.active.copy()
         try:
             call()
         except (elastic_pool.PoolError, revocation.RevocationError) as error:
-            if str(error) == reason and pool == before:
+            if str(error) == reason and pool == before and loans == readers.active:
                 return
         raise ValueError(f"expected unchanged elastic pool on {reason}")
 
     old = allocate(1, initial)
     handle = [0, old.slot, 0]
-    for reader in ("alice", "bob"):
-        pool.live(old)
-        readers[reader] = old
-        step("borrow_reader", label=reader, handle=handle)
+    alice = readers.borrow(old, "alice")
+    step("borrow_reader", label=alice.holder, handle=handle)
+    bob = readers.borrow(old, "bob")
+    step("borrow_reader", label=bob.holder, handle=handle)
     owned = [pool.memory[old.base + i] for i in range(len(initial))]
     step("copy_to_owned", handle=handle)
     pool.release(old)
@@ -98,19 +148,29 @@ def _trials() -> list[tuple[Record, Record]]:
     refuse(lambda: pool.allocate(3, 0, 0), "chunk class exhausted")
     record("ElasticQuarantineFull", "ErrCapacityExhausted", "pool capacity exhausted", kind="alloc", data=[12])
 
-    for reader in ("bob", "alice"):
-        if readers.pop(reader) != old:
-            raise ValueError("reader grant changed during retirement")
-        step("end_reader", label=reader + "_close", handle=handle)
-        if readers:
-            refuse(pool.barrier, "authority:register")
-            record("ElasticReaderBlocks", "ErrNotQuiescent",
-                   f"quiescence gate blocked reclaim of slot {old.slot} (readers={len(readers)}, has_ref=False)",
-                   kind="reclaim", slot_idx=old.slot)
-    pool.clear_registers(old.slot)
-    pool.barrier()
-    pool.sweep_begin()
-    pool.sweep_end()
+    if extended:
+        refuse(lambda: readers.borrow(old, "late"), "stale or foreign grant")
+        record("ElasticRetiredBorrow", "ErrInvalidSlot", f"slot {old.slot} is not live (quarantined)",
+               kind="borrow_reader", handle=handle)
+    readers.close("bob", bob)
+    step("end_reader", label="bob_close", handle=handle)
+    # A count-only close here would consume Alice's loan. These attempts
+    # stop in the host client and never become HoldFast operations.
+    refuse(lambda: readers.close("bob", bob), "no matching reader")
+    refuse(lambda: readers.close("bob", alice), "no matching reader")
+    refuse(lambda: readers.close("alice", _Loan("alice", old)), "no matching reader")
+    refuse(lambda: readers.drain(old), "live reader")
+    refuse(pool.barrier, "authority:register")
+    record("ElasticReaderBlocks", "ErrNotQuiescent",
+           f"quiescence gate blocked reclaim of slot {old.slot} (readers={readers.count(old)}, has_ref=False)",
+           kind="reclaim", slot_idx=old.slot)
+    readers.close("alice", alice)
+    step("end_reader", label="alice_close", handle=handle)
+    if extended:
+        refuse(lambda: readers.close("alice", alice), "no matching reader")
+        record("ElasticDoubleClose", "ErrNoActiveReader", f"slot {old.slot} has zero active readers",
+               kind="end_reader", handle=handle)
+    readers.drain(old)
     step("reclaim", slot_idx=old.slot)
     record("ElasticDrained")
     new = allocate(3, [12])
@@ -122,12 +182,34 @@ def _trials() -> list[tuple[Record, Record]]:
     refuse(lambda: pool.release(old), "stale or foreign grant")
     record("ElasticStaleRelease", "ErrStaleGeneration", "stale generation handle gen=0, slot gen=1",
            kind="release", handle=handle)
+    if extended:
+        current = [0, new.slot, 1]
+        again = readers.borrow(new, "alice")
+        step("borrow_reader", label="alice_again", handle=current)
+        refuse(lambda: readers.close("alice", alice), "no matching reader")
+        record("ElasticStaleClose", "ErrStaleGeneration", "stale generation handle gen=0, slot gen=1",
+               kind="end_reader", handle=handle)
+        refuse(lambda: readers.write(new, 13), "live reader")
+        record("ElasticReaderBlocksWrite", "ErrNotQuiescent", f"slot {new.slot} still has readers or references",
+               kind="write", handle=current, data=[13])
+        readers.close("alice", again)
+        step("end_reader", label="alice_again_close", handle=current)
+        readers.write(new, 13)
+        step("write", handle=current, data=[13])
+        pool.release(new)
+        step("release", handle=current)
+        refuse(lambda: readers.drain(old), "stale or foreign grant")
+        readers.drain(new)
+        step("reclaim", slot_idx=new.slot)
+        if readers.active or owned != initial or pool.memory[new.base] != 13:
+            raise ValueError("retained copy, reused backing or reader balance differs")
+        record("ElasticSecondDrain")
     return trials
 
 
-def specs() -> list[Record]:
+def specs(*, revision: str) -> list[Record]:
     """Generate the exact ordered check-pool inputs from the host reference."""
-    return [deepcopy(spec) for spec, _ in _trials()]
+    return [deepcopy(spec) for spec, _ in _trials(revision)]
 
 
 def _same(actual: object, expected: object) -> bool:
@@ -140,9 +222,9 @@ def _same(actual: object, expected: object) -> bool:
     return actual == expected
 
 
-def verify(reports: list[Record]) -> Record:
+def verify(reports: list[Record], *, revision: str) -> Record:
     """Check the CLI's complete reports, including the state before each refusal."""
-    expected = [report for _, report in _trials()]
+    expected = [report for _, report in _trials(revision)]
     if type(reports) is not list or len(reports) != len(expected):
         raise ValueError("bounded pool report inventory differs")
     for actual, report in zip(reports, expected, strict=True):

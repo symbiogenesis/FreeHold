@@ -118,6 +118,8 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
             scorecard["ready_locally"].append("q25ba_protected_histories_match_fixed_package")
         if "service_projection_sha256" in native:
             scorecard["ready_locally"].append("q25dd_service_control_flow_proof")
+        if "packet_annotated_sha256" in native and "service_annotated_sha256" in native:
+            scorecard["ready_locally"].append("q25dd_guarded_entry_and_erasure")
         if "packet_projection_sha256" in native:
             scorecard["ready_locally"].extend(("q25dd_packet_execution_proof", "q25dd_payload_round_trip_proof"))
         if "client_histories" in native_execution:

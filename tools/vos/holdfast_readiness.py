@@ -1553,6 +1553,11 @@ def _packet_qualification(
     receipt_sha = _require_sha256(replay.get("receipt_sha256"), "handoff.packet_replay.receipt_sha256")
     receipt = _load_json_object(receipt_path, gzipped=gzipped, sha256=receipt_sha)
     _require_revision(receipt.get("producer_revision"), "packet qualification producer_revision", handoff["git_revision"])
+    if holdfast_handoff_census.requires_packet_sentry(handoff["git_revision"]):
+        try:
+            holdfast_q25ba.validate_packet_inputs(handoff, receipt)
+        except ValueError as error:
+            raise ReadinessError(f"packet qualification inputs differ: {error}") from error
     return receipt
 
 
@@ -1970,12 +1975,13 @@ def verify_development_clients(root: Path, revision: str, receipt: bytes, raw: b
     record = _json_object(Path("development-clients.json"), raw, None)
     if (record.keys() != {"revision", "stage_transcripts_sha256", "pool_specs", "pool_reports"}
             or record["revision"] != revision
-            or _canonical_json({"specs": record["pool_specs"]}) != _canonical_json({"specs": holdfast_pool.specs()})):
+            or _canonical_json({"specs": record["pool_specs"]}) != _canonical_json(
+                {"specs": holdfast_pool.specs(revision=revision)})):
         raise ReadinessError("HoldFast development client inputs differ")
     try:
         return {
             "staging": holdfast_stage.verify(root, receipt, record["stage_transcripts_sha256"], revision=revision),
-            "pools": holdfast_pool.verify(record["pool_reports"]),
+            "pools": holdfast_pool.verify(record["pool_reports"], revision=revision),
         }
     except ValueError as error:
         raise ReadinessError(f"HoldFast development client replay differs: {error}") from error
@@ -2887,6 +2893,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if (holdfast_handoff_census.requires_packet_execution(revision)
             and not holdfast_handoff_census.requires_packet_execution(q25ba_rev)):
         raise ReadinessError("q25ba: the active pin requires the linked packet execution and native parser")
+    if (holdfast_handoff_census.requires_packet_sentry(revision)
+            and not holdfast_handoff_census.requires_packet_sentry(q25ba_rev)):
+        raise ReadinessError("q25ba: the active pin requires the sentry, guarded entry and reader close histories")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -3220,8 +3229,12 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             ready_locally.append("q25ba_protected_all_exit_histories")
             if holdfast_handoff_census.requires_packet_execution(q25ba_rev):
                 ready_locally.extend(("q25ba_linked_packet_execution", "q25ba_native_parser_runtime"))
+            if holdfast_handoff_census.requires_packet_sentry(q25ba_rev):
+                ready_locally.extend(("q25ba_sentry_guard_replay", "q25ba_packet_input_closure"))
         if "development_clients" in readiness_audits:
             ready_locally.extend(("indexed_staging_host_accesses", "q25bx_elastic_pool_histories"))
+            if holdfast_handoff_census.requires_packet_sentry(q25ba_rev):
+                ready_locally.append("q25bx_reader_close_authority")
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 

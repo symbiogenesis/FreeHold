@@ -39,6 +39,11 @@ Q35_SOURCE_PRODUCERS: Final[tuple[str, ...]] = (
     "tools/toolchain/parser_checked.py",
 )
 _SHARED_FRONTEND: Final = (
+    "tools/cheriasm/",
+    "tools/cheriasm-pin.json",
+    "tools/generated/dialect-table.json",
+    "tools/toolchain/asm.py",
+    "tools/toolchain/dialect.py",
     "tools/toolchain/c11_oracle.py",
     "tools/toolchain/cli/holdfast_parser.py",
     "tools/toolchain/elaborate",
@@ -211,7 +216,7 @@ def inspect_holdfast(
     q35_producers = sorted(set(changed_files) & (q35_source_producers(current) | q35_source_producers(resolved)))
     q25ba_touched = sorted(
         path for path in changed_files
-        if path in holdfast_handoff_census.PACKET_EXECUTION_SOURCES or path.startswith(Q25BA_IMPACT_PREFIXES)
+        if path in holdfast_handoff_census.SENTRY_SOURCES or path.startswith(Q25BA_IMPACT_PREFIXES)
     )
     q25bb_touched = sorted(
         path for path in changed_files if path.startswith(Q25BB_IMPACT_PREFIXES)
@@ -586,6 +591,12 @@ def _render_pin_region(
                 f"The [linked execution reader](tools/vos/holdfast_packet_execution.py#Linked) checks "
                 f"{history['indirect_accesses']:,} indirect accesses. The observed peak including the caller is "
                 f"{history['observed_peak_frame_bytes']} bytes against a {history['frame_bound_bytes']}-byte bound. "
+            )
+        if history and (guard := history.get("guard_replay")):
+            histories += (
+                f"FreeHold also replays the guard on {guard['calls']} recorded calls and "
+                f"{guard['refusals']} synthetic refusals. The longest path takes {guard['peak_steps']} steps "
+                f"against a bound of {guard['step_bound']}. "
             )
         return (
             f"The `{short}` handoff reconstructs the protected component from the checked lowering, "

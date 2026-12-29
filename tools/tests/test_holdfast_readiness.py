@@ -219,6 +219,15 @@ def _live_pin_readiness_passes() -> None:
                    "missing linked execution or native parser check")
             ensure(history["peak_stack_bytes"] < history["observed_peak_frame_bytes"] <= history["frame_bound_bytes"],
                    "linked frame must cover caller and validator")
+        if holdfast_handoff_census.requires_packet_sentry(pin["revision"]):
+            ensure({"q25ba_sentry_guard_replay", "q25ba_packet_input_closure", "q25bx_reader_close_authority"}
+                   <= set(scorecard["ready_locally"]), "missing sentry, assembler or reader checks")
+            guard = history["guard_replay"]
+            ensure(guard["calls"] == history["cases"] and guard["refusals"] > 0
+                   and 0 < guard["peak_steps"] <= guard["step_bound"], "guard replay coverage")
+            pools = audits["development_clients"]["pools"]["histories"]
+            ensure(pools["ElasticStaleClose"]["refusal"] == "ErrStaleGeneration"
+                   and pools["ElasticSecondDrain"]["refusal"] is None, "reader lifetime checks")
     copy_replay = scorecard["copy_service_target_replay"]
     comparison_path = ROOT / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25bb"]["path"]).parent / "comparison.json"
     comparison = json.loads(read_record(comparison_path))
@@ -738,6 +747,12 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         success_required = holdfast_handoff_census.requires_packet_success
         instance_required = holdfast_handoff_census.requires_packet_instance
         execution_required = holdfast_handoff_census.requires_packet_execution
+        sentry_required = holdfast_handoff_census.requires_packet_sentry
+        if orig_rev == holdfast_handoff_census.PACKET_EXECUTION_REVISION:
+            _expect_readiness_error(
+                "active pin requires the sentry",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale guarded entry",
+            )
         if orig_rev == holdfast_handoff_census.PACKET_INSTANCE_REVISION:
             _expect_readiness_error(
                 "active pin requires the linked packet execution",
@@ -794,6 +809,8 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                 lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet Clight replay",
             )
         with (
+            patch.object(holdfast_handoff_census, "requires_packet_sentry",
+                         lambda rev: sentry_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_execution",
                          lambda rev: execution_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_instance",

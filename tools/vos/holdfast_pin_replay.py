@@ -358,6 +358,9 @@ _Q25BA_NON_INPUT_DOCS: Final[frozenset[str]] = frozenset({
 })
 _Q25BA_FROZEN_GIT_PATHS: Final[tuple[str, ...]] = (
     "examples",
+    "tools/cheriasm",
+    "tools/cheriasm-pin.json",
+    "tools/generated/dialect-table.json",
     "tools/toolchain",
     "tools/rocq",
     "tools/parser",
@@ -375,6 +378,9 @@ _Q25BA_FROZEN_GIT_PATHS: Final[tuple[str, ...]] = (
 )
 _Q25BB_FROZEN_GIT_PATHS: Final[tuple[str, ...]] = (
     "examples/copy_service.hf",
+    "tools/cheriasm",
+    "tools/cheriasm-pin.json",
+    "tools/generated/dialect-table.json",
     "examples/copy_service.cases.toml",
     "tools/rocq/copy_service_laws.v",
     "tools/tests/test_holdfast_copy_service_trial.py",
@@ -1687,6 +1693,11 @@ def _q25ba_reuse_check(
     if (holdfast_handoff_census.requires_packet_success(target_revision)
             and not holdfast_handoff_census.requires_packet_success(baseline_rev)):
         return None
+    for requires in (holdfast_handoff_census.requires_packet_instance,
+                     holdfast_handoff_census.requires_packet_execution,
+                     holdfast_handoff_census.requires_packet_sentry):
+        if requires(target_revision) and not requires(baseline_rev):
+            return None
     if not _git_is_ancestor(source, baseline_rev, target_revision):
         return None
     changed = _git_changed_files(source, baseline_rev, target_revision)
@@ -1828,7 +1839,7 @@ def _development_clients(
             _require(path.read_bytes() == original, "pool specification changed during replay")
             return holdfast_readiness._json_object(path, result, None)
 
-        specs = holdfast_pool.specs()
+        specs = holdfast_pool.specs(revision=revision)
         with ThreadPoolExecutor(max_workers=2) as pool:
             reports = list(pool.map(replay, specs))
         return receipt, _write_json(work / "clients.json", {
