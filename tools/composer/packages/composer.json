@@ -188,7 +188,7 @@
     },
     {
       "path": "tools/vos/commands.py",
-      "sha256": "ad93bcfd6aab2d95a8269c0ab93249589db9e343fd569f3b8127fabbdacbf857"
+      "sha256": "407efa4bedc789a915c46b606b9890ee44a169d7c10401fd841f029fad8954c4"
     },
     {
       "path": "tools/vos/compiler_component.py",
