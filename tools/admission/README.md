@@ -296,3 +296,31 @@ discipline and [conditional costs](#copy-loop-and-frame-costs) on the
 canonical development words. The [stack argument analysis](#copy-stack-arguments)
 remains a separate part of reconstruction. Production admission still
 needs the slot decoder, full profile, proof checking and metatheory.
+
+## Payload flow on installed calls
+
+Both certificate commands also run the [payload trial](../../docs/implementation/contracts/production-admission.md#payload-flow-through-installed-copy-calls).
+The reader binds its implementation under the second trial profile.
+Regenerate certificates from the first profile. The wire grammar is unchanged.
+
+The [interpreter](../vos/tal_copy_flow.py#Machine) starts from the
+[checked client and switcher](../vos/roster_copy.py#inspect) arguments and
+grants. It decodes the service bytes independently, including the entry
+jump. It evaluates public scalars at RV64 width and keeps each payload
+byte symbolic. A byte can pass through a byte mask, staging store and
+reload. Using it as an address, condition, arithmetic input or public
+result fails. Each call has its own stack and return links. Reads require
+an initialized cell of matching width and kind. Writes invalidate any
+overlapping cell. The adapter checks the grant, alignment, access direction
+and ring field on every external effect.
+
+`payload_flow` gives the path digest, instruction count, stack peak,
+capability traffic and external access counts for each call. For the
+recorded public arguments the delivered byte must be the original symbol.
+The interpreter substitutes the recorded value only when comparing with
+captured effects. The [standalone controls](../tests/test_tal_copy_flow.py)
+compare both translated instruction paths and external traffic with Sail.
+They also run separate generated inputs across wrap, full and duplicate
+submissions and the declared payload limits. Larger payloads use synthetic
+grants. Those cases have no target verdict. Neither this serial replay nor
+the static cost bound establishes all-path safety or constant time.
