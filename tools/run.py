@@ -107,7 +107,12 @@ def main(argv: list[str] | None = None) -> int:
 
     root = corpus_mod.find_root()
     guest = command.guest_only(command_args) and sys.platform == "win32"
-    if (not guest and command_name != "worktree"
+    # Keep recovery available when uv cannot start. Check the lock before merging
+    # in complete and before running repair and validation in finish.
+    standalone = command_name == "worktree" or (
+        command_name == "fanout"
+        and (not command_args or command_args[0] in {"init", "integrate", "status", "--help", "-h"}))
+    if (not guest and not standalone
             and (bootstrap_status := toolenv.bootstrap(root, args)) is not None):
         return bootstrap_status
 

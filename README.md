@@ -290,7 +290,7 @@ Residual risks include memory leaks, incorrect app intent, specification errors,
 
 ### GitFanout
 
-Use `python tools/run.py worktree` to provision checkouts and
+Use Git 2.53 or newer. Run `python tools/run.py worktree` to provision checkouts and
 `python tools/run.py fanout` to integrate them. Use `python3` on Linux and
 in WSL. See [pin and offline setup](tools/README.md#updating-gitfanout)
 and [batch validation and recovery](tools/fanout.md).

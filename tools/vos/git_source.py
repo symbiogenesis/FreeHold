@@ -5,7 +5,9 @@ import json
 import ntpath
 import os
 import re
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from vos.jsonutil import unique_object
@@ -34,13 +36,16 @@ def read_pin(path: Path, url: str, required: set[str]) -> tuple[str, dict[str, s
 
 
 def git(*args: str) -> bytes:
+    executable = shutil.which("git.exe" if sys.platform == "win32" else "git")
+    if executable is None or not Path(executable).is_absolute():
+        raise ValueError("Git executable must be available on an absolute PATH entry")
     # Git hooks may select a different checkout or object database.
     env = os.environ.copy()
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_NAMESPACE",
                 "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"):
         env.pop(key, None)
     env.update(GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0")
-    return subprocess.run(["git", "--no-replace-objects", *args], check=True, env=env,
+    return subprocess.run([executable, "--no-replace-objects", *args], check=True, env=env,
                           stdin=subprocess.DEVNULL, capture_output=True, timeout=120).stdout
 
 
@@ -60,6 +65,5 @@ def repository(url: str, revision: str, scratch: Path, *, sibling: Path | None =
     if offline or os.environ.get(f"{prefix}_OFFLINE") == "1":
         raise ValueError(f"set {prefix}_REPO to a local checkout containing {revision}")
     repo = scratch / "git"
-    git("init", "--bare", str(repo))
-    git("-C", str(repo), "fetch", "--depth=1", "--no-tags", url, revision)
+    git("clone", "--bare", "--depth=1", "--no-tags", f"--revision={revision}", "--", url, str(repo))
     return repo
