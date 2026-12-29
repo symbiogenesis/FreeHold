@@ -13,7 +13,7 @@ from unittest.mock import patch
 from ci import sail_emitter_qualification as emitter
 from tests.harness import Case, ensure
 from tests.retained import copy_records
-from vos import holdfast_pin, holdfast_q35, q35d, receipts
+from vos import holdfast_handoff_census, holdfast_pin, holdfast_q35, q35d, receipts
 from vos.corpus import find_root
 from vos.retained_evidence import read_record
 
@@ -401,6 +401,10 @@ def reader_sources() -> None:
             _report_variant(root, pin, manifest,
                             lambda r: r.update(current_reader_sources_sha256=live),
                             "cofix handoff or its driver")
+        if pin["revision"] == holdfast_handoff_census.SENTRY_REVISION:
+            _report_variant(root, pin, manifest,
+                            lambda r: r.update(driver_sha256=holdfast_q35._EXECUTION_DRIVER),
+                            "sentry handoff or its driver")
         if pin["revision"] == holdfast_q35._BF16_HANDOFF_REVISION:
             _report_variant(root, pin, manifest,
                             lambda r: r.update(driver_sha256=receipts.digest(root / r["driver_path"])),

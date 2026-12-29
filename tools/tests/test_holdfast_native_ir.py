@@ -709,10 +709,16 @@ def _stage_qualifications(revision: str, *, optimizer: bool) -> None:
 
 def _optimizer_proofs() -> None:
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
-    native = evidence / "holdfast-native-ir-64253b0-20261229"
+    route = holdfast_pin.route_replays(ROOT, holdfast_pin.load_pin(ROOT))
+    if route is None:
+        raise AssertionError("missing native route")
+    native = (evidence / route["native_ir"]["path"]).parent
     observed = json.loads(read_record(native / "native-observations.json"))
+    if not holdfast_handoff_census.requires_packet_roundtrip(route["revision"]):
+        ensure("optimizer" not in observed, "earlier native route claims optimizer coverage")
+        return
     sources = json.loads(read_record(native / "input-bindings.json"))["sources_sha256"]
-    execution = json.loads(read_record(evidence / "holdfast-native-execution-64253b0-20261229/verification.json"))
+    execution = json.loads(read_record((evidence / route["native_execution"]["path"]).with_name("verification.json")))
     frames = observed["call_frames"]["copy_service"]
 
     def verify(value: dict[str, Any]) -> dict[str, Any]:

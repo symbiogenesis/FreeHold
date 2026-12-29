@@ -1155,6 +1155,9 @@ def _route_selection_and_joined_readiness() -> None:
             proof = joined["native_ir"]
             executed = joined["native_execution"]
             if holdfast_handoff_census.requires_packet_sentry(pin["revision"]):
+                if holdfast_handoff_census.requires_packet_roundtrip(pin["revision"]):
+                    ensure({"q25dd_optimizer_translation", "q25ba_packet_encoding_comparison"}
+                           <= set(scorecard["ready_locally"]), "missing optimizer or instruction table comparison")
                 ensure("q25dd_guarded_entry_and_erasure" in scorecard["ready_locally"],
                        "missing guarded native replay")
                 for client in ("packet", "service"):
@@ -1280,7 +1283,8 @@ def _packet_package_binds_active_q25ba_report() -> None:
             report_path.write_bytes(report_raw)
             directory = root / "out/composed"
             directory.mkdir(parents=True)
-            composed = [*args, "--compose-dir", "out/composed"]
+            table = root / "producer-table.json"
+            composed = [*args, "--compose-dir", "out/composed", "--encoding-table", str(table)]
             with (
                 patch.object(holdfast_pin_cli.composition_packet, "compose_and_verify_fixed_package",
                              side_effect=[{"rx_bytes": 4}, {"rx_bytes": 8}]),
@@ -1293,6 +1297,7 @@ def _packet_package_binds_active_q25ba_report() -> None:
                 ensure(json.loads(package.read_bytes())["q25ba_pin_revision"] == active, "wrong staged revision")
                 ensure(verify.call_args.args[0] == root and verify.call_args.args[2] == protected,
                        "independent check used different source or protected directory")
+                ensure(verify.call_args.kwargs["encoding_table"] == table, "lost the producer's encoding table")
                 previous = package.read_bytes()
                 verify.side_effect = ValueError("unmatched retired instruction")
                 ensure(holdfast_pin_cli.main(composed) == 1, "failed independent packet verification was ignored")

@@ -120,6 +120,10 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
             scorecard["ready_locally"].append("q25dd_service_control_flow_proof")
         if "packet_annotated_sha256" in native and "service_annotated_sha256" in native:
             scorecard["ready_locally"].append("q25dd_guarded_entry_and_erasure")
+        if "optimizer" in native:
+            scorecard["ready_locally"].append("q25dd_optimizer_translation")
+        if "encoding_comparison" in scorecard["development_route"]["packet_package"]:
+            scorecard["ready_locally"].append("q25ba_packet_encoding_comparison")
         if "packet_projection_sha256" in native:
             scorecard["ready_locally"].extend(("q25dd_packet_execution_proof", "q25dd_payload_round_trip_proof"))
         if "client_histories" in native_execution:
@@ -189,6 +193,8 @@ def _active_q25ba_report(root: Path) -> tuple[str, str, str]:
 
 
 def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
+    if args.encoding_table is not None and not (args.active_q25ba and args.compose_dir):
+        raise ValueError("--encoding-table requires --active-q25ba and --compose-dir")
     protected_dir = Path(args.protected_dir)
     if not protected_dir.is_absolute():
         protected_dir = root / protected_dir
@@ -303,7 +309,9 @@ def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
             directory = fixed_composition.store_path(root, args.compose_dir)
             with atomic_path(directory / "packet-package.json") as pending:
                 pending.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
-                verified = composition_packet_receipt.verify_active(root, pending, protected_dir)
+                verified = composition_packet_receipt.verify_active(
+                    root, pending, protected_dir, encoding_table=args.encoding_table,
+                )
             with atomic_path(directory / "verification.json") as pending:
                 pending.write_text(json.dumps(verified, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     if args.json:
@@ -563,6 +571,7 @@ def main(argv: list[str] | None = None) -> int:
         help="assemble, scalar-profile-check, and export a fixed package for protected packet code",
     )
     p_pkg.add_argument("--protected-dir", required=True, help="protected-entry build/bundle directory")
+    p_pkg.add_argument("--encoding-table", type=Path, help="HoldFast dialect table for the active component")
     p_pkg.add_argument("--configuration", metavar="FILE", default="model/config/verifiedos.json",
                        help="target memory map configuration")
     p_pkg.add_argument("--expected-revision", help="optional expected 40-char HoldFast producer revision")
