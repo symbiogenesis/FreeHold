@@ -301,11 +301,15 @@ Exercise a duplicate live right, unequal predecessors, an overwritten or
 substituted slot, a changed direct edge, a lost tag and a wrong continuation.
 Test coherent changes beneath the artifact identity check. Refuse missing
 coverage and unsupported forms. This trial checks the return-link convention
-under the direct stack addressing of this producer. Other pointer aliases,
+under the direct stack addressing of this producer.
+The [stack argument analysis](../../../tools/admission/README.md#copy-stack-arguments)
+also follows frame-derived pointers through the actual direct calls,
+assuming disjoint external authority. General pointer aliases,
 all-path tag and memory semantics, erasure, the rest of the
 [state judgment](../../languages/typed-assembly-language.md#85-attributes-transfer-and-joins)
-and the independent decoder and soundness proofs remain with the executable
-profile. No result of this trial admits a package.
+and the slot-indexed decoder and soundness proofs remain with the executable
+profile. The [independent decoder](../../../tools/admission/README.md#copy-block-certificates)
+covers the canonical development words. No result of this trial admits a package.
 
 ## Offline CIC consumer
 

@@ -15,7 +15,8 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any, Final
 
-from vos import composition_copy_member, dialect, encoding_sites
+from vos import composition_copy_activation as activation
+from vos import composition_copy_member, copy_envelope, dialect, encoding_sites, tal_copy_stack
 from vos import tal_copy_certificate as cert
 from vos.receipts import digest_bytes
 from vos.tal_copy_certificate import ABI_CALL_RETURN_REGS, ABI_ENTRY_INIT_REGS
@@ -192,6 +193,7 @@ def check_installed_bytes(
     entries: Mapping[str, int],
     *,
     allow_unreachable_ebreak: bool = True,
+    stack_bytes: int | None = None,
 ) -> dict[str, Any]:
     """Independently decode raw installed bytes and verify structural CHERI-TAL invariants."""
     if not text or len(text) % 4 != 0 or base % 4 != 0:
@@ -308,6 +310,8 @@ def check_installed_bytes(
     # covers the private routines and joins shared by distinct public entries.
     try:
         checked = cert.verify(text, base, entries, _certificate(text, base, entries, sites))
+        if stack_bytes is not None:
+            tal_copy_stack.check(checked, dict(entries), stack_bytes)
     except ValueError as error:
         raise TalCheckError(f"copy certificate: {error}") from error
     for pc, word in checked.items():
@@ -337,6 +341,14 @@ def check_installed_bytes(
     }
 
 
+def check_member(text: bytes, base: int, entries: Mapping[str, int]) -> dict[str, Any]:
+    """Require the complete roster ABI and the protected caller's stack convention."""
+    if (entries.keys() != {"_start", *copy_envelope.PUBLIC_ENTRIES}
+            or entries["_start"] != base or len(set(entries.values())) != len(entries)):
+        raise TalCheckError("copy member requires distinct exports and its entry prefix")
+    return check_installed_bytes(text, base, entries, stack_bytes=activation._STACK_BYTES)
+
+
 def check_copy_service(root: Path, placement: str = "lower") -> dict[str, Any]:
     """Recover the qualified standalone copy-service bytes and run the structural TAL check."""
     inputs: dict[Path, bytes] = {}
@@ -345,7 +357,7 @@ def check_copy_service(root: Path, placement: str = "lower") -> dict[str, Any]:
     entry = int(member.details["entry"])
     public = {name: int(addr) for name, addr in member.details["public_abi_addresses"].items()}
     entries = {"_start": entry, **public}
-    result = check_installed_bytes(member.text, entry, entries)
+    result = check_member(member.text, entry, entries)
     result["member"] = "copy-service"
     result["placement"] = placement
     return result

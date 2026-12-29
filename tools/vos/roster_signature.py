@@ -81,7 +81,7 @@ def _check_payload(record: dict[str, Any], payload: bytes, layout: handoff._Payl
     exports = {"_start": start, **{name: layout.symbols[f"copy-service.{name}"][1]
                                   for name in copy_envelope.PUBLIC_ENTRIES}}
     composition_copy._production_copy_symbols(payload, service, exports, closed=True)
-    checked = tal_copy_checker.check_installed_bytes(service.data, start, exports)
+    checked = tal_copy_checker.check_member(service.data, start, exports)
     if composer.canonical_bytes(checked) != composer.canonical_bytes(record["installed_copy_structure"]):
         raise ValueError("installed copy-service structure differs")
     for index, (name, call) in enumerate(zip(copy_activation.CALLS, observed["copy"]["calls"], strict=True)):

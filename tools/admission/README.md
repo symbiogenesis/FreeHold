@@ -189,3 +189,28 @@ on fixed-width development words. Canonical return syntax still assumes a
 valid link. The [return rights trial](../../docs/implementation/contracts/production-admission.md#return-rights-in-the-copy-export)
 checks direct spills separately. Slot-indexed decoding, other state
 attributes, call semantics, memory safety and checker soundness remain open.
+
+## Copy stack arguments
+
+For a [complete copy member](../vos/tal_copy_checker.py#check_member), the
+[stack analysis](../vos/tal_copy_stack.py#check) follows the same decoded
+words from the exported entries and private routines. The leading jump
+must select an export. The [direct return analysis](../vos/copy_returns.py#_analyze)
+supplies each frame size, its saved slots and a callee-first order.
+
+The analyzer follows both outcomes of each branch and returns to the exact
+call site. It intersects initialized bytes at joins within each call
+context. A load needs every byte on every path. An argument derived from
+the stack pointer can refer only to the local portion of its frame. The
+analysis follows copies, known offsets, aligned capability spills and
+reloads. Scalar writes clear the corresponding tag. An ambiguous or
+expired stack pointer cannot supply an address. Only direct private
+spills can store a stack capability. Restoring the parent drops the
+released frame's bytes and invalidates outstanding pointers into it.
+
+The [tests](../tests/test_tal_copy_stack.py) exercise both placements and
+frame reuse. Run `python tools/run.py test --only test_tal_copy_stack`.
+This offline analysis assumes disjoint external grants, including
+capabilities loaded from external objects, and the protected caller's
+stack allowance. It does not establish object boundaries within the
+frame, external memory initialization, erasure, or a production judgment.
