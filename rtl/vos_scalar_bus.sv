@@ -130,13 +130,15 @@ module vos_scalar_bus
   assign dispatch = !reset_i && state_q == Execute && !reject_q && !decode_error &&
                     addr_q[63:VosPhysAddrBits] == 0 && (addr_q & (64'(bytes_q) - 1)) == 0;
   assign ram = dispatch && memory;
-  // The hart-zero compare register is a separate ordered destination.
+  // [CLINT register map](../model/model/sys/platform.sail)
   // [Scalar boundary timer](../docs/hardware/core-port-contract.md#scalar-boundary-timer)
   localparam logic [63:0] Compare = VosApertures[VosApClint].base + 64'h4000;
-  logic timer, armed_q;
-  logic [63:0] time_q, compare_q, timer_mask;
+  localparam logic [63:0] Counter = VosApertures[VosApClint].base + 64'hbff8;
+  logic timer, counter_access, armed_q;
+  logic [63:0] time_q, compare_q, timer_mask, timer_read, timer_write;
   logic [7:0] timer_lanes;
-  assign timer = dispatch && aperture && addr_q[63:3] == Compare[63:3] &&
+  assign counter_access = addr_q[63:3] == Counter[63:3];
+  assign timer = dispatch && aperture && (counter_access || addr_q[63:3] == Compare[63:3]) &&
                  endpoint == $bits(endpoint)'(VosApClint);
   assign timer_lanes = bytes_q == 8 ? 8'hFF : addr_q[2] ? 8'hF0 : 8'h0F;
   for (genvar lane = 0; lane < 8; lane++) begin : gen_timer_mask
@@ -156,6 +158,8 @@ module vos_scalar_bus
   assign timer_access_o = timer && sram_drained && authorized_q && ordinary_q && !fetch_q &&
                           (bytes_q == 4 || bytes_q == 8) &&
                           (!write_q || (!tag_q && strb_q == timer_lanes));
+  assign timer_read = counter_access ? time_q : compare_q;
+  assign timer_write = (timer_read & ~timer_mask) | (data_q & timer_mask);
   assign time_irq_o = !reset_i && armed_q && time_q >= compare_q;
   always_ff @(posedge clk_i) begin
     if (reset_i) begin
@@ -163,9 +167,11 @@ module vos_scalar_bus
       compare_q <= '0;
       armed_q <= 1'b0;
     end else begin
-      time_q <= time_q + 1'b1;
-      if (timer_access_o && write_q) begin
-        compare_q <= (compare_q & ~timer_mask) | (data_q & timer_mask);
+      // A counter write replaces this tick. It can expire an armed
+      // comparison on the next edge but cannot rearm a consumed one.
+      time_q <= timer_access_o && write_q && counter_access ? timer_write : time_q + 1'b1;
+      if (timer_access_o && write_q && !counter_access) begin
+        compare_q <= timer_write;
         armed_q <= 1'b1;
       end else if (time_irq_o) armed_q <= 1'b0;
     end
@@ -283,7 +289,7 @@ module vos_scalar_bus
         end else if (timer) begin
           if (sram_drained) begin
             result_q <= timer_access_o ? Okay : SlaveError;
-            result_data_q <= timer_access_o && !write_q ? compare_q & timer_mask : '0;
+            result_data_q <= timer_access_o && !write_q ? timer_read & timer_mask : '0;
             state_q <= Reply;
           end
         end else if (device) begin

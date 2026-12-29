@@ -17,7 +17,7 @@ module vos_scalar_shim_tb;
   bus_req_t req;
   bus_resp_t rsp;
   logic clk = 0, reset = 1, slot = 0;
-  logic wr = 0, rd = 0, ready = 0, authorized = 1, wrong_lane = 0;
+  logic wr = 0, rd = 0, ready = 0, authorized = 1, ordinary = 1, wrong_lane = 0;
   addr_t addr;
   id_t id = 0, rid, bid;
   data_t data, rdata;
@@ -27,9 +27,28 @@ module vos_scalar_shim_tb;
   logic issued, accepted, bitmap, tx;
   logic timer_access, time_irq;
   int accesses = 0, pulses = 0;
+  localparam addr_t Counter = VosApertures[VosApClint].base + 64'hbff8;
+  data_t expected_time, sampled_time, requested_bits;
+  logic writing;
   always @(posedge clk) begin
     if (time_irq) pulses <= pulses + 1;
     if (timer_access) accesses <= accesses + 1;
+    if (reset) begin
+      expected_time <= 0;
+    end else if (timer_access && (addr == Counter || addr == Counter + 4)) begin
+      // Count every elapsed bus cycle. Sample reads at service and hold the
+      // expected value through all response stalls.
+      if (writing) begin
+        if (size == 3) expected_time <= requested_bits;
+        else if (addr == Counter) expected_time[31:0] <= requested_bits[31:0];
+        else expected_time[63:32] <= requested_bits[63:32];
+      end else begin
+        if (size == 3) sampled_time <= expected_time;
+        else if (addr == Counter) sampled_time <= {32'b0, expected_time[31:0]};
+        else sampled_time <= {expected_time[63:32], 32'b0};
+        expected_time <= expected_time + 1;
+      end
+    end else expected_time <= expected_time + 1;
   end
   logic [7:0] tx_byte;
 
@@ -51,14 +70,14 @@ module vos_scalar_shim_tb;
     .aw_valid_i(req.aw_valid), .aw_ready_o(rsp.aw_ready), .aw_addr_i(req.aw.addr),
     .aw_id_i(req.aw.id), .aw_size_i(req.aw.size), .aw_len_i(req.aw.len), .aw_burst_i(req.aw.burst),
     .aw_prot_i(req.aw.prot), .aw_user_i(req.aw.user), .aw_lock_i(req.aw.lock), .aw_atop_i(req.aw.atop),
-    .aw_authorized_i(authorized), .aw_ordinary_i(1'b1),
+    .aw_authorized_i(authorized), .aw_ordinary_i(ordinary),
     .w_valid_i(req.w_valid), .w_ready_o(rsp.w_ready), .w_data_i(req.w.data), .w_strb_i(req.w.strb),
     .w_user_i(req.w.user), .w_last_i(req.w.last),
     .b_valid_o(rsp.b_valid), .b_ready_i(req.b_ready), .b_id_o(rsp.b.id), .b_resp_o(rsp.b.resp),
     .ar_valid_i(req.ar_valid), .ar_ready_o(rsp.ar_ready), .ar_addr_i(req.ar.addr),
     .ar_id_i(req.ar.id), .ar_size_i(req.ar.size), .ar_len_i(req.ar.len), .ar_burst_i(req.ar.burst),
     .ar_prot_i(req.ar.prot), .ar_user_i(req.ar.user), .ar_lock_i(req.ar.lock),
-    .ar_authorized_i(authorized), .ar_ordinary_i(1'b1), .ar_strip_i(1'b0),
+    .ar_authorized_i(authorized), .ar_ordinary_i(ordinary), .ar_strip_i(1'b0),
     .r_valid_o(rsp.r_valid), .r_ready_i(req.r_ready), .r_id_o(rsp.r.id), .r_resp_o(rsp.r.resp),
     .r_last_o(rsp.r.last), .r_user_o(rsp.r.user), .r_data_o(rsp.r.data),
     .dtb_read_o(), .dtb_addr_o(), .dtb_present_i(1'b0), .dtb_data_i('0),
@@ -81,7 +100,16 @@ module vos_scalar_shim_tb;
   task automatic transfer(input logic write, input addr_t address, input data_t bits,
                           input logic tagged_word, input logic [2:0] width = 3,
                           input logic deny = 0, input logic publish = 0, input logic invalid = 0);
+    logic [1:0] response;
+    logic counter;
+    int before_access;
+    counter = address == Counter || address == Counter + 4;
+    before_access = accesses;
+    response = (!ordinary || (width == 3 && |address[2:0])) ? 2'b11 :
+               (deny || invalid) ? 2'b10 : 2'b00;
     addr = address;
+    writing = write;
+    requested_bits = bits;
     wr = write;
     rd = !write;
     size = width;
@@ -102,32 +130,34 @@ module vos_scalar_shim_tb;
     authorized = deny;
     #1;
     if (publish) begin
-      check(!accepted && !bvalid, "undrained");
+      check(!accepted && !timer_access && !bvalid, "undrained");
       tick();
       slot = 1;
       #1;
-      check(issued && !accepted && !bvalid, "issue ordering");
+      check(issued && !accepted && !timer_access && !bvalid, "issue ordering");
       tick();
       slot = 0;
-      check(accepted && bitmap && !bvalid, "publication");
+      check(!bvalid && (counter ? timer_access && !accepted : accepted && bitmap), "publication");
     end
     for (int n = 0; !(rvalid || bvalid); n++) begin
       check(n < 6, "no response");
       tick();
     end
     repeat (3) begin
-      check(bvalid == write && rvalid == !write && !accepted, "response or reissue");
+      check(bvalid == write && rvalid == !write && !accepted && !timer_access, "response or reissue");
       if (write)
-        check(bid == id && !bex && rsp.b.resp == (deny || invalid ? 2'b10 : 2'b00), "write outcome");
+        check(bid == id && !bex && rsp.b.resp == response, "write outcome");
       else
-        check(rid == id && !rex && rlast && rsp.r.resp == (deny ? 2'b10 : 2'b00)
-              && rdata == bits && rtag == tagged_word, "load outcome");
+        check(rid == id && !rex && rlast && rsp.r.resp == response
+              && rdata == (response == 0 && counter ? sampled_time : bits)
+              && rtag == tagged_word, "load outcome");
       tick();
     end
     ready = 1;
     tick();
     ready = 0;
     check(!rvalid && !bvalid, "retirement");
+    if (counter) check(accesses == before_access + int'(response == 0), "counter service count");
     id++;
   endtask
 
@@ -175,6 +205,48 @@ module vos_scalar_shim_tb;
     check(accesses == 10 && pulses == 1, "timer pulse under backpressure");
     transfer(1, Compare, 0, 0);
     check(accesses == 11 && pulses == 2, "timer rearm");
+    transfer(0, Counter, 0, 0);
+    transfer(1, Counter, 64'h23456789fffffffe, 0);
+    transfer(0, Counter, 0, 0);
+    transfer(1, Counter + 4, 64'habcd1234ffffffff, 0, 2);
+    transfer(0, Counter + 4, 0, 0, 2);
+    transfer(0, Counter, 0, 0);
+    transfer(1, Counter, 64'hffffffff12345678, 0, 2);
+    transfer(0, Counter, 0, 0, 2);
+    transfer(0, Counter, 0, 0);
+    check(pulses == 2, "counter access rearmed consumed event");
+    transfer(1, Counter, 0, 0, 3, 1);
+    transfer(1, Counter, 0, 1, 3, 0, 0, 1);
+    wrong_lane = 1;
+    transfer(1, Counter, 0, 0, 2, 0, 0, 1);
+    wrong_lane = 0;
+    transfer(1, Counter, 0, 0, 1, 0, 0, 1);
+    transfer(0, Counter, 0, 0, 3, 1);
+    transfer(0, Counter + 4, 0, 0, 3, 0, 0, 1);
+    transfer(0, Counter, 0, 0, 1, 0, 0, 1);
+    ordinary = 0;
+    transfer(1, Counter, 0, 0);
+    transfer(0, Counter, 0, 0);
+    ordinary = 1;
+    transfer(0, Counter, 0, 0);
+    check(pulses == 2, "invalid counter access");
+    transfer(1, Base, 64'h1234, 0);
+    transfer(1, Counter, 0, 0, 3, 0, 1);
+    transfer(0, Base, 64'h1234, 0);
+    transfer(0, Counter, 0, 0);
+    transfer(1, Compare, 256, 0);
+    check(pulses == 2, "premature expiry");
+    transfer(1, Counter, 256, 0);
+    transfer(0, Compare, 256, 0);
+    check(pulses == 3, "counter write to armed threshold");
+    transfer(1, Compare, 512, 0);
+    while (expected_time < 512) begin
+      check(!time_irq, "early free-running expiry");
+      tick();
+    end
+    check(time_irq, "missed free-running expiry");
+    tick();
+    check(!time_irq && pulses == 4, "repeated free-running expiry");
     $display("PASS imported scalar AXI shim: tagged forwarding, ordered bitmap, SRAM, UART, timer, error RESP");
     $finish;
   end

@@ -530,12 +530,24 @@ delivery, die-wide containment of in-flight transactions or recovery.
 ### Scalar boundary timer
 
 The [ordered bus](../../rtl/vos_scalar_bus.sv) implements hart zero's
-`mtimecmp` at CLINT offset `0x4000`. It waits for the SRAM drain before
-accepting an authorized, ordinary 64-bit transfer or an aligned 32-bit
-half. Stores require exact byte lanes and a clear tag. The
-[shim test](../../tools/cheri-equiv/vos_scalar_shim_tb.sv) checks
-readback of both halves, refusal without mutation, response stalls,
-one pulse per expired comparison and rearming.
+`mtimecmp` at CLINT offset `0x4000` and `mtime` at `0xbff8`. It waits for
+the SRAM drain before accepting an ordinary authorized 64-bit transfer or an aligned 32-bit
+half. Stores require exact byte lanes and a clear tag. A read samples the
+selected lanes at service and holds the result through response stalls.
+The local counter resets to zero and increments once per bus clock. An
+accepted counter write replaces that tick and preserves unselected lanes.
+As in the [Sail device](../../model/model/sys/platform.sail), writing
+`mtime` can expire a comparison but only writing `mtimecmp` can arm one.
+Production composition still needs to restrict programming authority and
+bind this clock to platform time.
+
+Run `python tools/run.py rtl scalar-shim-check` with both pins populated.
+The [shim test](../../tools/cheri-equiv/vos_scalar_shim_tb.sv) checks
+both halves, refusal without mutation and response stalls. It tracks
+elapsed cycles independently across carry into the high half. A pending
+SRAM store must issue before the counter write. The test checks one pulse
+per expired comparison, rearming, and expiry by counter write or by ticking
+to the exact threshold.
 
 Each comparator write arms one event against a local free-running
 cycle count. The [flat core edits](../../tools/rtl-width-transforms.json)
@@ -567,7 +579,7 @@ controls also passed.
 
 The [staged core](scalar-width-transform-contract.md#acceptance-evidence)
 uses the cursor for boot, commit, exception return, trap vector and data
-addresses. Bind the platform time source and `mtime` accesses. Check
+addresses. Bind the platform time source and observe kernel `mtime` accesses. Check
 timer arrival during ordinary execution, wakeup and delivery latency.
 Cover die-wide fault containment, the remaining
 CSRs and instructions, and static prediction under encoded fetch. Bind composition
