@@ -235,8 +235,10 @@ def _staging_rejects_mixed_source() -> None:
         pin_path = root / holdfast_pin.PIN_FILE
         _write(pin_path, _read(pin_path) | {"menhir_fork_revision": "a" * 40})
 
-        def emit_other_source(_repo: Path, _revision: str, _menhir: str, work: Path, *, prepared: bool) -> None:
-            ensure(not prepared, "fresh export unexpectedly skipped clients")
+        def emit_other_source(
+            _repo: Path, _revision: str, _menhir: str, work: Path, *, prepared: bool, native_staged: bool,
+        ) -> None:
+            ensure(not prepared and not native_staged, "fresh export unexpectedly skipped clients")
             source = work / "source/examples"
             source.mkdir(parents=True)
             (source / "first_slice.hf").write_text("substituted source", encoding="utf-8")
@@ -650,6 +652,52 @@ def _trace_inputs() -> None:
     holdfast_native_ir._packet_equations(row, [call], events)
     for altered in (row.replace(b"Read 128 17; ", b"", 1), row.replace(b"165", b"164"), row.replace(b"2 =", b"1 =")):
         _reject_execution(lambda bad=altered: holdfast_native_ir._packet_equations(bad, [call], events), "equation")
+
+
+def _prepared_native() -> None:
+    revision = holdfast_handoff_census.SENTRY_REVISION
+    producer = holdfast_native_replay.replay
+    take = holdfast_native_replay._stage_native
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        work = directory / "work"
+        work.mkdir()
+        stage = holdfast_native_replay.stage
+        _reject_execution(lambda: stage(work, work, prepared_native=directory), "--prepared-native-sha256")
+        _reject_execution(lambda: stage(work, work, prepared_native_sha256="a" * 64), "--prepared-native")
+        _reject_execution(lambda: stage(work, work, prepared_native=directory, prepared_native_sha256="a" * 64),
+                          "--prepared-pilot")
+        inventory = (
+            "copy-ir.json", "copy_service-frames.v", "first_slice-frames.v", "native-packet.json",
+            "native-payload.json", "native-service.json", "native-stage0-ir.json", "packet-ir.json",
+        )
+        body = "".join(f"{_sha(name.encode())}  {name}\n" for name in inventory)
+        digest = _sha(f"{revision}\n{body}".encode())
+        _reject_execution(lambda: take(directory, digest, revision, work), "missing or redirected")
+        for name in inventory:
+            (directory / name).write_bytes(name.encode())
+        for client, name in (("first_slice", "packet-ir.json"), ("copy_service", "copy-ir.json")):
+            (work / f"{client}-ir.json").write_bytes(name.encode())
+        _reject_execution(lambda: take(directory, digest, holdfast_handoff_census.PACKET_EXECUTION_REVISION, work),
+                          "annotated frame proofs")
+        _reject_execution(lambda: take(directory, _sha(body.encode()), revision, work), "reviewed digest")
+        for name in inventory:
+            (directory / name).write_bytes(b"changed")
+            expected = "differs from pilot" if name in ("copy-ir.json", "packet-ir.json") else "reviewed digest"
+            _reject_execution(lambda: take(directory, digest, revision, work), expected)
+            (directory / name).write_bytes(name.encode())
+        ensure(len(list(work.iterdir())) == 2, "partial prepared proofs after refusal")
+        take(directory, digest, revision, work)
+        for name in inventory[1:-1]:
+            ensure((work / name).read_bytes() == name.encode(), "prepared native bytes changed")
+        with (
+            patch.object(producer, "prepare_holdfast_clone", return_value=(work, work)),
+            patch.object(producer, "_run_holdfast_cli") as cli,
+            patch.object(producer, "_run_holdfast_probe", return_value={}) as probe,
+        ):
+            holdfast_native_replay.emit(work, revision, "unused", work, prepared=True, native_staged=True)
+            ensure(not cli.called, "prepared native replay repeated a qualification")
+            ensure(probe.call_count == 5, "prepared native replay lost a schema 1 export or projection")
 
 
 def _frame_export() -> None:
@@ -1425,6 +1473,7 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-service-proof-identity", _service_identity),
         Case("holdfast-native-ir-frame-and-packet-inputs", _trace_inputs),
         Case("holdfast-native-ir-checked-frame-exports", _frame_export),
+        Case("holdfast-native-ir-prepared-qualifications", _prepared_native),
         Case("holdfast-native-ir-annotated-frame-inputs", _erasure_inputs),
         Case("holdfast-native-ir-trace-certificates", _trace_proofs),
         Case("holdfast-native-ir-service-dispatch", _service_dispatch),

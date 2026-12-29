@@ -85,17 +85,49 @@ def _qualify_client(
     replay._write_json(work / f"native-{kind}.json", report)
 
 
-def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path, *, prepared: bool = False) -> None:
+def _stage_native(directory: Path, digest: str, revision: str, work: Path) -> None:
+    """Join the reviewed producer outputs to the exact pilot exports before staging any report."""
+    retained_evidence._no_links(directory)
+    if not holdfast_handoff_census.requires_packet_sentry(revision):
+        raise ValueError("prepared native reports require annotated frame proofs")
+    names = {"native-stage0-ir.json", "first_slice-frames.v", "copy_service-frames.v"}
+    names.update(f"native-{kind}.json" for kind in holdfast_native_ir._projections(revision))
+    clients = {name: f"{client}-ir.json" for client, name in holdfast_native_ir._PILOT_CLIENTS.items()}
+    inventory = [revision + "\n"]
+    files = {}
+    for name in sorted(names | clients.keys()):
+        path = directory / name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"missing or redirected prepared native file: {name}")
+        raw = path.read_bytes()
+        inventory.append(f"{receipts.digest_bytes(raw)}  {name}\n")
+        if name in clients:
+            if raw != (work / clients[name]).read_bytes():
+                raise ValueError(f"prepared native export differs from pilot: {name}")
+        else:
+            files[name] = raw
+    if receipts.digest_bytes("".join(inventory).encode("ascii")) != digest:
+        raise ValueError("prepared native inventory differs from the reviewed digest")
+    for name, raw in files.items():
+        with (work / name).open("xb") as output:
+            output.write(raw)
+
+
+def emit(
+    holdfast_repo: Path, revision: str, menhir_revision: str, work: Path, *,
+    prepared: bool = False, native_staged: bool = False,
+) -> None:
     """Keep the external source and intermediate representations in the native lane."""
     source, build = replay.prepare_holdfast_clone(
         holdfast_repo, revision, work, replay.DEFAULT_MENHIR_CACHE, menhir_revision,
     )
     variables = replay._holdfast_env(work, build_root=build)
-    run = replay._run_holdfast_cli(source, ["holdfast-parser", "check-native-ir"], env=variables)
-    if run.returncode:
-        raise ValueError(f"HoldFast native IR replay failed ({run.returncode}):\n{run.stdout}\n{run.stderr}")
-    report = holdfast_native_ir._json(run.stdout.encode(), "Stage 0 qualification")
-    replay._write_json(work / "native-stage0-ir.json", report)
+    if not native_staged:
+        run = replay._run_holdfast_cli(source, ["holdfast-parser", "check-native-ir"], env=variables)
+        if run.returncode:
+            raise ValueError(f"HoldFast native IR replay failed ({run.returncode}):\n{run.stdout}\n{run.stderr}")
+        report = holdfast_native_ir._json(run.stdout.encode(), "Stage 0 qualification")
+        replay._write_json(work / "native-stage0-ir.json", report)
     pilot = holdfast_handoff_census.requires_packet_decision(revision)
     if prepared:
         if not pilot:
@@ -144,7 +176,8 @@ def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path, *
 
     if holdfast_handoff_census.requires_rejections(revision):
         for kind, (client, _) in holdfast_native_ir._projections(revision).items():
-            _qualify_client(work, source, variables, revision, kind, client)
+            if not native_staged:
+                _qualify_client(work, source, variables, revision, kind, client)
             # Reapply the producer projection to the exact interpreter input.
             replay._run_holdfast_probe(
                 source,
@@ -176,8 +209,15 @@ def recheck(root: Path, ir_dir: Path) -> dict[str, object]:
     return result
 
 
-def stage(root: Path, holdfast_repo: Path, *, prepared_pilot: Path | None = None) -> dict[str, object]:
+def stage(
+    root: Path, holdfast_repo: Path, *, prepared_pilot: Path | None = None,
+    prepared_native: Path | None = None, prepared_native_sha256: str | None = None,
+) -> dict[str, object]:
     """Export the checked report, observations, bindings and bounded execution to the checkout."""
+    if (prepared_native is None) != (prepared_native_sha256 is None) or (
+        prepared_native is not None and prepared_pilot is None
+    ):
+        raise ValueError("use --prepared-native and --prepared-native-sha256 together with --prepared-pilot")
     pin = holdfast_pin.load_pin(root)
     inputs = holdfast_native_ir.active_inputs(root)
     if inputs["holdfast_revision"] != pin["revision"]:
@@ -187,7 +227,10 @@ def stage(root: Path, holdfast_repo: Path, *, prepared_pilot: Path | None = None
     work = Path(tempfile.mkdtemp(prefix=f"{pin['revision'][:7]}-", dir=lane))
     if prepared_pilot is not None:
         _stage_pilot(prepared_pilot, inputs.get("pilot_native_sha256", {}), work)
-    emit(holdfast_repo, pin["revision"], pin["menhir_fork_revision"], work, prepared=prepared_pilot is not None)
+    if prepared_native is not None and prepared_native_sha256 is not None:
+        _stage_native(prepared_native, prepared_native_sha256, pin["revision"], work)
+    emit(holdfast_repo, pin["revision"], pin["menhir_fork_revision"], work,
+         prepared=prepared_pilot is not None, native_staged=prepared_native is not None)
     return _stage_observations(root, work, inputs)
 
 

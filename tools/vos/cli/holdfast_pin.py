@@ -321,12 +321,13 @@ def _cmd_native_ir(root: Path, args: argparse.Namespace) -> int:
     from vos import holdfast_native_replay
 
     if args.ir_dir is not None:
-        if args.prepared_pilot is not None:
-            raise ValueError("--prepared-pilot cannot be combined with --ir-dir")
+        if any(value is not None for value in (args.prepared_pilot, args.prepared_native, args.prepared_native_sha256)):
+            raise ValueError("prepared inputs cannot be combined with --ir-dir")
         staged = holdfast_native_replay.recheck(root, args.ir_dir)
     else:
         staged = holdfast_native_replay.stage(
             root, _resolve_holdfast_path(root, args.holdfast), prepared_pilot=args.prepared_pilot,
+            prepared_native=args.prepared_native, prepared_native_sha256=args.prepared_native_sha256,
         )
     print(json.dumps(staged, indent=2, sort_keys=True))
     return 0
@@ -580,6 +581,10 @@ def main(argv: list[str] | None = None) -> int:
     ir_source.add_argument("--ir-dir", type=Path, help="compare existing guest IR exports with the active receipt")
     p_ir.add_argument("--prepared-pilot", type=Path,
                       help="take both schema 2 clients and slot proof inputs from the active Q25ba pilot directory")
+    p_ir.add_argument("--prepared-native", type=Path,
+                      help="reuse reviewed Stage 0 qualifications and exact frame proofs alongside --prepared-pilot")
+    p_ir.add_argument("--prepared-native-sha256",
+                      help="reviewed SHA-256 of the revision and ordered native file checksums")
 
     p_sync = sub.add_parser("sync", help="rewrite pinned HoldFast URLs and pin lines in pinned docs")
     p_sync.add_argument("--revision", help="override target HoldFast commit/ref")
