@@ -126,7 +126,7 @@ needed before this refusal join can become an independently checked admission.
 
 ## M7.1c prerequisite foundations (non-accepting)
 
-Three local prerequisite modules advance M7.1c while keeping
+The local prerequisite tools advance M7.1c while keeping
 `production_admission: false` and `tal_metatheory_proved: false`:
 
 - **Storage role split ([storage-role-split.json](storage-role-split.json),
@@ -145,12 +145,47 @@ Three local prerequisite modules advance M7.1c while keeping
   staged state on interrupted commit or reboot. Run
   `python tools/run.py test --only test_checked_state_tx`.
 - **Structural CHERI-TAL preflight for `copy-service`
-  ([tal_copy_checker.py](../vos/tal_copy_checker.py)).** Independently decodes
-  raw installed executable bytes via [encoding_sites.py](../vos/encoding_sites.py),
-  emits the complete instruction-population census for `R-18-018(b)`, rejects
+  ([tal_copy_checker.py](../vos/tal_copy_checker.py)).** Checks the
+  [block certificate](#copy-block-certificates), emits the complete
+  instruction-population census for `R-18-018(b)` and rejects
   privileged operations, out-of-bounds branches and fallthrough even in
   private routines. Only canonical returns may transfer indirectly. Calls
   require distinct target and continuation addresses. From each public entry
   it rejects reachable `ebreak` and checks register initialization across
   incoming paths, including loops back to the entry. Run
-  `python tools/run.py test --only test_tal_copy_checker`.
+  `python tools/run.py test --only test_tal_copy`.
+
+## Copy block certificates
+
+The [producer](../vos/tal_copy_checker.py#produce) reads the complete physical
+text through the [assembler table](../vos/encoding_sites.py#inspect_text).
+It partitions that text and computes definite register initialization over
+all entries together. The in-memory certificate binds the digest, base and
+export map. Each block declares an extent, incoming and outgoing registers,
+transfer kind and ordered targets. There are no instructions in the certificate.
+
+The [reader](../vos/tal_copy_certificate.py#verify) takes the bytes, address
+and exports separately. Its [canonical word decoder](../vos/tal_copy_decode.py#decode)
+extracts operands and register roles without consulting the assembler.
+The reader requires contiguous aligned blocks, roots at public entries and
+private stack prologues, and isolated unreachable trap guards. It checks
+each block once. Every incoming edge must justify its destination's claimed
+registers, including back edges and edges into already checked blocks.
+A call supplies its link to the callee. The continuation can retain only
+the preflight ABI's preserved and result registers that were initialized.
+An unrooted cycle cannot establish its own initial state.
+
+Both [capture](../vos/roster_target.py) and [signed payload replay](../vos/roster_signature.py#_check_payload)
+run the [preflight](../vos/tal_copy_checker.py#check_installed_bytes) and
+require agreement on every decoded operation and operand. The retained
+per-entry iteration counts describe the earlier dataflow analysis. The
+certificate reader performs no fixed-point search.
+
+The [controls](../tests/test_tal_copy_certificate.py) cover both placements,
+operand limits and altered bindings, instructions, partitions and joins.
+This checks the control-flow and register-initialization portion of the
+[formal core](../../docs/languages/typed-assembly-language.md#83-the-decoded-image-and-the-control-flow-graph)
+on fixed-width development words. Canonical return syntax still assumes a
+valid link. The [return rights trial](../../docs/implementation/contracts/production-admission.md#return-rights-in-the-copy-export)
+checks direct spills separately. Slot-indexed decoding, other state
+attributes, call semantics, memory safety and checker soundness remain open.
