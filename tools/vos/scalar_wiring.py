@@ -21,6 +21,7 @@ from vos import (
     kernel_restore,
     kernel_target,
     lifecycle_target,
+    scalar_client,
     supervisor_context,
     supervisor_manifest,
 )
@@ -100,8 +101,8 @@ class _Wiring(GrantReader):
         self.image_manifest = "supervisor_manifest" in assembler.externals
         start = assembler.text_base
         self.lines = {site.address: site.source for site in assembler.sites}
-        words = encoding_sites.inspect_text(
-            text[:self.s["lifecycle_halt"] - start], start, {})
+        limit = self.s.get("scalar_client_dispatch_end", self.s["lifecycle_halt"])
+        words = encoding_sites.inspect_text(text[:limit - start], start, {})
         if storage_entry is None:
             entry = self.s["scalar_join_copy_entry"]
             words.update(encoding_sites.inspect_text(
@@ -265,6 +266,54 @@ class _Wiring(GrantReader):
         self.save(112, copy, Grant(s["scalar_join_copy_code"], copy_partition.CODE_BYTES,
                                    s["scalar_join_copy_entry"], 0x1cb))
         self.expect("sd", 0, 120, 31)
+        if "client_entry" in s:
+            self.phase = "client bootstrap"
+            entry = self.cap(code=True)
+            self.expect("csealentry", 20, 20)
+            self.address(21, "service_state")
+            self.record("client sentry", entry._replace(sealed=True),
+                        Grant(s["client_entry"], scalar_client.TEXT, s["client_entry"], 0x1cb, True))
+            self.expect("sc", 20, 80, 21)
+            self.client()
+
+    def client(self) -> None:
+        """Check the call from the stopped service through private stack erasure."""
+        self.phase = "client dispatch"
+        s = self.s
+        self.pc = s["scalar_client_dispatch"]
+        self.address(20, "service_state")
+        self.expect("sc", 1, 88, 20)
+        self.expect("lc", 1, 80, 20)
+        self.record("c2", self.top(self.cap(2), 2),
+                    _span(s["client_stack"], scalar_client.STACK, 0xfe, stack=True), register=True)
+        for reg, base, length, mask in (
+                (10, s["client_state"], 128, 7), (11, s["client_destination"], 8, 7),
+                (12, s["service_state"] + 72, 8, 3), (13, s["lifecycle_owned_span"] + 16, 32, 3)):
+            self.record(f"c{reg}", self.cap(reg), _span(base, length, mask), register=True)
+        self.expect("lc", 20, 96, 31)
+        self.expect("fence", 3, 3)
+        self.expect("lbu", 15, 0, 20)
+        self.expect("lbu", 16, 1, 20)
+        self.expect("lwu", 17, 4, 20)
+        self.expect("lwu", 14, 8, 20)
+        self.expect("fence", 3, 3)
+        self.expect("cclear", 0, 0x03f9)
+        self.expect("cclear", 1, 0xfffc)
+        self.at("scalar_client_call")
+        self.expect("cjalr", 1, 1, 0)
+        self.at("scalar_client_return")
+        self.expect("cclear", 0, 0xfbff)
+        self.expect("cclear", 1, 0xffff)
+        self.roots()
+        self.expect("lc", 2, 8, 31)
+        self.clear("client_stack", scalar_client.STACK, "scalar_client_scrub")
+        self.address(20, "service_state")
+        self.expect("lc", 1, 88, 20)
+        self.expect("sc", 0, 88, 20)
+        self.literal(3, 28, "client refusal")
+        self.expect("beq", 10, 0, s["lifecycle_fail"])
+        self.expect("cjalr", 0, 1, 0)
+        self.at("scalar_client_dispatch_end")
 
     def trap(self) -> None:
         """Match the saved register file, including the temporary MTDC swap."""
@@ -620,6 +669,14 @@ class _Wiring(GrantReader):
             *([] if self.image_manifest else [("supervisor_manifest", supervisor_manifest.SLOT)]),
             ("supervisor_stack", lifecycle_target.STACK),
             ("lifecycle_owned_span", copy_partition.OWNED_BYTES if self.storage_entry is None else 64)]
+        if "client_entry" in s:
+            if (not self.image_manifest or "scalar_visit_clock" not in s or s["client_entry"] % scalar_client.TEXT
+                    or s["client_entry"] < s["scalar_join_copy_code"] + copy_partition.CODE_BYTES
+                    or not s["client_entry"] <= s["client_vos_client_visit"] < s["client_end"]
+                    <= s["client_entry"] + scalar_client.TEXT):
+                raise ValueError("misplaced scalar recovery client")
+            windows += [("client_stack", scalar_client.STACK), ("client_state", 128),
+                        ("client_destination", 8)]
         top = lifecycle_target.DATA_BASE
         for name, length in windows:
             start = s[name]

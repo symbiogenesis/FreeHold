@@ -343,11 +343,11 @@ activation read byte 124. Only its publication produced a notification.
 The write control trapped at the named store before any request.
 [Interrupted copy on the focused simulator](../../docs/implementation/retained-evidence/m71b-interrupted-copy-20261224/manifest.json), SHA256 `6ada475d8ab191054bc52b133d7e1391ed4faea4475e1d0f5b43e8cebaa23e6b`.
 
-The copy activation contains both endpoints. The result read belongs to
-that activation. The [installed recovery contract](../../docs/implementation/contracts/supervisor-context.md#copy-service-recovery-across-publication)
-still requires an external client's interrupted result, delayed old replies,
-the other publication cuts and an independent peer under the authenticated
-full roster. Neither command supplies those claims.
+The copy activation contains both endpoints. The result read in the
+interrupted case belongs to that activation. The [scheduled client](#client-observation-across-target-recovery)
+adds a separate observer. The [installed recovery contract](../../docs/implementation/contracts/supervisor-context.md#copy-service-recovery-across-publication)
+still requires the other publication cuts and an independent peer under
+the authenticated full roster.
 
 ### Timer visits during copy recovery
 
@@ -356,8 +356,9 @@ the interrupted case. The service waits once after initializing the fresh
 queue and again after publishing request 7, before notification. The timer
 handler reads the clock, both queue indices, the armed word and the
 generation, then advances a visit counter in the second byte of the
-service's read-only input. The service rechecks that byte after each
-`wfi` because a wait can return before the timer fires. The kernel programs
+service's read-only input. On each visit the service executes `wfi` once.
+If it wakes early, it polls the byte until the timer advances it. Repeating
+`wfi` near the deadline can add a wakeup tick to just one visit. The kernel programs
 the next deadline from the previous deadline, restores the interrupted
 register image and resumes the same service.
 
@@ -371,13 +372,58 @@ recovery reader still requires exactly one notification and the fresh byte.
 These periods belong to the finite experiment. The installed peer's release
 times and the full roster schedule remain open.
 
-All four development cases passed on the focused simulator with
+The retained campaign predates the separate client. All four development
+cases passed on the focused simulator with
 `qual-v2-1` and the checked projections from the recovery worktree.
 In the scheduled case, the first clock sample was 40,346,257 and the
 second was 40,608,401. Each followed its deadline by 59 logical ticks.
 The queue held zero requests at the first visit and one at the second.
 The service returned byte 124 once after the second visit.
 [Scheduled copy recovery on focused Sail](../../docs/implementation/retained-evidence/m71b-scheduled-copy-20261228/manifest.json), SHA256 `55bc66487ec8a56408f12ebc08beb793c22d2bc921df0b593320c18050ef6b70`.
+
+### Client observation across target recovery
+
+The scheduled probe must follow the [recovery contract](../../docs/implementation/contracts/supervisor-context.md#copy-service-recovery-across-publication)
+through one separate client. Compile the [client state machine](../copy-service/src/copy_client.c)
+with the same producer as the service. Give it bounded non-ASR code, its
+own stack, persistent scalar state and a private result byte. Let the kernel
+present stable observations while the service is stopped. Check the installed
+grants, the producer and terminal stores and the client's ordered outcomes on
+one trace. Require the following sequence.
+
+1. Acquire the live publication at the first fault and retain its identity
+   and payload across clearing.
+2. Observe exactly one `peer_restarted` after acknowledged retirement.
+   Reopen only at the first empty visit under the new grant.
+3. At the live visit reject the original descriptor and a delayed completion
+   with its byte, despite reuse of the session and request number.
+4. After terminal publication deliver exactly the new byte. Refuse a second
+   delivery and detect a missing, early, stale or duplicate write.
+
+The [client adapter](test/recovery_client.c) uses the same session and
+request number in both generations. At the empty visit it consumes the
+restart result and rejects a second retirement. At the live visit it tries
+the old descriptor before and after recording the fresh submission. It
+presents the saved byte as a delayed reply. The [trace reader](../../tools/vos/scalar_client.py#Observation)
+checks both identities, the recorded outcomes, every write to the private
+destination and the stack clear after each return. Run
+`python tools/run.py test --only test_scalar_join` for the observation
+controls and `python tools/run.py test --only test_supervisor_wiring` for
+the assembled grant sites. Use the focused probe above for target execution.
+
+The four focused Sail cases passed with the checked projections and
+`qual-v2-1`. In the scheduled trace the client saved byte 123 under
+session 11, generation one, request 7. It observed one `peer_restarted`,
+refused the old descriptor and delayed reply while request 7 was live in
+generation two, then wrote byte 124 once. It rejected a duplicate delivery.
+Both register images and their tags survived the timer visits. The clock
+reads at 40,346,270 and 40,608,414 each followed the deadline by 59 logical ticks.
+[Scheduled recovery client on focused Sail](../../docs/implementation/retained-evidence/m71b-scheduled-client-20261229/manifest.json), SHA256 `fd0a91007eadd215b76b69a85e92ae32dab112c717f278f76ac9c1ff167a8eea`.
+
+The probe covers a serialized observer under development reset authority.
+The [installed campaign](../../docs/implementation/contracts/supervisor-context.md#copy-service-recovery-across-publication)
+still requires authenticated roster execution, an independent submitting
+endpoint, the other fault cuts and an unaffected peer's measured releases.
 
 ### Native recovery during copy publication
 
