@@ -342,6 +342,26 @@ distinct from the installed client. Other argument histories, interrupts,
 concurrency, full architectural correspondence and production admission
 retain their existing owners.
 
+### Private loop counters
+
+For the [copy cost trial](../../../tools/admission/README.md#copy-loop-and-frame-costs),
+derive header visits from the compiled activation and both batch loops.
+Check the private stack counter, its zero initialization, every incoming
+edge, the unsigned test, the latch increment and the stable bound. Check
+the batch argument guard before giving the saved count a numeric bound.
+For the live request scan accept a conservative bound from the occupancy
+helper's decoded result mask. Keep the staging length as an explicit
+source obligation. The [stack analysis](../../../tools/admission/README.md#copy-stack-arguments)
+supplies the disjoint external argument convention. Reject an overlapping
+write through any frame alias, including during a call.
+
+Require agreement at both translated placements and during detached
+signed replay with the assembler disabled. Refuse a substituted trip
+premise, guard bypass, altered comparison, clobber of a live counter
+or bound and a missing or changed increment. The result bounds visits
+under this private stack convention. It supplies no WCET, concurrency
+or full-profile verdict.
+
 ## Offline CIC consumer
 
 Select **the bounded Gallina PCUIC checker evaluated at composition time**
