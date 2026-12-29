@@ -15,7 +15,7 @@ from gitfanout import bootstrap
 import gitfanout_bootstrap as pin
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from tests.test_worktree import _commit
-from vos import toolenv
+from vos import git_source, toolenv
 
 
 def gitfanout_sources() -> dict[str, Path]:
@@ -56,6 +56,20 @@ def _refused(root: Path) -> None:
     except ValueError:
         return
     raise AssertionError("accepted missing, modified or unpinned GitFanout sources")
+
+
+def _clone() -> None:
+    with sandbox_tree({"file": "fixture"}) as repo, tempfile.TemporaryDirectory() as scratch:
+        _commit(repo, "parent")
+        revision = _commit(repo, "pinned")
+        _commit(repo, "newer")
+        source = git_source.repository(repo.as_uri(), revision, Path(scratch))
+        state = git_source.git("-C", str(source), "rev-parse", "--is-bare-repository",
+                               "--is-shallow-repository", "HEAD")
+        ensure(state.splitlines() == [b"true", b"true", revision.encode()],
+               "a cold bootstrap must clone just the pinned revision, without a checkout")
+        ensure(git_source.git("-C", str(source), "rev-list", "HEAD").splitlines() == [revision.encode()],
+               "the temporary clone must not fetch parent history")
 
 
 def _prepare() -> None:
@@ -106,4 +120,5 @@ def _prepare() -> None:
 def cases() -> list[Case]:
     return [Case("verified GitFanout import", _identity),
             Case("GitFanout worktree startup without uv", _worktree_startup),
+            Case("GitFanout exact revision clone", _clone),
             Case("GitFanout Git objects and offline cache", _prepare)]
