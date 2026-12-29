@@ -33,6 +33,9 @@ by default, counting later events as dropped. Its build enables capture with
 omits the capture calls. Capacity telemetry is governed by
 [R-16-028](../../docs/spec.md#r-16-028).
 
+[Native reader histories](native-readers.md) exercise the separate client
+that binds each borrow to a holder and receipt.
+
 ## Purecap pool acceptance
 
 For the executable portion of Q34c-ii-b, compile the service with the
@@ -47,3 +50,43 @@ Keep the kernel effect pointer unbound. Any kernel effect call must fail
 this exercise. The live M4.4/R2 bitmap and revocation sweep, installed
 authority, Gallina correspondence and cold hosted qualification remain
 open. The exercised grant is the service's checked record.
+
+Run the [target probe](../../tools/vos/elastic_pool_target.py#run) with a
+fresh output directory from the checkout root.
+
+```console
+python tools/run.py copy-service probe-pool --ccomp CCOMP --build BUILD --out out/pool
+```
+
+Use the [qualified Q39 compiler](../../tools/vos/compiler_provenance.py#q39_lock)
+and a focused simulator build. Add `--build-source CHECKOUT` for a simulator
+from a separate worktree. The [test unit](test/target_pool.c) includes the
+service, a fixed history and four refusing kernel imports. It supplies the
+size class through the plan. `VOS_POOL_TARGET` omits the unused aggregate
+table because the scalar compiler refuses that global definition. The
+ordinary native service retains the table.
+
+At `06ef250e9` the qualified compiler emitted all 22 public pool functions.
+The assembled service and test unit occupied 50,176 bytes including entry
+and padding. The [controller](../../tools/vos/elastic_pool_target.py#_switch)
+entered through a sealed sentry without system authority. Its service
+reservations were 16 KiB each for the stack and pool state, 256 bytes for
+backing, 96 for two grant records and 432 for observations. These are
+fixture bounds. Installed sizing and stack high-water measurements remain
+open.
+
+The [observer](../../tools/vos/elastic_pool_target.py#_observe) checked
+the entry grants, return link, executed words and individual service stores.
+Sail executed 17 distinct public functions and retired 40,204 instructions
+through HTIF exit 0. All 54 observations, grant fields and final backing
+bytes agreed with the expected results and the native C17 sanitizer run.
+The service rounded 129 bytes to 132 and zeroed the whole 256-byte slot
+before publishing each grant. The register, saved context and stored cell
+each held the barrier independently. The stored cell covered the last byte
+of the class, outside the narrowed payload. Allocation stayed exhausted
+until sweep completion. After reuse, the old grant failed release, read
+and write. Changing any one of the seven fresh grant fields also failed
+release. The new slot remained live at epoch 1 with byte 131 equal to
+`0xa6`.
+
+[Purecap pool history and native comparison](../../docs/implementation/retained-evidence/q34c-pool-target-20261229/manifest.json), SHA256 `ea5332bb190cb9c0d1932465c12ad07b86888e65133db869554dd87ed4fa01ea`.
