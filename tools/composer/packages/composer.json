@@ -288,7 +288,7 @@
     },
     {
       "path": "tools/vos/copy_returns.py",
-      "sha256": "2687ba753a32d05980d9f66debc396afbab1ad0299a8bce167e9f181b63de47d"
+      "sha256": "70628ed0343e5071274c1361e9c2644a8a06bc41e80e06e3d61eb4448911fe6f"
     },
     {
       "path": "tools/vos/copy_service.py",
