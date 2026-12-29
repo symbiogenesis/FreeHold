@@ -208,6 +208,23 @@ def _profile_editions() -> None:
             _refuse(root, manifest, forged, "source/target/receipt binding")
 
 
+def _abi_references() -> None:
+    reader = holdfast_native_ir
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        manifest = _fixture(root)
+        live = reader.active_inputs(root)["reviewed_verifiedos_inputs_sha256"]
+        old = _read(manifest.parent / "input-bindings.json")["reviewed_verifiedos_inputs_sha256"]
+        abi = reader._ABI
+        ensure(live[abi] == reader._CHERIASM_ABI and old[abi] == reader._PRE_CHERIASM_ABI, "ABI fixtures changed")
+        ensure(reader._reviewed_target(_REVISION, live, old) == old, "reviewed assembler references rejected")
+        for rev in (holdfast_handoff_census.SENTRY_REVISION, "f" * 40):
+            ensure(reader._reviewed_target(rev, live, old)[abi] == live[abi], "unreviewed ABI substitution")
+        path = root / abi
+        path.write_bytes(path.read_bytes() + b"\n")
+        _refuse(root, manifest, _NATIVE_SHA, "source/target/receipt binding")
+
+
 def _staging_rejects_mixed_source() -> None:
     from vos import holdfast_native_replay as replay
 
@@ -1253,6 +1270,7 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-exact-replay", _exact_replay),
         Case("holdfast-native-ir-refuses-stale-and-substituted-identities", _identity_refusals),
         Case("holdfast-native-ir-profile-editions", _profile_editions),
+        Case("holdfast-native-ir-assembler-references", _abi_references),
         Case("holdfast-native-ir-staging-refuses-substituted-source", _staging_rejects_mixed_source),
         Case("holdfast-native-ir-refuses-inventory-and-acceptance-overclaims", _summary_refusals),
         Case("holdfast-native-ir-refuses-consistent-but-invalid-observation-drift", _observation_refusals),

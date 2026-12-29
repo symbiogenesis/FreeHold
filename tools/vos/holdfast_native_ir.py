@@ -133,11 +133,15 @@ _RETAINED_PROFILES: Final = {
     holdfast_handoff_census.COVERAGE_REVISION: _DICTIONARY_LAYOUT,
     holdfast_handoff_census.PACKET_SUCCESS_REVISION: _DICTIONARY_LAYOUT,
 }
-_TARGET_PATHS: Final = (
-    _ISA_PROFILE,
-    "docs/implementation/contracts/purecap-abi.md",
-    "model/config/verifiedos.json",
-)
+# The CheriAsm migration changed only the two assembler references in the
+# [ABI](../../docs/implementation/contracts/purecap-abi.md) at 493ca00b3.
+_ABI: Final = "docs/implementation/contracts/purecap-abi.md"
+_PRE_CHERIASM_ABI: Final = "7852e758bf9f101e9b123a32825e0ff0577e95b7cf3f4a57ae18ec1e7399b9bc"
+_CHERIASM_ABI: Final = "0386346266656d42d5aedee7dd4d6d010167feb4755247de03b80a965e000d87"
+_PRE_CHERIASM_REVISIONS: Final = frozenset(_RETAINED_PROFILES) | {
+    holdfast_handoff_census.PACKET_INSTANCE_REVISION, holdfast_handoff_census.PACKET_EXECUTION_REVISION,
+}
+_TARGET_PATHS: Final = (_ISA_PROFILE, _ABI, "model/config/verifiedos.json")
 _FAMILIES: Final = ("value", "read", "write", "capability", "sequence", "branch", "loop", "frame", "call")
 # Closed *observed* operation inventory for the two selected release clients,
 # not an admission profile for arbitrary future Stage 0 modules.
@@ -1346,6 +1350,18 @@ def _execute(
         raise ValueError(f"malformed Stage 0 execution input: {err}") from err
 
 
+def _reviewed_target(revision: str, target: dict[str, str], recorded: dict[str, Any]) -> dict[str, str]:
+    """Accept only the reviewed historical edits for these specific producers."""
+    historical = _RETAINED_PROFILES.get(revision)
+    if (historical is not None and recorded.get(_ISA_PROFILE) == historical
+            and target[_ISA_PROFILE] in _PROFILE_EDITIONS[_PROFILE_EDITIONS.index(historical) + 1:]):
+        target = {**target, _ISA_PROFILE: historical}
+    if (revision in _PRE_CHERIASM_REVISIONS and recorded.get(_ABI) == _PRE_CHERIASM_ABI
+            and target[_ABI] == _CHERIASM_ABI):
+        target = {**target, _ABI: _PRE_CHERIASM_ABI}
+    return target
+
+
 def verify_active(
     root: Path, manifest_path: Path, expected_manifest_sha256: str, *, ir_dir: Path | None = None,
 ) -> dict[str, object]:
@@ -1387,12 +1403,7 @@ def verify_active(
              and all(isinstance(value, str) and _SHA256.fullmatch(value) is not None for value in ir_digests.values()),
              "native observations lack exact IR digests")
     recorded = _obj(bindings.get("reviewed_verifiedos_inputs_sha256"), "native target bindings")
-    target = inputs["reviewed_verifiedos_inputs_sha256"]
-    historical = _RETAINED_PROFILES.get(inputs["holdfast_revision"])
-    live_profile = target[_ISA_PROFILE]
-    if (historical is not None and recorded.get(_ISA_PROFILE) == historical
-            and live_profile in _PROFILE_EDITIONS[_PROFILE_EDITIONS.index(historical) + 1:]):
-        target = {**target, _ISA_PROFILE: historical}
+    target = _reviewed_target(inputs["holdfast_revision"], inputs["reviewed_verifiedos_inputs_sha256"], recorded)
     _equal(bindings, {**inputs, "reviewed_verifiedos_inputs_sha256": target, "report_sha256": _sha(report_raw),
                       "client_ir_sha256": ir_digests, "observations_sha256": _sha(observed_raw)},
            "native source/target/receipt binding")
