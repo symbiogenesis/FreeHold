@@ -439,12 +439,14 @@ python tools/run.py boot probe-resident --authenticated --build BUILD --ccomp CC
 Use a fresh output directory. This development replay requires the
 [retained Q39 compiler and lock](../../tools/vos/compiler_provenance.py#q39_lock).
 For a shared focused Sail build, add `--build-source CHECKOUT` for its
-original checkout. The [native publisher](host/typed_device.c) exports
-the serialized successor checkpoint and its opened root block from both
-volumes. The [input check](../../tools/vos/storage_resident_tree.py#publish)
-matches all four admission rows to the [retained exchange](#typed-receipt-replay-on-purecap).
-The runner verifies both checkpoint MACs and both root digests before
-placing the snapshots in read-only grants.
+original checkout. The [native publisher](host/typed_device.c) exports both
+durable volumes, each serialized successor checkpoint and the corresponding
+opened leaf for the observer. The [input check](../../tools/vos/storage_resident_tree.py#publish)
+matches all four admission rows to the [retained exchange](#typed-receipt-replay-on-purecap)
+and compares the checkpoint, MAC and extent ciphertext with their physical
+blocks. The runner verifies both checkpoint MACs and root digests. Each target
+client obtains the checkpoint, MAC and ciphertext from the
+[modeled device](#protected-reads-from-both-modeled-volumes).
 
 The [target lookup](test/resident_tree_target.c) calls a
 [verification sentry](test/resident_verify_import.s) with read-only
@@ -480,17 +482,15 @@ user typed store left aliases live. The switcher stopped at HTIF 92
 before zeroing or reusing either allocation.
 [Authenticated typed-tree replay and physical reuse on both volumes](../../docs/implementation/retained-evidence/q44-resident-tree-20261228/manifest.json), SHA256 `8bddad2a3f77579ca61f0b601dbc973bc7111f48769f9f2865113d97edc4e6a6`.
 
-The native side still publishes the transaction, opens the node ciphertext
-and supplies the admission records. The test uses public fixture keys,
-adapted assembly imports and the single-hart switcher. The installed PIO
-path, arbitrary tree shapes, real key installation, correspondence and
-the complete machine holder and writer inventory remain open. The signed
-development roster continues to use its original storage client.
+The native side publishes the transaction and supplies the admission
+records and pinned predecessor. The test uses public fixture keys, adapted
+assembly imports and the single-hart switcher. The signed development
+roster continues to use its original storage client.
 
 ### Protected extent opening before resident admission
 
 The [authenticated command](#authenticated-successor-lookup-on-purecap)
-now gives each [client](test/resident_traffic_target.c) the successor's
+gives each [client](test/resident_traffic_target.c) the successor's
 ciphertext. The [grant builder](../../tools/vos/storage_resident_join.py#_tree_inputs)
 withholds its plaintext and the separately calculated tag, nonce and
 associated data. The client calls the [typed extent reader](src/storage_publish.c)
@@ -511,16 +511,56 @@ expects one changed ciphertext byte before the intact request. It checks
 the request bytes, crypto verdict and all reply stores against the native
 exchange. Refusal must zero the crypto scratch reply and leave the reader's
 plaintext and length outputs untouched. Success must write the exact
-payload and length, then publish from that same buffer. The native
-publisher still supplies the opened tree node and the pinned predecessor.
-Production key installation and reading the installed device remain open.
+payload and length, then publish from that same buffer.
 
-On the shared focused Sail build, both volumes refused the changed
-ciphertext and published the 39-byte successor on retry. The paired
-reads delivered the expected bytes without common stores. This run
-stopped at quarantine. The earlier sweep used the separate input layout
-described above.
+In the earlier Sail run the native publisher supplied the opened leaf.
+Both volumes refused the changed ciphertext and published the 39-byte
+successor on retry. The paired reads delivered the expected bytes
+without common stores. This run stopped at quarantine. The earlier sweep
+used the separate input layout described above.
 [Protected extent opening on both Sail volumes](../../docs/implementation/retained-evidence/q44-resident-open-20261228/manifest.json), SHA256 `3b08dbfe331c639a7995f0b2e27e6d6af93feb4347998390dac9ceb9a2c7e396`.
+
+### Protected reads from both modeled volumes
+
+The [authenticated replay](#authenticated-successor-lookup-on-purecap)
+uses the [typed layout](README.md#typed-device-layout-and-codec) for a
+single-leaf replacement with two redo frames. The
+[device configuration](../../tools/vos/storage_resident_pio.py#device)
+changes the scalar profile's block geometry and backing. Each half of
+the 64-block device holds one 4 KiB volume. The target's
+[bootstrap reader](../../tools/vos/storage_resident_pio.py#reader) is
+the sole device caller. It checks the geometry and issues ordered reads
+of three checkpoint blocks, three leaf blocks and the successor extent
+block per volume. Each 128-byte transfer ends with an acknowledgment.
+The bootstrap fills disjoint writable snapshots and hands the clients
+read-only capabilities. The [trace comparison](../../tools/vos/storage_resident_pio.py#verify)
+checks all register transfers and snapshot stores against the durable
+media. The [observer](../../tools/vos/storage_resident_join.py#PairedObserver)
+checks both fences around each MMIO access and rejects further device
+operations or snapshot writes once the first client starts.
+
+Each [client](test/resident_tree_target.c) verifies the checkpoint before
+opening its leaf. It recovers the node tag and generation from the
+checkpoint and uses the [storage publication code](src/storage_publish.c)
+to derive the nonce and associated data. The [protected requests](test/resident_open.h)
+use distinct lengths for the node and extent. The observer reconstructs
+the node request independently, checks every reply byte and requires the
+root digest calls to consume the same buffer. A changed first ciphertext
+byte must yield a zeroed leaf. Retry must recover the native publisher's
+complete leaf before the first extent read.
+
+Sail exited at HTIF 0 after 110,428,094 retired instructions. Both
+clients refused the altered 320-byte leaf and 39-byte extent and
+accepted the intact retries. Each delivered 79 bytes over six reads
+with 42 private stores and no common stores. Only the user client
+returned the 38-byte predecessor suffix. This run ended at quarantine.
+[Protected root and extent openings from both modeled volumes on Sail](../../docs/implementation/retained-evidence/q44-resident-device-20261229/manifest.json), SHA256 `bf5943a8ac4682c015159a10278429487809df8679ebb97bcd45cd00836e0613`.
+
+These are fixed block selections over native publications. The installed
+PIO service still needs full device reopen, recovery and publication
+under kernel authority. General trees, production key installation,
+refinement, complete holder and writer coverage and scheduled reclamation
+remain open.
 
 ### Physical sweep of both resident service allocations
 

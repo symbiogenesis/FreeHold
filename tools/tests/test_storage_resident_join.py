@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Controls for the [live storage import adapter](../vos/storage_resident_join.py)."""
 
+import json
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -8,6 +9,8 @@ from pathlib import Path
 from tests.harness import TOOLS, Case, ensure
 from vos import dialect, image, storage_resident_tree
 from vos import storage_resident_join as resident
+from vos import storage_resident_pio as pio
+from vos.holdfast_packet_caller import _data_capability
 
 _ROOT = TOOLS.parent
 
@@ -80,10 +83,16 @@ def _extent_open() -> None:
     seen.slot = 0
     row = rows[1]
     request = row[260:260 + storage_resident_tree.OPEN_REQUEST]
-    grant = resident._tree_inputs(rows[0], row, b"tree")
-    ensure(row[:39] not in grant and grant[384 + 276:384 + 315] == request[16:55],
-           "successor plaintext leaked or missing ciphertext")
-    _refuses(lambda: resident._tree_inputs(rows[0], row, row[:39]), "successor plaintext")
+    cp = bytes(storage_resident_tree.CHECKPOINT)
+    plain = b"p" * storage_resident_tree.BLOCK
+    volume = b"c" * storage_resident_tree.VOLUME
+    tree = cp + plain + volume
+    grant = resident._tree_inputs(rows[0], row, tree)
+    ensure(row[:39] not in grant and request[16:55] not in grant and row[164:196] not in grant and
+           len(grant) == 768 and plain not in grant, "successor material leaked before device read")
+    _refuses(lambda: resident._tree_inputs(rows[0], row, tree[:-len(plain)] + plain), "successor plaintext")
+    _refuses(lambda: resident._tree_inputs(rows[0], row, tree[:-39] + row[:39]), "successor plaintext")
+    _refuses(lambda: resident._tree_inputs(rows[0], row, tree[:-1]), "invalid resident input size")
     ensure(request[-56:-48] == b"VOSEXTA1" and request[-48:-40] == row[116:124][::-1],
            "wrong typed extent domain")
     seen.payload = dict(enumerate(request))
@@ -108,9 +117,11 @@ def _extent_open() -> None:
     seen.open_output = (base, base + 64)
     seen.registers.update({12: (1, base), 13: (0, 39)})
     _refuses(seen._publication, "missing live")
-    seen.counts["vos_crypto_core_open"] = 2
+    seen.counts["vos_crypto_core_open"] = 4
     seen.counts["vos_storage_typed_read_extent"] = 2
     seen.open_writes = [(base + i, 1, 0, b) for i, b in enumerate(row[:39])]
+    _refuses(seen._publication, "missing live")
+    seen.node_opens = [False, True]
     _refuses(seen._publication, "publication differs")
     seen.open_writes.append((base + 64, 8, 0, 39))
     seen.registers[12] = (1, base + 1)
@@ -200,6 +211,85 @@ def _paired_sources() -> None:
     _refuses(lambda: resident._owner(storage, authenticated=True), "standalone paired")
 
 
+def _device() -> None:
+    """Challenge every transfer with a synthetic medium distinct at each sector."""
+    blocks = [2, 3, 4, 15, 16, 17, 28, 34, 35, 36, 47, 48, 49, 60]
+    backing = b"".join(bytes([i]) * 128 for i in range(64))
+    trees = (backing[:4096], backing[4096:])
+    base, _, profile = pio.device(_ROOT / resident.PROFILE, trees)
+    disk = json.loads(profile)["platform"]["blkdev"]
+    ensure((disk["block_count"], disk["block_bytes"], bytes(disk["backing"])) == (64, 128, backing),
+           "device profile did not preserve both volumes")
+    _refuses(lambda: pio.device(_ROOT / resident.PROFILE, trees[:1]), "two-volume")
+    addresses = (0x807c2300, 0x808c2300)
+    events: list[pio.Effect] = [("R", base + i * 8, value) for i, value in enumerate((1, 128, 64, 0))]
+    for i, block in enumerate(blocks):
+        dst = addresses[i // 7] + 128 * (i % 7)
+        events.extend([("W", base + 40, block), ("W", base + 48, 1), ("R", base + 24, 1),
+                       ("R", base + 24, 2), ("R", base + 32, 0)])
+        value = int.from_bytes(bytes([block]) * 8, "little")
+        for offset in range(0, 128, 8):
+            events.extend([("R", base + 256 + offset, value), ("W", dst + offset, value)])
+        events.append(("W", base + 56, 1))
+    ensure(pio.verify(events, base, addresses, trees) == blocks, "wrong block attribution")
+    for i, (kind, address, value) in enumerate(events):
+        mutated = events.copy()
+        mutated[i] = (kind, address, value ^ 1)
+        _refuses(lambda altered=mutated: pio.verify(altered, base, addresses, trees), "unexpected storage")
+    busy = events[:6] + [events[6]] * pio.POLL_LIMIT + events[7:]
+    _refuses(lambda: pio.verify(busy, base, addresses, trees), "timeout")
+    _refuses(lambda: pio.verify(events[:-1], base, addresses, trees), "unexpected storage")
+    _refuses(lambda: pio.verify(events + events[-1:], base, addresses, trees), "surplus")
+    _refuses(lambda: pio.verify(events, base, addresses, trees[::-1]), "unexpected storage")
+
+
+def _device_grants() -> None:
+    core, rows = resident._rows(_ROOT, authenticated=True)
+    base = 0x80600000
+    bank = base + resident._BANK
+    trees = (bytes(4096), bytes(4096))
+    device = pio.device(_ROOT / resident.PROFILE, trees)
+    load = dialect.encode("ld", [6, 0, 9], base + 4)
+    words = (pio.FENCE, load, pio.FENCE)
+    code = b"".join(word.to_bytes(4, "little") for word in words)
+    sections = (image.FixedSection(".storage.fixture", base + resident._KEYS, core),
+                image.FixedSection(".storage.switch", base, code, executable=True))
+    product = resident.Product(base, 0, 0, sections, {}, rows, "", "", trees, device)
+    seen = resident.PairedObserver(product)
+    seen.feed("I", 1, (base, pio.FENCE))
+    _refuses(lambda: seen.feed("R", None, (device[0], 8, 0, 1)), "leading fence")
+    seen.feed("I", 2, (base + 4, load))
+    _refuses(lambda: seen.feed("R", None, (device[0], 4, 0, 1)), "device access")
+    _refuses(lambda: seen.feed("R", None, (device[0], 8, 1, 1)), "device access")
+    seen.feed("R", None, (device[0], 8, 0, 1))
+    _refuses(lambda: seen.feed("I", 3, (base + 8, load)), "trailing fence")
+    seen.feed("I", 3, (base + 8, pio.FENCE))
+    seen.slot = 0
+    _refuses(lambda: seen.feed("R", None, (device[0], 8, 0, 1)), "device access")
+    _refuses(lambda: seen.feed("W", None, (seen.snapshot_addresses[1], 8, 0, 0)), "snapshot change")
+
+    def call(entry: str, source: int, size: int, output: int, capacity: int) -> None:
+        seen.kind = ""
+        seen.edge = entry
+        seen.bank = bank
+        seen.registers.update({10: (1, _data_capability(base + resident._KEYS, 2048, 1)), 11: (0, 0),
+                               12: (1, _data_capability(source, size, 1)), 13: (0, size),
+                               14: (1, _data_capability(output, capacity, 2))})
+        seen._entry(entry)
+
+    source = bank + resident._CLIENT_STACK + 128
+    node = bank + 1024
+    request = storage_resident_tree.NODE_REQUEST
+    _refuses(lambda: call(resident._OPEN, source, request, node, 39), "output grant")
+    _refuses(lambda: call(resident._OPEN, source, request, node + resident._BANK, 320), "selected store")
+    call(resident._OPEN, source, request, node, 320)
+    _refuses(lambda: call(resident._OPEN, source, request, node + 8, 320), "changed reply")
+    _refuses(lambda: call(resident._DIGEST, node, 320, source, 32), "authenticated leaf")
+    seen.node_opens = [False, True]
+    _refuses(lambda: call(resident._DIGEST, node + 8, 320, source, 32), "authenticated leaf")
+    call(resident._DIGEST, node, 320, source, 32)
+
+
 def _native_successor() -> None:
     """Challenge the actual two-store export, expected MAC and observed verdict."""
     with tempfile.TemporaryDirectory() as directory:
@@ -233,6 +323,34 @@ def _native_successor() -> None:
         _refuses(seen._verified_checkpoint, "expected MAC")
         seen.reply.clear()
         _refuses(seen._verified_checkpoint, "missing checkpoint bytes")
+        block = storage_resident_tree.BLOCK
+        cp = storage_resident_tree.CHECKPOINT
+        request = storage_resident_tree.node_request(tree)
+        volume = tree[-storage_resident_tree.VOLUME:]
+        ensure(request[:16] == tree[cp - 16:cp] and request[16:16 + block] == volume[1920:1920 + block] and
+               request[-48:-40] == b"VOSTNAD1" and request[-40:-24] == tree[16:32],
+               "node request does not bind the actual checkpoint tag, ciphertext and domain")
+        _refuses(lambda truncated=tree[:-1]: storage_resident_tree.node_request(truncated), "incomplete native")
+        bad_root = tree[:40] + bytes(8) + tree[48:]
+        _refuses(lambda changed_root=bad_root: storage_resident_tree.node_request(changed_root), "leaf coordinates")
+        seen.auth_events.clear()
+        seen.payload = dict(enumerate(request))
+        seen.payload[16] ^= 1
+        seen.reply = dict(enumerate(bytes(block)))
+        _refuses(seen._opened_node, "checkpoint")
+        seen.auth_events.append(("checkpoint", True))
+        seen.reply[block - 1] = 1
+        _refuses(seen._opened_node, "output")
+        seen.reply[block - 1] = 0
+        seen._opened_node()
+        seen.auth_events.append(("checkpoint", True))
+        seen.reply = dict(enumerate(tree[cp:cp + block]))
+        seen.registers[10] = (0, 1)
+        _refuses(seen._opened_node, "request")
+        seen.payload[16] ^= 1
+        seen._opened_node()
+        ensure(seen.node_opens == [False, True], "root open verdicts")
+        _refuses(seen._opened_node, "request")
 
 
 def _sweep() -> None:
@@ -273,6 +391,8 @@ def _sweep() -> None:
 def cases() -> list[Case]:
     return [Case("resident_import_linkage", _imports), Case("resident_window_attribution", _windows),
             Case("resident_extent_open", _extent_open),
+            Case("resident_device_snapshot", _device),
+            Case("resident_device_grants", _device_grants),
             Case("resident_retired_store_coverage", _writers), Case("resident_paired_sources", _paired_sources),
             Case("resident_native_successor", _native_successor, lane="guest"),
             Case("resident_reclamation_coverage", _sweep)]

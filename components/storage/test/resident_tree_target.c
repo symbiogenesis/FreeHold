@@ -16,41 +16,22 @@ int resident_open(const struct vos_crypto_core *core, uint32_t slot,
     return 0;
 }
 
-/* The two admitted reservations use the same one-leaf, rollbackable tree.
- * The native publisher supplies the checkpoint wire bytes and the already
- * opened block. Authenticate both here on each lookup. */
+static int checked_checkpoint(const struct vos_storage_typed_store *store, uint64_t domain);
+
+/* Recheck the admitted one-leaf tree and its cached plaintext on each read. */
 int vos_storage_typed_lookup(const struct vos_storage_typed_store *store,
                              uint64_t domain, const struct vos_storage_typed_key *key,
                              struct vos_storage_extent *extent)
 {
-    if (store == NULL || !store->open || store->crypto == NULL || store->medium == NULL ||
-        store->domain_id != domain || key == NULL || key->domain != domain) return VOS_TREE_REFUSED;
-    const uint32_t slot = store->crypto_slot;
+    if (key == NULL || key->domain != domain || !checked_checkpoint(store, domain))
+        return VOS_TREE_REFUSED;
     const uint8_t *cp = store->active_checkpoint_bytes;
-    const struct vos_storage_typed_checkpoint *active = &store->medium->checkpoint;
-    struct vos_crypto_domain_binding binding;
-    if (!vos_crypto_core_domain_binding(store->crypto, slot, &binding) ||
-        binding.domain_id != domain || binding.has_epoch_seal ||
-        !vos_crypto_core_verify_commit_mac(store->crypto, slot, cp, TREE_CHECKPOINT_BYTES,
-                                           active->checkpoint_mac)) return VOS_TREE_REFUSED;
     const uint64_t root = get_le64(cp + 40u);
-    const uint64_t generation = get_le64(cp + 32u);
-    if (get_le64(cp) != TYPED_STORAGE_CHECKPOINT_TAG || get_le32(cp + 8u) != 1u ||
-        get_le32(cp + 12u) != VOS_STORAGE_COMMIT_ROLLBACKABLE ||
-        active->commit_mode != VOS_STORAGE_COMMIT_ROLLBACKABLE || active->sealed_epoch != 0u ||
-        get_le64(cp + 16u) != domain || get_le64(cp + 24u) != binding.key_epoch ||
-        generation != store->committed_generation || root != 2u || get_le32(cp + 48u) != 0u ||
-        get_le64(cp + 56u) != 3u || get_le32(cp + 216u) != 1u || get_le32(cp + 220u) != 1u ||
-        get_le32(cp + 224u) != 0u || active->snapshot_count != 1u ||
-        active->snapshots[0] != get_le64(cp + CHECKPOINT_HEADER_BYTES)) return VOS_TREE_REFUSED;
-    const uint8_t *auth = cp + TREE_CHECKPOINT_BYTES - CHECKPOINT_AUTH_BYTES;
-    if (get_le32(auth) != 1u || get_le32(auth + 4u) != VOS_NODE_LEAF ||
-        get_le64(auth + 8u) != generation) return VOS_TREE_REFUSED;
     const uint8_t *block = store->plain_arena + root * TREE_BLOCK_BYTES;
     uint8_t digest[VOS_CRYPTO_DIGEST_BYTES];
-    if (!vos_crypto_core_keyed_digest(store->crypto, slot, block, TREE_BLOCK_BYTES, digest) ||
+    if (!vos_crypto_core_keyed_digest(store->crypto, store->crypto_slot, block, TREE_BLOCK_BYTES, digest) ||
         !equal_bytes_ct(digest, cp + 120u, sizeof(digest))) return VOS_TREE_REFUSED;
-    const uint64_t generations[4] = {0u, 0u, generation, 0u};
+    const uint64_t generations[4] = {0u, 0u, store->committed_generation, 0u};
     const struct vos_tree_image image = {
         .geometry = {.fan = 2u, .arena_nodes = 4u, .block_bytes = TREE_BLOCK_BYTES},
         .bytes = store->plain_arena, .length = 4u * TREE_BLOCK_BYTES,
@@ -60,18 +41,66 @@ int vos_storage_typed_lookup(const struct vos_storage_typed_store *store,
     return vos_typed_tree_lookup(&image, &limits, root, key, extent);
 }
 
+static int checked_checkpoint(const struct vos_storage_typed_store *store, uint64_t domain)
+{
+    if (store == NULL || !store->open || store->crypto == NULL || store->medium == NULL ||
+        store->domain_id != domain) return 0;
+    const uint32_t slot = store->crypto_slot;
+    const uint8_t *cp = store->active_checkpoint_bytes;
+    const struct vos_storage_typed_checkpoint *active = &store->medium->checkpoint;
+    struct vos_crypto_domain_binding binding;
+    if (!vos_crypto_core_domain_binding(store->crypto, slot, &binding) ||
+        binding.domain_id != domain || binding.key_epoch != store->key_epoch || binding.has_epoch_seal ||
+        !vos_crypto_core_verify_commit_mac(store->crypto, slot, cp, TREE_CHECKPOINT_BYTES,
+                                           active->checkpoint_mac)) return 0;
+    const uint64_t root = get_le64(cp + 40u);
+    const uint64_t generation = get_le64(cp + 32u);
+    if (get_le64(cp) != TYPED_STORAGE_CHECKPOINT_TAG || get_le32(cp + 8u) != 1u ||
+        get_le32(cp + 12u) != VOS_STORAGE_COMMIT_ROLLBACKABLE ||
+        active->commit_mode != VOS_STORAGE_COMMIT_ROLLBACKABLE || active->sealed_epoch != 0u ||
+        get_le64(cp + 16u) != domain || get_le64(cp + 24u) != binding.key_epoch ||
+        generation != store->committed_generation || root != 2u || get_le32(cp + 48u) != 0u ||
+        get_le64(cp + 56u) != 3u || get_le32(cp + 216u) != 1u || get_le32(cp + 220u) != 1u ||
+        get_le32(cp + 224u) != 0u || active->snapshot_count != 1u ||
+        active->snapshots[0] != get_le64(cp + CHECKPOINT_HEADER_BYTES)) return 0;
+    const uint8_t *auth = cp + TREE_CHECKPOINT_BYTES - CHECKPOINT_AUTH_BYTES;
+    return get_le32(auth) == 1u && get_le32(auth + 4u) == VOS_NODE_LEAF &&
+           get_le64(auth + 8u) == generation;
+}
+
+/* The node tag belongs to the verified checkpoint. The request carries
+ * no separate provider-supplied nonce, domain or expected plaintext. */
+static int open_root(struct vos_storage_typed_store *store, uint64_t domain, const uint8_t *ciphertext)
+{
+    if (!checked_checkpoint(store, domain)) return 0;
+    const uint8_t *cp = store->active_checkpoint_bytes;
+    const uint64_t root = get_le64(cp + 40u);
+    const uint8_t *wire = cp + TREE_CHECKPOINT_BYTES - CHECKPOINT_AUTH_BYTES;
+    struct vos_storage_block_auth auth = {
+        .valid = get_le32(wire), .kind = get_le32(wire + 4u), .generation = get_le64(wire + 8u)
+    };
+    copy_bytes(auth.tag, wire + 16u, sizeof(auth.tag));
+    const struct vos_node_geometry geometry = {
+        .fan = 2u, .arena_nodes = 4u, .block_bytes = TREE_BLOCK_BYTES
+    };
+    return open_node_block_crypto(TYPED_NODE_AAD_TAG, store->crypto, store->crypto_slot,
+                                  &geometry, domain, store->key_epoch, root, &auth, ciphertext,
+                                  store->plain_arena + root * TREE_BLOCK_BYTES);
+}
+
 int vos_crypto_core_open(const struct vos_crypto_core *core, uint32_t slot,
                          const uint8_t nonce[VOS_CRYPTO_NONCE_BYTES],
                          const uint8_t *aad, size_t aad_length,
                          const uint8_t *ciphertext, size_t length,
                          const uint8_t tag[VOS_CRYPTO_TAG_BYTES], uint8_t *plaintext)
 {
-    uint8_t request[AAD + 56u - TAG];
-    if (length != PAYLOAD_BYTES || aad_length != 56u || nonce == NULL || tag == NULL ||
-        aad == NULL || ciphertext == NULL || plaintext == NULL) return 0;
+    uint8_t request[OPEN_NODE_BYTES];
+    if (!((length == PAYLOAD_BYTES && aad_length == EXTENT_AAD_BYTES) ||
+          (length == TREE_BLOCK_BYTES && aad_length == NODE_AAD_BYTES)) ||
+        nonce == NULL || tag == NULL || aad == NULL || ciphertext == NULL || plaintext == NULL) return 0;
     copy_bytes(request, tag, VOS_CRYPTO_TAG_BYTES);
-    copy_bytes(request + (CIPHER - TAG), ciphertext, length);
-    copy_bytes(request + (NONCE - TAG), nonce, VOS_CRYPTO_NONCE_BYTES);
-    copy_bytes(request + (AAD - TAG), aad, aad_length);
-    return resident_open(core, slot, request, sizeof(request), plaintext);
+    copy_bytes(request + VOS_CRYPTO_TAG_BYTES, ciphertext, length);
+    copy_bytes(request + VOS_CRYPTO_TAG_BYTES + length, nonce, VOS_CRYPTO_NONCE_BYTES);
+    copy_bytes(request + OPEN_OVERHEAD + length, aad, aad_length);
+    return resident_open(core, slot, request, OPEN_OVERHEAD + length + aad_length, plaintext);
 }

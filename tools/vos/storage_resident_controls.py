@@ -29,8 +29,11 @@ def _control(work: Path, case: str, product: resident.Product, simulator: Path, 
     image.write_elf(elf, product.sections, product.symbols, product.entry)
     identity = receipts.digest(elf)
     log = work / "control.log"
+    if product.device:
+        profile = work / "resident-device.json"
+        profile.write_bytes(product.device[2])
     refusal = case in ("slot", "length", "output")
-    limit = "48000000" if product.trees else "8000000"
+    limit = "160000000" if product.trees else "8000000"
     args = [str(simulator), "--config", str(profile), "--inst-limit", limit, "--trace-commit", str(elf)]
     with log.open("wb") as output:
         process = subprocess.run(args, cwd=work, stdout=output, stderr=subprocess.STDOUT, timeout=600, check=False)
@@ -80,6 +83,11 @@ def _control(work: Path, case: str, product: resident.Product, simulator: Path, 
             raise ValueError(f"{case}: imported digest was not refused before crypto entry")
     elif case in ("clean", "delayed"):
         checked = observer.finish()
+        if product.device:
+            if profile.read_bytes() != product.device[2]:
+                raise ValueError("changed resident device profile")
+            extra["device_profile_sha256"] = receipts.digest(profile)
+            extra["device_blocks"] = checked["device_blocks"]
         if reclaim_root is not None:
             extra["sweep"] = checked["sweep"]
     else:
@@ -148,7 +156,8 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
     if authenticated:
         trees, native = storage_resident_tree.publish(root, work)
         extra = {"native": native, "tree_sha256": [receipts.digest_bytes(tree) for tree in trees],
-                 "retained_q39_lock": True, "target_device_open": False, "protected_extent_open": True}
+                 "retained_q39_lock": True, "target_device_open": False,
+                 "bootstrap_device_reads": True, "protected_node_open": True, "protected_extent_open": True}
         # The client exercises both authentication failures and a clean retry on the same pending read.
         names = ("clean",)
     if reclaim:
@@ -170,7 +179,7 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
     if reclaim:
         scope = "paired readers through physical reuse of both service grants"
     if authenticated:
-        scope += " with protected checkpoint, root verification, extent open and target typed lookup"
+        scope += " with device reads, protected checkpoint, root and extent opening and target typed lookup"
     return {**extra, "scope": scope, "inputs": bound,
             "compiler": producer[0], "simulator_sha256": sim, "build_receipt_sha256": build,
             "cases": cases, "native_successor_lookup": not authenticated, "production_admission": False}

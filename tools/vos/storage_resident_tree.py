@@ -4,6 +4,7 @@
 import hmac
 import json
 import shutil
+import struct
 import subprocess
 from pathlib import Path
 
@@ -14,6 +15,13 @@ from vos.storage_target_join import EXCHANGE
 BLOCK = 320
 CHECKPOINT = 348
 OPEN_REQUEST = 16 + 39 + 12 + 56
+NODE_REQUEST = 16 + BLOCK + 12 + 48
+SECTOR = 128
+VOLUME = 32 * SECTOR
+CHECKPOINT_SECTOR = 2
+ROOT_SECTOR = 15
+EXTENT_SECTOR = 28
+READS = ((CHECKPOINT_SECTOR, 3), (ROOT_SECTOR, 3), (EXTENT_SECTOR, 1))
 _INCLUDE = ("components/storage/include", "kernel/include", "components/supervisor/include")
 _SOURCES = ("node_image", "tree_image", "tree_update", "typed_tree", "resident_scalar", "crypto_core",
             "storage_publish", "storage_typed_device", "storage_pio", "typed_entry", "storage_typed_pio",
@@ -35,8 +43,10 @@ def inputs(root: Path) -> list[Path]:
         *(path for folder in (*_INCLUDE, "components/storage/host") for path in (root / folder).glob("*.h")),
         root / "components/storage/test/resident_tree_target.c",
         root / "components/storage/test/resident_open_target.c",
+        root / "components/storage/test/resident_open.h",
         root / "components/storage/test/resident_verify_import.s",
         root / "tools/vos/storage_resident_tree.py",
+        root / "tools/vos/storage_resident_pio.py",
     ]
 
 
@@ -50,8 +60,8 @@ def provision(core: bytes, trees: tuple[bytes, ...], rows: tuple[bytes, ...]) ->
         pos = slot * 384
         domain_epoch = core[pos + 8:pos + 24]
         key = hmac.digest(master, b"VOSCMIT1" + domain_epoch, "sha256")
-        checkpoint, block = tree[:CHECKPOINT], tree[CHECKPOINT:]
-        if (len(block) != BLOCK or checkpoint[16:32] != domain_epoch
+        checkpoint, block = tree[:CHECKPOINT], tree[CHECKPOINT:CHECKPOINT + BLOCK]
+        if (len(tree) != CHECKPOINT + BLOCK + VOLUME or checkpoint[16:32] != domain_epoch
                 or hmac.digest(key, checkpoint, "sha256") != rows[2 * slot + 1][164:196]):
             raise ValueError("wrong native successor checkpoint")
         message = b"VOSKDIG1" + domain_epoch[:8] + BLOCK.to_bytes(8, "little") + block
@@ -60,6 +70,21 @@ def provision(core: bytes, trees: tuple[bytes, ...], rows: tuple[bytes, ...]) ->
         slots[pos + 88:pos + 120] = key
         slots[pos + 24:pos + 56] = hmac.digest(master, b"VOSAEAD1" + domain_epoch, "sha256")
     return bytes(slots)
+
+
+def node_request(tree: bytes) -> bytes:
+    """Independently reconstruct the target request from the authenticated leaf coordinates."""
+    if len(tree) != CHECKPOINT + BLOCK + VOLUME:
+        raise ValueError("incomplete native successor")
+    checkpoint = tree[:CHECKPOINT]
+    domain, epoch, generation, root = struct.unpack_from("<4Q", checkpoint, 16)
+    valid, kind, birth = struct.unpack_from("<IIQ", checkpoint, CHECKPOINT - 32)
+    if (root, epoch, valid, kind, birth) != (2, 1, 1, 0, generation):
+        raise ValueError("unexpected native leaf coordinates")
+    nonce = struct.pack("<Q", generation) + root.to_bytes(3, "little") + bytes([epoch * 2 + kind])
+    aad = struct.pack("<8s4Q2I", b"VOSTNAD1", domain, epoch, root, generation, kind, 0)
+    start = CHECKPOINT + BLOCK + ROOT_SECTOR * SECTOR
+    return checkpoint[-16:] + tree[start:start + BLOCK] + nonce + aad
 
 
 def publish(root: Path, work: Path) -> tuple[tuple[bytes, ...], dict[str, str]]:
@@ -86,9 +111,15 @@ def publish(root: Path, work: Path) -> tuple[tuple[bytes, ...], dict[str, str]]:
         raise ValueError("native publication disagrees with the admitted versions")
     trees = []
     for index in (2, 5):
-        cp, block = map(bytes.fromhex, lines[index].split())
-        if len(cp) != CHECKPOINT or len(block) != BLOCK:
+        cp, block, volume = map(bytes.fromhex, lines[index].split())
+        if len(cp) != CHECKPOINT or len(block) != BLOCK or len(volume) != VOLUME:
             raise ValueError("unexpected successor checkpoint or leaf length")
-        trees.append(cp + block)
+        _, _, mac, extent, cipher, _ = map(bytes.fromhex, lines[index - 1].split()[6:])
+        start = CHECKPOINT_SECTOR * SECTOR
+        if (volume[start:start + len(cp + mac)] != cp + mac or
+                int.from_bytes(extent[8:16], "little") != len(trees) * 32 + EXTENT_SECTOR or
+                volume[EXTENT_SECTOR * SECTOR:EXTENT_SECTOR * SECTOR + len(cipher)] != cipher):
+            raise ValueError("durable volume differs from checkpoint or extent")
+        trees.append(cp + block + volume)
     return tuple(trees), {"cc_sha256": producer, "publisher_sha256": identity,
                           "export_sha256": receipts.digest_bytes(result.stdout.encode())}
