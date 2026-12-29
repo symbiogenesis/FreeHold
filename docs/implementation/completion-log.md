@@ -4385,6 +4385,32 @@ The prior 14–58 h assigns 2–6 h to native declaration reconstruction, 1–3 
 
 Landed: Tier A.
 
+#### M6.2b-0a-iv · Check two serialized recursive proofs with a standalone bounded CIC fragment
+
+**Archived estimate** · M6 · 0.23 h actual · agent-parallel
+
+On 2026-12-28 at `f53331355`, the [independent judgment](../assurance/cic-checker-qualification.md#independent-judgment-on-the-serialized-proofs)
+checked the nine-declaration prefix, transitivity and reflexivity without
+linking Rocq. The original and restored cases passed. Sealing the definition
+blocked conversion. Exchanged proofs, ill-typed applications, invalid guards,
+malformed encodings and resource shortfalls were refused. Six focused wire
+tests passed. The diagnostic `cic-corpus wire --credit-laws` replay used
+Rocq 9.3.1 and OCaml 5.5.2, build
+`7816d6aba4b5c133fd234a5843aa947c5efcfa3e1eab00d7c16bf1938ef231fb`.
+The prefix cost 24,166 work units and each judgment pass 29,347. The two
+passes with the prefix charged 82,860 units, 333,025 abstract arena bytes
+and 37 stack slots. The measured credit client
+`436310e21f74123aad53351adef98ec905e6b252f4d8491eeb2220d6614795c5`
+passed the assumption and kernel checks on this toolchain.
+
+Of the prior 10–46 h, 2–14 h covered the standalone fragment, reduction
+and cumulative charge controls. This split had no independent prior
+estimate. M6.2b-0a-ii retains 8–32 h including the unavailable locked
+OCaml 5.4.1 replay, serializer and PCUIC correspondence, soundness,
+witnesses and cost coverage. M6.2b-0b remains closed.
+
+Landed: Tier A.
+
 <a id="m62b-i-qualify-the-bounded-checker-and-its-refinement-contract"></a>
 
 #### M6.2b-i · Qualify the bounded checker and its refinement contract
@@ -4884,6 +4910,56 @@ Retained evidence: [`/root/build/lane-bootcrypto-20260927/host-common-final/repo
 
   * Landed: Tier A. The integrator held the chain campaign's freeze against this item's staged manifest and read its main-die ML-DSA runs before recording the join. The landing revision follows the Host CI and Guest CI handoff; a pending guest verdict is not counted as passed.
 
+#### M7.1g · Check copy-service block and register certificates from installed bytes
+
+**Archived estimate** · M7 · 0.18 h actual · agent-parallel
+
+On 2026-12-28 at `7109834c4`, the [independent canonical decoder and certificate reader](../../tools/admission/README.md#copy-block-certificates)
+matched the assembler's operation and operands for every word at both
+protected placements and in the [signed development capture](retained-evidence/m71-single-image-20261227/manifest.json).
+The signed member's 1,376 words formed 283 blocks with 355 successor
+edges. The reader checked declared register initialization on every edge.
+Seven focused copy cases and signed replay passed, including controls for
+an omitted edge, a coherently rebound branch, an unjustified join and a
+clobbered argument. The fixed-width preflight assumes the existing call
+ABI. The production profile still needs slot decoding, remaining state
+attributes and soundness. Estimate at `c863001fd` was 3–9 h.
+
+Landed: Tier A.
+
+#### M7.1h · Follow stack arguments across compiled copy calls
+
+**Archived estimate** · M7 · 0.14 h actual · agent-parallel
+
+On 2026-12-28 at `f731f8835`, the [frame analysis](../../tools/admission/README.md#copy-stack-arguments)
+covered 1,359 body instructions and 3,524 distinct instruction and call
+stack pairs, including 18 indirect access sites. The maximum frame chain
+occupied 336 bytes. Both placements agreed. Three stack cases and three
+preflight cases passed. The signed and target roster checks passed after
+[regeneration](../../tools/composer/README.md) of the admission interface
+bindings at `04c45d7d3`. The controls rejected an offset change in the
+compiled body, partial and one-sided writes, access to saved slots,
+expired pointers, ambiguous aliases and stores of stack capabilities to external memory.
+External grants and externally loaded capabilities must exclude the stack.
+Object bounds within a frame, other memory, erasure and metatheory stay
+open. Estimate at `8add4a3f2` was 3–7 h.
+
+Landed: Tier A.
+
+#### M7.2a · Reconstruct the swept spans from the loaded image and stores
+
+**Archived estimate** · M7 · 0.06 h actual · agent-parallel
+
+On 2026-12-28 at `99928f3f2`, [reconstruction of the scalar sweep](contracts/roster-measurement.md#reconstructing-the-two-swept-spans)
+matched all 16,512 bytes per placement against the original loads and
+3,153 lower or 49,985 upper stack stores plus four grant stores each.
+The scan preserved 29 stack tags and cleared both saved grant tags.
+Four focused measurement cases passed, including changed store, tag and
+scan controls. The two selected spans had no separate prior estimate.
+M7.2 retains its full installed inventory, allocation and schedule work.
+
+Landed: Tier A.
+
 <a id="m73a-measure-isolated-partial-batches-on-the-native-executive"></a>
 
 #### M7.3a · Measure isolated partial batches on the native executive
@@ -4893,6 +4969,23 @@ Retained evidence: [`/root/build/lane-bootcrypto-20260927/host-common-final/repo
 On 2026-12-23 at `d9c6b59c1`, the [native burst harness](../../components/supervisor/README.md#partial-copy-batches-on-the-native-executive) ran 84 isolated bursts and 210 requests per compiler. All batch limits from one through eight drained within one scheduled visit across three arm and recheck placements and both credit cases. Clang and sanitized GCC produced identical observations. The analyzer rejected a one-tick deadline. All nine compiled mutants were detected by the focused `test_ring_measurement_native` campaign.
 
 The fixture uses serial interleavings, synthetic roster identity, logical ticks, issue credits and declared costs. This native campaign had no separate prior estimate. M7.3b retains the complete 2–4 h installed measurement scope including actual charges and credit policy. The fixture supplies no target timing or WCET evidence.
+
+Landed: Tier A.
+
+#### M7.3c · Measure copy response through the caller's last read
+
+**Archived estimate** · M7 · 0.14 h actual · agent-parallel
+
+On 2026-12-28 at `06ffd0d56`, the [copy response reader](contracts/roster-measurement.md#publication-through-the-callers-last-read)
+matched arm and recheck, publication, atomic consumption, sends and
+caller reads across 32 lower and 288 upper deliveries. Matched bursts
+peaked at 3,226 ticks and the additional full queues at 77,880. A trial
+limit of 77,880 passed and one tick less reported three late responses
+without changing the allocation verdict. Two runner and thirteen ring
+trace cases passed alongside the shared measurement checks at `99928f3f2`.
+The retained executions supply no deployed deadline. This observation
+had no separate prior estimate. M7.3b retains the other arm placements,
+credits, installed roster and schedule.
 
 Landed: Tier A.
 
@@ -5270,6 +5363,28 @@ failure containment, remaining operations, interrupts and CSRs, encoded
 fetch and structural and prediction audits. Late failures stop the adapter
 until reset. R1c-ii-b receives no second reduction. This split has no
 separate prior estimate for calibration.
+
+Landed: Tier A.
+
+#### R1b-viii · Check machine trap capabilities across authority changes
+
+**Archived estimate** · RTL · 0.31 h actual · agent-parallel
+
+On 2026-12-28 at `cac38f4c2`, [machine trap capability execution](../hardware/core-port-contract.md#machine-trap-capabilities)
+matched Verilator 5.054 and focused Sail across 149 retirements and
+314 records including six access faults and returns. Changing authority
+on an indirect jump to the sequential address now forces a refetch.
+The staged core removes debug root grants and closes F-417. Eight tag
+controls and the forced prediction-history defect were detected.
+Scalar checking passed 197,181 cases. The focused width and execution
+modules passed 13 and 9 cases respectively.
+[Scalar trap capability and authority comparison](retained-evidence/r1b-authority-20261228/manifest.json), SHA256 `865b4d26d6f6ef5486f13510148b9e629aabf6979b6acdb2e96f8479bcc50bce`.
+
+Of R1b-iii's prior 12–24 h, 2–4 h covered trap capability access,
+refetch and staged root curation. This split had no separate prior
+estimate. The remaining 10–20 h includes other instructions and CSRs,
+interrupts, nested traps, late store errors, production grants, encoded
+fetch and the structural and prediction audits. Hosted acceptance is pending.
 
 Landed: Tier A.
 
