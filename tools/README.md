@@ -1321,11 +1321,11 @@ python tools/run.py test --only test_holdfast_q35
 the [pinned MarkGuard package](markguard.json) and [FreeHold policy](../licensing.toml).
 The [loader](vos/markguard_pin.py) verifies the package outside the checkout
 before import. It caches each commit under `~/.cache/markguard/<commit>/`
-or `$MARKGUARD_CACHE/<commit>/`. For a missing revision it reads Git objects
-from a checkout selected by `MARKGUARD_REPO`, a sibling MarkGuard checkout
-or GitHub. Set `MARKGUARD_OFFLINE=1` to prevent network access. A local
-checkout containing the commit can populate the cache offline. An altered
-or incomplete cache fails verification.
+or `$MARKGUARD_CACHE/<commit>/`. On a cache miss it fetches the pinned
+commit from [GitHub](https://github.com/symbiogenesis/MarkGuard). Set
+`MARKGUARD_REPO` to use a local checkout containing that commit instead.
+Set `MARKGUARD_OFFLINE=1` to require a verified cache or an explicit local
+checkout. An altered or incomplete cache fails verification.
 
 To check only file marks, trace a ruling or list the indexed files, run
 

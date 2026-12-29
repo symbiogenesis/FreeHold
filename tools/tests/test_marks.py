@@ -5,10 +5,12 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from vos import corpus, markguard_pin
@@ -142,6 +144,43 @@ def _coverage() -> None:
                    f"broken or weakened licensing policy escaped detection: {changed}")
 
 
+def _cold_cache(root: Path, source: Path, revision: str) -> None:
+    sibling = root.parent / "MarkGuard"
+    (sibling / ".git").mkdir(parents=True)
+    payload = io.BytesIO()
+    with ZipFile(payload, "w") as archive:
+        for module in (source / "markguard").glob("*.py"):
+            archive.write(module, f"src/markguard/{module.name}")
+
+    def git(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        data = payload.getvalue() if "archive" in cmd else b"commit"
+        return subprocess.CompletedProcess(cmd, 0, stdout=data)
+
+    with patch.dict(os.environ), patch("subprocess.run", side_effect=git) as run:
+        os.environ.pop("MARKGUARD_REPO", None)
+        os.environ.pop("MARKGUARD_OFFLINE", None)
+        os.environ["MARKGUARD_CACHE"] = str(root.parent / "remote")
+        markguard_pin.prepare(root)
+        commands = [call.args[0] for call in run.call_args_list]
+        ensure(any("fetch" in cmd and cmd[-2:] == [markguard_pin.REPOSITORY, revision]
+                   for cmd in commands) and all(str(sibling) not in cmd for cmd in commands),
+               "a sibling clone must not take precedence over the pinned GitHub commit")
+
+        run.reset_mock()
+        os.environ["MARKGUARD_CACHE"] = str(root.parent / "local")
+        os.environ["MARKGUARD_OFFLINE"] = "1"
+        try:
+            markguard_pin.prepare(root)
+        except ValueError as exc:
+            ensure("MARKGUARD_REPO" in str(exc) and not run.called, "offline must not invoke Git")
+        else:
+            raise AssertionError("an empty cache needs an explicit checkout offline")
+        os.environ["MARKGUARD_REPO"] = str(sibling)
+        markguard_pin.prepare(root)
+        ensure(all(str(sibling) in call.args[0] and "fetch" not in call.args[0]
+                   for call in run.call_args_list), "the explicit checkout must work offline")
+
+
 def _pin() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-marks-pin-") as temp:
         root = Path(temp).resolve() / "checkout"
@@ -150,6 +189,7 @@ def _pin() -> None:
         manifest = root / markguard_pin.MANIFEST
         record = json.loads(manifest.read_bytes())
         source = markguard_pin.prepare(root)
+        _cold_cache(root, source, record["revision"])
         target = root.parent / "cache" / record["revision"]
         shutil.copytree(source, target)
         with (patch.dict(os.environ, MARKGUARD_OFFLINE="1", MARKGUARD_CACHE=str(target.parent)),
