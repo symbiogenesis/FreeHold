@@ -3,6 +3,7 @@
 
 import io
 import json
+import os
 import shutil
 import tempfile
 from contextlib import redirect_stderr, redirect_stdout
@@ -160,7 +161,8 @@ def _cli() -> None:
             (f"{corpus.COMPRESSED_EVIDENCE}example.py", "excluded-tree", None),
         ):
             output = io.StringIO()
-            with redirect_stdout(output):
+            foreign = {"GIT_INDEX_FILE": str(root / "foreign-index")}
+            with patch.dict(os.environ, foreign), redirect_stdout(output):
                 code = licensing.main(["explain", rel, "--json"])
             ensure(code == 0, f"cannot explain {rel}: {output.getvalue()}")
             report = json.loads(output.getvalue())
