@@ -23,8 +23,9 @@ the scope and the gaps it records for the register's owner.
 import hashlib
 import json
 from collections import deque
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
-from functools import partial
+from functools import cached_property, partial
 from typing import cast
 
 from vos import phase_schedule
@@ -62,7 +63,8 @@ type Step = tuple[str, int]
 # The acceptance state, `phase_service.State` with a leading mode name.
 type ModeState = tuple[str, int, tuple[int, ...], tuple[Flight, ...]]
 type ProductState = ModeState | tuple[str, CompletionState]
-type Tables = dict[str, tuple[Contract, tuple[Batch, ...], tuple[int, ...]]]
+type Table = tuple[Contract, tuple[Batch, ...], tuple[int, ...]]
+type Tables = Mapping[str, Table]
 type Switches = dict[tuple[str, int], tuple[tuple[int, str, int], ...]]
 
 
@@ -85,8 +87,12 @@ class ModeContract:
     """Every declared mode's v1 table, the initial modes and the transitions, in order."""
 
     initial: tuple[str, ...]
-    modes: dict[str, Contract]
+    modes: Mapping[str, Contract]
     transitions: tuple[Transition, ...] = ()
+
+    def __post_init__(self) -> None:
+        # The caller can keep the original dictionary after validation.
+        object.__setattr__(self, "modes", frozendict(self.modes))
 
 
 @dataclass(frozen=True)
@@ -108,6 +114,17 @@ class ModeExtraction:
     operation_names: tuple[str, ...]
     injection_excesses: tuple[ModeInjectionExcess, ...]
     contract: ModeContract
+
+    @cached_property
+    def tables(self) -> Tables:
+        """Validate this extraction once, keeping derived tables out of the receipt."""
+        return _tables(self.contract)
+
+    def check(self, *, completion: bool) -> tuple[ModeResult, ModeCompletionResult | None]:
+        tables = self.tables
+        switches = _switches(self.contract)
+        return (_accept(self.contract, tables, switches),
+                _complete(self.contract, tables, switches) if completion else None)
 
 
 @dataclass(frozen=True)
@@ -161,7 +178,7 @@ def _tables(contract: ModeContract) -> Tables:
     """
     if not contract.modes:
         raise ValueError("a mode contract declares at least one mode")
-    tables: Tables = {}
+    tables: dict[str, Table] = {}
     for name, table in contract.modes.items():
         refresh, paths = _validate(table)
         tables[name] = (table, refresh, paths)
@@ -205,7 +222,7 @@ def _tables(contract: ModeContract) -> Tables:
     unreachable = [name for name in tables if name not in reachable]
     if unreachable:
         raise ValueError(f"no initial mode reaches declared mode(s): {', '.join(unreachable)}")
-    return tables
+    return frozendict(tables)
 
 
 def _switches(contract: ModeContract) -> Switches:
@@ -248,8 +265,10 @@ def check(contract: ModeContract) -> ModeResult:
     successors in transition declaration order, identical states merging on first
     discovery. A failure belongs to the mode whose cycle detected it.
     """
-    tables = _tables(contract)
-    switches = _switches(contract)
+    return _accept(contract, _tables(contract), _switches(contract))
+
+
+def _accept(contract: ModeContract, tables: Tables, switches: Switches) -> ModeResult:
     banks = next(iter(tables.values()))[0].banks
     pending: deque[ModeState] = deque()
     history: History[ModeState] = {}
@@ -304,8 +323,10 @@ def check_completion(contract: ModeContract) -> ModeCompletionResult:
     taken during a drain. A closed result's bound is the maximum over every mode's
     boundaries. Base steps and drains are reused unchanged.
     """
-    tables = _tables(contract)
-    switches = _switches(contract)
+    return _complete(contract, _tables(contract), _switches(contract))
+
+
+def _complete(contract: ModeContract, tables: Tables, switches: Switches) -> ModeCompletionResult:
     banks = next(iter(tables.values()))[0].banks
     pending: deque[tuple[str, CompletionState]] = deque()
     history: History[tuple[str, CompletionState]] = {}
@@ -384,10 +405,11 @@ def _extract(node: Json, schedule_raw: bytes, resources_raw: bytes) -> ModeExtra
         raise ValueError("duplicate initial mode")
     transitions = tuple(_transition(member) for member in _rows(data["transitions"], "transitions"))
     contract = ModeContract(initial, modes, transitions)
-    _tables(contract)
-    return ModeExtraction(name, hashlib.sha256(schedule_raw).hexdigest(), resources_sha256,
-                          tuple(bank_ids), tuple(hart_ids), resources.operations,
-                          tuple(excesses), contract)
+    extraction = ModeExtraction(name, hashlib.sha256(schedule_raw).hexdigest(), resources_sha256,
+                                tuple(bank_ids), tuple(hart_ids), resources.operations,
+                                tuple(excesses), contract)
+    _ = extraction.tables
+    return extraction
 
 
 def extract(schedule_raw: bytes, resources_raw: bytes) -> ModeExtraction:
