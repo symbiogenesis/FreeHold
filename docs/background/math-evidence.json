@@ -382,22 +382,22 @@
       "claim": "ArenaPlan constructs two stacks for the recognized bipartite-crossing interval subset. The portable checker validates candidates independently and retains the checked baseline on unsupported structure, failure or regression. Optimality requires separate finite certification.",
       "sources": [
         {
-          "url": "https://github.com/symbiogenesis/ArenaPlan/blob/43d62fcb475cdb161669b9e25ec4c5230a678d3a/arenaplan/structure.py",
+          "url": "https://github.com/symbiogenesis/ArenaPlan/blob/201ca474735fd432eaa517f40c3e8cfa5066d68d/arenaplan/structure.py",
           "kind": "git",
-          "identity": "43d62fcb475cdb161669b9e25ec4c5230a678d3a"
+          "identity": "201ca474735fd432eaa517f40c3e8cfa5066d68d"
         },
         {
-          "url": "https://github.com/symbiogenesis/ArenaPlan/blob/43d62fcb475cdb161669b9e25ec4c5230a678d3a/arenaplan/_stacks.py",
+          "url": "https://github.com/symbiogenesis/ArenaPlan/blob/201ca474735fd432eaa517f40c3e8cfa5066d68d/arenaplan/_stacks.py",
           "kind": "git",
-          "identity": "43d62fcb475cdb161669b9e25ec4c5230a678d3a"
+          "identity": "201ca474735fd432eaa517f40c3e8cfa5066d68d"
         },
         {
-          "url": "https://github.com/symbiogenesis/ArenaPlan/blob/43d62fcb475cdb161669b9e25ec4c5230a678d3a/arenaplan/_intervals.py",
+          "url": "https://github.com/symbiogenesis/ArenaPlan/blob/201ca474735fd432eaa517f40c3e8cfa5066d68d/arenaplan/_intervals.py",
           "kind": "git",
-          "identity": "43d62fcb475cdb161669b9e25ec4c5230a678d3a"
+          "identity": "201ca474735fd432eaa517f40c3e8cfa5066d68d"
         }
       ],
-      "inspected": "2026-12-25",
+      "inspected": "2026-12-29",
       "stage": "independent replay",
       "assumptions": [
         "Each positive-size buffer has one half-open lifetime in a single pool. Every alignment divides every buffer size. Pinning, aliases, reservations and extra conflicts require refusal or retained fallback.",
