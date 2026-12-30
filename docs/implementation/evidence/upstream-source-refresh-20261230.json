@@ -1,0 +1,188 @@
+{
+  "schema": 1,
+  "read_date": "2026-12-30",
+  "base_revision": "f9c3bc128c582def379ec8912f04f56a49ece950",
+  "scope": "All top-level gitlinks checked against the configured branches or remote HEAD. Components below are the differences between the observed tips and the base gitlinks. All other refs and selections match the baseline census. File hashes cover raw upstream bytes.",
+  "baseline": "upstream-source-refresh-20261224.json",
+  "observation_start": "2026-12-30T07:04:58+00:00",
+  "observation_end": "2026-12-30T07:05:48+00:00",
+  "components": [
+    {
+      "path": "upstream/llvm-project",
+      "repository": "https://github.com/llvm/llvm-project",
+      "ref": "refs/heads/main",
+      "previous_revision": "c9f6051f08bfbfa013ff021146701dab7551eae4",
+      "observed_revision": "a62508d77a3e4ebf3ca98752ffdeb54b4a684d5d",
+      "selected_revision": "a62508d77a3e4ebf3ca98752ffdeb54b4a684d5d",
+      "disposition": "Update the M1.4 tooling reference. The root license is unchanged. The checkout stays uninitialized.",
+      "source_readings": [
+        {
+          "path": "LICENSE.TXT",
+          "previous_sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
+          "tip_sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee"
+        }
+      ]
+    },
+    {
+      "path": "upstream/opentitan",
+      "repository": "https://github.com/lowRISC/opentitan",
+      "ref": "refs/heads/master",
+      "previous_revision": "e73a27bade715c15bfb8e867dfc06d23c85257b4",
+      "observed_revision": "f4d1126f154d5c4b8a10104a1f4a5a7a7fc663a3",
+      "selected_revision": "f4d1126f154d5c4b8a10104a1f4a5a7a7fc663a3",
+      "disposition": "Update the peripheral reference. The inspected SECDED, sensor, alert handler, AST and Ibex lock files are unchanged.",
+      "source_readings": [
+        {
+          "path": "hw/ip/prim/fpv/vip/prim_secded_39_32_assert_fpv.sv",
+          "previous_sha256": "88abf956639d3ba7ff67d3cd1ea7e17255bd4e2091a630688630185ed5d9ed75",
+          "tip_sha256": "88abf956639d3ba7ff67d3cd1ea7e17255bd4e2091a630688630185ed5d9ed75"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/ast/README.md",
+          "previous_sha256": "5a96db0b3fc524ce124696999363dd3b710c058e7a6f1a5515fc3529f62588e2",
+          "tip_sha256": "5a96db0b3fc524ce124696999363dd3b710c058e7a6f1a5515fc3529f62588e2"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/ast/rtl/ast.sv",
+          "previous_sha256": "212318dbe88a64bf34ca90e2cbf9ccce1d83e1335ab041cb34b5c2e2230b56a9",
+          "tip_sha256": "212318dbe88a64bf34ca90e2cbf9ccce1d83e1335ab041cb34b5c2e2230b56a9"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/ast/rtl/ast_part_primary.sv",
+          "previous_sha256": "3c6717bb8a62a917c17de8a4119896d8bdc536401dc07a1064ef12f56c9b9be7",
+          "tip_sha256": "3c6717bb8a62a917c17de8a4119896d8bdc536401dc07a1064ef12f56c9b9be7"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/ast/rtl/ast_part_secondary.sv",
+          "previous_sha256": "57e9ca57c0d5dc99e2cc08fb9a977bd863ff1863332593c8d39898da4dd03c07",
+          "tip_sha256": "57e9ca57c0d5dc99e2cc08fb9a977bd863ff1863332593c8d39898da4dd03c07"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/sensor_ctrl/doc/theory_of_operation.md",
+          "previous_sha256": "a7a6f18b367818ab97b06ac639eb97e1bbc0f210f4242f9d034b712c12c45b7a",
+          "tip_sha256": "a7a6f18b367818ab97b06ac639eb97e1bbc0f210f4242f9d034b712c12c45b7a"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/sensor_ctrl/rtl/sensor_ctrl.sv",
+          "previous_sha256": "b473653c531332c983a2d900c8bbc866683172801332ceb88ea9a2d3f1740efd",
+          "tip_sha256": "b473653c531332c983a2d900c8bbc866683172801332ceb88ea9a2d3f1740efd"
+        },
+        {
+          "path": "hw/top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md",
+          "previous_sha256": "dd593ab07709fd1d24dc07324346a235b7c016a54a426dd70ab217bcc0687aba",
+          "tip_sha256": "dd593ab07709fd1d24dc07324346a235b7c016a54a426dd70ab217bcc0687aba"
+        },
+        {
+          "path": "hw/top_earlgrey/ip_autogen/alert_handler/rtl/alert_handler.sv",
+          "previous_sha256": "4e59d692605d308d9d98df25a38bcdf5748cbec30782e6261ac98ae49d5911f6",
+          "tip_sha256": "4e59d692605d308d9d98df25a38bcdf5748cbec30782e6261ac98ae49d5911f6"
+        },
+        {
+          "path": "hw/vendor/lowrisc_ibex.lock.hjson",
+          "previous_sha256": "214ad3cb8407d972ba58e8a2205eb5e0c26868f1ec5ade179ac8da990c268a86",
+          "tip_sha256": "214ad3cb8407d972ba58e8a2205eb5e0c26868f1ec5ade179ac8da990c268a86"
+        },
+        {
+          "path": "LICENSE",
+          "previous_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "tip_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "util/design/secded_gen.py",
+          "previous_sha256": "c0a70389c75127c377103c69044366757f1e22ad357ea09adb7ccda64eea8e70",
+          "tip_sha256": "c0a70389c75127c377103c69044366757f1e22ad357ea09adb7ccda64eea8e70"
+        }
+      ],
+      "vendor_locks": {
+        "hw/vendor/lowrisc_ibex.lock.hjson": "222e3759f545a109ba1eb72b6e2b38591fa26606"
+      }
+    },
+    {
+      "path": "upstream/perennial",
+      "repository": "https://github.com/mit-pdos/perennial",
+      "ref": "refs/heads/master",
+      "previous_revision": "a6e069e3239e722613b915a6d37baaef8fab3068",
+      "observed_revision": "c3b7ecff27c1a6e8ed058d5aca362df1e2f63311",
+      "selected_revision": "a6e069e3239e722613b915a6d37baaef8fab3068",
+      "disposition": "Retain the parent of the last change to src/program_proof/verus/wrs.v on master. That change removed the required PoWER interface.",
+      "last_change": {
+        "path": "src/program_proof/verus/wrs.v",
+        "revision": "eb748d43ea45304fe45665b8ae4d23ce89ecd5b0",
+        "status": "removed",
+        "parent": "a6e069e3239e722613b915a6d37baaef8fab3068"
+      }
+    },
+    {
+      "path": "upstream/s2n-bignum",
+      "repository": "https://github.com/awslabs/s2n-bignum",
+      "ref": "HEAD",
+      "previous_revision": "59d970d6b7a74f285de47c4258327b0d6ce1d380",
+      "observed_revision": "e4063e2e02299f490a8acff83d18baa16cc6b762",
+      "selected_revision": "e4063e2e02299f490a8acff83d18baa16cc6b762",
+      "disposition": "Update the source reference. The cited P256, NTT and Keccak files and soundness account are unchanged. Shared proof tactics changed. No HOL Light replay.",
+      "source_readings": [
+        {
+          "path": "arm/proofs/bignum_montmul_p256.ml",
+          "previous_sha256": "f6ba3ab2aea3613475a9405b7b39cf5e3bbfb6a2988b6a81cfeef3bfcf36e02e",
+          "tip_sha256": "f6ba3ab2aea3613475a9405b7b39cf5e3bbfb6a2988b6a81cfeef3bfcf36e02e"
+        },
+        {
+          "path": "arm/proofs/mlkem_ntt.ml",
+          "previous_sha256": "739fefce8b7dc029811a02bdd5e0b0591e10c15120b76fb4760a268f9ebfe4c3",
+          "tip_sha256": "739fefce8b7dc029811a02bdd5e0b0591e10c15120b76fb4760a268f9ebfe4c3"
+        },
+        {
+          "path": "arm/proofs/sha3_keccak_f1600.ml",
+          "previous_sha256": "2b17efdaf4a8d59e8f5360cada83947556b313ae6a468ed2eb10b823c6803fec",
+          "tip_sha256": "2b17efdaf4a8d59e8f5360cada83947556b313ae6a468ed2eb10b823c6803fec"
+        },
+        {
+          "path": "common/components.ml",
+          "previous_sha256": "573d36f44727740c1435ddaaedf9231ec0e36aa7a83b321ad4d47da0756303a6",
+          "tip_sha256": "d02d66bb3a3c033958ab0a6ce416e788a412550269ad5e6651b268fcca4ac00e"
+        },
+        {
+          "path": "LICENSE",
+          "previous_sha256": "41c6380384dc6065456d01405ef0b43e5fe39ba1bccc4ec67801cc66142728e5",
+          "tip_sha256": "41c6380384dc6065456d01405ef0b43e5fe39ba1bccc4ec67801cc66142728e5"
+        },
+        {
+          "path": "NOTICE",
+          "previous_sha256": "a3c955c7d54f9e832b22c139af913b764dc7979bd51ce3685f2821d1f84aa973",
+          "tip_sha256": "a3c955c7d54f9e832b22c139af913b764dc7979bd51ce3685f2821d1f84aa973"
+        },
+        {
+          "path": "README.md",
+          "previous_sha256": "1241553bb3b8ef08b6578cb95e16fcf61b206bdc26e931d5b29b39a6f6bc7730",
+          "tip_sha256": "1241553bb3b8ef08b6578cb95e16fcf61b206bdc26e931d5b29b39a6f6bc7730"
+        },
+        {
+          "path": "SOUNDNESS.md",
+          "previous_sha256": "61292ecca4f0a325dc4227e2758012273044e2eb869ac8f2beaba2a151cdcf83",
+          "tip_sha256": "61292ecca4f0a325dc4227e2758012273044e2eb869ac8f2beaba2a151cdcf83"
+        }
+      ]
+    },
+    {
+      "path": "upstream/sail-riscv",
+      "repository": "https://github.com/riscv/sail-riscv",
+      "ref": "refs/heads/master",
+      "previous_revision": "63268e3e764eba0fb5b2ae508a1ef15f25d35b33",
+      "observed_revision": "7e736e32a9fce29299256c52cb3dbf1cdd826ef8",
+      "selected_revision": "7e736e32a9fce29299256c52cb3dbf1cdd826ef8",
+      "disposition": "Update the comparison reference. The termination measure for currentlyEnabled adds U, Zacas and Ziccamoc. The curated ISA and CHERI oracle are unchanged.",
+      "source_readings": [
+        {
+          "path": "LICENCE",
+          "previous_sha256": "14cfdf5bfb57ba19f57f31c4a79b3712ede0fda06b1674cb40dec393f8694185",
+          "tip_sha256": "14cfdf5bfb57ba19f57f31c4a79b3712ede0fda06b1674cb40dec393f8694185"
+        },
+        {
+          "path": "model/core/extensions.sail",
+          "previous_sha256": "6056ae7c80fa8c4b810b22c1d596d00b6a8161c957ad3f61b56ddf664c1e812c",
+          "tip_sha256": "9f67a16ee928c3b510367e2ca06554a5530e268d1ddf77360ebe245f2d017605"
+        }
+      ]
+    }
+  ]
+}
