@@ -291,6 +291,51 @@ def _trap_replay() -> None:
     raise AssertionError("missing mret refetch accepted")
 
 
+def _register_replay() -> None:
+    path = TOOLS.parent / "docs/implementation/retained-evidence/r1b-select-20261229/select.json.gz"
+    report = gzip.decompress(retained_evidence.read_record(path))
+    sources = {
+        "cap-select": (TOOLS.parent / "corpus/cap-select.s").read_text(encoding="utf-8"),
+        "registers": execution._register_source(),
+    }
+    moves = {dialect.TABLE[op].word: op for op in ("cmovz", "cmovn")}
+    clear = dialect.TABLE["cclear"]
+    arms = json.loads(report)["runs"]
+    for name, source in sources.items():
+        program, _, wire = _replay_arm(name, source, report, {})
+        ensure(receipts.digest_bytes(program.elf) == arms[name]["elf_sha256"], f"changed {name} ELF")
+        ensure(receipts.digest_bytes(wire) == arms[name]["frame_sha256"], f"changed {name} frame")
+        execution._check_memory(program, execution.Capture(wire, []))
+        registers = {0: "0 0000000000000000"}
+        moved: set[tuple[str, bool]] = set()
+        masks: set[tuple[int, int]] = set()
+        for head, *effects in trace.instruction_groups(program.golden):
+            word = int(head.split()[2], 16)
+            if op := moves.get(word & dialect.TABLE["cmovz"].mask):
+                rd, rs1, rs2 = (word >> bit & 31 for bit in (7, 15, 20))
+                zero = int(registers[rs2].split()[1], 16) == 0
+                taken = zero == (op == "cmovz")
+                expected = [f"X {rd} {registers[rs1]}"] if taken and rd else []
+                ensure(effects == expected, f"{name}: incorrect {op} whole-register selection")
+                if rd:
+                    moved.add((op, taken))
+            if word & clear.mask == clear.word:
+                half = word >> 24 & 1
+                mask = (word >> 20 & 15) << 12 | (word >> 25) << 5 | word >> 7 & 31
+                masks.add((half, mask))
+                targets = [half * 16 + i for i in range(16) if mask >> i & 1]
+                ensure(effects == [f"X {i} {registers[0]}" for i in targets if i], "incorrect masked writes")
+            for row in effects:
+                if row.startswith("X "):
+                    _, destination, value = row.split(maxsplit=2)
+                    ensure(destination != "0", "wrote the zero register")
+                    registers[int(destination)] = value
+        ensure(moved == {(op, taken) for op in moves.values() for taken in (False, True)}, "missing move arm")
+        if name == "registers":
+            expected_masks = {0, 0x5555, 0xaaaa, 0xffff, *(1 << i for i in range(16))}
+            ensure(masks == {(h, m) for h in (0, 1) for m in expected_masks}, "incomplete mask sweep")
+
+
 def _csr_replay() -> None:
     path = TOOLS.parent / "docs/implementation/retained-evidence/r1b-csr-20261229/csr.json.gz"
     report = gzip.decompress(retained_evidence.read_record(path))
@@ -474,6 +519,7 @@ def cases() -> list[Case]:
             Case("static-prediction-replay", _prediction_replay),
             Case("synchronous-trap-replay", _trap_replay),
             Case("machine-csr-replay", _csr_replay),
+            Case("masked-register-replay", _register_replay),
             Case("deferred-timer-replay", _timer_replay),
             Case("ordinary-and-waiting-timer-replay", _wakeup_replay),
             Case("machine-trap-capability-replay", _authority_replay),

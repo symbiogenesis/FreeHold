@@ -264,8 +264,8 @@ With a built Sail simulator, select any combination of these comparisons.
   [data access faults](#data-access-faults), the handler and return path
   with live Sail.
 * `--capabilities` runs [cap-inspect](../../corpus/cap-inspect.s),
-  [cap-derive](../../corpus/cap-derive.s) and
-  [cap-control](../../corpus/cap-control.s) against their Sail manifest.
+  [cap-derive](../../corpus/cap-derive.s), [cap-control](../../corpus/cap-control.s)
+  and [cap-select](../../corpus/cap-select.s) against their Sail manifest.
   The final return in the bounded callee falls at the end of the executable.
   Its discarded fall-through reads the first untouched zero word of
   [reset SRAM](../../rtl/vos_sram_path.sv). It must not retire.
@@ -354,6 +354,25 @@ and the repeated fetch of `mret` after writing `mepc`.
 Verilator 5.054 matched all 396 Sail records over 189 retirements,
 including nine handler entries and returns.
 [Synchronous scalar trap and return comparison](../implementation/retained-evidence/r1b-traps-20261227/manifest.json), SHA256 `fd2f0301d66b087dc00064880edc1c0eb5e1749df2312b5371ac904187c635df`.
+
+### Conditional moves and masked clear
+
+Run `rtl scalar-run --capabilities` for the complete
+[selection program](../../corpus/cap-select.s) and a
+[register stress program](../../tools/vos/rtl_execution.py#_register_source).
+The latter exercises aliases, immediate consumers, a sentry, a tagged
+selector with cursor zero and a skipped clear on a taken branch. Each half
+of the register file sees every one-hot mask, empty and full masks and both
+alternating patterns. The [bench](../../tools/cheri-equiv/vos_scalar_core_tb.sv)
+observes the actual write port and synchronous clear lines. It compares
+all registers after the commit edge with the expected updates to the
+previous values. Sail supplies the independent ordered effect stream,
+including the absence of writes for untaken moves and empty masks.
+[Decoder and issue behavior](scalar-width-transform-contract.md#canonical-capability-decode)
+
+Verilator 5.054 matched 207 selection records and 837 stress records over
+520 retirements. Timing qualification and the encoded fetch path stay open.
+[Live scalar conditional move and masked clear comparison](../implementation/retained-evidence/r1b-select-20261229/manifest.json), SHA256 `40a813e7dc38467d386fd72ca26f57b2e6c1b97f4bf9f5b2c4f39ae1d5b6c3e5`.
 
 ### Machine CSR retirement
 

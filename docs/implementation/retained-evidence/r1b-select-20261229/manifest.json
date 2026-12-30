@@ -1,0 +1,12 @@
+{
+  "files": {
+    "select.json.gz": {
+      "bytes": 236721,
+      "encoding": "gzip",
+      "path": "select.json.gz",
+      "sha256": "5b894dc8f7a799a0f70c5d2d58ffc874b043dad299a85525760638b76b75f42e",
+      "stored_bytes": 26070,
+      "stored_sha256": "89874ec0c192f79a585a5683c8290f21beadf90f474109b3c1c253997d2a0c31"
+    }
+  }
+}
