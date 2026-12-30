@@ -63,13 +63,3 @@ def byte_difference(expected: bytes, actual: bytes | None) -> tuple[int, int] | 
     offset = next((i for i, (a, b) in enumerate(zip(expected, actual, strict=False)) if a != b),
                   min(len(expected), len(actual)))
     return offset, expected.count(b"\n", 0, offset) + 1
-
-
-def first_differing_line(expected: str, actual: str) -> int:
-    """Return the 1-based line number where `expected` and `actual` first differ."""
-    expected_lines, actual_lines = expected.splitlines(), actual.splitlines()
-    paired_lines = zip(expected_lines, actual_lines, strict=False)
-    for line_number, (expected_line, actual_line) in enumerate(paired_lines, start=1):
-        if expected_line != actual_line:
-            return line_number
-    return min(len(expected_lines), len(actual_lines)) + 1

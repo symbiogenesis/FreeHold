@@ -19,6 +19,7 @@ from pathlib import Path
 from vos import corpus as corpus_mod
 from vos import env, memplan, placement_smt
 from vos.cli import Table, dispatch
+from vos.report import byte_difference
 
 DOCUMENT = "docs/implementation/placement-search.md"
 
@@ -45,7 +46,7 @@ def _emit(args: argparse.Namespace) -> int:
 def _check(args: argparse.Namespace) -> int:
     root = corpus_mod.find_root()
     try:
-        text = memplan.emit(root)
+        expected = memplan.emit(root).encode("utf-8")
     except memplan.PlanError as exc:
         print(f"FAIL: {exc}")
         return 1
@@ -54,16 +55,13 @@ def _check(args: argparse.Namespace) -> int:
         print(f"FAIL: {memplan.ARTIFACT} is not in the working tree; "
               f"`{memplan.REPAIR}` writes it")
         return 1
-    on_disk = path.read_text(encoding="utf-8", newline="")
-    if on_disk != text:
-        want, got = text.splitlines(), on_disk.splitlines()
-        where = next((i for i, (a, b) in enumerate(zip(want, got, strict=False))
-                      if a != b), min(len(want), len(got)))
+    if (difference := byte_difference(expected, path.read_bytes())) is not None:
+        _, line = difference
         print(f"FAIL: {memplan.ARTIFACT} is not what `{memplan.REPAIR}` writes; the "
-              f"first difference is at line {where + 1}")
+              f"first difference is at line {line}")
         return 1
     print(f"ok: {memplan.ARTIFACT} is byte-identical to what `{memplan.REPAIR}` "
-          f"writes from {memplan.SOURCE} ({len(text.encode('utf-8'))} bytes)")
+          f"writes from {memplan.SOURCE} ({len(expected)} bytes)")
     return 0
 
 

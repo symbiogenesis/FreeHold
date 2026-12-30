@@ -26,7 +26,7 @@ from unittest.mock import patch
 from tests.harness import Case, ensure, sandbox_tree
 from vos import corpus as corpus_mod
 from vos import proofcites
-from vos.checks import Context, citations
+from vos.checks import Context, citations, ledger
 from vos.register import read_artifacts, read_register
 from vos.report import Reporter
 
@@ -268,6 +268,22 @@ def _context(root: Path) -> Context:
                    artifacts=read_artifacts(corpus), reporter=Reporter())
 
 
+def _ledger_reports_line_endings_in_queued_repairs() -> None:
+    place = {"R-01-001": 0}
+    cites = {ARTIFACT: set(place)}
+    expected = ledger.emit(ledger.rows(place, cites, {}))
+    with sandbox_tree({REGISTER_DOC: REGISTER, ledger.ARTIFACT: expected}) as root:
+        for held, line in ((expected.replace("\n", "\r\n", 1), 1),
+                           (expected.removesuffix("\n"), expected.count("\n"))):
+            ctx = _context(root)
+            ctx.fix = True
+            ctx.fixed[ledger.ARTIFACT] = held
+            ledger._ledger(ctx, place, cites, {})
+            ensure(any(f"at line {line}:" in item for item in ctx.reporter.out),
+                   f"wrong K-106 line for queued repair: {ctx.reporter.out}")
+            ensure(ctx.fixed[ledger.ARTIFACT] == expected, "ledger bytes were not restored")
+
+
 def _k108(artifact: str) -> list[str]:
     """The findings K-108 reports over a tree carrying one artifact."""
     with sandbox_tree({REGISTER_DOC: REGISTER, ARTIFACT: artifact}) as root:
@@ -404,6 +420,7 @@ def cases() -> list[Case]:
              _a_claim_reads_its_statement_as_rocq_does),
         Case("a-flag-before-a-brace-is-the-braces", _a_flag_before_a_brace_is_the_braces),
         Case("faithful-region-passes", _a_faithful_region_is_no_finding),
+        Case("ledger-reports-line-endings-in-queued-repairs", _ledger_reports_line_endings_in_queued_repairs),
         Case("region-hiding-a-citation", _a_region_hiding_a_citation_is_the_finding),
         Case("vernacular-in-a-region", _a_vernacular_inside_a_region_is_the_finding),
         Case("bulleted-continuation-is-prose", _a_bulleted_continuation_is_prose),
