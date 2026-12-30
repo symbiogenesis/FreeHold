@@ -295,8 +295,8 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "skip-policy-binding",
             replaced(
-                "            !equal_hashes(&sig->policy_digest, &expected_policy_dig) ||",
-                "            (0 && !equal_hashes(&sig->policy_digest, &expected_policy_dig)) ||",
+                "            !equal_hashes(&sig->policy_digest, expected_policy_dig) ||",
+                "            (0 && !equal_hashes(&sig->policy_digest, expected_policy_dig)) ||",
                 "skip-policy-binding",
             ),
             "different policy parameters",
@@ -390,17 +390,11 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "skip-old-terminal-quorum",
             replaced(
-                "    st = vos_wv_verify_certificate(&tr->old_policy,\n"
-                "                                   VOS_WV_STMT_TERMINAL,\n"
-                "                                   &tr->anchor,\n"
-                "                                   tr,\n"
-                "                                   old_seals,\n"
-                "                                   old_seal_count);\n"
-                "    if (st != VOS_WV_OK) {\n"
-                "        return st;\n"
-                "    }",
-                "    (void)old_seals;\n"
-                "    (void)old_seal_count;",
+                "    return verify_signatures(&tr->old_policy, VOS_WV_STMT_TERMINAL, &digests->old_policy,\n"
+                "                             &digests->anchor, &terminal, seals, count);",
+                "    (void)seals;\n"
+                "    (void)count;\n"
+                "    return VOS_WV_OK;",
                 "skip-old-terminal-quorum",
             ),
             "prefix-only transition",

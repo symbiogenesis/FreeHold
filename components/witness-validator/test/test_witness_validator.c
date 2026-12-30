@@ -730,6 +730,25 @@ static int test_transitions_and_rebootstraps(void)
           == VOS_WV_ERR_BAD_BINDING, "refuse prefix-only transition without terminal seals");
     CHECK(memcmp(&snap, &client, sizeof(client)) == 0, "prefix-only refusal preserved client");
 
+    CHECK(vos_wv_verify_certificate(&old_pol, VOS_WV_STMT_TERMINAL, &anchor_cp, &tr,
+                                    old_seals, 3u) == VOS_WV_OK, "valid standalone terminal seal");
+    CHECK(vos_wv_verify_certificate(&old_pol, VOS_WV_STMT_TERMINAL, &fork_cp, &tr,
+                                    old_seals, 3u) == VOS_WV_ERR_BAD_BINDING,
+          "standalone terminal seal requires the same checkpoint length");
+    const struct vos_wv_checkpoint other_cp = make_checkpoint(&h_fork, 1u);
+    CHECK(vos_wv_verify_certificate(&old_pol, VOS_WV_STMT_TERMINAL, &other_cp, &tr,
+                                    old_seals, 3u) == VOS_WV_ERR_BAD_BINDING,
+          "standalone terminal seal requires the same checkpoint bytes");
+    CHECK(vos_wv_verify_certificate(&new_pol, VOS_WV_STMT_TERMINAL, &anchor_cp, &tr,
+                                    old_seals, 3u) == VOS_WV_ERR_DISCONTINUOUS,
+          "standalone terminal seal requires the old policy");
+    CHECK(vos_wv_transition(&client, &tr, old_seals, 3u, new_anchor_sigs,
+                            VOS_WV_MAX_SIGNATURES + 1u) == VOS_WV_ERR_OVER_LIMIT,
+          "bounded successor certificate");
+    CHECK(vos_wv_transition(&client, &tr, old_seals, 3u, old_plain, 3u) == VOS_WV_ERR_BAD_BINDING,
+          "old plain signatures cannot substitute for successor signatures");
+    CHECK(memcmp(&snap, &client, sizeof(client)) == 0, "refused successor preserved client");
+
     /* Wrong destination seals MUST fail */
     CHECK(vos_wv_transition(&client, &tr, alt_seals, 3u, new_anchor_sigs, 3u)
           == VOS_WV_ERR_BAD_BINDING, "refuse mismatched terminal destination");
