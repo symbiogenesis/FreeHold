@@ -47,6 +47,7 @@ class Checked:
     bounds: dict[int, Cost]
     header_visits: dict[int, int]
     code: dict[int, Word]
+    aliases: tal_copy_stack.Coverage | None
 
 
 def premises(config: Config) -> dict[str, int]:
@@ -190,7 +191,9 @@ def _max(a: Cost, b: Cost) -> Cost:
 
 
 def check(text: bytes, base: int, entries: Mapping[str, int], proof: Certificate, plan: Plan,
-          visits: tuple[int, ...], stack_limit: int, *, require_aliases: bool = False) -> Checked:
+          visits: tuple[int, ...], stack_limit: int, *, require_aliases: bool = False,
+          write_stack: tal_copy_stack.Write | None = None,
+          read_stack: tal_copy_stack.Read | None = None) -> Checked:
     """Check conditional costs for every public entry and private prologue."""
     code = verify(text, base, entries, proof)
     blocks = {b.start: b for b in proof.blocks if b.kind != "guard"}
@@ -255,6 +258,8 @@ def check(text: bytes, base: int, entries: Mapping[str, int], proof: Certificate
         if peak > stack_limit:
             raise ValueError(f"{pc:#x}: frame chain exceeds stack grant")
         costs[pc] = Cost(count, peak)
-    if protected or require_aliases:
-        tal_copy_stack.check(code, dict(entries), stack_limit, protected=protected)
-    return Checked({pc: costs[pc] for pc in sorted(roots)}, limits, code)
+    aliases = None
+    if protected or require_aliases or write_stack is not None or read_stack is not None:
+        aliases = tal_copy_stack.check(code, dict(entries), stack_limit, protected=protected,
+                                       blocks=proof.blocks, write=write_stack, read=read_stack)
+    return Checked({pc: costs[pc] for pc in sorted(roots)}, limits, code, aliases)

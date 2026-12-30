@@ -273,7 +273,7 @@ The [reader](../vos/tal_copy_wire.py#replay) takes that local result and
 the binary certificate separately. The reader needs neither a sender's
 instruction stream nor a search for register states or a cost order.
 
-The format starts with ASCII `FH-COPY`, byte 2 and the eight SHA-256
+The format starts with ASCII `FH-COPY`, byte 3 and the eight SHA-256
 [commitments](../../docs/languages/typed-assembly-language.md#91-the-commitment)
 in [binding order](../vos/tal_copy_wire.py#Installation.binding).
 The installed text has no separate read-only data. The layout binds the
@@ -287,8 +287,9 @@ The [codec](../vos/tal_copy_wire.py#decode) reads three counted structural seque
 Blocks carry a word length, incoming and outgoing register masks, a transfer
 tag and its ordered targets. The loop records give header, latch and visit
 limit. Zero requests structural inference. The third sequence is the
-dependency order. [Argument records](#detached-argument-records) follow
-in signed replay. Locations are word indices from the bound base. Unsigned
+dependency order. [Stack records](#detached-stack-records) and then
+[argument records](#detached-argument-records) follow in signed replay.
+Code positions are word indices from the bound base. Unsigned
 integers use minimal base-128 encoding with the low group first. Masks
 have 32 bits and other numerals at most 64. The reader limits input to
 65,536 bytes, text to 16,384 bytes, blocks to 1,024, edges to two per
@@ -305,9 +306,9 @@ needs the slot decoder, full profile, proof checking and metatheory.
 ## Payload flow on installed calls
 
 Both certificate commands also run the [payload trial](../../docs/implementation/contracts/production-admission.md#payload-flow-through-installed-copy-calls).
-The fourth trial profile binds the interpreter and the
+The fifth trial profile binds the interpreter, stack records and the
 [argument analysis](#argument-origins-across-branches).
-Regenerate earlier certificates for the new argument records.
+Regenerate earlier certificates for the new format.
 
 The [interpreter](../vos/tal_copy_flow.py#Machine) starts from the
 [checked client and switcher](../vos/roster_copy.py#inspect) arguments and
@@ -381,6 +382,35 @@ refer to a missing location.
 
 The reader checks every incoming edge against the supplied entry, even
 when it already visited the block. It runs the decoded transfers once per
-context. Only the argument component has this
-[detached replay contract](../../docs/implementation/contracts/production-admission.md#detached-copy-argument-states).
-The stack alias pass still computes its own facts.
+context under the [argument replay contract](../../docs/implementation/contracts/production-admission.md#detached-copy-argument-states).
+
+## Detached stack records
+
+The [stack reader](../vos/tal_copy_stack.py#check) starts at the exported
+routines and the remaining private prologues in increasing address order.
+It checks the signed entry jump separately. It visits blocks in breadth-first
+order, taking fallthrough before a branch target. A call pushes its address.
+A return with a caller resumes at the next word of that caller. The producer
+computes a fixed point. The reader checks each block once per call stack and
+requires every incoming state to justify that block's claims, including
+returns and loop back edges. The traversal allows up to 65,536 instruction
+steps and 32 pending calls.
+
+One record per visited block and call stack gives a count followed by
+strictly increasing changes from the first incoming state. The location is
+the same register or stack index used for [argument records](#detached-argument-records),
+shifted left two bits. The low bits specify the change.
+
+| Low bits | Effect |
+| --- | --- |
+| 0 | Forget initialization of one stack byte. |
+| 1 | Drop a known integer. |
+| 2 | Mark a register or aligned cell in an active frame as a possible stack pointer with unknown bounds. |
+
+An unknown pointer cannot be used as an address or stored outside a private
+spill. Even a predecessor carrying no stack pointer must allow this marker
+when another path supplies one. No incoming pointer can be silently dropped
+at a join. The [controls](../tests/test_tal_copy_stack.py) compare the reader
+with the inference rule on small states and require identical records on both
+compiled placements. The [signed replay](../tests/test_tal_copy_wire.py)
+disables both searches. These checks retain the [stack trial's assumptions](../../docs/implementation/contracts/production-admission.md#detached-stack-argument-states).
