@@ -32,6 +32,10 @@ _ORDERED_LOWERING_MENHIR: Final = (
     "451de84cb546b2343c02418cebcf36a8abf26db5bdb9423e08153bc79f6fb162",
     "df8c1d2bd2979e79b52daffd94907f8eb89ec06313db5900a6dcc08c7a660658",
 )
+_HANDOFF_MENHIR: Final = (
+    "c792aebaf4ea5fafcffe86111919572be095223efd8538935d6a9702c24436df",
+    "d5b9b0b19bcac52d2c3c7803a4309bdab5bf7e335d70ccc2736aa0b54d20bba4",
+)
 _ORDERED_LOWERING_DESTINATIONS: Final = {
     "holdfast_copy_trial_storage": 13652,
     "vos_copy_init_generation": 12364,
@@ -132,10 +136,15 @@ def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> D
     if ordered_lowering:
         # Keep the lock producer's literal fingerprint key and use the committed path in the handoff.
         sources["toolchain/../rocq/paired_sort.v"] = _digest(closure["tools/rocq/paired_sort.v"], "paired sort")
-    # Only the first ordered lowering used two separate Menhir builds.
-    if packet["producer_revision"] == _ORDERED_LOWERING_REVISION:
-        packet_menhir, copy_menhir = _ORDERED_LOWERING_MENHIR
-        _equal(binary["menhir"], packet_menhir, "ordered lowering packet Menhir identity")
+    # Match independently built generators only for the reviewed handoffs.
+    # The generated parser, runtime and remaining toolchain inputs must still match.
+    separate = {
+        _ORDERED_LOWERING_REVISION: ("ordered lowering", _ORDERED_LOWERING_MENHIR),
+        holdfast_handoff_census.HANDOFF_REVISION: ("callback handoff", _HANDOFF_MENHIR),
+    }.get(packet["producer_revision"])
+    if separate is not None:
+        label, (packet_menhir, copy_menhir) = separate
+        _equal(binary["menhir"], packet_menhir, f"{label} packet Menhir identity")
         binary = binary | {"menhir": copy_menhir}
     return {"frontend_sha256": _sha(_encoded(sources)), "parser_inputs": parser["inputs"],
             "parser_toolchain": tools | {"menhir_executable": str(path), "binary_sha256": binary}, "parser_sha256": parser_sha,

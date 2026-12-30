@@ -171,6 +171,16 @@ reconstructs these observations from the report-bound traces and checks
 agreement at shared offsets. The historical `d52b107` package predates
 the offset digest. Only native verification reads the complete ELFs and CAS.
 
+For each protected exit the [placement replay](../../../tools/vos/holdfast_packet_placement.py#projection)
+removes the original packet code, loads the same package bytes at each
+checked base and adjusts the caller's PC-relative entry derivation.
+The caller and writable segment stay in place. The simulator and profile
+must match the history report. Every retirement and normalized effect
+must agree after translating the entry capability, component PCs and
+internal return sentries, including their stack stores and reloads.
+The external return sentry and data addresses stay fixed. Offline checks
+reconstruct the expected trace digests from the retained original logs.
+
 The fixture caller seals the checked entry in `c14` under a shared privileged
 PCC. Its observed calls establish no exclusion of other callers. The
 [installed protocol](purecap-abi.md#4-calls-and-returns) requires a

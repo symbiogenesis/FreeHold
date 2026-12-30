@@ -23,9 +23,13 @@ from tests.test_composition_packet import (
 from vos import (
     composition_packet,
     composition_packet_receipt,
+    holdfast_packet_history,
+    holdfast_packet_placement,
     holdfast_pin,
+    holdfast_pin_replay,
     image,
     package_artifacts,
+    trace,
 )
 from vos.cli.holdfast_pin import _cmd_packet_package
 from vos.retained_evidence import read_record
@@ -54,6 +58,7 @@ def _package() -> Generator[tuple[Path, dict[str, Any], dict[str, Any], dict[str
         }
         (protected / "report.json").write_bytes(package_artifacts.canonical(report))
         args = argparse.Namespace(protected_dir="protected", configuration="model/config/verifiedos.json",
+                                  encoding_table=None, history_dir=None, simulator=None,
                                   expected_revision=REVISION, active_q25ba=False, base="0x80000000",
                                   check_base=["0x80100000", "0x80400000"], compose_dir="out/package", json=True)
         out = io.StringIO()
@@ -273,6 +278,91 @@ def _translated_component_words() -> None:
         lines, case, receipt | {"rx_bytes": 8}, {}, None), "retired PC outside fixed RX")
 
 
+def _translated_histories() -> None:
+    evidence = ROOT / holdfast_pin.EVIDENCE_REL
+    bundle = evidence / "holdfast-q25ba-64253b0-20261229"
+    receipt = json.loads((evidence / "holdfast-packet-package-64253b0-20261229/packet-package.json").read_bytes())
+    manifest = json.loads((bundle / "manifest.json").read_bytes())
+    report = holdfast_pin_replay._bundle_member_json(bundle, manifest, "protected-history.json")
+    logs = {name: holdfast_pin_replay._bundle_member_bytes(bundle, manifest, f"history-{name}.sail.log.gz")
+            for name in holdfast_packet_history.ALL_CASES}
+    hp = holdfast_packet_placement
+    bases = [0x80100000, 0x80300000]
+    size = receipt["rx_bytes"]
+
+    def project() -> dict[str, Any]:
+        return hp.projection(report, logs, bases, size, CONFIG_PATH)
+
+    selected = project()
+    ensure(set(selected["cases"]) == set(logs), "incomplete translated packet suite")
+    for name, row in selected["cases"].items():
+        ensure(set(row["traces_sha256"]) == {hex(base) for base in bases}
+               and len(set(row["traces_sha256"].values())) == len(bases), f"{name} lost its placement identity")
+    _expect_packet_error("needs original ELFs", lambda: hp.projection(
+        report, logs, bases, size, CONFIG_PATH, directory=bundle), "partial live replay")
+    _expect_packet_error("wrong executable", lambda: hp.projection(
+        report, logs, bases, size, CONFIG_PATH, directory=bundle, rx=b"x", simulator=CONFIG_PATH), "substituted RX")
+    bases[0] = 0x80000000
+    _expect_packet_error("leave the development caller", project, "translated package overlaps caller")
+    bases[0] = 0x80100000
+    case = report["cases"]["full"]
+    source = trace.normalize_commit(logs["full"].decode().splitlines())
+    translated = hp._translate(source, case, size, bases[0])
+    ensure(package_artifacts.digest("\n".join(translated).encode()) ==
+           selected["cases"]["full"]["traces_sha256"][hex(bases[0])], "wrong translated digest")
+    paired = list(zip(source, translated, strict=True))
+    guard, resume = case["guard_pc"], case["resume_pc"]
+    entry = next(i for i, row in enumerate(source) if row.startswith(f"I {guard:016X} "))
+    returned = next(i for i, row in enumerate(source) if row.startswith(f"I {resume:016X} "))
+    ensure(translated[entry] == f"I {bases[0]:016X} {source[entry].split()[-1]}",
+           "guard must start at the package base with its original word")
+    ensure(translated[returned:] == source[returned:], "caller resumption and exit moved")
+    outer = f"{0xE900000000000000 | resume:016X}"
+    for op in ("W", "R"):
+        links = [(old, new) for old, new in paired if old.startswith(op + " ") and " 8 1 E9" in old]
+        ensure(any(old.endswith(outer) and old == new for old, new in links), "external return sentry moved")
+        nested = [(old, new) for old, new in links if old != new]
+        ensure(nested and all(before.split()[:-1] == after.split()[:-1] and
+                              int(after.split()[-1], 16) - int(before.split()[-1], 16) == bases[0] - guard
+                              for before, after in nested), "internal sentry displacement changed")
+    for prefix in (f"I {guard:016X} ", "X 14 1 E88", "W ", "R "):
+        i = next(i for i, (before, after) in enumerate(paired) if before.startswith(prefix) and before != after)
+        altered = translated.copy()
+        altered[i] = source[i]
+        _placement_refusal(altered, translated)
+    store = next(i for i, row in enumerate(translated) if row.startswith("W ") and row.split()[3] == "0")
+    for field in (1, 3, 4):
+        altered = translated.copy()
+        parts = altered[store].split()
+        parts[field] = f"{int(parts[field], 16) ^ 1:0{len(parts[field])}X}"
+        altered[store] = " ".join(parts)
+        _placement_refusal(altered, translated)
+    _placement_refusal(translated[:-1], translated)
+    _placement_refusal(translated + [translated[-1]], translated)
+    for old in (source[entry - 8], source[entry - 5], source[entry - 3]):
+        malformed = source.copy()
+        malformed[malformed.index(old)] = old[:-1] + ("1" if old.endswith("0") else "0")
+        try:
+            hp._translate(malformed, case, size, bases[0])
+        except ValueError as error:
+            ensure("entry derivation" in str(error), str(error))
+        else:
+            raise AssertionError("changed source entry derivation accepted")
+    logs["full"] = logs["partial"]
+    _expect_packet_error("history", project, "substituted protected history")
+    del logs["truncated"]
+    _expect_packet_error("inventory", project, "missing guard refusal")
+
+
+def _placement_refusal(altered: list[str], expected: list[str]) -> None:
+    try:
+        holdfast_packet_placement._match_records(altered, expected)
+    except ValueError as error:
+        ensure("retirement or effect differs" in str(error), str(error))
+    else:
+        raise AssertionError("translated packet trace substitution accepted")
+
+
 def cases() -> list[Case]:
     return [
         Case("composition-packet-receipt-matched", _matched),
@@ -284,4 +374,5 @@ def cases() -> list[Case]:
         Case("composition-packet-receipt-retained-metadata", _retained_metadata),
         Case("composition-packet-receipt-retained-trace-observations", _retained_trace_observations),
         Case("composition-packet-receipt-translated-component-words", _translated_component_words),
+        Case("composition-packet-receipt-all-exit-placements", _translated_histories),
     ]

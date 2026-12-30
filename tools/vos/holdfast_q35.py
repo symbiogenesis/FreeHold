@@ -78,6 +78,7 @@ _Q45_READERS: Final = "f3de18aa875b0532d7c4976a9ff21e996930a2f481dfd46ce260f6896
 _COFIX_DRIVER: Final = "faca288d2371c3b5da5196ec7dddca1acea6f81a24f961bdf683467597364b74"
 _EXECUTION_DRIVER: Final = "2669a23de5b705f9e6676dce7ae8e4645c0597f90d06a20372c9b06908b54bcd"
 _SENTRY_DRIVER: Final = "dc97372c5dcd361c21f866de36f0a9d384ec5b989704d5eacba7052b03df5fde"
+_ROUNDTRIP_DRIVER: Final = "431fb88b7aa595afbc553fd92f2567d4f328407e6f819b8c7fc288e99c1116e6"
 _OPT_IN_DRIVER: Final = "ac225a9f90cb1a4dcc2e994c347736b9530cc1422eb834615dc86067af3433d0"
 _ISOLATED_DRIVER: Final = "58cc97e6c53543f4b27c13fdbc5c5e329610218c9fbe6a40c8206e25fe7b3e30"
 # The BF16 handoff used the indexed readers and the driver preserved at 1aba64d8b.
@@ -224,6 +225,7 @@ def _caller(root: Path, evidence: Path, report: Mapping[str, Any]) -> dict[str, 
         _COFIX_HANDOFF_REVISION: (_COFIX_DRIVER, _COFIX_GUARD_READERS, "cofix"),
         holdfast_handoff_census.PACKET_EXECUTION_REVISION: (_EXECUTION_DRIVER, _Q45_READERS, "linked execution"),
         holdfast_handoff_census.SENTRY_REVISION: (_SENTRY_DRIVER, _Q45_READERS, "sentry"),
+        holdfast_handoff_census.ROUNDTRIP_REVISION: (_ROUNDTRIP_DRIVER, _Q45_READERS, "caller round trip"),
     }.get(report["holdfast"]["revision"])
     if retained_reading is not None:
         driver, inventory, label = retained_reading

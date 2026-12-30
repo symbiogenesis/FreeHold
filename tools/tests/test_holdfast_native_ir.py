@@ -21,7 +21,9 @@ from vos import (
     holdfast_native_history,
     holdfast_native_ir,
     holdfast_native_opt,
+    holdfast_native_registers,
     holdfast_native_replay,
+    holdfast_native_resources,
     holdfast_native_service,
     holdfast_pin,
 )
@@ -719,10 +721,13 @@ def _optimizer_proofs() -> None:
         return
     sources = json.loads(read_record(native / "input-bindings.json"))["sources_sha256"]
     execution = json.loads(read_record((evidence / route["native_execution"]["path"]).with_name("verification.json")))
-    frames = observed["call_frames"]["copy_service"]
+    frames = observed["call_frames"]
+    allocated = holdfast_handoff_census.requires_packet_handoff(route["revision"])
 
     def verify(value: dict[str, Any]) -> dict[str, Any]:
-        return holdfast_native_opt.verify(value, sources, observed["client_proofs"], execution["clients"], frames)
+        return holdfast_native_opt.verify(
+            value, sources, observed["client_proofs"], execution["clients"], frames, allocated=allocated,
+        )
 
     report = observed["optimizer"]
     ensure(verify(report) == execution["optimizer"], "native optimizer execution binding")
@@ -748,8 +753,123 @@ def _optimizer_proofs() -> None:
         changed = deepcopy(report)
         mutate(changed)
         _reject_execution(lambda bad=changed: verify(bad), "translation validation")
-    frames["Take"]["callees"]["SlotIndex"] = 2
+    if allocated:
+        _allocation_proofs(report, verify)
+    else:
+        _reject_execution(lambda: verify(report | {"resources": {}}), "translation validation")
+    frames["copy_service"]["Take"]["callees"]["SlotIndex"] = 2
     _reject_execution(lambda: verify(report), "static calls")
+
+
+def _allocation_proofs(report: dict[str, Any], verify: Callable[[dict[str, Any]], object]) -> None:
+    service = report["resources"]["copy_service"]["registers"]
+    ensure(service["Take"] == {"register_span": [43, 43], "peak_private_bytes": [1872, 1552]},
+           "a nested copy reduces the caller's reservation without changing its span")
+    changes: tuple[tuple[str, Callable[[dict[str, Any]], object]], ...] = (
+        ("translation validation", lambda r: r["pipeline_sha256"].pop("native_stage0_bank.v")),
+        ("translation validation", lambda r: r["pipeline_theorems"].remove("StageFault.no_publication")),
+        ("translation validation", lambda r: r["pipeline_theorems"].remove("slots_effects.machine_0")),
+        ("translation validation", lambda r: r["clients"]["first_slice"].update(effect_proof_sha256="0" * 64)),
+        ("client inventory", lambda r: r.pop("resources")),
+        ("certified inputs", lambda r: r["resources"]["first_slice"].update(layout_sha256="0" * 64)),
+        ("certified inputs", lambda r: r["resources"]["copy_service"]["registers"]["Submit"].update(
+            register_span=[82, 45])),
+        ("certified inputs", lambda r: r["resources"]["copy_service"]["ir_budgets"]["0"]["Submit"].update(
+            statement_visit_bound=[28624, 27887])),
+        ("reservation", lambda r: r["resources"]["first_slice"]["registers"]["PrepareAndValidatePacket"].update(
+            peak_private_bytes=[320, 304])),
+        ("reservation", lambda r: r["resources"]["copy_service"]["registers"]["Take"].update(
+            peak_private_bytes=[1872, 1872])),
+        ("reservation", lambda r: r["resources"]["copy_service"]["registers"]["CopyStagedPrefix"].update(
+            peak_private_bytes=[1008, 80])),
+        ("spill", lambda r: r["resources"]["copy_service"]["ir_budgets"]["0"]["ViewValid"].update(
+            peak_spill_bytes=[48, 48])),
+        ("spill", lambda r: r["resources"]["first_slice"]["ir_budgets"]["9"]["PrepareAndValidatePacket"].update(
+            peak_spill_bytes=[160, 144])),
+        ("statement count", lambda r: r["resources"]["first_slice"]["ir_budgets"]["3"]["PrepareSliceHeader"].update(
+            statement_visit_bound=[50, 50])),
+        ("statement count", lambda r: r["resources"]["copy_service"]["ir_budgets"]["0"]["CopyStagedPrefix"].update(
+            statement_visit_bound=[24582, 24576])),
+        ("statement count", lambda r: r["resources"]["first_slice"]["ir_budgets"]["9"]["ComputePacketChecksum"].update(
+            statement_visit_bound=[36, 34.0])),
+        ("resource inventory", lambda r: r["resources"]["first_slice"]["registers"].pop("WritePacket8")),
+    )
+    for reason, mutate in changes:
+        altered = deepcopy(report)
+        mutate(altered)
+        _reject_execution(lambda bad=altered: verify(bad), reason)
+
+
+def _spill_layout() -> None:
+    kinds = ("int", "cap", "int", "cap", "int")
+    slots = [{"slot": i, "slot_kind": kind} for i, kind in enumerate(kinds)]
+    functions = {"Mixed": {"frame": {"spill_slots": slots}}}
+    positions = [{"kind": kind, "byte_offset": offset}
+                 for kind, offset in zip(kinds, (32, 0, 40, 16, 48), strict=True)]
+    layouts = {"Mixed": {"slots": positions, "local_spill_bytes": 64}}
+    pipeline = {"ir_budgets": {}, "registers": {}, "spill_layouts": layouts}
+
+    def observe() -> dict[str, Any]:
+        return holdfast_native_resources.observe({"test": {"pipeline": pipeline}}, {"test": functions})
+
+    ensure(observe()["test"]["layout_sha256"] == _sha(holdfast_native_ir._canonical(layouts)),
+           "mixed layout differs from the independent declaration order")
+    for slot, offset in ((0, 8), (1, False), (2, 32), (3, 24), (4, 56)):
+        with patch.dict(positions[slot], byte_offset=offset):
+            _reject_execution(observe, "spill layout")
+    with patch.dict(layouts["Mixed"], local_spill_bytes=56):
+        _reject_execution(observe, "spill layout")
+    for change in ({"slot": 1}, {"slot": False}, {"slot_kind": "unknown"}):
+        with patch.dict(slots[0], change):
+            _reject_execution(observe, "spill declaration")
+
+
+def _register_spans() -> None:
+    reader = holdfast_native_registers
+    packet = (
+        b"Definition emitted_Example : IRStmt := IRFrame [SlotCap] "
+        b"(IRSeq (IRCall 999 [3%nat; 80%nat] 2) (IRSeq (IRSpillCap 222 3) "
+        b"(IRLoop 4096 (EConst 1) (IRWrite 3 (EConst 999) (EVar 4))))).\n"
+    )
+
+    def verify(raw: bytes, pair: list[int]) -> None:
+        terms = reader.frames(reader.definitions(raw), "first_slice", ("Example",))
+        reader.verify(terms, {"Example": {"register_span": pair}})
+
+    verify(packet, [81, 45])
+    for src, dst, spans in (
+        (b"80%nat", b"81%nat", [82, 46]), (b"80%nat", b"44%nat", [45, 81]),
+        (b"] 2)", b"] 45)", [81, 82]), (b"222 3", b"222 85", [86, 86]),
+        (b"EVar 4", b"ECapLen 45", [81, 82]), (b"IRWrite 3", b"IRWrite 93", [94, 94]),
+    ):
+        changed = packet.replace(src, dst)
+        verify(changed, spans)
+        _reject_execution(lambda raw=changed: verify(raw, [81, 45]), "register span")
+    _reject_execution(lambda: verify(packet + packet, [81, 45]), "repeated projected definition")
+    _reject_execution(lambda: verify(b"", [81, 45]), "missing projected register frame")
+    _reject_execution(lambda: verify(packet.replace(b"80%nat", b"80"), [81, 45]), "call arguments")
+    _reject_execution(lambda: verify(packet.replace(b"IRWrite", b"IRUnknown"), [81, 45]), "unknown projected term")
+    _reject_execution(lambda: verify(packet.replace(b").", b"."), [81, 45]), "incomplete projected term")
+
+    service = (
+        b"Definition emitted_WriteU32 : IRStmt := IRFrame [SlotInt] (IRValAssign 95 (EConst 0)).\n"
+        b"Definition service_WriteU32 := IRFrame [SlotInt] (IRCall 4 [25%nat] 30).\n"
+        b"Definition scan_test := EBin BLt (EVar 7) (EVar 5).\n"
+        b"Definition scan_step := IRRead 25 3 (EConst 12).\n"
+        b"Definition service_HasLiveRequestId := IRFrame [SlotCap] (IRLoop 64 scan_test scan_step).\n"
+        b"Definition copy_prefix (dst : nat) off (src : nat) start n :=\n"
+        b"  IRSeq (IRRead 81 src start) (IRWrite dst off (EVar 81)).\n"
+        b"Definition service_Submit := IRFrame [SlotCap] (copy_prefix 3 (EVar 5) 4 (EConst 0) (EVar 10)).\n"
+    )
+    table = {"WriteU32": {"register_span": [31, 31]}, "HasLiveRequestId": {"register_span": [26, 26]},
+             "Submit": {"register_span": [82, 46]}}
+    terms = reader.frames(reader.definitions(service), "copy_service", tuple(table))
+    reader.verify(terms, table)
+    _reject_execution(lambda: reader.verify(terms, {}), "function inventory")
+    for helper in ("scan_step", "scan_test", "copy_prefix"):
+        with patch.dict(terms):
+            del terms[helper]
+            _reject_execution(lambda: reader.verify(terms, table), "register helper")
 
 
 def _optimizer_index() -> None:
@@ -1569,6 +1689,8 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-checked-frame-exports", _frame_export),
         Case("holdfast-native-ir-prepared-qualifications", _prepared_native),
         Case("holdfast-native-ir-optimizer-export-bindings", _optimizer_proofs),
+        Case("holdfast-native-ir-spill-layout", _spill_layout),
+        Case("holdfast-native-ir-register-spans", _register_spans),
         Case("holdfast-native-ir-optimizer-index-control", _optimizer_index),
         Case("holdfast-native-ir-annotated-frame-inputs", _erasure_inputs),
         Case("holdfast-native-ir-trace-certificates", _trace_proofs),

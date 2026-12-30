@@ -23,11 +23,11 @@ type Fixture = tuple[Documents, dict[str, str], dict[str, Any]]
 def _fixture(bundle: str = "d52b107-20261206") -> Fixture:
     evidence = find_root() / holdfast_pin.EVIDENCE_REL
     # The provider baseline and the early native IR tests use complete packet bundles.
-    if bundle in {"d52b107-20261206", "6bd3175-20261213", "a7980fc-20261214"}:
+    if bundle in {"d52b107-20261206", "6bd3175-20261213", "a7980fc-20261214", "fd5e173-20261229"}:
         packet = evidence / f"holdfast-q25ba-{bundle}"
     else:
         packet = HOLDFAST_FIXTURES / f"q25ba-{bundle}"
-    directory = (evidence / f"holdfast-q25bb-pin-{bundle}" if bundle == "d52b107-20261206"
+    directory = (evidence / f"holdfast-q25bb-pin-{bundle}" if bundle in {"d52b107-20261206", "fd5e173-20261229"}
                  else HOLDFAST_FIXTURES / f"q25bb-{bundle}")
     members = ("holdfast-qualification.json", "retained-native-caller.json", "comparison.json",
                "package-cases.json", "original.lock", "reordered.lock")
@@ -272,6 +272,29 @@ def _ordered_lowering() -> None:
         _refuse(baseline, "parser input inventory")
 
 
+def _separate_generators() -> None:
+    baseline = _fixture("fd5e173-20261229")
+    holdfast_copy.verify_providers(*baseline)
+    packet, provider = holdfast_copy._HANDOFF_MENHIR
+    for first, second, reason in (
+        (provider, packet, "callback handoff packet Menhir identity"),
+        ("0" * 64, provider, "callback handoff packet Menhir identity"),
+        (packet, packet, "original provider lock"),
+        (packet, "0" * 64, "original provider lock"),
+    ):
+        altered = deepcopy(baseline)
+        docs = altered[0]
+        docs["packet-qualification"]["parser"]["toolchain"]["binary_sha256"]["menhir"] = first
+        for name in ("original.lock", "reordered.lock"):
+            docs[name]["producer"]["parser_toolchain"]["binary_sha256"]["menhir"] = second
+        _refuse(altered, reason)
+    for field in ("parser_sha256", "parser_runtime_sha256"):
+        altered = deepcopy(baseline)
+        for name in ("original.lock", "reordered.lock"):
+            altered[0][name]["producer"][field] = "d" * 64
+        _refuse(altered, "original provider lock")
+
+
 def _native_parser() -> None:
     baseline = _fixture("5a30781-20261221")
     documents, _, closure = baseline
@@ -427,6 +450,7 @@ def cases() -> list[Case]:
         Case("holdfast-copy-import-reads", _import_reads),
         Case("holdfast-copy-ordered-lowering", _ordered_lowering),
         Case("holdfast-copy-native-parser", _native_parser),
+        Case("holdfast-copy-separate-generators", _separate_generators),
         Case("holdfast-copy-package-evolution", _evolution),
         Case("holdfast-copy-release-effects", _release_effects),
         Case("holdfast-copy-package-receipts", _packages),

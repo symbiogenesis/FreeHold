@@ -1158,6 +1158,15 @@ def _route_selection_and_joined_readiness() -> None:
                 if holdfast_handoff_census.requires_packet_roundtrip(pin["revision"]):
                     ensure({"q25dd_optimizer_translation", "q25ba_packet_encoding_comparison"}
                            <= set(scorecard["ready_locally"]), "missing optimizer or instruction table comparison")
+                if holdfast_handoff_census.requires_packet_handoff(pin["revision"]):
+                    ensure({"q25dd_native_placement_and_work_bounds", "q25ba_translated_sail_trace_digests"}
+                           <= set(scorecard["ready_locally"]), "missing allocation or translated Sail comparisons")
+                    package = joined["packet_package"]
+                    ensure(package["translated_sail_rerun"] is False, "offline review cannot execute Sail")
+                    bases = {hex(base) for base in package["checked_code_bases"]}
+                    cases = package["translated_sail"]["cases"]
+                    ensure(cases and all(set(case["traces_sha256"]) == bases for case in cases.values()),
+                           "translated execution must cover every placement")
                 ensure("q25dd_guarded_entry_and_erasure" in scorecard["ready_locally"],
                        "missing guarded native replay")
                 for client in ("packet", "service"):
@@ -1285,6 +1294,13 @@ def _packet_package_binds_active_q25ba_report() -> None:
             directory.mkdir(parents=True)
             table = root / "producer-table.json"
             composed = [*args, "--compose-dir", "out/composed", "--encoding-table", str(table)]
+            ensure(holdfast_pin_cli.main(composed) == 1 and "--history-dir" in stderr.getvalue(),
+                   "missing translated runs must stop composition")
+            ensure(holdfast_pin_cli.main([*composed, "--history-dir", str(protected)]) == 1,
+                   "history directory without simulator accepted")
+            extract.assert_called_once()
+            simulator = root / "simulator"
+            composed.extend(["--history-dir", str(protected), "--simulator", str(simulator)])
             with (
                 patch.object(holdfast_pin_cli.composition_packet, "compose_and_verify_fixed_package",
                              side_effect=[{"rx_bytes": 4}, {"rx_bytes": 8}]),
@@ -1298,6 +1314,9 @@ def _packet_package_binds_active_q25ba_report() -> None:
                 ensure(verify.call_args.args[0] == root and verify.call_args.args[2] == protected,
                        "independent check used different source or protected directory")
                 ensure(verify.call_args.kwargs["encoding_table"] == table, "lost the producer's encoding table")
+                ensure(verify.call_args.kwargs["simulator"] == simulator
+                       and verify.call_args.kwargs["history_dir"] == protected, "lost translated execution inputs")
+                replay.assert_called_once()
                 previous = package.read_bytes()
                 verify.side_effect = ValueError("unmatched retired instruction")
                 ensure(holdfast_pin_cli.main(composed) == 1, "failed independent packet verification was ignored")
