@@ -395,8 +395,8 @@ flowchart TD
   | **(4) Unbounded recursive data types** <a id="r-05-143"></a><a id="r-05-145-2"></a> | Every recursive type declares a static length or depth bound so [§7](#7-kernel)'s slot coloring and [§11](#11-updates)'s WCET sum always close; under the no-tightening rule, the natural bound is taken and the pessimism is free by axiom. |
   | **(5) Implicit integer conversions & silent/trapping overflow** <a id="r-05-144"></a><a id="r-05-145"></a> | Width/signedness changes and modular/saturating ops are explicit named operations <a id="r-05-147"></a>; overflow-freedom is proved via closed-numeral range side conditions in the TAL checker or CIC proof terms when runtime-dependent, avoiding both silent wrap and compartment-killing runtime traps. <a id="r-05-146"></a> |
 
-  * **One capability per bounded collection (`R-05-149a`):** where a collection is a single exact-bounded object whose elements share authority, revocation domain, and lifetime, it is represented as **one base capability plus 32/64-bit indices** (checked under rule 5 above) rather than interior capability pointers, eliminating unnecessary tag traffic. <a id="r-05-149a"></a>
-- **Independent review.** A proof can satisfy the wrong specification. Release therefore requires independent review of the [requirements register](requirements-register.md). Reviewers cite requirement IDs. Each obligation has testable criteria, a trace to the specifications it constrains and a link to its rationale. Record any claim that cannot be stated this way as an [extraction defect](requirements-register.md#extraction-defects). Maintaining these links to Coq and Sail is a [release deliverable](#r-18-034). <a id="r-05-150"></a><a id="r-05-151"></a><a id="r-05-152"></a><a id="atomic-restatement-rule"></a><a id="r-05-153"></a><a id="r-05-154"></a>
+  * **One capability per bounded collection.** <a id="r-05-149a"></a> For one exactly bounded object whose elements share authority, revocation domain and lifetime, use a single base capability with checked 32- or 64-bit indices. Apply this rule only if it removes capability fields, adds no auxiliary metadata or reconstruction table and increases neither code nor data size. Keep independently bounded objects separate. Index arithmetic follows rule 5 above.
+- **Independent review.** A proof can satisfy the wrong specification. Release therefore requires independent review of the [requirements register](requirements-register.md). Reviewers cite requirement IDs. Each numbered obligation has testable criteria, a trace to the specifications it constrains and a link to its rationale. Follow the [register conventions](requirements-register.md#how-to-read-this) for derived bookmarks and exceptions. Record any normative claim that cannot be stated this way as an [extraction defect](requirements-register.md#extraction-defects). Maintaining these links to Coq and Sail is a [release deliverable](#r-18-034). <a id="r-05-150"></a><a id="r-05-151"></a><a id="r-05-152"></a><a id="atomic-restatement-rule"></a><a id="r-05-153"></a><a id="r-05-154"></a>
   * The [review guide](assurance/reviewer-onramp.md) explains register conventions, declarations, derived sets and co-reads. Qualified Coq reviewers are scarce, and onboarding time remains unpriced. <a id="r-05-150a"></a>
   * **Executable spec testing:** Foundational-C separation-logic specs (kernel, storage, HAL) are runtime-tested against concrete executions via the **Fulminate** (CN) discipline ([§10](#10-storage--state)) to catch spec-transcription bugs early. <a id="r-05-155"></a>
 - **The crown jewels compose into one end-to-end theorem `T` ([§17](#17-residual-risks-the-honest-ceiling), [§18](#18-realization)).**
@@ -1690,16 +1690,24 @@ Normative workstream definitions and acceptance criteria live in [requirements-r
 
 - **Constraints, maturity readings, and acyclic priority root (`r-18-001`..`r-18-003c`):**
   * *RTL of record & dated upstream readings (`r-18-001`..`r-18-002`):* <a id="r-18-001"></a><a id="r-18-001a"></a><a id="r-18-002"></a> RV64 application-class CHERI is available only as licensable IP and FPGA soft cores (Codasip X730 supplies <5% area-overhead evidence and a first-silicon route; Morello is ARM, speculative, and loan-only). Net-new blocks (DMA fabric, TDM NoC, fixed-function sequencers) are authored in Kôika/Kami and proved in Coq; imported CHERI-CVA6, Ara, and Gemmini cores keep curated SystemVerilog on the Sail-FEV evidence rung ([§15](#15-hardware-platform)). Every upstream maturity or declined-alternative claim requires a dated reading of primary artifacts at the relying milestone ([cheri-version-matrix.md](hardware/cheri-version-matrix.md), [PLAN.md](../PLAN.md), [architectural-alternatives.md](background/architectural-alternatives.md)). Every stage is **purecap-only** (prove the TCB on RV64 CHERI FPGA soft cores, then gate desktop deployment on RV64 CHERI silicon).
-  * *Priority-zero compilers & two-stage profile freeze (`r-18-003`..`r-18-003c`):* <a id="r-18-003"></a><a id="r-18-003a"></a><a id="r-18-003b"></a><a id="r-18-003c"></a> Certifying compilers (CHERI-CompCert + TAL producer/checker) are **priority zero** before any workstream runs system software on an emulator, FPGA, or die. Five root deliverables gate on nothing: **(1) provisional profile freeze / Sail curation**, **(2) the absence contract**, **(3) machine-checked statement of $T$ and seam lemmas**, **(4) the requirements register**, and **(5) proof assumption/non-vacuity gates**. The measured final freeze ([§15](#15-hardware-platform)) gates on three artifacts—CHERI-CompCert functional core with outlining, a stripped composed image ([§10](#10-storage--state), [§13](#13-packaging--supply-chain)), and the descriptor/register-accessor corpora—keeping the dependency graph acyclic:
+  * **Compiler priority.** <a id="r-18-003"></a> Running a system image on an emulator, FPGA or chip requires the functional CHERI-CompCert backend, TAL producer and on-device checker. Independent work can proceed. The compiler's timing annotations wait for the timing model.
+  * **Provisional profile.** <a id="r-18-003a"></a> Freeze the provisional instruction set first. It gives the Sail model, backend and toolchain a common target.
+  * **Work that can start immediately.** <a id="r-18-003b"></a> Start the provisional freeze and Sail curation, the hardware absence contract, the machine-checked statement of $T$ and its seam lemmas, the requirements register and the proof checks for assumptions and non-vacuity.
+  * **Final profile.** <a id="r-18-003c"></a> Measure the final profile with the functional backend including outlining and tail merging, a composed image after duplicate removal, and the descriptor and register-accessor corpora. Until then, use the provisional profile for development. Recheck affected work against the final profile before accepting proofs. [Freeze criteria](requirements-register.md#181-constraints-and-priority)
 
 ```mermaid
 flowchart LR
-    P0["5 Day-One Roots (Profile/Sail, Absence, T, Register, Gates)"] --> CC["Priority 0: CHERI-CompCert + CHERI-TAL"]
-    P0 --> MEM["Memory Path & Core Bring-Up"]
-    CC --> CORP["Stripped Image & Accessor Corpora"]
-    CORP --> FF["Measured Final Profile Freeze"]
-    FF --> SYS["System Software, Timing Sail/WCET, & Capstone Proofs"]
-    MEM --> SYS
+    P0["Provisional profile"] --> CC["Functional compiler backend"]
+    P0 --> TAL["TAL producer and checker"]
+    P0 --> MEM["Memory and core bring-up"]
+    CC --> SYS["System image execution"]
+    TAL --> SYS
+    CC --> IMG["Composed image after duplicate removal"]
+    CC --> CORP["Descriptor and register-accessor corpora"]
+    CC --> FF["Measured final profile"]
+    IMG --> FF
+    CORP --> FF
+    FF --> CHECK["Recheck affected proofs"]
 ```
 
 - **First-release laptop**

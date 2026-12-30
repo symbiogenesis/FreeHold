@@ -21,7 +21,7 @@ each line. Four questions help test an entry.
 
 1. Does every acceptance criterion affect the decision? For `IS` entries, is the definition or classification correct?
 2. Can you decide the obligation from the entry alone? A missing premise or an untestable clause is a finding.
-3. Should this entry declare a refusal or fresh state? `· Fail-closed:` and `· RoT-fresh:` add it to the refusal and freshness sets. The checker compares the sets with their declarations. K-20 flags possible missing refusal declarations.
+3. Should this entry declare a refusal or fresh state? `· Fail-closed:` and `· RoT-fresh:` add it to the refusal and freshness sets. K-20 checks that every declared refusal appears in the seam register. K-23 flags candidates that lack a declaration or an explanation.
 4. Does the trace name the right specification? Follow the bookmark derived from the ID or the explicit exception. The checker resolves the bookmark. Judge whether the text supports the entry.
 
 ## 3. Conventions that can look like errors
