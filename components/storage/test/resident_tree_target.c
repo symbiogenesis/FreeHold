@@ -41,18 +41,15 @@ int vos_storage_typed_lookup(const struct vos_storage_typed_store *store,
     return vos_typed_tree_lookup(&image, &limits, root, key, extent);
 }
 
-static int checked_checkpoint(const struct vos_storage_typed_store *store, uint64_t domain)
+static int candidate_checkpoint(const struct vos_storage_typed_store *store, uint64_t domain,
+                                const uint8_t *cp, const uint8_t *mac)
 {
-    if (store == NULL || !store->open || store->crypto == NULL || store->medium == NULL ||
-        store->domain_id != domain) return 0;
     const uint32_t slot = store->crypto_slot;
-    const uint8_t *cp = store->active_checkpoint_bytes;
     const struct vos_storage_typed_checkpoint *active = &store->medium->checkpoint;
     struct vos_crypto_domain_binding binding;
     if (!vos_crypto_core_domain_binding(store->crypto, slot, &binding) ||
         binding.domain_id != domain || binding.key_epoch != store->key_epoch || binding.has_epoch_seal ||
-        !vos_crypto_core_verify_commit_mac(store->crypto, slot, cp, TREE_CHECKPOINT_BYTES,
-                                           active->checkpoint_mac)) return 0;
+        !vos_crypto_core_verify_commit_mac(store->crypto, slot, cp, TREE_CHECKPOINT_BYTES, mac)) return 0;
     const uint64_t root = get_le64(cp + 40u);
     const uint64_t generation = get_le64(cp + 32u);
     if (get_le64(cp) != TYPED_STORAGE_CHECKPOINT_TAG || get_le32(cp + 8u) != 1u ||
@@ -66,6 +63,24 @@ static int checked_checkpoint(const struct vos_storage_typed_store *store, uint6
     const uint8_t *auth = cp + TREE_CHECKPOINT_BYTES - CHECKPOINT_AUTH_BYTES;
     return get_le32(auth) == 1u && get_le32(auth + 4u) == VOS_NODE_LEAF &&
            get_le64(auth + 8u) == generation;
+}
+
+static int checked_checkpoint(const struct vos_storage_typed_store *store, uint64_t domain)
+{
+    if (store == NULL || !store->open || store->crypto == NULL || store->medium == NULL ||
+        store->domain_id != domain) return 0;
+    return candidate_checkpoint(store, domain, store->active_checkpoint_bytes,
+                                store->medium->checkpoint.checkpoint_mac);
+}
+
+enum { CHECKPOINT_SPAN = 4u * VOS_STORAGE_BLKDEV_BLOCK_BYTES };
+
+static int candidate_slot(const struct vos_storage_typed_store *store, const uint8_t *cp)
+{
+    if (!candidate_checkpoint(store, store->domain_id, cp, cp + TREE_CHECKPOINT_BYTES)) return 0;
+    for (size_t i = TREE_CHECKPOINT_BYTES + VOS_CRYPTO_DIGEST_BYTES; i < CHECKPOINT_SPAN; ++i)
+        if (cp[i] != 0u) return 0;
+    return 1;
 }
 
 /* The node tag belongs to the verified checkpoint. The request carries

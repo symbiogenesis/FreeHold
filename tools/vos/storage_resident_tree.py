@@ -19,9 +19,10 @@ NODE_REQUEST = 16 + BLOCK + 12 + 48
 SECTOR = 128
 VOLUME = 32 * SECTOR
 CHECKPOINT_SECTOR = 2
+CHECKPOINT_SPAN = 4 * SECTOR
 ROOT_SECTOR = 15
 EXTENT_SECTOR = 28
-READS = ((CHECKPOINT_SECTOR, 3), (ROOT_SECTOR, 3), (EXTENT_SECTOR, 1))
+READS = ((CHECKPOINT_SECTOR, 8), (ROOT_SECTOR, 3), (EXTENT_SECTOR, 1))
 _INCLUDE = ("components/storage/include", "kernel/include", "components/supervisor/include")
 _SOURCES = ("node_image", "tree_image", "tree_update", "typed_tree", "resident_scalar", "crypto_core",
             "storage_publish", "storage_typed_device", "storage_pio", "typed_entry", "storage_typed_pio",
@@ -116,7 +117,7 @@ def publish(root: Path, work: Path) -> tuple[tuple[bytes, ...], dict[str, str]]:
             raise ValueError("unexpected successor checkpoint or leaf length")
         _, _, mac, extent, cipher, _ = map(bytes.fromhex, lines[index - 1].split()[6:])
         start = CHECKPOINT_SECTOR * SECTOR
-        if (volume[start:start + len(cp + mac)] != cp + mac or
+        if (volume[start:start + 2 * CHECKPOINT_SPAN] != (cp + mac).ljust(CHECKPOINT_SPAN, b"\0") * 2 or
                 int.from_bytes(extent[8:16], "little") != len(trees) * 32 + EXTENT_SECTOR or
                 volume[EXTENT_SECTOR * SECTOR:EXTENT_SECTOR * SECTOR + len(cipher)] != cipher):
             raise ValueError("durable volume differs from checkpoint or extent")
