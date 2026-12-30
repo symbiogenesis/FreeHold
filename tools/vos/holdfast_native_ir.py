@@ -21,6 +21,7 @@ from vos import (
     holdfast_native_execution,
     holdfast_native_history,
     holdfast_native_opt,
+    holdfast_native_registers,
     holdfast_native_service,
     holdfast_native_slots,
     holdfast_pin,
@@ -883,16 +884,21 @@ def _proof_bounds(reports: object) -> dict[str, Any]:
     return result
 
 
-def _read_client_proofs(ir_dir: Path, revision: str) -> dict[str, object]:
+def _read_client_proofs(ir_dir: Path, revision: str, *, resources: object = None) -> dict[str, object]:
     if holdfast_handoff_census.requires_packet_sentry(revision):
         extraction = (ir_dir / "extract_service.v").read_bytes()
         _equal(_sha(extraction), _GUARDED_EXTRACTION, "guarded service extraction")
     proofs = {}
-    for kind, (_, digest) in _projections(revision).items():
+    for kind, (client, digest) in _projections(revision).items():
         projection = (ir_dir / f"emitted_{kind}.v").read_bytes()
         _equal(_sha(projection), digest, f"projected {kind} input")
         if kind == "service":
             holdfast_native_service.verify_projection(projection, (ir_dir / "emitted_slots.v").read_bytes())
+        if kind in ("packet", "service") and holdfast_handoff_census.requires_packet_handoff(revision):
+            resource = _obj(_obj(resources, "native resources").get(client), f"{client} resources")
+            bodies = holdfast_native_registers.definitions(projection)
+            terms = holdfast_native_registers.frames(bodies, client, _CLIENTS[client][1])
+            holdfast_native_registers.verify(terms, _obj(resource.get("registers"), "register assignments"))
         proofs[kind] = _json((ir_dir / f"native-{kind}.json").read_bytes(), kind)
     return proofs
 
@@ -953,12 +959,15 @@ def _read_exports(
         functions = doc["erased_ir"]["functions"]
         call_frames[name] = _call_frames(functions)
         programs[name] = {fn["name"]: fn for fn in functions}
+    resources = None
     if optimizer_inputs is not None:
         optimizer = _json((ir_dir / "native-opt.json").read_bytes(), "optimizer")
         allocated = holdfast_handoff_census.requires_packet_handoff(inputs["holdfast_revision"])
-        extra["optimizer"] = holdfast_native_opt.observe(
+        optimization = holdfast_native_opt.observe(
             optimizer, *optimizer_inputs, allocations=programs if allocated else None,
         )
+        extra["optimizer"] = optimization
+        resources = optimization.get("resources")
     schema = _V2_OBSERVATIONS if schema2 else _OBSERVATION_SCHEMA
     if schema2:
         extra["schema2"] = extensions
@@ -973,7 +982,7 @@ def _read_exports(
         extra["slot_replay"] = slot_report
     if holdfast_handoff_census.requires_rejections(inputs["holdfast_revision"]):
         schema = _client_schema(inputs["holdfast_revision"])
-        extra["client_proofs"] = _read_client_proofs(ir_dir, inputs["holdfast_revision"])
+        extra["client_proofs"] = _read_client_proofs(ir_dir, inputs["holdfast_revision"], resources=resources)
     return ({"schema": schema, "report_sha256": _sha(report_raw), **extra,
              "client_ir_sha256": digests,
              "clients": observed, "call_frames": call_frames, "proof_replayed": False,
