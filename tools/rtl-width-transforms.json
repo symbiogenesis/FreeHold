@@ -576,7 +576,7 @@
     {
       "path": "core/csr_regfile.sv",
       "source_sha256": "5f0a8cfca5f393bfb58e824d740221911d9eaa8b4d8c743d4115bbefb7e1bd2f",
-      "output_sha256": "582611b5c728d559082c0ff084d03fa67dcdbffa8a5ded9257e78eddcb19a810",
+      "output_sha256": "2dec4ce306b7e8cbe6dd7d1d5e2a8385b4e0c9c14016f9a9880b25f1955e5b31",
       "edits": [
         {
           "old": "        riscv::CSR_MSTATUS: csr_rdata = mstatus_extended;\n",
@@ -971,6 +971,11 @@
         {
           "old": "    // hardwired extension registers\n    if (CVA6Cfg.RVS || CVA6Cfg.RVF) begin\n      mstatus_d.sd = (mstatus_q.xs == riscv::Dirty) | (mstatus_q.fs == riscv::Dirty);\n    end else begin\n      mstatus_d.sd = riscv::Off;\n    end\n",
           "new": "    mstatus_d.sd = mstatus_d.vs == riscv::Dirty;\n",
+          "count": 1
+        },
+        {
+          "old": "    if (cheri_access_violation) begin\n      cheri_tval = cva6_cheri_pkg::capex_tval(",
+          "new": "    // Read-only address violations precede the PCC permission check.\n    if (csr_addr_i[11:10] == 2'b11 && csr_op_i inside {CSR_WRITE, CSR_SET, CSR_CLEAR}) begin\n      csr_exception_o.cause = riscv::ILLEGAL_INSTR;\n      csr_exception_o.valid = 1'b1;\n    end else if (cheri_access_violation) begin\n      cheri_tval = cva6_cheri_pkg::capex_tval(",
           "count": 1
         }
       ]

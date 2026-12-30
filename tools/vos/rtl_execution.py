@@ -679,6 +679,12 @@ def _identifier_source() -> str:
             lines.append(f"{op} t1, {csr}, {'1' if op.endswith('i') else 't0'}")
             if op not in ("csrrw", "csrrwi"):
                 lines.append(f"{op} t2, {csr}, {'0' if op.endswith('i') else 'zero'}")
+    # The [architectural checks](../../model/model/extensions/Zicsr/zicsr_insts.sail)
+    # reject writes to read-only addresses before checking PCC authority.
+    lines.extend(("la c12, restricted", "li t5, 0x1cb", "candperm c12, c12, t5", "cjr c12", "restricted:"))
+    for csr in _IDENTIFIERS:
+        lines.extend((f"csrr t2, {csr}", f"csrrw t1, {csr}, t0"))
+    lines.extend(("csrr t2, mstatus", "csrrw t1, mstatus, t0"))
     lines.extend(("li t0, 1", "li t1, tohost", "csetaddr c31, c8, t1", "sd t0, 0(c31)",
                   "halt:", "j halt", "handler:", "csrr t4, mepc", "addi t4, t4, 4", "csrw mepc, t4", "mret",
                   ".data", ".align 3", "tohost:", ".dword 0"))
@@ -800,11 +806,14 @@ def _check_traps(program: Program, capture: Capture) -> None:
     if program.name == "authority":
         causes = [28] * 6
     if program.name == "identifiers":
-        causes = [2] * (len(_IDENTIFIERS) * len(_CSR_OPS))
+        causes = [2] * (len(_IDENTIFIERS) * len(_CSR_OPS)) + [28, 2] * len(_IDENTIFIERS) + [28, 28]
         expected_words = [dialect.encode(op, [6, dialect.CSRS[csr], 1 if op.endswith("i") else 5], 0)
                           for csr in _IDENTIFIERS for op in _CSR_OPS]
+        for csr in (*_IDENTIFIERS, "mstatus"):
+            expected_words.extend((dialect.encode("csrrs", [7, dialect.CSRS[csr], 0], 0),
+                                   dialect.encode("csrrw", [6, dialect.CSRS[csr], 5], 0)))
         if [int(row[4], 16) for row in headers if row[5] == "1"] != expected_words:
-            raise ValueError("unexpected identifier write faults")
+            raise ValueError("unexpected identifier or authority faults")
     if expected != [f"T 0 {cause}" for cause in causes]:
         raise ValueError("unexpected trap population")
     grant, = (row.split()[3] for row in program.golden if row.startswith("S 28 1 "))
