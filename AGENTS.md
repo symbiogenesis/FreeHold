@@ -1,13 +1,11 @@
 # Working rules
 
-Read [README.md](README.md) first for the project's purpose, design goals, and current status.
+Read [README.md](README.md) first for the project goals and current status.
+[PLAN.md](PLAN.md) tracks all outstanding work. Keep shared agent rules here.
+Read the relevant contract before editing and resolve disagreements at the source.
 
-[PLAN.md](PLAN.md) is the source of truth for all outstanding work.
-
-AGENTS.md owns shared agent instructions. Edit shared rules here. The linked artifacts own the detailed contracts summarized below; check them before changing the relevant area and resolve disagreements at their source.
-
-Follow the [validation handoff](#tool-execution-and-validation): finish locally,
-record the selected checks, and leave all pushes and hosted CI to the user.
+Follow [GitFanout](#worktree-isolation-and-ownership) for every change.
+[Finish locally](#tool-execution-and-validation) and leave publication and hosted CI to the user.
 
 ## Repository map
 
@@ -33,23 +31,22 @@ record the selected checks, and leave all pushes and hosted CI to the user.
 
 ## Before editing a document
 
-- **Generate derived facts from their owner.** Do not hand-maintain counts, tables, lists, or line numbers determined by another artifact. Use the owning generator; `tools/check.py --fix` repairs the derived artifacts it supports and reports other disagreements. New derived views need generation and checking. See the [register preamble](docs/requirements-register.md#how-to-read-this) and [checklist conventions](PLAN.md#checklist-conventions).
-- **Declare executable document inputs.** When a gate starts reading Markdown as configuration, or such an input moves, update the [CI classifier](tools/vos/ci_scope.py) and its focused controls in the same change. The prose-only exemption must preserve every consuming check.
-- **Keep requirement IDs permanent and entries in prose order.** Strike retired requirements without renumbering or reusing IDs. Use a letter suffix for an insertion between existing requirements. Follow the [register's entry format](docs/requirements-register.md#how-to-read-this): acceptance criteria first, then applicable `· Fail-closed:`, `· RoT-fresh:`, and `· Trace:` lines. Fail-closed and freshness declarations determine membership in their collected sets. Prose bookmarks derive from the requirement ID; spell out only non-default prose citations.
-- **Keep each obligation decidable from its entry.** Every criterion must contribute to the decision. Delete or make testable a clause that does not; do not move required decision detail into prose to shorten the register.
-- **Re-read changed entry/prose pairs.** K-61 reports pairs whose contents changed. Use `python tools/run.py coread --show <id>`, read both sides, and then `python tools/run.py coread --bless <id>` to record agreement. Blessing requires judgment and is never an arithmetic repair.
-- **Change the register before changing coverage.** A new property or boundary requires every new property-boundary cell to be filled. See [coverage maintenance](docs/assurance/coverage-matrix.md#4-how-to-read-a-cell-and-how-to-change-one).
-- **Keep estimates and landing evidence in their assigned places.** Each estimated item has one estimate cell; a parent whose children carry the estimates has none. Let the checker repair aggregate totals and shares. Landed or struck items have one [completion-log](docs/implementation/completion-log.md) entry with the exact checklist label. Archive accepted priced leaves there with their estimate when removing them from PLAN.md. A landed item still listed in PLAN.md keeps its header, cell, one summary line, and log link. Open-item notes stay in PLAN.md. Follow the [checklist conventions](PLAN.md#checklist-conventions).
-- **Use current-state prose.** State the current decision, finding and evidence; replace superseded accounts instead of appending review, re-reading or search history. Keep a single latest review date only when freshness matters. Git owns editorial history; completion records retain required landing dates, revisions and validation evidence without a step-by-step work log. Write `n/a` for a not-applicable cell, never a blank or bare dash.
-- **Link section references to their owners and read their targets.** The maintained link validator checks that the destination exists; judging whether the sentence means that section still requires reading it. Keep structural labels, external citations and retained historical evidence in their prescribed formats. In README.md, use descriptive links, keep highlights concise, and put mechanism in the inventory tables or specification.
-- **Make comparisons against sourced claims.** Remove invented opponents and unsupported slogans. Delete a framing sentence that resists two clear rewrites.
-- **Fold outside critiques into their owners.** Check each disposition against the register, put the judgment in [the critique](docs/background/critique.md) with the plan item that answers it, and put resulting work in the plan's Q-series. Once incorporated, remove the root working note.
+- **Generate derived facts.** Use the owning generator for counts, tables, lists and line numbers. New views need both generation and checking. The integrator runs `check --fix` through [fanout](tools/fanout.md#usage) and resolves any remaining drift.
+- **Declare executable Markdown inputs.** When a gate starts reading Markdown as configuration or an input moves, update the [CI classifier](tools/vos/ci_scope.py) and its focused controls together. Every consuming check must still run.
+- **Follow the [register conventions](docs/requirements-register.md#how-to-read-this).** Preserve permanent IDs, prose order, decision criteria, declaration lines and derived bookmarks. A reviewer must be able to decide each obligation from the entry alone.
+- **Read both sides of each K-61 finding.** Run `python tools/run.py coread --show <id>`. Use `python tools/run.py coread --bless <id>` only after confirming the entry and its prose agree.
+- **Change the register before [coverage](docs/assurance/coverage-matrix.md#4-how-to-read-a-cell-and-how-to-change-one).** Fill every cell added by a new property or boundary.
+- **Follow the [checklist conventions](PLAN.md#checklist-conventions)** for pricing, summaries, exact labels, archive entries and evidence. Keep open notes in the plan and landing evidence in the [completion log](docs/implementation/completion-log.md).
+- **Describe the current state.** Replace superseded accounts. Keep only the latest review date when freshness matters. Preserve required landing dates, revisions and verdicts. Use `n/a` for inapplicable cells.
+- **Link to the owner and read the target.** The validator checks existence. Confirm the section supports the claim. Preserve structural labels, external citations and historical evidence formats. In README.md, use descriptive links and short highlights. Keep mechanisms in the inventory tables or specification.
+- **Compare sourced claims.** Remove invented opponents and unsupported slogans. Delete a framing sentence that resists two clear rewrites.
+- **Incorporate outside critiques.** Check each disposition against the register. Record the judgment and responding plan item in [the critique](docs/background/critique.md). Add new work to the plan's Q-series, then remove the root working note.
 
 ## Before incorporating an upstream
 
 Read the selected revision's own license files at the milestone that would incorporate it. Record the intended use and distribution in [THIRD-PARTY.md](THIRD-PARTY.md), following [the project's licensing rules](COPYRIGHT.md#terms-this-tree-does-not-carry). Do not infer terms from a project's lineage or treat a pin as permission to copy its source.
 
-Use `git ls-files -s upstream` to inspect tracked pins: mode `160000` identifies a gitlink, not vendored files. Inspect vendored and fetched dependencies separately. A linked worktree's uninitialized submodule status does not establish that the repository lacks the pin.
+Check pins with `git ls-files -s upstream`. Mode `160000` identifies a gitlink even when a linked worktree has no initialized submodule. Inspect vendored and fetched dependencies separately.
 
 ## Before writing source comments
 
@@ -76,35 +73,34 @@ the firmware campaign's frozen bytes and regenerate derived C through its owner.
 
 ## GitFanout
 
-Follow the [local GitFanout workflow](README.md#gitfanout) for every change,
-even when working alone. Use the checkout itself when developing GitFanout.
-In consumers, use the pinned dependency and never vendor its source. Reserve
-local `main` for integration. Leave pushes and hosted CI to the user.
+Reserve local `main` for integration, even when working alone. Use the
+[pinned GitFanout dependency](tools/README.md#updating-gitfanout) in consumers.
+Never vendor it. Develop GitFanout in its own checkout.
 
-1. **Isolate.** Run `worktree create` with an explicit base and `--json`.
-   Give each writer or builder a separate checkout, its absolute path, base
-   commit, owned files and focused checks. Verify existing assignments with
-   `worktree verify`. Read-only reviewers can share a clean, idle checkout.
-2. **Hand off.** Run focused checks. Review `git status --short` and
-   `git diff -- <path>`, stage only your changes by path and commit each
-   logical change separately. Report the clean tip, results and risks.
-   Stop using the worktree before integration.
-3. **Integrate.** One integrator runs `complete` from clean `main` with a
-   unique batch name and the project's validation options. Pass each absolute
-   path with `--worktree` to retire an owned checkout and branch or
-   `--host-worktree` to preserve them.
-4. **Confirm.** If interrupted, inspect `status`, resolve and commit repairs
-   on `main`, then resume the same batch with `finish` and any required check
-   arguments. Confirm validation and cleanup with `status` and `worktree list`.
-   Report the integrated commit and any deferred checks.
+1. **Isolate.** Follow the [worktree procedure](tools/README.md#worktree-isolation-during-fan-out).
+   Use `worktree create` with an explicit base and `--json` for each writer or
+   builder. Verify existing assignments with `worktree verify`. Give each worker
+   the absolute path, base commit, owned files and focused checks. Read-only
+   reviewers may share a clean, idle checkout.
+2. **Hand off.** Run the focused checks. Review `git status --short` and
+   `git diff -- <path>`. Stage by path and commit each logical change separately.
+   Report the clean tip, results and risks, then stop using the worktree.
+3. **Integrate.** One integrator runs [fanout complete](tools/fanout.md#usage)
+   on clean `main` with a unique batch name and the [validation options](#tool-execution-and-validation).
+   Pass absolute paths with `--worktree` for batch-owned lanes and
+   `--host-worktree` to preserve host-managed checkouts and branches.
+   The integrator owns shared instructions, co-reads and generated files unless explicitly assigned.
+4. **Finish.** After an interruption, inspect `fanout status`, resolve findings
+   and co-reads, commit repairs by path on `main` and resume the same batch with
+   `fanout finish`. Confirm with `fanout status` and `worktree list` that all
+   session work is on local `main` and all eligible batch-owned worktrees and
+   temporary branches have retired.
 
 ## Running and changing tools
 
-Follow the [isolation procedure](tools/README.md#worktree-isolation-during-fan-out)
-and [batch workflow](tools/fanout.md#usage). The integrator owns shared
-instructions, co-reads and derived files unless explicitly assigned.
-
-Implementation starts only after the item's [contract and acceptance predicate](PLAN.md#checklist-conventions) are landed; unrelated work may proceed. Wait for necessary local builds through `run.py model wait` or `run.py rtl wait` and use the command's completion verdict.
+Land the item's [contract and acceptance predicate](PLAN.md#checklist-conventions)
+before implementation. Unrelated work may proceed. Use `run.py model wait` or
+`run.py rtl wait` for required local builds and record the completion verdict.
 
 ### Agent-independent proof assistance
 
@@ -124,83 +120,51 @@ validation handoff below.
 
 ### Tool execution and validation
 
-Use one exact Python release everywhere. `project.requires-python` in
-[tools/pyproject.toml](tools/pyproject.toml) is its sole owner. The bootstrap,
-Windows host, WSL guest, CI, standalone scripts and developer commands all require
-that same patch release. Derive checker language targets from its major and minor.
-Do not maintain older-version compatibility paths or separate interpreter floors.
-Upgrade every consumer together when changing the owner.
+Use the exact Python patch release in [project.requires-python](tools/pyproject.toml)
+for bootstrap, Windows, WSL, CI, standalone scripts and developer commands.
+Derive checker targets from its major and minor versions. Update every consumer
+together. Keep no separate version floor or compatibility path.
 
-Use `python tools/run.py <command>` on Windows; it dispatches toolchain commands into WSL. On Linux, including the WSL guest, use `python3 tools/run.py <command>` directly. `python tools/run.py help` lists commands and `python tools/run.py <command> --help` gives their options. Read [the tool guide](tools/README.md) before changing Python tools or their configuration.
+Read the [tool guide](tools/README.md) before changing Python tools or their
+configuration. Run `python tools/run.py <command>` on Windows (it dispatches
+toolchain work to WSL) and `python3 tools/run.py <command>` on Linux and in WSL.
+Use `help` to list commands and `<command> --help` for options. When a Windows
+sandbox hides Git, Python or uv, follow [host tool discovery](tools/README.md#host-tool-discovery)
+and escalate blocked access before switching shells or installing replacements.
 
-If a sandboxed Windows shell reports installed tools as missing, follow
-[host tool discovery](tools/README.md#host-tool-discovery) before installing replacements
-or switching shells. Use the execution tool's escalation mechanism when access
-restrictions hide installed Git, Python or uv.
+**Local checks.** Follow the [check schedule](tools/README.md#check-scheduling-during-fan-out).
+Scouts run no gates. Workers run neither `--fix` nor bare `run.py`. Record the
+reason, scope and verdict for focused checks and local builds. The integrator
+handles acceptance checks outside the CI workflows.
 
-Follow the [check schedule](tools/README.md#check-scheduling-during-fan-out) for
-focused feedback, derived-artifact repair and integration order. Read-only scouts
-run no gates; workers do not run `--fix` or bare `run.py`. Run complete host and
-guest suites, proof gates and all benchmarks only on GitHub Actions, including
-during a hosted-service outage. Local builds and focused checks are allowed;
-record their reason, scope and verdict. They do not replace hosted acceptance.
+**Hosted checks.** Run full host and guest suites, proof gates and all benchmarks
+only on GitHub Actions, even during outages. For the full native Sail census,
+generation, Python validation and corruption replay require GitHub-hosted runners. Never
+run or restart them locally, including `qualify_controls`, independent replay of
+native-sized evidence, scratch diagnostics or profiling. Small fixtures and focused
+helper tests are allowed. See the [census rule](docs/implementation/contracts/sail-support-census.md#hosted-only-execution)
+and [performance follow-up](PLAN.md#native-sail-census-validation).
 
-Run full native Sail census generation, Python validation and corruption-control
-replay only on GitHub-hosted Actions runners. This includes `census.py`'s
-`qualify_controls` loop and independent replay of native-sized retained emissions.
-Do not launch or restart these workloads locally, in WSL or on the host, including
-profiling or diagnostic attempts through a scratch harness. Small fixture and
-focused helper tests remain allowed locally. The [census execution rule](docs/implementation/contracts/sail-support-census.md#hosted-only-execution)
-and [performance follow-up](PLAN.md#native-sail-census-validation)
-own the detailed scope and follow-up.
+**Validation handoff.** [Integrate locally](#worktree-isolation-and-ownership).
+Never push, including through scripts. The user owns [Host CI](.github/workflows/host-gates.yml)
+and [Guest CI](.github/workflows/guest-gates.yml). Do not dispatch or monitor
+them without explicit user direction. Finish without waiting for hosted verdicts.
 
-For the settled batch:
+- Let `fanout` freeze the [recommended checks](tools/ci/README.md#change-selection)
+  against the local tracking ref for `main`. The ref may be stale. Missing
+  history selects full validation. Use `--full-ci` at initialization when the
+  acceptance predicate requires full coverage. Use `--cold` for fresh proofs
+  or cold installation evidence. See [batch options](tools/fanout.md#usage)
+  for proof readings and deferred checks.
+- Record the integrated revision, comparison base, selected and omitted checks,
+  local verdicts and deferred acceptance. Mark intentional omissions as
+  `not required`. Pending, skipped and canceled checks supply no passing evidence.
+  Report hosted results only from user-supplied evidence or requested inspection.
+  Refresh evidence when inputs change. Reuse the frozen selection on an unchanged resume.
 
-Use `fanout complete` (or `fanout finish` when resuming) for the local
-validation handoff in the
-[worktree workflow](#worktree-isolation-and-ownership). The integrator owns
-acceptance checks outside the CI workflows. `fanout complete` and
-`fanout finish` complete without
-publishing, dispatching, querying, polling or waiting for either Host CI or Guest CI.
+### Checker and test development
 
-1. Finish authored and generated changes in their worktree lanes, track
-   deliverables by path, merge all session work into local `main` through
-   `fanout`, resolve co-reads and known findings, commit any post-merge repairs
-   by path, and retire every eligible batch-owned worktree and local branch. A
-   session is not complete while its work remains off local `main` or while its
-   batch-owned worktrees or temporary local branches remain unretired. Never
-   push, including through scripts or other indirect commands.
-2. The user owns [Host CI](.github/workflows/host-gates.yml) and
-   [Guest CI](.github/workflows/guest-gates.yml), including publication, dispatch,
-   monitoring and verdicts. Do not dispatch or monitor CI unless the user explicitly
-   directs that action. Never wait for CI as part of session completion.
-   The [shared CI selection](tools/ci/README.md#change-selection) retains
-   the corpus checker and Markdown validation for prose-only changes; executable
-   changes also run the host suites, and affected model inputs run their hooks.
-3. Let `fanout` compare the settled revision with the locally available remote
-   tracking ref for `main` and freeze the recommended selection in its journal.
-   It neither contacts the remote nor updates tracking refs; the recorded base may
-   be stale. Unavailable history selects full validation. Prose-only changes need
-   no guest lanes. Model changes select model and RTL,
-   RTL changes select RTL, and proof changes select proofs; mixed changes take
-   the union. Machine-readable Markdown, shared tooling, CI configuration,
-   unknown paths or unavailable history retain full validation. Use
-   `fanout complete --full-ci` (or `fanout init --full-ci`) when the item's
-   acceptance predicate requires broader checks. `--cold` or a proof-reading base also selects every guest lane;
-   use `--cold` when acceptance requires `proofs --fresh` or cold installation
-   evidence. The [Guest CI contract](tools/ci/README.md) owns execution and
-   proof reuse; checks outside it retain their acceptance requirements.
-4. Record the local revision, comparison base, recommended and omitted checks,
-   local verdicts and deferred acceptance checks. Hosted validation is user-managed
-   and supplies no verdict until the user provides evidence or requests inspection.
-   **Finish without pushing or waiting for Host CI or Guest CI.**
-   Pending hosted verdicts do not block local completion and must never be reported
-   as passed. Skipped or canceled
-   gates likewise supply no passing evidence. An intentional scope omission is
-   recorded as not required, never as a passing check. Changed inputs require
-   refreshed evidence; reuse the frozen selection on an unchanged resume.
-
-- **Add a checker rule with required metadata and a mutant.** Update the appropriate [check module](tools/vos/checks/), [authored registry](tools/check-registry.json), and [selftest](tools/vos/cli/selftest.py). Regenerate the [registry views](tools/check-rules.md) through the checker; do not edit their generated regions. Enumeration readers also need the applicable floor or documented fail-closed treatment. See [adding a rule](tools/README.md#adding-a-rule-to-the-checker).
-- **Generate validation where an oracle exists.** Use `oracle`, `seed`, and `quickchick` as described in [the generator guide](tools/README.md#the-three-generators-and-what-each-answers). Distinguish stillborn mutants (did not compile), killed mutants (detected), and survivors (not detected); compilation failures are not kills, and survival needs investigation.
-- **Reserve the checkout exclusively for `seed properties`.** It temporarily mutates `model/` in place. No other reader, writer, gate, or staging operation may use that checkout for the entire run, including another window. Investigate unexpected capability-format or selftest-baseline failures for an overlapping mutation run.
-- **Account for corpus membership.** The checker reads working-tree contents of indexed files; new documents are invisible until tracked. The selftest also copies non-ignored untracked files, so its baseline can differ. Keep disposable agent files in a unique session directory under the system temporary directory, outside repositories and worktrees; follow the [filesystem placement rules](tools/README.md#where-a-file-lives-and-which-lane-touches-it) for tool outputs. Track intended deliverables before final validation.
+- **Follow the [checker rule procedure](tools/README.md#adding-a-rule-to-the-checker).** Include metadata, a mutant and the floor or fail-closed justification for each enumeration reader. Regenerate the registry views through the checker.
+- **Generate validation wherever an oracle exists.** Follow the [generator guide](tools/README.md#the-three-generators-and-what-each-answers). Count compilation failures as stillborn mutants. Count detected mutants as kills and investigate survivors.
+- **Reserve the checkout for `seed properties`.** It mutates `model/` in place. Exclude every other reader, writer, gate and staging operation throughout the run, including other windows. Check for overlapping mutations after unexpected capability-format or selftest-baseline failures.
+- **Account for corpus membership.** The checker reads indexed files from the working tree. Selftest also copies non-ignored untracked files. Put disposable agent files in a unique session directory under the system temporary directory outside all repositories and worktrees. Follow the [placement rules](tools/README.md#where-a-file-lives-and-which-lane-touches-it) for tool outputs. Track intended deliverables before final validation.
