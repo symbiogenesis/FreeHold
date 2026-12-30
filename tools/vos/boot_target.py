@@ -17,6 +17,21 @@ from vos import boot_handoff as bh
 from vos import compiler_diff as cd
 
 SOURCE = "firmware/harness/slh_target.c"
+_MARKER = re.compile(r'^# \d+ "([^"]+)"', re.MULTILINE)
+
+
+def marked_sources(root: Path, unit: cd.CompilationResult) -> dict[str, str]:
+    """Digest checkout files named by the preprocessor relative to its working directory."""
+    base = root.resolve()
+    text = unit.preprocessed.path.read_text(encoding="utf-8", errors="replace")
+    found: dict[str, str] = {}
+    for name in dict.fromkeys(_MARKER.findall(text)):
+        if name.startswith("<"):
+            continue
+        path = (Path(unit.preprocessed.cwd) / name).resolve()
+        if path.is_relative_to(base):
+            found[path.relative_to(base).as_posix()] = receipts.digest(path)
+    return found
 
 
 def compiler_inputs(arguments: list[str]) -> dict[str, str]:

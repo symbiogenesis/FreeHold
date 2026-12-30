@@ -16,9 +16,9 @@ from unittest.mock import patch
 
 from tests import compiler_fixture
 from tests.harness import TOOLS, Case, ensure
+from vos import boot_chain_target, compiler_provenance, toolenv
 from vos import boot_crypto as b
 from vos import boot_crypto_target as target
-from vos import compiler_provenance, toolenv
 from vos.checks import generated
 from vos.cli import boot_crypto as cli
 
@@ -429,7 +429,7 @@ def staging_reads_marked_sources() -> None:
         unit_path = root / "unit.i"
         unit_path.write_text(
             '# 1 "signature_target.c"\n# 1 "<built-in>" 1\n# 1 "<command line>" 1\n'
-            '# 1 "./keccak.c" 1\n'
+            '# 1 "./keccak.c" 1\n# 15 "./keccak.c" 2\n'
             f'# 1 "{(root / "firmware/include/vos_fixture.h").as_posix()}" 1\n'
             f'# 1 "{(root.parent / "outside-compiler/include/stddef.h").as_posix()}" 1\n',
             encoding="utf-8")
@@ -437,7 +437,17 @@ def staging_reads_marked_sources() -> None:
         found = target.read_sources(root, cast("Any", unit))
         ensure(set(found) == {target.SOURCE, "firmware/crypto/keccak.c", "firmware/include/vos_fixture.h"},
                f"marked checkout sources misread: {sorted(found)}")
+        ensure(boot_chain_target.read_sources(root, cast("Any", unit), target.SOURCE) == found,
+               "chain and signature readers disagree on the marked source set")
         unit_path.write_text('# 1 "./keccak.c" 1\n', encoding="utf-8")
+        ensure(set(boot_chain_target.read_sources(root, cast("Any", unit), None)) == {"firmware/crypto/keccak.c"},
+               "the chain mutant must still bind its headers")
+        try:
+            boot_chain_target.read_sources(root, cast("Any", unit), target.SOURCE)
+        except ValueError as error:
+            ensure(target.SOURCE in str(error), f"missing chain source not named: {error}")
+        else:
+            raise AssertionError("a chain unit that never names its source was accepted")
         try:
             target.read_sources(root, cast("Any", unit))
         except ValueError:

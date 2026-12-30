@@ -65,21 +65,11 @@ def _json(payload: object) -> bytes:
 
 # --- staging ----------------------------------------------------------------------------
 
-_MARKER = re.compile(r'^# \d+ "([^"]+)"', re.MULTILINE)
-
 
 def read_sources(root: Path, unit: cd.CompilationResult, source: str | None) -> dict[str, str]:
     """This checkout's files the preprocessor read, from the unit's line markers; a unit
     compiled from a checkout source must name it."""
-    base = root.resolve()
-    text = unit.preprocessed.path.read_text(encoding="utf-8", errors="replace")
-    found: dict[str, str] = {}
-    for name in dict.fromkeys(_MARKER.findall(text)):
-        if name.startswith("<"):
-            continue
-        path = (Path(unit.preprocessed.cwd) / name).resolve()
-        if path.is_relative_to(base):
-            found[path.relative_to(base).as_posix()] = receipts.digest(path)
+    found = boot_target.marked_sources(root, unit)
     if source is not None and source not in found:
         raise ValueError(f"the preprocessed unit does not name its own source {source}")
     return found
