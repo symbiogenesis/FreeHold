@@ -7012,6 +7012,21 @@ chunks by independent output, erasure, bounds, placement and disjoint-byte
 checks. Emitted-program refinement and target alias, capability narrowing,
 vectorization and DMA remain separate obligations. [Prototype disposition](static-memory/transformations.md#finite-prototype-disposition)
 
+### Compare intermediate storage at equal arithmetic
+
+**Archived completion**
+
+The [frame interpreter](static-memory/transformations.md#intermediate-storage-comparison)
+at `16be8edea` compares full staging, a bounded tile and fusion under the
+contract at `30f9740f5`. The [focused tests](../../tools/tests/test_static_memory_transform.py)
+passed on Windows. They checked the emitted chunk order, reference results,
+erasure and disjoint traffic, including a misclassification that preserved
+the total. Tiling can reduce the reservation while retaining both transfers
+per pass. Fusion eliminates those transfers in this model. Target register
+allocation, bank service, timing and energy remain open.
+
+  * Landed: Tier A.
+
 ### Validate the finite reclamation calendar and adversarial envelope
 
 **Archived completion**

@@ -256,6 +256,15 @@ per nonempty benchmark case; retain every latency, not just an average. Report
 target ticks, achieved throughput, per-class memory peak, scratch/spills,
 executable/source/proof/store bytes and complete producer/admission identity.
 
+When evaluating [intermediate placement](../../performance/intermediate-placement.md#matched-schedules),
+apply the same eligible lowering to the direct and adapter routes. Keep
+placement changes in separate matched runs. For a nonempty source GEMM
+with k > 0, retaining the dot result through its epilogue must still preserve
+the separately rounded `beta*C` and explicit FMA. Reject fusion that elides
+a required barrier, extends group-local storage into another group, changes an
+observable command, event or borrow, or narrows general FP32 inputs.
+An adapter comparison earns no matrix or placement credit by itself.
+
 The qualification cutoff for each nonempty case is total adapter-route target
 ticks at most 1.10 times the direct route plus one owned scheduling period;
 steady-state throughput must be at least 90% of direct throughput. Compare

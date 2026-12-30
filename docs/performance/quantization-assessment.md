@@ -402,7 +402,10 @@ when the following evidence exists:
    cycles, issue occupancy, scratch peaks and energy over the same work. Include
    batch-one short and declared-context decode, prompt processing, tile tails
    and concurrency; include initialization and admission-time repacking in their
-   proper budgets rather than hiding them in warm-up.
+   proper budgets rather than hiding them in warm-up. Follow the expanded
+   tile through contraction and the next consumer in the
+   [matched placement comparison](intermediate-placement.md#optional-inference).
+   Isolate placement within a format before attributing gains to packing.
 5. Select only a feasible candidate that beats the strongest feasible baseline
    under the predetermined objective after uncertainty and overhead. Record
    losses as well as wins. An optimum claim is restricted to the enumerated
