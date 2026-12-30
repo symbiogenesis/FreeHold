@@ -391,7 +391,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/rot-firmware.json",
-        "sha256": "b6d5c5d2a9a0b4e593760f3ea495adc1d22b9328b2d977c601b225cfa0ac7846"
+        "sha256": "08add1ba170cc537f467096e579daf64de052be926d25877f8a27ad14ce54433"
       },
       "artifact_slot": "rot-firmware-artifact",
       "entry": null,
@@ -415,7 +415,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/mmode-firmware.json",
-        "sha256": "f7e2f4179b9768151fc13db361f7c621fc29494899c613492574028c937384a5"
+        "sha256": "43db1a839c914a8dafb43a09efe55773c7d03cb3396bd7ca3e6ceb356b08ee1e"
       },
       "artifact_slot": "mmode-firmware-artifact",
       "entry": null,

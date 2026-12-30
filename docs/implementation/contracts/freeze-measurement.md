@@ -1,26 +1,24 @@
 # The Profile-Freeze Measurement Contract
 
-*Normative as a **view** where it restates the register, and **instrument-defining** where it does not. This is the artifact [§0](../../../PLAN.md#0-the-discipline-two-languages-two-golden-models) of the [implementation plan](../../../PLAN.md) assigns to M0: the versioned corpus manifest and its generated-source inputs, the composition recipe, the admitted region classes, the acceptance threshold for every choice, the emitter-provenance schema that labels operand classes before assembly, and the one report format that records the realized dictionary, bytes, and Sail-model worst-case cycles. M1.8 builds and wires the instrument this document specifies, and M1.2's backend emits the sidecars [§4](#4-the-emitter-provenance-schema) defines; neither is a prerequisite of this document, which is a specification act of the R-18-003b class and gates on nothing.*
+This contract defines how to measure the composed image for the final profile freeze. The [requirements register](../../requirements-register.md) governs the decisions and their order. R-15-014a limits what may change after the provisional freeze.
 
-> **Precedence.** Where this document and [requirements-register.md](../../requirements-register.md) disagree, **the register wins and this document is defective.** It decides nothing the register decides, and it may not add, remove, or reorder a member of R-15-014a's closed final-freeze delta. What it adds is the *instrumentation*: how a measurement the register already mandates is taken, against what, and which number separates a win from noise. Every such number is either **derived**, with its arithmetic shown where it is stated, or **declared**, and the declared ones are collected in [§8](#8-declared-parameters) rather than scattered through the text, so every judgment in the contract is findable in one table.
+The [implementation plan](../../../PLAN.md#the-profile-freeze-measurement-instrument) assigns this specification to M0 (R-18-003b). M1.8a delivered the analyzer. M1.8b connects the backend's [provenance records](#4-the-emitter-provenance-schema) and the composer's outputs, runs the sweep and publishes the report.
 
 ## Why this document exists
 
-The freeze is two acts (R-15-014a). The provisional act fixes everything not conditioned on measurement and is the schedule root R-18-003a names. The final act is the one the proof is taken with, and its delta is closed at nine enumerated items whose common property is that each is re-derived from measurement rather than decided on the page. **Six of the nine are measured against generated output** that does not exist until a backend and a composed image do (R-18-003c), and that set is this contract's subject. The remaining three are re-derived at that same act against quantities no image this recipe builds exhibits: two against realized macro geometry rather than against code, and one against the sustained dense-GEMM margin R-15-116 admits the matrix unit against, which is a throughput ratio this contract's byte and cycle columns cannot express. [§10](#10-what-this-contract-does-not-decide-and-what-it-owes-elsewhere) says where each is decided instead.
+The provisional profile lets the backend and Sail model proceed before measurement (R-18-003a). The proof uses the final profile. Its delta is closed at nine enumerated items. **Six of the nine are measured against generated output** from the backend and composer (R-18-003c). The remaining three are re-derived at that same act using [separate hardware measurements](#10-what-this-contract-does-not-decide-and-what-it-owes-elsewhere).
 
-A reproducible measurement needs three things fixed in advance: the measured artifact, the comparison baseline, and the acceptance threshold. A byte delta without its corpus cannot support a freeze decision, and an aggregate hit rate violates R-15-036k. Defining thresholds at M0, before the backend produces the corpus, prevents choosing them to fit a candidate's results. M1.8 implements the instrument against this contract's existing criteria.
+Fix the corpus, baseline and thresholds before measuring a candidate. Each decision shows the arithmetic for derived thresholds. The [declared parameters](#8-declared-parameters) collect the remaining choices.
 
-Three consequences follow, and they shape everything below.
-
-- **The measurement is over a composed artifact, not over a component.** Every quantity here is taken against an image built by the recipe in [§3](#3-the-composition-recipe), after the [§10](../../spec.md#10-storage--state) and [§13](../../spec.md#13-packaging--supply-chain) duplication-removal levers, because a dictionary selected against an unmerged image is selected against the wrong histogram (R-13-010e, R-15-036i) and a call-form delta measured over one component counts call sites the composed roster would have merged (R-13-010b).
-- **The dictionary is re-selected inside every variant.** Each candidate instrument changes the instruction histogram, so comparing a candidate image against a baseline whose dictionary was chosen for the baseline scores the instrument and the stale dictionary together. [§3](#3-the-composition-recipe) makes re-selection a step of the recipe rather than an option, and [§9](#9-the-freeze-gate) makes its omission a rejection.
-- **Bytes are measured, not modelled.** The encoder is a deterministic composition-time transform (R-15-036g), so the encoded size of an image is an observation. R-15-036h's slot model and R-15-036j's packing term are reported *beside* the observation as a residual check on the model, never in place of it, and a residual outside [§8](#8-declared-parameters)'s tolerance is a finding against the model rather than a failed freeze.
+- Measure the [composed image](#3-the-composition-recipe). Merging functions changes the histogram and can remove call sites (R-13-010b, R-13-010e, R-15-036i).
+- Select a dictionary from each variant's own histogram. Report hit rates by operand class (R-15-036k).
+- Count actual encoded bytes (R-15-036g). Compare the observation with the slot and packing models (R-15-036h, R-15-036j). A residual outside tolerance flags the model and does not by itself invalidate the freeze.
 
 ---
 
 ## 1. The measured act: what is decided, and in what order
 
-The delta is R-15-014a's and is restated here only to attach an instrument to each row. The rightmost column names the decision this contract defines in [§6](#6-the-decisions); the ordering column is the sequence R-15-036i and R-15-036p fix, and [§9](#9-the-freeze-gate) checks.
+The Instrument column maps each in-scope item to a [decision](#6-the-decisions). The [freeze gate](#9-the-freeze-gate) checks the Order column against R-15-036i and R-15-036p.
 
 | Delta item (R-15-014a) | Governing | Instrument | Order |
 | --- | --- | --- | --- |
@@ -32,16 +30,16 @@ The delta is R-15-014a's and is restated here only to attach an instrument to ea
 | (v) the capability indexed load and store's scale immediate | R-15-007g | FD-7 | 4 |
 | (vi) frozen fusion-set membership | R-15-031a | FD-8 | 4 |
 
-Two instruments serve rows that are not themselves delta items, and both are in scope because a delta item is measured against their output or against their axis.
+The report also includes two supporting measurements outside the delta.
 
 | Instrument | Governing | Why it is here | Order |
 | --- | --- | --- | --- |
-| FD-3, outlining and tail merging on two axes | R-15-036o, R-15-036p | it is measured **first**, every other candidate's corpus being the output of a backend that already outlines; and R-15-036p takes it jointly with FD-4 | 1 |
-| FD-9, `rcstep` carriage on worst-case cycles per frame | R-15-067h, R-15-238c | the same single measured act weighs it, on the cycle axis and over a corpus of its own, reported in this report rather than a second one | 4, independent |
+| FD-3, outlining and tail merging | R-15-036o, R-15-036p | sets the baseline and measures the joint effect with FD-4 | 1 |
+| FD-9, `rcstep` | R-15-067h, R-15-238c | compares worst-case cycles per frame on a separate corpus | 4, independent |
 
-**The order is not a convenience.** FD-3 changes the corpus every later row is measured against, so a report that took FD-4 first has measured the call form against an image carrying the stereotyped prologues FD-3 was going to remove (R-15-036p). FD-1 and FD-2 are joint because the selection procedure's output depends on the slot width that bounds the dictionary and on the packing term the slot count fixes. FD-4 through FD-8 are mutually independent given a fixed FD-1/FD-2 configuration and are measured as one-knob variants against the same baseline ([§3](#3-the-composition-recipe)), and the dictionary is then selected once more at the admitted configuration, which is the realized dictionary the freeze records.
+Measure FD-3 first because outlining changes every later byte comparison, including the joint comparison with FD-4. Sweep FD-1 and FD-2 together because the slot geometry affects dictionary capacity and packing. With that configuration fixed, measure FD-4 through FD-8 independently against the same baseline. Record the order for `G-6`.
 
-Record the measurement sequence from the Order column. The freeze gate checks that sequence under `G-6`. Every variant also runs the composition recipe. Within that recipe, merging (S3) and linking (S5) precede selection of that variant's dictionary (S6). [Composition recipe](#3-the-composition-recipe) · [Freeze gate](#9-the-freeze-gate)
+Follow the [composition recipe](#3-the-composition-recipe) for every variant. Within each build, merge (S3) and link (S5) before selecting the dictionary (S6). Select the final dictionary once more at the admitted configuration.
 
 R-15-036n strikes single-check multi-register save and restore before the freeze. The report records the strike and its governing requirement, with `n/a` in every byte and cycle column. Measuring the candidate requires an amendment under R-18-034. The freeze gate rejects a row with measurements. [Freeze gate](#9-the-freeze-gate)
 
@@ -51,7 +49,7 @@ FD-8 supplies the emitted adjacency histogram for the hardware design-space expl
 
 ## 2. The corpus
 
-A corpus member is a named, hashed, reproducibly built artifact that at least one decision is measured against. The manifest is versioned as a whole: its identity is a hash over every member's hash together with the pins and tool versions of [§3](#3-the-composition-recipe), so *the corpus* is one object that a report cites and a rebuild reproduces, not a list of files that happened to be present.
+Each corpus member is a named, hashed, reproducible input to at least one decision. Version the manifest as a whole. Its identity hashes every member's hash together with the [recipe's pins and tool versions](#3-the-composition-recipe).
 
 | Id | Member | Produced by | Pinned by | Feeds |
 | --- | --- | --- | --- | --- |
@@ -62,21 +60,21 @@ A corpus member is a named, hashed, reproducibly built artifact that at least on
 | `FM-5` | the emitted call, prologue and epilogue, and global-address materialization sites | derived from `FM-1` by the provenance join of [§4](#4-the-emitter-provenance-schema), not separately built | `FM-1` | FD-3, FD-4 |
 | `FM-6` | the decode conformance streams and their per-frame digests | the formally derived stream corpus of R-15-238d, at the tuples the media server is admitted at (R-15-238c, R-12-084b) | corpus revision, admitted-tuple table revision | FD-9 |
 
-**`FM-2` through `FM-4` are strata of `FM-1` wherever the roster carries them, and standalone builds only where it does not.** R-15-067d fixes those three by name because they are the two largest bodies of generated bitfield code on the machine (R-15-067b), not because they are separate programs. Measuring them standalone changes the answer: a codec compiled alone has its own call sites, its own globals, and no share of the composed roster's merged functions, so its site-invariance profile is not the profile the dictionary will actually see. The rule is therefore:
+**Measure `FM-2` through `FM-4` in place whenever possible** (R-15-067d). A standalone build changes call sites, globals and the set of merged functions, which can change dictionary hit rates.
 
-- if the roster admits the component, the member is measured **in place**, as a provenance-selected stratum of `FM-1`, and the report records the stratum's site count;
-- if the roster does not admit it, the member is measured **standalone**, and the report marks the row `standalone` so no reader takes its operand-class distribution for a composed one;
-- a member that is neither in the roster nor separately buildable is a **rejection** under [§9](#9-the-freeze-gate), not a blank cell. R-18-003c fixes these corpora by name, and a gating artifact absent from the report is a finding against that requirement.
+- For a component in the roster, select the sites in `FM-1` by provenance and report their count.
+- Otherwise build the member separately and mark the result `standalone`.
+- If neither is possible, [reject the report](#9-the-freeze-gate) under R-18-003c.
 
-**`FM-5` is derived and not built.** It exists as a named member because [§0](../../../PLAN.md#0-the-discipline-two-languages-two-golden-models) lists the generated prologues, epilogues, calls, and global-address materializations as corpus content and because FD-3 and FD-4 are stated over sites rather than over an image; but it is the provenance join of [§4](#4-the-emitter-provenance-schema) applied to `FM-1`, so it carries `FM-1`'s hash and adds a selector rather than a build.
+**`FM-5` uses `FM-1`'s hash and a selector.** The [provenance join](#the-join) identifies the sites for FD-3 and FD-4 without a separate build.
 
-**`FM-6` is the only member measured on the cycle axis, and it is not an image.** Its unit is a frame of a conformance stream, its instrument is the timing-annotated Sail model (M0.9), and its byte columns are `n/a` throughout.
+**`FM-6` measures cycles only.** Use the timing-annotated Sail model (M0.9) to measure each frame of a conformance stream. Record `n/a` in every byte column.
 
 ---
 
 ## 3. The composition recipe
 
-The recipe is the definition of "the composed image" that every byte column quantifies over. It is stated as an ordered pipeline because two of its steps are ordered by requirement rather than by convenience, and because a report must be able to say which step produced the artifact it hashed.
+Every byte measurement uses this ordered build. Record each step's inputs and outputs so the report identifies which step produced each artifact.
 
 | Step | What it does | Governing | Recorded in the report |
 | --- | --- | --- | --- |
@@ -88,26 +86,26 @@ The recipe is the definition of "the composed image" that every byte column quan
 | S6 | **select the dictionary** over this variant's histogram, by the variant's selection policy | R-15-036i, R-15-036k | realized size, entries, policy, per-stratum hit rate |
 | S7 | **encode** to the bundle format and hash the result | R-15-036a, R-15-036j | encoded bytes, bundles, slots, padding slots, escapes |
 
-Four rules bind the recipe, and each closes a way the measurement could be true and useless.
+Apply these rules to every comparison.
 
-- **S3 precedes S6, and S4 precedes every decision but its own.** The stripping levers are partly substitutive with the encoding rather than additive, so they are measured composed and never multiplied, and they are ordered first (R-13-010e, R-15-036i). S4 is ordered ahead of FD-4 through FD-8 by R-15-036p.
-- **One knob per variant.** A variant is the baseline recipe with exactly one decision's knob moved, recorded as the knob's id and the configuration diff. Two knobs moved in one build make the delta unattributable, and [§9](#9-the-freeze-gate) rejects a variant pair whose recorded diff names more than one knob. The two joint pairs the register itself fixes, FD-1 with FD-2 and FD-3 with FD-4, are declared joint in the report and are the only permitted exceptions.
-- **S6 runs inside every variant.** A candidate instrument changes the histogram S6 selects against, so a variant that inherits the baseline's dictionary has measured the instrument against a dictionary chosen for its absence. This is the contract's single most consequential methodological rule and the easiest one to skip, since skipping it makes every variant cheaper to build. Each variant therefore records whether S6 ran inside it, and [§9](#9-the-freeze-gate)'s `G-13` rejects a report in which a variant that moves a knob records that it did not.
-- **A closing pass fixes the realized dictionary.** After every decision in [§6](#6-the-decisions) is taken, the recipe runs once more at the admitted configuration, and *that* pass's S6 output is the realized dictionary the freeze records and the proof is taken with. The report's frozen-dictionary block cites the closing pass's configuration hash, and [§9](#9-the-freeze-gate) checks it equals the admitted configuration.
+- **Order.** Measure the combined effect of merging and encoding. Their savings overlap, so multiplying standalone gains overstates the result (R-13-010e, R-15-036i). Run S3 before S6. Run S4 before all byte decisions except its own (R-15-036p).
+- **One change per variant.** Record the parameter ID and configuration diff. Only FD-1 with FD-2 and FD-3 with FD-4 may vary together. Declare these joint comparisons in the report.
+- **Per-variant selection.** Record that S6 ran inside each variant. Reusing a baseline dictionary would score the candidate against a stale histogram.
+- **Closing pass.** After the [decisions](#6-the-decisions), repeat the recipe at the admitted configuration. Freeze that pass's S6 dictionary for the proof and record its configuration hash in the dictionary block.
 
-**Reproducibility is part of the measurement, not part of the build system's hygiene.** Every artifact the report cites is rebuilt from its recorded pins by the freeze gate of [§9](#9-the-freeze-gate) and re-hashed; a hash that does not reproduce invalidates the report rather than the build, because a corpus nobody can rebuild is a corpus nobody can re-measure at the next amendment. This is the same reproducible-build property the checkers' bootstrap-root story already rests on (main-spec [§9](../../spec.md#9-boot--root-of-trust)).
+The [freeze gate](#9-the-freeze-gate) rebuilds each cited artifact from its pins and rejects the report if any hash differs.
 
-**Images built under the provisional profile are measurement artifacts and are neither deployed nor stored** (R-18-003c). The dictionary is a permanent freeze-time commitment of the same class as the capability format (R-15-036i, R-15-007d), and permanence attaches to the second act alone; the recipe therefore emits into a build tree that no signing or storage path reads.
+Keep provisional images in a build tree inaccessible to signing and storage. They cannot be deployed or stored (R-18-003c). Only the final freeze commits the dictionary and capability format permanently (R-15-036i, R-15-007d).
 
 ---
 
 ## 4. The emitter-provenance schema
 
-Operand class is a property of the emitter's intent, not of the emitted bits: after encoding, a slot holding a dictionary index is indistinguishable from any other, and after assembly a materialization pair is two instructions with no record of what produced them. The backend therefore **labels operand and region class before assembly** ([§0](../../../PLAN.md#0-the-discipline-two-languages-two-golden-models)), and the analyzer joins the labels to the link map and the encoded image rather than inferring them.
+The backend labels operands and regions before assembly. The analyzer joins those labels to the link map and encoded image. The encoded bits alone cannot identify the construct that produced a materialization pair or a dictionary index.
 
 ### The record
 
-One sidecar record per emitted instruction site, emitted by the backend at the same point it emits the instruction, in a stable line-oriented or length-delimited form the analyzer streams.
+Emit one sidecar record with each instruction in a stable, line-oriented or length-delimited stream.
 
 ```
 site_id          stable within a compilation unit; the link map carries the same id
@@ -123,11 +121,11 @@ ct_arm           set where the site lies on a secret-dependent arm under R-15-03
 knob             the variant knob whose setting caused this form, or none
 ```
 
-`producer` is free text drawn from a closed enumeration the backend declares and the report reprints, because a site-varying stratum with no producer is a count nobody can act on: knowing that 6% of the stream is site-varying is useless next to knowing which pass emits it.
+`producer` names the pass and construct responsible for the site. Use a text label from the closed set the backend declares. Include that set in the report.
 
 ### Operand classes
 
-R-15-036k's normative split is two-way, site-invariant against site-varying, and the reported split is that one. The five classes below are the strata the sidecar carries, so that a failing hit rate names its cause; every emitted site carries exactly one.
+Assign exactly one operand class to each emitted site. Report hit rates by class and by the site-invariant and site-varying groups required by R-15-036k.
 
 | Id | Class | What is in it | Dictionary behaviour |
 | --- | --- | --- | --- |
@@ -137,17 +135,17 @@ R-15-036k's normative split is two-way, site-invariant against site-varying, and
 | `OC-4` | site-varying, PC-relative data or global materialization | the `auipcc` plus `cincoffset` pair (R-15-031b) and any other displacement-bearing global reference | misses by construction |
 | `OC-5` | site-varying, composition-time absolute | the absolute call and global-address forms, present only in FD-4's absolute variant | site-invariant *per target*: one entry serves every site calling one callee (R-15-036l) |
 
-`OC-5` is the class the whole of FD-4 turns on, and it is why the class is a provenance label rather than a post-hoc classification: an absolute target is a constant that recurs, so its instances become dictionary hits, while the PC-relative displacement they replace could not. The report's stratified hit rate is what makes that visible; an aggregate hides it, which is why R-15-036k forbids quoting one alone and [§9](#9-the-freeze-gate) enforces the prohibition mechanically.
+In FD-4, several sites may share one absolute target while requiring different PC-relative displacements. Report `OC-5` separately so those repeated dictionary hits remain visible.
 
 ### The join
 
-The analyzer consumes three inputs and produces one joined table: the sidecar stream from S1 and S4, the link map from S5, and the encoded image from S7. The join is by `site_id`, and its output is one row per emitted site carrying its class, its final address, its bundle and slot, whether it took an index or an escape, and which dictionary entry it took. **Every site must join.** A sidecar record with no image site, or an image site with no sidecar record, is a rejection under [§9](#9-the-freeze-gate) rather than a rounding error: an unjoined site is a stratum count that is silently wrong, and the failure mode this whole schema exists to prevent is a hit rate that is precise and mis-stratified.
+Join sidecar records (S1 and S4), link map (S5) and encoded image (S7) by `site_id`. Report one row per emitted site with its class, final address, bundle, slot, index or escape status, and dictionary entry if used. The [gate](#9-the-freeze-gate) rejects any unmatched site or sidecar record because the mismatch distorts per-class counts.
 
 ---
 
 ## 5. Admitted region classes
 
-A region class is the unit FD-3 is measured and decided on, because R-15-036p requires a bytes-and-worst-case-cycles **pair per admitted region class** rather than one figure for the pass. The classes are admitted by construction, not discovered by the pass: outlining is intra-compartment, and only regions needing no frame of their own are profitable, a helper that must save and restore re-incurring the sequence the pass exists to remove (R-15-036o).
+FD-3 reports bytes and worst-case cycles for each admitted region class (R-15-036p). Outline only within a compartment. Exclude helpers that need their own frame because they would repeat the saves and restores the pass removes (R-15-036o).
 
 | Id | Region class | Why it is a class of its own |
 | --- | --- | --- |
@@ -157,18 +155,18 @@ A region class is the unit FD-3 is measured and decided on, because R-15-036p re
 | `RC-4` | capability-derivation idioms: bounds-then-use sequences around `csetbounds` | FD-6's counterfactual is exactly the sequence this class removes, so measuring them apart is what keeps the two from being counted twice |
 | `RC-5` | wire-format and accessor inner sequences: the bitfield access loops of `FM-2` through `FM-4` | FD-5's counterfactual sits inside this class for the same reason |
 
-**Four refusal reasons are enumerated, and the report carries a count for each**, because a class whose yield is small because nothing qualified is a different fact from one whose yield is small because the transform did not pay.
+**Four refusal reasons are enumerated.** Count each separately to distinguish a shortage of eligible sites from a low return on the transformation.
 
 - **crosses a compartment**: a helper and every site calling it must lie in one compartment; cross-compartment sharing stays on R-13-010b's own terms (R-15-036o).
 - **needs a frame**: the profitability rule above.
 - **changes an interface**: the construction is rejected if a merge or an outlining changes a rooted symbol, capability edge, interface, or proof obligation (R-13-010a, R-13-010b).
-- **on a balanced arm**: a site whose `ct_arm` label is set is refused unless both arms of the branch are transformed identically, because constant-time balancing is an obligation over **encoded bundle count** (R-15-036f) and outlining one arm moves that count. The [§5](#5-admitted-region-classes) constant-time checker re-clears the merged image either way; this refusal keeps the pass from handing it a violation to find.
+- **on a balanced arm**: refuse a site marked `ct_arm` unless both arms receive identical transformations. The [constant-time check](../../spec.md#r-15-036f) compares **encoded bundle counts** (R-15-036f) and must run again on the merged image.
 
 ---
 
 ## 6. The decisions
 
-Each decision states its question, its corpus, its unit, its procedure, its threshold, its default when the threshold is not met, and the columns it owes the report. A threshold is **derived** where its number follows from a quantity the register already fixes, and **declared** where this contract chooses it; declared values are listed in [§8](#8-declared-parameters) with their grounds, and the report reprints the values in force.
+Each decision specifies its corpus, unit, procedure, threshold, default and report columns. Print the thresholds in force in the report.
 
 ### FD-1 · The realized dictionary, its entry selection, and the site-varying policy
 
@@ -180,15 +178,15 @@ Each decision states its question, its corpus, its unit, its procedure, its thre
 
 **Threshold, derived.** The density claim is that the encoding recovers what excluding `C` costs, so acceptance is against the *optimistic* `C` counterfactual: R-15-036 sets it at 70% of the canonical stream, and the canonical stream is 32 bits per instruction, so the bar is **22.4 encoded bits per instruction** measured on `FM-1`. The pessimistic counterfactual, 75% and 24 bits, is reported beside it and is not the bar. A configuration failing the bar fails the density claim R-15-036 rests the `C` exclusion on, which is a finding against the profile and not a number to round.
 
-**The bar is met or missed on `FM-1`, and `FM-1` is never a deployed image** ([§3](#3-the-composition-recipe), R-18-003c). The density figure the report carries is therefore a property of the corpus and not of what ships: a shipped image is encoded at the second act under the same realized dictionary but over its own histogram, and its bits per instruction are a fact about that image that this report does not state and no threshold here reads.
+The `FM-1` result applies only to the measurement corpus (R-18-003c). Shipped images use the frozen dictionary, but each has its own histogram and encoded density.
 
-R-15-036k fixes the optimistic break-even in *p*; the [packing-corrected model](../../spec.md#r-15-036j) is the sole source for the pessimistic break-even value. Both express their respective counterfactuals through R-15-036h's slot model and R-15-036j's packing term. They are **diagnostics here and not the acceptance test**, because the bytes are observed and the model is not: the report carries measured bits per instruction against the bar, and carries modelled bits per instruction beside it as the residual check of [§8](#8-declared-parameters).
+Use R-15-036k for the optimistic break-even in *p* and the [packing-corrected model](../../spec.md#r-15-036j) for the pessimistic value. Report both as diagnostics. Apply the threshold to measured bits per instruction and use the modeled value for the [residual check](#8-declared-parameters).
 
 **Selection policy.** Whichever policy is realized, it is recorded with the freeze (R-15-036k). The report carries both policies' curves, because the difference between them is exactly the site-varying class's fate and that class is the density model's dominant risk factor.
 
 **Headroom.** N is frozen with headroom and indices above the realized size trap (R-15-014, R-15-036i). The declared reserve is in [§8](#8-declared-parameters); the report carries allocated entries, reserved indices, and the trapping range.
 
-**Default.** There is none: the dictionary is the encoding, so FD-1 has no "leave it as it is" arm. A configuration that clears no candidate N is a failure of the freeze's precondition, reported as such.
+**Default.** None. If no candidate N meets the threshold, report a failed freeze precondition.
 
 **Columns.** `N`, `policy`, `entries_allocated`, `indices_reserved`, `instructions`, `bundles`, `slots_used`, `slots_padding`, `escapes`, `p_hit` per `OC-1` to `OC-5`, `p_hit_invariant`, `p_hit_varying`, `encoded_text_bytes`, `canonical_text_bytes`, `bits_per_instruction`, `bits_per_instruction_model`, `model_residual`, `lambda_realized`.
 
@@ -210,13 +208,13 @@ gives the byte layout and entry refusals for the standalone decoder.
 
 **Question** (R-15-036a). The bundle width, the header width *h*, and the slot count *k* at the reference instantiation of 128, 16, and 7, carried as a DSE parameter. This is the one structural item in the delta, and it allocates no opcode and changes no instruction semantics.
 
-**The slot width is not free, and the contract says so rather than sweeping it.** Three constraints pin it. An escape is exactly two slots carrying one canonical 32-bit instruction **verbatim** (R-15-036a), so `2w >= 32` and `w >= 16`; any `w > 16` wastes `2(w - 16)` bits on every escape and buys index space the profile does not use, the dictionary already being bounded at 2^16 entries; and a slot must index the dictionary, so `w >= log2(N)`. The reference `w = 16` is therefore the only non-wasteful width, and the real knob is the pair `(h, k)` with `bundle = h + 16k`, subject to `h >= k` because the header carries one escape-start bit per slot. The declared candidate set in [§8](#8-declared-parameters) is that pair, and a report sweeping `w` is reporting a wider space than the format admits.
+**Slot width.** A verbatim escape stores a 32-bit instruction in two slots, so `w >= 16`. A dictionary index needs `w >= log2(N)` bits. At most 2^16 entries are allowed. A wider slot would waste `2(w - 16)` bits per escape. Fix `w = 16` and sweep the [declared pairs](#8-declared-parameters) `(h, k)` with `bundle = h + 16k`. The header needs one start bit per slot, so `h >= k`.
 
-**Corpus, unit, procedure.** `FM-1`; encoded bits per instruction; joint with FD-1, since the packing term λ is a function of *k* and the dictionary bound is a function of *w*. The sweep is the cross product of the declared `(h, k)` candidates with FD-1's N candidates and both policies, and it is run once, before the one-knob variants of FD-4 through FD-8.
+**Corpus, unit, procedure.** Measure encoded bits per instruction on `FM-1` for every combination of `(h, k)`, FD-1 size N and selection policy. Run this joint sweep before FD-4 through FD-8.
 
-**Threshold, derived.** The same 22.4 bits per instruction bar, plus a structural tie-break: among configurations clearing the bar within the declared indifference band, take the one whose realized λ is smallest, since padding is deterministic waste that buys nothing, and break a remaining tie toward the smaller bundle, which is the smaller fetch quantum and the smaller region-end waste.
+**Threshold, derived.** Apply FD-1's density threshold. Within the declared indifference band among passing configurations, minimize realized padding λ. Break any remaining tie with the smaller bundle to reduce fetch size and waste at region boundaries.
 
-**Default.** There is none, and the ground is that no arm of this decision could be one. The candidates are three geometries of one format, so nothing here is carried or dropped and there is no leave-it-as-it-is to fall back on: the format has a bundle, a header and a slot count whichever candidate is admitted, and the item allocates no opcode and adds no instruction. R-15-036a's reference instantiation of 128, 16 and 7 is this item's **provisional** value and not its default: R-15-014a makes every delta item's provisional value a compilation target for the first act and re-derives the item from measurement at the second, so carrying the reference into the frozen profile because the measured deltas came out small is the decision-on-the-page that entry's closed delta exists to prevent. The threshold above already decides every outcome the sweep can reach: the bar admits a set, the smallest realized λ narrows it, the smaller bundle breaks what remains, and [§8](#8-declared-parameters)'s three candidates carry three distinct bundle widths, so exactly one configuration survives wherever any clears the bar. The one case the threshold does not reach is that none clears it, and that is FD-1's precondition failure rather than a fallback here, the two being one joint sweep ([§1](#1-the-measured-act-what-is-decided-and-in-what-order), [§3](#3-the-composition-recipe)).
+**Default.** None. The reference geometry is a provisional compilation target (R-15-014a). Distinct bundle widths settle the last tie. If no configuration qualifies, report the same failed precondition as FD-1.
 
 **Columns.** `bundle`, `h`, `k`, `w`, plus FD-1's columns at that configuration, plus `lambda_bound` = `(2 - p) / (k - 1)` and `lambda_realized`.
 
@@ -294,9 +292,9 @@ gives the byte layout and entry refusals for the standalone decoder.
 
 **Question** (R-15-031a). Which pairs are in the frozen fusion set, selected against the instruction mix this profile emits and not inherited from the general RISC-V fusion literature.
 
-**What this instrument owes and what it does not.** Membership is a composition-time parameter of the [§15](../../spec.md#15-hardware-platform) design-space exploration, which is deferred (main-spec [§15](../../spec.md#15-hardware-platform), and the plan's [§1](../../../PLAN.md#1-the-processor-the-fusion-soc-sail)). The decision is therefore not taken in this report. What is taken here is its **measured input**: the emitted adjacency histogram over `FM-1`, after S5, taken from the provenance join so that a pair's count is a count of what the backend actually emitted adjacently rather than of what a disassembler could pattern-match. The exploration cannot invent the mix it selects against, and the mix does not exist anywhere else.
+**Measurement.** After S5, use the provenance join to count adjacent pairs actually emitted in `FM-1`. A disassembly pattern alone cannot establish their provenance. Send the histogram to the hardware design-space exploration for selection.
 
-**Threshold, declared: a candidate floor, not an admission.** A pair enters the reported candidate set at or above the declared adjacency share of [§8](#8-declared-parameters). Admission is the exploration's, and the only obligation the freeze carries is R-15-034's: the fused set is frozen with the proof and listed in the timing-annotated Sail model, with no certificate, WCET bound, or constant-time statement re-derived on its account.
+**Candidate floor.** Report pairs meeting the [declared adjacency share](#8-declared-parameters). The exploration decides admission. Freeze the selected set with the proof and list it in the timing-annotated Sail model without re-deriving certificates, WCET bounds or constant-time statements on its account (R-15-034).
 
 **Columns.** Per candidate pair: `pair`, `adjacent_sites`, `share_of_static_pairs`, `legal_under_profile`, `admitted` (from the exploration, or `pending`).
 
@@ -318,7 +316,7 @@ gives the byte layout and entry refusals for the standalone decoder.
 
 ## 7. The report
 
-One report, two renderings, generated together and never authored apart: a machine-readable record the gate of [§9](#9-the-freeze-gate) reads, and a Markdown document a curator reads, generated **from** the record so the two cannot drift. It is published with the profile freeze, carrying the corpus manifest, the tool version, the thresholds in force, the per-extension deltas, and the realized choices ([§0](../../../PLAN.md#0-the-discipline-two-languages-two-golden-models)).
+Publish the machine-readable record with the profile freeze. The [gate](#9-the-freeze-gate) reads that record. Generate the Markdown review copy directly from it.
 
 ### Blocks
 
@@ -342,13 +340,13 @@ Generate the complete record from [the instrument](../../../tools/quarantine/fre
 python tools/quarantine/freeze-report.py --json --no-fixture
 ```
 
-The command leaves absent producer values pending. Its output is a schema example and diagnostic record, not a completed freeze. It includes the per-variant configuration diff and S6 record that `G-8` and `G-13` read; a separately maintained JSON skeleton cannot establish that agreement.
+Absent producer values remain pending in this diagnostic record. `G-8` reads each variant's configuration diff and `G-13` reads its S6 record.
 
 ### Column conventions
 
 - **A byte column is bytes of encoded text**, `FM-1`'s S7 output, never canonical bytes and never a file size. `canonical_text_bytes` is carried beside it for the `C` counterfactual and is labelled as such.
 - **A cycle column is worst-case cycles from the timing-annotated Sail model**, with the model revision in the manifest. There is no host-timing column, and a report carrying one is rejected.
-- **A cell where the axis does not apply carries `n/a`**, never a blank and never a dash: the house style spells a not-applicable cell `n/a`, and a blank cell is indistinguishable from an omitted measurement, which is the exact confusion [§9](#9-the-freeze-gate) exists to catch.
+- **Use `n/a` for an inapplicable axis.** Blanks and dashes cannot distinguish missing measurements from inapplicable ones.
 - **An aggregate hit rate is never carried alone.** `p_hit_aggregate` is present only in a row that also carries the stratified split, per R-15-036k.
 - **Every delta is signed from the baseline**, positive meaning the candidate saves, and every percentage is against that row's baseline `encoded_text_bytes`, stated in the row rather than assumed.
 
@@ -356,7 +354,7 @@ The command leaves absent producer values pending. Its output is a schema exampl
 
 ## 8. Declared parameters
 
-These are the numbers this document chooses. Each has a ground and a stated way to be wrong; each is reprinted in the report's `manifest`; and a freeze taken at a different value is a freeze whose report says so, which is the whole point of collecting them here.
+Record each value in force in the report's `manifest`. Flag any departure from the table.
 
 | Parameter | Value | Ground | What would change it |
 | --- | --- | --- | --- |
@@ -373,17 +371,15 @@ These are the numbers this document chooses. Each has a ground and a stated way 
 
 ## 9. The freeze gate
 
-The freeze gate rejects a freeze whose report omits a required corpus member, provenance stratum, region class, byte column, or worst-case-cycle column ([§0](../../../PLAN.md#0-the-discipline-two-languages-two-golden-models)). Stated as predicates over the record of [§7](#7-the-report), so that the rejection is mechanical and its reason is nameable.
-
-**It is a gate a person runs, not a continuous-integration gate.** The predicates are [the quarantined instrument's](../../../tools/quarantine/README.md), run by hand against a report until M1.2's backend exists and M1.8b returns the instrument to the landing loop, where a person runs it still. A continuous integration over the three host gates `tools/run.py` runs does not run this one, because none of those three reads a freeze report; a freeze whose report was never put through these predicates is a freeze nobody gated.
+Run the [quarantined analyzer](../../../tools/quarantine/README.md#how-it-is-run) manually against the [report](#7-the-report). Routine CI does not evaluate a freeze report. M1.8b connects the remaining producers. A deferred check supplies no passing verdict.
 
 | Id | The gate rejects when | Governing |
 | --- | --- | --- |
-| `G-1` | a corpus member some decision feeds is absent, and no roster ground is recorded for its absence | R-18-003c |
-| `G-2` | a provenance stratum `OC-1` to `OC-5` has no count, a zero being a value and an absence being a rejection, or `join_residue` is nonzero | R-15-036k |
+| `G-1` | a decision's corpus member is absent without a recorded roster reason | R-18-003c |
+| `G-2` | a stratum from `OC-1` through `OC-5` lacks a count (zero is valid), or `join_residue` is nonzero | R-15-036k |
 | `G-3` | an admitted region class lacks either half of its bytes-and-worst-case-cycles pair | R-15-036p |
-| `G-4` | a delta item of R-15-014a has no decision row, or a decision row carries a blank where [§6](#6-the-decisions) requires a column, `n/a` being the only permitted non-value | R-15-014a |
-| `G-5` | a decision row names a choice outside R-15-014a's closed delta, including a *measured* multi-register save and restore, which is an amendment and not a freeze | R-15-014a, R-15-036n, R-18-034 |
+| `G-4` | a required [decision row](#6-the-decisions) or column is missing or blank. Use `n/a` only when the column does not apply. The [separate measurements](#10-what-this-contract-does-not-decide-and-what-it-owes-elsewhere) have no decision rows here | R-15-014a |
+| `G-5` | the report adds a choice outside the allowed delta, omits the struck single-check multi-register save and restore, or reports measurements for it | R-15-014a, R-15-036n, R-18-034 |
 | `G-6` | the recorded order violates [§1](#1-the-measured-act-what-is-decided-and-in-what-order): FD-3 not first, or a byte-axis decision whose corpus hash is not the post-S4 image's | R-15-036i, R-15-036p |
 | `G-7` | a recorded artifact hash does not reproduce from its recorded pins | main-spec [§9](../../spec.md#9-boot--root-of-trust) |
 | `G-8` | a variant pair's recorded configuration diff names more than one knob, outside the two declared joint pairs | this contract, [§3](#3-the-composition-recipe) |
@@ -391,19 +387,20 @@ The freeze gate rejects a freeze whose report omits a required corpus member, pr
 | `G-10` | an aggregate hit rate appears in a row carrying no stratified split | R-15-036k |
 | `G-11` | the frozen dictionary block's configuration hash is not the admitted configuration's, so the realized dictionary is not the closing pass's | R-15-036i |
 | `G-12` | a threshold value in the report differs from [§8](#8-declared-parameters) without the difference being recorded as such | this contract, [§8](#8-declared-parameters) |
-| `G-13` | a variant that moves a knob records no S6 re-selection inside itself, `n/a` there being a claim that a rule [§3](#3-the-composition-recipe) states over every variant does not reach this one | this contract, [§3](#3-the-composition-recipe) |
-
-Three of these are worth their own sentence. `G-5` is what keeps the report honest about the strike: R-15-036n's candidate is struck ahead of the freeze, so a byte column against it is evidence that somebody re-opened a closed decision without the review gate. `G-11` is what keeps the realized dictionary from being an artifact of the sweep rather than of the admitted machine, which is the failure the closing pass of [§3](#3-the-composition-recipe) exists to prevent. `G-13` is the predicate [§3](#3-the-composition-recipe)'s third binding rule is owed. A variant that inherited the baseline's dictionary reports a number about the instrument and the stale histogram together, which is a measurement of neither, and that number is plausible rather than detectable: nothing in the delta says which dictionary produced it. So the predicate reads the variant's own record of whether S6 ran inside it, and a variant that moved a knob and records `n/a` there is refused exactly as one recording that S6 did not run is, an axis that does not apply being the one thing a rule [§3](#3-the-composition-recipe) states over every variant cannot be.
+| `G-13` | a variant that moves a knob fails to record a new S6 selection. `n/a` is invalid here | [Composition recipe](#3-the-composition-recipe) |
 
 ---
 
 ## 10. What this contract does not decide, and what it owes elsewhere
 
-- **It takes no decision in the delta.** Every verdict in [§6](#6-the-decisions) is produced by running the instrument, and this document fixes only the corpus, the procedure, and the number. A freeze report is what decides; this is what makes its decision re-checkable.
-- **FD-8's admission is the exploration's.** The instrument supplies the histogram; the frozen fusion set is a composition-time parameter of the [§15](../../spec.md#15-hardware-platform) design-space exploration, and until that exploration runs, the report carries the row as `pending` in `residuals` rather than as a verdict.
-- **FD-9 depends on two milestones this contract does not schedule.** The worst-case cycles per frame are taken from the timing-annotated model (the plan's M0.9) at a class parameterization (M0.8), so the `FM-6` row cannot be filled before both land. That is an ordering fact, not a threshold, and it belongs in the plan rather than here.
-- **The bound-directed lowering runs against the emulator-measured table until the WCET cost-annotation pass lands** (R-18-014c, and the plan's scope cut). Where FD-3's cycle column and that table disagree, the Sail model is the reference: the table is a measurement of the same machine, and R-18-014d already forbids a lowering choice that would displace another admitted component from the capacity budget.
-- **Three rows in the ordered report act read against [§0](../../../PLAN.md#0-the-discipline-two-languages-two-golden-models) of the implementation plan**, which is the text this document instantiates. The single-check multi-register save and restore is a nil row rather than a measurement, R-15-036n striking it ahead of the freeze; and R-15-014a's delta carries two rows beyond the instruments above, the further code-size candidate of R-15-067e and the fusion-set membership of R-15-031a. This contract carries all three in the shape the register fixes, and the plan's [§0](../../../PLAN.md#0-the-discipline-two-languages-two-golden-models) states them the same way.
-- **Two of R-15-014a's nine delta items are not this instrument's, and are named here so the omission reads as a boundary rather than a gap.** The welded CBO block size (R-15-007q) and the per-class bank count (R-15-247p) are re-derived at the final freeze like the six above, but from realized macro geometry rather than from a composed image, so no corpus, recipe, or byte delta here reaches them. The block size is scored against a first-class SRAM macro geometry and a second-class deck row and page geometry together, and its answer is the interval satisfying both rather than a value satisfying one; the bank count is scored against the island bandwidth ceiling, the read energy per bit bitline capacitance sets, and the R-15-247g simultaneous-activation envelope, with the droop envelope pruning infeasible points as a hard constraint rather than trading against the other two as an objective. Both are decided by the [§15](../../spec.md#15-hardware-platform) design-space exploration and reported there; a freeze report quoting either from this instrument is a finding against this bullet.
-- **A third delta item is not this instrument's either, and on a different ground.** The bespoke matrix extension's instruction surface, its operand sourcing, and its encoding (R-15-009, R-15-116) are re-derived at the final freeze against the sustained dense-GEMM margin R-15-116 admits the unit against, and that margin is neither a byte column nor a worst-case-cycle column: it is a throughput and per-watt ratio against a vector baseline, taken over a dense-GEMM workload no member of [§2](#2-the-corpus) carries and in a unit [§8](#8-declared-parameters) declares nothing for. There is no surface to instrument either, the profile booking the extension as a unit and naming no mnemonic, operand form, or encoding, and R-15-009 landing the Sail semantics with that surface rather than ahead of it. So the item carries no decision row, no corpus member, and no threshold here, and a freeze report quoting one from this instrument is a finding against this bullet exactly as it is against the one above; what would earn it a row is a dense-GEMM member in [§2](#2-the-corpus) and a per-watt unit in [§8](#8-declared-parameters), which are additions to this contract rather than readings of it.
-- **`w = 16` is derived, not swept.** R-15-036a carries the slot width as a DSE parameter, and FD-2 shows that the two-slot verbatim escape and the 2^16 dictionary bound leave it no room. The delta item is unchanged, the widths still being decided at the final freeze; what narrows is the search, and the narrowing is stated here so that a report sweeping `w` is recognizable as reporting a space the format does not admit.
+The measurements determine the verdicts in [the decision table](#1-the-measured-act-what-is-decided-and-in-what-order). Two inputs require particular care.
+
+- FD-8 reports the histogram. Until the hardware exploration decides fusion-set membership, record `pending` in `residuals`.
+- FD-9 requires the timing-annotated model (M0.9) and the class parameters (M0.8) to measure `FM-6`.
+
+Bound-directed lowering uses emulator measurements until the WCET annotation pass is available (R-18-014c). Sail takes precedence if those measurements disagree with FD-3's cycle column. R-18-014d prohibits displacing another admitted component from the capacity budget.
+
+The gate rejects reports that attribute any of the following decisions to this analyzer.
+
+- **Two of R-15-014a's nine delta items are not this instrument's.** The welded CBO block size (R-15-007q) and the per-class bank count (R-15-247p) are re-derived at the final freeze from measured macro geometry. The [block-size constraints](../../hardware/block-geometry-constraint.md) cover both memory classes. The [bank-count search](../../hardware/bank-count-dse-contract.md) enforces the R-15-247g droop limit.
+- **The matrix extension is not this instrument's decision.** Its instructions, operand sources and encoding (R-15-009, R-15-116) require the [sustained dense-GEMM comparison](matrix-margin.md#measurement-and-denominator). Including it here would require adding that workload to the corpus and a per-watt unit to the parameters. R-15-009 ties the Sail semantics to the selected instruction set.

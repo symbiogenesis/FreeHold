@@ -243,13 +243,16 @@ item 4 left out (section 3), so its generation register holds item 5 alone, and
 a chain that measures the RoT runtime reaches a different generation register
 for the same M-mode image. Items 6 and 7 belong to the later stages.
 
-**Operations.** Every cryptographic operation the boot image's two stages call,
-and where each one's executable form is:
+**Signing policy.** The scalar campaign checks one signature per firmware
+stage under the lifecycle-selected ROM root. The [production ROM policy](../../spec.md#r-09-036)
+requires independent endorsements at both stages and a boot-time budget
+for the full signature vector (R-09-002, R-09-036). The [holder's enrolled policy](../../spec.md#r-09-036a)
+governs generation admission and recovery (R-09-036a).
 
-| Operation | Caller and use | Executable form | Owner of what is missing |
+| Operation | Caller and use | Executable form | Evidence and remaining work |
 | --- | --- | --- | --- |
 | SHAKE256 | the release: the payload digest, each extension, the chain digest; in the chain (section 9), the ROM's and runtime's digests and extensions, and the M-mode chain stage's kernel-stage digest and item-6 binding check | [keccak.c](../../../firmware/crypto/keccak.c), functional layer only | the target build (M1.7) and the constant-time layer (R-05-062, R-05-067) |
-| SLH-DSA-SHAKE-256s verification | the release: the signature over the signed bytes; in the chain, the ROM's verification of stage 0 and the runtime's of stage 1, both under the ROM root (R-09-036a) | [slh256s.c](../../../firmware/crypto/slh256s.c) through the release-policy callback `vos_boot_slh256s_verify`; `boot-handoff run --signature-scheme slh256s` binds it in the host stage and `boot-handoff release-target` binds it on the RoT composition through the contained backend | M7.1f's target lowering under FIPS 205 with the parameter set RomVerifier.v states; section 9.13's identity freeze with its staged manifest |
+| SLH-DSA-SHAKE-256s verification | The release checks the signed prefix. In the chain the ROM verifies stage 0 and the runtime verifies stage 1 under the same firmware policy (R-09-036) | [slh256s.c](../../../firmware/crypto/slh256s.c) through `vos_boot_slh256s_verify`. `boot-handoff run --signature-scheme slh256s` binds it on the host and `boot-handoff release-target` on the modeled RoT | M7.1f's FIPS 205 target lowering for the parameter set in RomVerifier.v and the [verifier identity freeze](#913-the-verifier-identity-freeze) |
 | Counter read | the release: the floor, counter 0 of R-10-013's enumeration | the RoT composition's counter window | n/a |
 | Entropy draw | none: the release reads the start-up verdict and draws nothing; the chain's runtime draws through the watchdog's challenge alone (R-15-240) | n/a | n/a |
 | ML-DSA-87 verification | the M-mode chain stage: the kernel stage's signature over its signed prefix, under the kernel-stage root the measured M-mode image carries, before any byte of that stage runs; none at the ROM (R-05-058c, R-09-002) | [mldsa87.c](../../../firmware/crypto/mldsa87.c): the chain binds `vos_mldsa87_verify_internal` over the 72 signed bytes (section 9.8); the hosted boot-crypto campaign executed it on the RoT composition | section 9's execution on the main die (F-721); a boot callback in `vos_signature.h`, which the staged manifest freezes until M7.1f stages again (F-742) |
@@ -547,10 +550,10 @@ checks. The operations table documents the cryptographic bindings.
   chain digest, and RotFirmware.v takes `extend` and `item_code` as fields.
   R-09-005 names the header's hash without its function or width. Sections 4
   and 5 make the bring-up selection.
-- **The device register lacks two inputs the register names.** R-09-025a puts
-  the per-unit calibration R-15-126 measures in the device register, and
-  R-09-036a measures the enrolled root set into it at every boot. RotFirmware.v's
-  `all_items` gives neither an item code, and this release extends neither.
+- **Missing device measurements.** The device register must include per-unit
+  calibration (R-09-025a, R-15-126) and the enrolled policy and epoch
+  (R-09-036a). RotFirmware.v's `all_items` assigns no codes for these inputs,
+  and the release omits them.
 - **Item 4 and the later stages are not measured in the bring-up composition.**
   The ROM's measurement of the RoT runtime, which falls between items 3 and 5,
   is left out of sections 2 and 3, so a released record's generation register is
@@ -729,17 +732,16 @@ firmware's own report.
 
 ### 9.3 The images
 
-**Stage 0, the RoT runtime image.** Section 4's header with `header.stage` 0,
-signed with SLH-DSA-SHAKE-256s under the lifecycle state's ROM root
-(R-09-036a), payload length from 1 to `chain.rot_runtime_region_bytes`. The
-payload is the runtime program laid out for its placement: text from
-`chain.rot_runtime_base`, data from `chain.rot_runtime_data_at` within the
-region, measured as one flat extent from the base to the end of the data with
-the gap zero. Its entry is its base. The ROM enters it with the RoT's own
-authority, PCC the reset execute root and `c1` the store-side root, because the
-RoT runtime is RoT firmware and not a less-trusted stage; it reads the state
-record at `chain.rot_state_base` and the ROM's root table, the same roots under
-R-09-036a, and nothing else from the ROM.
+**Stage 0, the RoT runtime image.** Use the [boot image layout](#4-the-boot-image-layout)
+with `header.stage` 0 and a payload length from 1 to `chain.rot_runtime_region_bytes`.
+Sign with SLH-DSA-SHAKE-256s under the lifecycle-selected ROM root (R-09-036).
+Measure from the text at `chain.rot_runtime_base` through the end of the data
+starting at `chain.rot_runtime_data_at`, including the zero-filled gap.
+
+The ROM enters the runtime at its base with the RoT's authority. PCC holds
+the reset execute root and `c1` the store-side root. The runtime reads only
+the state record at `chain.rot_state_base` and the ROM's root table from the
+ROM handoff. Both firmware stages use the same [ROM policy](../../spec.md#r-09-036).
 
 **Stage 1, the M-mode image.** Section 4's header with `header.stage` 1, signed
 under the same ROM root, payload length from 1 to `chain.mmode_region_bytes`,
@@ -751,13 +753,10 @@ eight-byte slot tag that nothing on the target reads: `VOSSLOTA`, `VOSSLOTB` or
 `VOSRCVRY`, so the three images' digests and item 5 differ and the record says
 which slot booted. Their security versions are the floor F for every slot.
 
-**The kernel-stage root is carried inside the measured M-mode image.** This is
-the contract's bring-up selection: the ML-DSA-87 public key that admits the
-kernel stage is data of the stage-1 payload and so bound by item 5 and by the
-ROM root's signature over that image. R-09-036a places the roots that admit a
-generation in an enrolled set the RoT holds under counter-protected state; no
-enrolled set exists in this composition, and section 9.15 records the gap
-(F-741).
+**Kernel-stage root.** In this campaign the measured M-mode image contains
+the ML-DSA-87 public key for the kernel. Item 5 and the signature on stage 1
+therefore bind that key. The RoT's separate enrolled generation policy and
+its measurement remain outside this composition (R-09-036a, [F-741](#915-what-the-predicate-does-not-decide-and-findings)).
 
 **Stage 2, the kernel stage.** Section 4's field order at section 4's offsets,
 with the magic, stage and signature sizes below; the signed prefix is the 72
