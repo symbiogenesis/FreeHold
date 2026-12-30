@@ -297,7 +297,8 @@ It records the changed pins, license and source comparisons, and the Perennial
 exception. The [CHERI source review](docs/implementation/evidence/cheri-source-refresh-20261224.json)
 covers the nested compiler and hardware revisions.
 The November reviews retain the previous source comparisons and license
-identities for the [model and proof references](docs/implementation/retained-evidence/submodules-20261108/model.json)
+identities for the [model and proof references](docs/implementation/retained-evidence/submodules-20261108/model.json),
+[NTT, Keccak and P256 proof sources](docs/implementation/retained-evidence/submodules-20261108/s2n-bignum.json)
 and [LLVM](docs/implementation/retained-evidence/submodules-20261108/llvm-project.json).
 
 Mocha's UART and primitive trees match the previous reading. The generated
