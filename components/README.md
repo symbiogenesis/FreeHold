@@ -1,7 +1,8 @@
 # System components
 
-Each component keeps its source, public headers and local harnesses together.
-Start with its README for the interface, specification and validation commands.
+Each component's README links to its interface, implementation and tests.
+The [C language profile](../docs/implementation/c-language-profile.md) explains
+which language features the host and target builds support.
 
 | Area | Components |
 | --- | --- |
@@ -14,3 +15,17 @@ Start with its README for the interface, specification and validation commands.
 
 Shared declarations live in [interfaces/](../interfaces/), Gallina models in
 [proofs/](../proofs/), and repository-wide test drivers in [tools/tests/](../tools/tests/).
+
+## Running component tests
+
+Pass the test module name from the component guide to `test --only`.
+For example, run the checkpoint tests from the checkout root with
+`python tools/run.py test --only test_semantic_checkpoint` on Windows or
+`python3 tools/run.py test --only test_semantic_checkpoint` on Linux or in WSL.
+
+Both hosts run the portable cases, such as Python reference comparisons and
+source checks. Run the same selection on Linux for the native C17 cases,
+including sanitizer and mutation checks where provided. Each linked test
+driver lists its cases and platforms. See the [tool guide](../tools/README.md)
+for setup and the [check schedule](../tools/README.md#check-scheduling-during-fan-out)
+for local and hosted validation.

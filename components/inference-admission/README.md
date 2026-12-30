@@ -9,7 +9,7 @@ symbolic bank grant. [Gallina reference](../../proofs/InferenceAdmission.v),
 
 - **M6.6-i covers descriptor encoding and admission.** The codecs use
   fixed-width little-endian fields of `0..8` bytes and require the exact
-  schema length. A truncated descriptor or trailing bytes returns
+  schema length. Truncation or trailing bytes cause
   `VOS_INF_DESCRIPTOR_NOT_CANONICAL`. `vos_inf_opening` and
   `vos_inf_composition_opening` enforce the seven-term ceiling, symbolic
   bank grant and session capacity. A refusal preserves server and session
@@ -30,5 +30,9 @@ symbolic bank grant. [Gallina reference](../../proofs/InferenceAdmission.v),
 
 ## Validation
 
-- Host and Linux differential checks plus compiled sanitizer and mutation controls live in [test_inference_admission_c.py](../../tools/tests/test_inference_admission_c.py), built around [test_inference_admission.c](test/test_inference_admission.c).
-- Target purecap compilation, physical KV placement qualification, kernel WCET bounds, and DSE hardware grants remain open at their owning milestones.
+Use the [component test commands](../README.md#running-component-tests) with
+[`test_inference_admission_c`](../../tools/tests/test_inference_admission_c.py).
+The [native harness](test/test_inference_admission.c) runs on Linux.
+
+Target purecap compilation, physical KV placement, kernel execution-time
+bounds and hardware bank grants still require qualification.

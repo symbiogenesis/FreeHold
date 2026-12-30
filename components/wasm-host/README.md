@@ -1,8 +1,8 @@
 # Same-session Wasm application host
 
-Q34f-i models lifecycle decisions in bounded C17 over fixed storage.
-Q34f-ii integrates the live interpreter and producer, native yields, adapter
-refinement and composed target measurements.
+The C17 host models lifecycle decisions over fixed storage (Q34f-i).
+Integration with the live interpreter and producer, native yields,
+adapter refinement and target measurements remains open under Q34f-ii.
 [Source](src/wasm_host.c) · [API and bounds](include/vos_wasm_host.h) ·
 [Reference transitions](../../proofs/WasmAppHost.v) ·
 [Application-host contract](../../docs/implementation/contracts/application-host.md)
@@ -58,8 +58,5 @@ checkpoint authentication. [Shared primitives](../storage/src/crypto_core.c)
 
 ## Validation
 
-Run `python tools/run.py test --only test_wasm_host` on Windows or
-`python3 tools/run.py test --only test_wasm_host` on Linux. Both run the
-independent Python oracle and source checks. Linux adds strict C17 execution,
-ASan/UBSan and compiled behavioral controls.
-[Test driver](../../tools/tests/test_wasm_host.py)
+Use the [component test commands](../README.md#running-component-tests) with
+[`test_wasm_host`](../../tools/tests/test_wasm_host.py).

@@ -1,8 +1,8 @@
 # On-device generation coordinator
 
-M6.10-i models generation decisions in bounded C17 over fixed-size records.
-M6.10-ii joins the live toolchain, trusted consent and key custody, checkers,
-authenticated installation and boot.
+The C17 coordinator models generation decisions over fixed-size records
+(M6.10-i). M6.10-ii still requires integration with the live toolchain,
+trusted consent, key custody, checkers, authenticated installation and boot.
 [Source](src/device_gen.c) · [API and bounds](include/vos_device_gen.h) ·
 [Reference model](../../proofs/DeviceGeneration.v) ·
 [Fixed packages](../../docs/implementation/contracts/fixed-packages.md) ·
@@ -43,8 +43,5 @@ authenticated installation and boot.
 
 ## Validation
 
-Run `python tools/run.py test --only test_device_generation` on Windows or
-`python3 tools/run.py test --only test_device_generation` on Linux. Both run
-the independent Python oracle and source checks. Linux adds strict C17
-execution, ASan/UBSan and compiled behavioral controls.
-[Test driver](../../tools/tests/test_device_generation.py)
+Use the [component test commands](../README.md#running-component-tests) with
+[`test_device_generation`](../../tools/tests/test_device_generation.py).
