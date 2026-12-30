@@ -261,11 +261,10 @@ def _production_build_fixture(action: str, scratch: Path) -> list[str]:
             (scratch / path).write_bytes(f"test-only lane bytes for {member['id']}".encode())
             artifacts[member["artifact_slot"]] = path
     (scratch / production.EXAMPLE).write_bytes(composer.canonical_bytes(raw))
-    graph_input = production._graph(scratch, raw, boot.load_roster(scratch, boot.CONTRACT))
-    ensure(graph_input is not None, "synthetic lane descriptors must resolve their graph")
-    if graph_input is None:
+    evaluated = production._graph(scratch, raw, boot.load_roster(scratch, boot.CONTRACT))
+    if evaluated is None:
         raise AssertionError("synthetic lane graph is unresolved")
-    graph = composer.graph_bytes(graph_input)
+    graph = evaluated.data
     memory = boot.regions(scratch / raw["configuration"]["path"])[0]
     raw["graph_placement"] = {"base": hex(memory.base + 4096), "bytes": len(graph)}
     (scratch / production.EXAMPLE).write_bytes(composer.canonical_bytes(raw))
