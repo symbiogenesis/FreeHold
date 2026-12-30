@@ -42,7 +42,7 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [Shortest-path implementation evidence scope](#shortest-path) | source inspection | await workload | 2026-10-20 |
 | [DeepMind Signal binary proof and exceptional inputs](#signal-binary) | source inspection | await workload | 2026-12-12 |
 | [Optional transfers by matching and set packing](#streaming-matching) | source inspection | await workload | 2026-12-17 |
-| [ArenaPlan two-stack lifetime placement](#two-stack) | independent replay | evaluate now | 2026-12-29 |
+| [ArenaPlan two-stack lifetime placement](#two-stack) | independent replay | evaluate now | 2026-12-30 |
 | [Few-type packing and scheduling](#type-fpt) | source inspection | await workload | 2026-10-20 |
 | [Unforced three-dimensional Navier–Stokes claim](#unforced-navier-stokes) | source inspection | await workload | 2026-11-25 |
 | [Word-RAM integer shortest paths and minimum-cost arborescences](#word-ram-sssp) | source inspection | await workload | 2026-12-17 |
@@ -900,13 +900,13 @@ Next action: Charge storage and input replay for the actual graph. Check all man
 
 ArenaPlan constructs two stacks for the recognized bipartite-crossing interval subset. The portable checker validates candidates independently and retains the checked baseline on unsupported structure, failure or regression. Optimality requires separate finite certification.
 
-Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected: 2026-12-29.
+Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected: 2026-12-30.
 
 Selected sources:
 
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/2cd1092ef39d87e9c0816067c68f9c716a976828/arenaplan/structure.py); identity `2cd1092ef39d87e9c0816067c68f9c716a976828`.
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/2cd1092ef39d87e9c0816067c68f9c716a976828/arenaplan/_stacks.py); identity `2cd1092ef39d87e9c0816067c68f9c716a976828`.
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/2cd1092ef39d87e9c0816067c68f9c716a976828/arenaplan/_intervals.py); identity `2cd1092ef39d87e9c0816067c68f9c716a976828`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/f1034af7a7d96a2e6941aaf2dfd76aecf9123c7c/arenaplan/structure.py); identity `f1034af7a7d96a2e6941aaf2dfd76aecf9123c7c`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/f1034af7a7d96a2e6941aaf2dfd76aecf9123c7c/arenaplan/_stacks.py); identity `f1034af7a7d96a2e6941aaf2dfd76aecf9123c7c`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/f1034af7a7d96a2e6941aaf2dfd76aecf9123c7c/arenaplan/_intervals.py); identity `f1034af7a7d96a2e6941aaf2dfd76aecf9123c7c`.
 
 Assumptions and exclusions:
 
@@ -1027,13 +1027,13 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [proofs/ProofSupport.v](../../proofs/ProofSupport.v) | `530d3f148985f32bb42d64efc32db0feac46a3250e467ee4baeaa921fdbc5449` |
 | [tools/pyproject.toml](../../tools/pyproject.toml) | `9e023c132aa3076179c6132a460b8bdfdb61aa1df2ad917e67aa95370c753dce` |
 | [tools/uv.lock](../../tools/uv.lock) | `c83b6f85a03ba9febb0cf69d3c72eaa505df4f3c29d87ee8e5091d65b54c20d2` |
-| [tools/cheriasm-pin.json](../../tools/cheriasm-pin.json) | `742ab0542d8781c60bdf0236b114be7a5fb8f276434ae0f144cd08ecfb986b3f` |
+| [tools/cheriasm-pin.json](../../tools/cheriasm-pin.json) | `774c96a4d77733ef3ba6afd360c571e2ba0fcd23372371a4be36da434b6498a5` |
 | `tools/cheriasm/__init__.py` | `711be8f0d23065a27d2f029d886b0f7618eafdc5534b4a1906b4642200de52a7` |
 | `tools/cheriasm/__main__.py` | `8a8137d7e142aa4ea2489323dc44604db6eb24de60783d08c8e9f6a96af582d7` |
-| `tools/cheriasm/_encoding.py` | `384a5432f6404f9ec2f8f828c46b98f5ba8e6fa19f866877ae2a415acc75a3fb` |
-| `tools/cheriasm/asm.py` | `8198ff1fafe6bd78f35223756709dbefdcfcddc18782caf6e401d58c5631ebf6` |
+| `tools/cheriasm/_encoding.py` | `7ddb8b1daab1b5ee6a30d9c58a71eba5591d46cf80b6d94e647ad6261801d6ba` |
+| `tools/cheriasm/asm.py` | `e696425769e2e8eadc7e845b4d6efb149526d9bcab5512785421e58bf0e1063c` |
 | `tools/cheriasm/dialect.py` | `aa916642e902cf4a78bcc20f8f3a2384edb03cd4627bedcff410ef4c6a4dc9d6` |
-| `tools/cheriasm/image.py` | `e03bb0f7fdcf38882bab767b0932dd1387fa40fbe235acbb8e0ac413067d42e0` |
+| `tools/cheriasm/image.py` | `f12a89c0761d8fffc5113f8b9d9c03eac1731ad9a60be29f662373e93fa5c2f4` |
 | `tools/cheriasm/pin.py` | `a3fc0b9da9249d7c0b76c4e57ed9c8c377656d11298578fcf4589fc56021c7d9` |
 | `tools/cheriasm/py.typed` | `01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | [tools/vos/composer.py](../../tools/vos/composer.py) | `36d37da1e36e0ffdf3a7d24cf68a1580aebd3c72932dea2fa79cc6161df981f3` |
