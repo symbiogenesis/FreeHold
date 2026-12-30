@@ -1,76 +1,72 @@
 # Findings Register
 
-*An index of what the build has found, and not a second copy of it. The completion notes in [the completion log](../implementation/completion-log.md) and the cells of [the implementation checklist](../../PLAN.md) own every finding's content; this register owns its id, its type, the item that raised it, and its disposition, and owns nothing else.*
+This index gives each finding a permanent ID, type, originating item and
+disposition. The [project plan](../../PLAN.md) and [completion log](../implementation/completion-log.md)
+hold the evidence and reasoning. Resolve disagreements against the item's note.
 
 ## How to read this
 
-A finding is something the build learned that the plan would otherwise learn again. The plan records 1010 of them across 163 items and nothing read them, which costs three ways: the same fact found twice at two items, an owed act with nowhere to live until somebody assembles S1's rows out of prose by hand, and a methodological finding that never becomes a rule. This register is what reads them.
+Use this index to find earlier results and outstanding work. The plan records 1010 of them across 163 items.
+K-82 derives both counts from the entries.
 
 ```
-**F-nnn** <type>: what was found, named so that a reader recognizes it without the plan open
-· Raised: the checklist item whose note records it
-· Disposition: open, closed, or standing, and what makes it so
-· Restates: (where the plan records one fact twice) the entry this one is the second sighting of
+**F-nnn** <type>: a short description of the finding
+· Raised: the checklist item that records it
+· Disposition: open, closed, or standing, with the reason
+· Restates: the earlier finding ID, if another item reports the same fact
 ```
 
-**One fact, one owner.** The item's note is the finding and this register is the index over it, so an entry names what was found as far as a reader needs to recognize it and then stops: a figure it quotes is there to name the finding and belongs to the note, and it never argues the note's case a second time. Where the two disagree the note wins, being the record of the act where this is a pointer at it.
+Keep entries in checklist order. Strike retired IDs and reserve them.
+Use a letter suffix to insert a finding into an existing note.
 
-**Ids are permanent and order is the plan's.** A retired finding keeps its number and is struck, never reused, because a number is what a later item cites when it meets the same fact. Entries sit in the order the plan records them, so a finding added to a note that already has others takes a letter suffix and sits where the note puts it, not where its number would.
+Choose the type by what the reader needs to do next.
 
-**Four types, and each names what a reader does with the finding rather than who is to blame.**
+- `owed-act` identifies work for S1, such as a decision, rule or repair.
+- `upstream-defect` flags a problem in an imported source, standard, tool or build environment for the next review or pin change.
+- `method` records a practice that applies to other work and may warrant a checker rule.
+- `measurement` records a result, including a defect introduced and fixed within the same item.
 
-- `owed-act`: something is still owed, and the entry names it. A register or profile act, a decision, a rule, a repair, or an enumeration nothing carries. These are the entries S1 reads.
-- `upstream-defect`: a defect, a dead branch, a stale transcription, or an unstated assumption in an artifact this repository imported rather than authored: a pinned upstream, a vendored tree, a standard, a tool, or the environment it builds in. These are the entries a re-pin and a start-from read.
-- `method`: a rule about how work here is done or checked, holding of the next item as well as of this one. These are the candidate checker rules and the conventions.
-- `measurement`: a figure, an outcome, or a determinate result the item produced, recorded so that a later reader takes it rather than deriving it again.
+Each finding has one disposition. **Open** names the work still due.
+**Closed** names the resolution. **Standing** records a reusable observation
+with no further action.
 
-A defect this repository's own work introduced and the same item closed is a `measurement` of that work rather than an `upstream-defect`: the type says where a reader goes next and not whose fault the finding was. A finding answering to two types is typed by what a reader does with it, and that choice is a person's, so this register decides a type and never a truth.
-
-**Three dispositions, and every entry carries exactly one.**
-
-- `open`: an act is owed and the entry names it. Every open `owed-act` is a row S1 does not have to assemble by hand.
-- `closed`: the act is done and the entry names what did it.
-- `standing`: nothing was owed and nothing is. The finding is a fact recorded so that it is not derived again.
-
-**Two shapes are indexed, and only the first is held by rule.** A completion note states most findings under a count, `Six findings.` with six bullets beneath it, or as a bullet opening `Finding`. That is the plan's own declaration, and rule K-82 holds this register total over it in both directions: a counted finding with no entry, and an entry naming a finding its item's note no longer records, are each a finding of that rule. The rest the plan states in prose, and an entry indexing one carries `in prose` on its `· Raised:` line and is held only at its item existing. Which prose sentence is a finding is a reading, and a reading is the thing that rule cannot make.
-
-**Rediscovery is shown rather than hidden.** Where the plan records one fact at two items, the second entry states it as a pointer and carries `· Restates:`, so the pair reads as one fact met twice instead of as two independent statements that may drift apart. Restating without that line is what the discipline forbids.
-
-**Derived facts are computed, not copied.** The two figures the paragraph above states are recomputed from the entries by `tools/check.py` and rewritten under `--fix`, so neither is maintained here by care.
-
-**What is outside this register.** A note's own reasoning is not a finding: an exit-evidence figure, a net-change line, or the ground for a disposition the item took. A fact of finding character that a note neither counts nor calls a finding is outside it too, by the same rule that makes the counted half checkable, and the repair for one worth indexing is to state it in the note's own declared shape.
+K-82 compares the number of entries for each item with its counted findings
+and individual `Finding:` or `Finding,` bullets. For entries marked `in prose`
+on the `Raised` line, it checks the item exists but cannot identify a matching
+sentence. Use an explicit finding in the note for new results that need
+indexing. Leave routine totals and decision rationale in the note.
 
 ---
 
 ## S · Serial-path decisions and program instruments
 
-**F-000k** owed-act: the gate demanding a measured emulator throughput states no threshold to measure against, and no artifact in the repository states one for its *sufficient through M6* to mean
+**F-000k** owed-act: the M2 gate gave no threshold for deciding whether Sail was fast enough through M6
 · Raised: S4
-· Disposition: closed at the gate, the item stating the criterion it rules against and saying that it authored it; the register half is F-000l
+· Disposition: closed, S4 defined the decision criterion for the gate. F-000l covers the register.
 
-**F-000l** owed-act: no register entry owns a throughput floor or a boot-time ceiling for the development vehicle, every throughput obligation there being on shipped hardware and R-18-004c putting the emulator outside timed obligations outright
+**F-000l** owed-act: the register sets no throughput floor or boot-time ceiling for the development emulator
 · Raised: S4
-· Disposition: open, reported and not closed, a register act rerunning the review gate
+· Disposition: open, adding such a requirement would require independent review
 
-**F-000m** method: no workload this repository holds can carry a throughput figure, and none can before the composed image exists, so an item wanting one authors its own program outside the differential corpus
+**F-000m** method: before composed boot, the existing workloads could not measure sustained emulator throughput
 · Raised: S4
-· Disposition: standing, the two programs authored here left untracked because a benchmark decides nothing about the model's answers and a corpus member no check reads is worse than none
+· Disposition: standing, S4 used separate benchmarks and kept them outside the differential corpus
 
-**F-000n** measurement: the commit trace costs about a fifth of the rate and 57.6 to 67.0 bytes a retired instruction, so what bounds a traced run is storage rather than speed
+**F-000n** measurement: trace storage limited the measured runs more than the drop in execution rate
 · Raised: S4
-· Disposition: standing, which puts the constraint on the arm that traces and on neither the daily driver nor the emulator
+· Disposition: standing, budget trace storage for traced runs only
 
-**F-000o** owed-act: a lane's configure child is given the administrative directory and no work tree, so the emulator it builds is stamped dirty whatever the lane's state is, the child's own directory being read as the tree and every tracked file as deleted
+**F-000o** owed-act: the configuration subprocess treated a clean worktree as dirty because it knew only the Git administrative directory
 · Raised: S4
-· Disposition: closed by I13, which hands the child the work tree beside the directory from one owner, so the marker reads the lane it was configured in
+· Disposition: closed by I13, which supplies the matching worktree path
 
-**F-000p** owed-act: three commands the entry point's table declares host-capable cannot run on the host, the command's own dispatch preparing the guest environment before it reads which subcommand was asked for
+**F-000p** owed-act: three host commands tried to load the guest environment before dispatch
 · Raised: S4
-· Disposition: closed at M1.4-prime, which needed a fourth such command and so paid for the reconciliation: the environment reader takes a host-lane arm and the dispatch asks the entry point's own table which subcommands it applies to, rather than restating them
+· Disposition: closed at M1.4-prime, which reads host support from the command table before selecting the environment
 
-**F-000q** method: the merged register file makes an ABI integer name an authority destroyer, and the failure surfaces at the exit store millions of instructions after the write that caused it
+**F-000q** method: writing an integer alias can clear a capability long before the next access reveals the loss
 · Raised: S4
-· Disposition: standing, the dialect's own consequence rather than a defect; what is owed is that a program here name its authority holders before it names its scratch registers
+· Disposition: standing, reserve capability registers and their integer aliases before choosing scratch registers. See [corpus conventions](differential-corpus.md#2-writing-a-member).
 
 **F-197** measurement: the pinned solver's acquisition route was stated in no artifact, and it is an architecture-portable wheel rather than a source build or a published image, one install of that distribution reproducing the unpacked binary byte for byte on one digest
 · Raised: S9
@@ -188,25 +184,25 @@ A defect this repository's own work introduced and the same item closed is a `me
 · Raised: S13b
 · Disposition: closed, the region measured identical on both sides rather than inspected; what is real is a last mile and an ordering preference, so the ordering stands and the ground under it does not
 
-**F-198** measurement: on a host stripped to the distribution's own PATH the gate group reports three of its five rows absent, and the apply arm forms a plan of exactly two commands both of which invoke an installer the host does not have and this tree states no route for
+**F-198** measurement: the stripped host lacked the installer needed by both bootstrap commands
 · Raised: S14
-· Disposition: standing, and it is the ground of the decline: the arm a push workflow runs cannot be stood up from zero by anything here, which is the second of the two grounds arriving one layer below where it was first found
+· Disposition: standing, S14 declined the workflow because it could not bootstrap the gate tools from that host
 
-**F-198a** measurement: a workflow's own green is unobservable from this repository, there being no continuous integration by decision, no runner registered against either remote, and nothing here that exercises a hosted image
+**F-198a** measurement: at the S14 decision no runner was registered and no hosted run could verify the workflow
 · Raised: S14
-· Disposition: standing as the ground of the decline S14 took, an authored workflow having been held to nothing before it landed; the push workflow has since landed and runs the host gate wave and `run.py test` at every push and pull request to `main`, so what an unrun gate would have promised is measured
+· Disposition: standing, this describes the original decision. [Host CI](../../tools/ci/README.md#change-selection) now selects checks for each push and pull request to main.
 
 **F-198b** owed-act: three classes of fact a workflow must state have no owner in this tree, the runner label, the action references it pins, and the bootstrap route
 · Raised: S14
 · Disposition: open for the bootstrap route and for the guest and campaign runner labels. The action references are closed by K-115, which holds every workflow `uses:` line to a full commit with its release in a comment, and both to the action's reviewed THIRD-PARTY.md development-tools row, in both directions. The runner label is narrowed rather than owned: every workflow names an explicit runner image, and test_fanout_ci's `workflow-host-job-names` case refuses a `-latest` label in host-gates.yml and checks its single `host-gates` verdict and both shard platforms. Nothing holds the guest and campaign labels, and `.github/actionlint.yml`'s label list is a lint allowance, not an owner
 
-**F-198c** measurement: the provisioner's apply arm ended in a traceback rather than a verdict where an installer was absent, found by pointing it at a host that is not the lane
+**F-198c** measurement: a missing installer caused a traceback during provisioning
 · Raised: S14
-· Disposition: closed, an absent installer reported per step with the run going on to re-probe, so the row it belongs to fails on its own terms and the exit convention holds
+· Disposition: closed, the provisioner reports the failed step and repeats the probe to determine the final verdict
 
-**F-198d** method: a landed decline falsifies the forward claims other cells made about the act it declined, and those are present-tense sentences no gate reads
+**F-198d** method: declining an item can invalidate claims in other documents that assume it will ship
 · Raised: S14
-· Disposition: closed, eight such sentences repaired to what is true across the plan and this register, with the rerun returning to the item that owns it and that cell deliberately not re-priced here; two of the eight stood a commit longer than the rest, which is the class arriving inside the item that names it
+· Disposition: closed, S14 corrected the affected plan and register statements while leaving the rerun with its original owner
 
 **F-526** owed-act: the host gate's shell-startup refusal reads the workflow's text, so a `BASH_ENV`, `ENV` or `BASH_FUNC_` name a step builds at run time, `PYTHONPATH`, `PYTHONHOME` or `LD_PRELOAD` set at the workflow or job level or by a `GITHUB_ENV` write, and a directory a `GITHUB_PATH` write puts ahead of `python` can each still change what a gate step runs while every host-gates reading passes
 · Raised: S14, in prose
@@ -405,14 +401,14 @@ A defect this repository's own work introduced and the same item closed is a `me
 · Disposition: closed, the figures deleted rather than re-measured, on the ground the register already carries: a median is a property of the checker it was taken at and this host does not reproduce a wave figure within a factor of two
 · Restates: F-128n
 
-**F-235j** measurement: the wave's own docstring says nothing runs the gates but a person, by hand, before anything lands, over a workflow that has run the wave and the tools' tests at every push and pull request since it landed
+**F-235j** measurement: the host gate docstring still described manual checks after the workflow began running them
 · Raised: S21
-· Disposition: closed, the sentence repaired where it stands and the workflow named beside it; the page and the working rules were carried at the landing and this docstring was not
+· Disposition: closed, the docstring now identifies the workflow
 · Restates: F-198d
 
-**F-236a** measurement: the reviewer onramp incorrectly denied the existing CI workflows and described every gate as manually run
+**F-236a** measurement: the review guide described all checks as manual
 · Raised: S22
-· Disposition: closed, the sentence rewritten to say which of the six commands runs unattended and which do not; F-198a's ground and F-181's disposition rest on the same fact and are reported rather than closed here, being standing findings of other items
+· Disposition: closed, the guide points to the CI contract. F-198a and F-181 retain their original dispositions.
 
 **F-236b** measurement: the `test_cheri_insts.sail` header incorrectly described its properties as the only capability-instruction tests despite the purecap corpus
 · Raised: S22
@@ -988,13 +984,13 @@ A defect this repository's own work introduced and the same item closed is a `me
 · Raised: Q35b
 · Disposition: closed by the supplemental complete source identity generated from the Sail project's own listing, bound to the project file and exact bundle bytes; K-88 and Sail context retrieval check every selected source, and guest regeneration compares both artifacts
 
-**F-483** measurement: no `rocq-sail-stdpp` release admits Rocq 9.3, 0.20.3 having joined 0.20.2 with the same published `rocq-core` bound and paired with the locked Sail 0.20.3, so neither installs beside the locked Rocq 9.3.0
+**F-483** measurement: the published bounds for `rocq-sail-stdpp` 0.20.2 and 0.20.3 excluded the trial's Rocq 9.3.0
 · Raised: Q35b
-· Disposition: standing, the blocking input of Q35b's owed compile, which the opam guide records; the 0.20.3 release's 30 `src-stdpp` modules compile at Rocq 9.3.0 unchanged (Q35g), so its published `rocq-core` bound alone keeps it out
+· Disposition: standing, Q35g compiled the 0.20.3 modules unchanged but the package bound still blocked installation. See [support qualification](../../tools/opam/sail-compatibility.md).
 
 **F-484** owed-act: most of the emitted term's interactive proofs open without `Proof`, which Rocq 9.3 reports by default and the gate's settings make an error
 · Raised: Q35b
-· Disposition: closed for Q35o's canonical candidate. The stock executable reports the diagnostic. The candidate preserves the elaborated readings and compiles both files without diagnostics at locked Rocq 9.3.0 on private support. Q35o still owes hosted emitter qualification and Q35b still owes compilation on qualified production support. [Frozen comparison](sail-rocq-emission.md#canonical-main-frozen-comparison) · [Strict replay](sail-rocq-emission.md#canonical-candidate-replay)
+· Disposition: closed for Q35o's canonical candidate. The stock executable reports the diagnostic. The candidate preserves the elaborated readings and compiles both files without diagnostics on private support with the trial's Rocq 9.3.0. Q35o still owes hosted emitter qualification and Q35b still owes compilation on qualified production support. [Frozen comparison](sail-rocq-emission.md#canonical-main-frozen-comparison) · [Strict replay](sail-rocq-emission.md#canonical-candidate-replay)
 
 **F-485** owed-act: four called host-interface hooks, the block-device trace, input and persistence and the terminal write, are uninterpreted monadic axioms in the term, and removing them needs a decision on how the term models the host
 · Raised: Q35b
@@ -3910,9 +3906,9 @@ A defect this repository's own work introduced and the same item closed is a `me
 · Raised: R1b, in prose
 · Disposition: closed for the staged scalar core, the [CSR transforms](../hardware/scalar-width-transform-contract.md#seam-4-decisions) remove the reload and substitute null for both debug roots. The staging guard rejects reintroduced grants, and the [live bench](../hardware/core-port-contract.md#machine-trap-capabilities) checks reset authority.
 
-**F-399** owed-act: the corpus reaches the adjudicator through a retirement frame rather than the rig's RVFI-DII socket, where the cell says R2 connects the RTL to the existing rig and one protocol runs across both executors, DII replacing fetch and the v2 packet having no cause field
+**F-399** owed-act: instruction injection bypasses normal fetch and the RVFI-DII v2 packet omits trap causes
 · Raised: R2, in prose
-· Disposition: closed, R2 selects the complete retirement frame for actual-fetch corpus runs and the RVFI-DII socket for generated instruction streams, both using `trace.adjudicate`; implementation and their distinct acceptance evidence remain open
+· Disposition: closed, R2 specifies [retirement frames for the corpus and a socket for generated streams](rtl-cosimulation-harness.md#1-the-two-halves-of-one-comparison). Each route still needs its own acceptance evidence.
 
 **F-400** owed-act: the corpus-green predicate has no declared member scope, 7 of 27 members holding retirements no RVFI-shaped frame line carries and further members retiring V-family words or depending on R1c-ii's top
 · Raised: R2, in prose

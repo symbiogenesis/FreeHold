@@ -1,16 +1,20 @@
 # The Differential Corpus and the Commit-Trace Schema
 
-*The artifact **M0.12** delivers, and the one every later executor of the frozen profile is checked against. It is versioned because it is evidence rather than scaffolding: a milestone that reports a figure against this corpus reports it against a stated edition of it.*
-
-> **Two halves, and each is owned once.** This document says what the corpus is, what each member exercises, how a member is written, and what a trace record means. [corpus/manifest.json](../../corpus/manifest.json) says what has been *measured*: each member's check count, its commit trace's length, and that trace's digest. Nothing appears in both. `tools/check.py` holds the membership equal in both directions, so a program added to one and not the other is a finding.
-
-**Section references.** Each section citation links to its owning document: the plan for milestones and the harness, the frozen ISA profile for encoding and the admitted surface, and this document for its schema and procedures.
+M0.12 defines the regression programs and the commit records that describe
+each instruction's effects. Cite the corpus edition with each result.
+The [manifest](../../corpus/manifest.json) records each program's check count,
+trace length and digest. The host checker compares membership in both directions.
 
 ## Why this document exists
 
-The [project plan](../../PLAN.md) [§10](../../PLAN.md#10-emulating-the-hardware-reference-execution-and-rtl-comparison) defines the shared corpus and trace boundary. The Sail emulator executes the corpus and emits its commit traces; R2 owes the independent RTL execution and comparison through the [co-simulation harness](rtl-cosimulation-harness.md). A versioned corpus and written schema let both executors compare behavior against the same observation contract.
+The [emulator and RTL comparison plan](../../PLAN.md#10-emulating-the-hardware-reference-execution-and-rtl-comparison)
+uses the same programs and observations for both executors. Sail supplies the
+reference traces. The [RTL harness](rtl-cosimulation-harness.md) has core-produced frames
+for selected programs. Full corpus comparison remains open.
 
-The corpus supplies whole-program regression evidence for the curated model. Unmodified integer-addressed `riscv-tests` programs lack the tagged memory authority this purecap profile requires, so they cannot serve as its whole-program corpus. The authored members also exercise the profile's net-new and bespoke instructions, alongside their model-level properties.
+The frozen profile requires tagged capabilities for memory access. Unmodified
+`riscv-tests` programs use integer addresses, so this corpus supplies purecap
+programs that also exercise FreeHold's own instructions.
 
 ## 1. What the corpus is
 
@@ -49,7 +53,11 @@ The manifest lists purecap programs in the frozen dialect, each running to compl
 | [`block-authority`](../../corpus/block-authority.s) | generated block-device authority campaign: valid full-block write/readback, untagged and underbounded loads/stores, missing-load and missing-store permissions; exact trap cause/detail/site, control and staging preservation, and complete medium readback through valid authority |
 | [`fec-surface`](../../corpus/fec-surface.s) | the FEC decoders' surface from the only side a program on the C-class emulator reaches it from: both mnemonics refused on a composed hart the roster attaches no decoder to, the opcode and `funct3` the pair shares, the code family as the sub-opcode with nothing else moving with it, each operand in the field the form names, and the descriptor register whose contents reach no field of the encoding, every word read back out of the trap value rather than written down |
 
-**The version is a commitment and the digest is a measurement.** `version` in the manifest names the edition; a member added, removed, or changed in what it asserts advances it. `trace_schema` names the record grammar of [§4](#4-the-commit-trace-schema-version-1) below; a record type added or a field widened advances that. Each member's `digest` is the fingerprint of its commit trace, so a model change that alters what a program *does* is a finding at the next run rather than a surprise at the next milestone; `run.py model corpus --refresh` is how a deliberate change is recorded, and the edit shows up in review as a moved digest beside the model change that moved it.
+Advance `version` when a member is added or removed or its assertions change.
+Advance `trace_schema` when the [record format](#4-the-commit-trace-schema-version-1)
+gains a record type or widens a field. A changed trace fails the digest check.
+For an intentional change, run `model corpus --refresh` and review the new
+digest with the model edit.
 
 The separate [reviewed image baseline](../../tools/corpus-image-baseline.json)
 binds each member's source and encoded image bytes. `python tools/run.py
@@ -84,17 +92,17 @@ checks do not establish storage authentication or crash recovery.
 
 ## 2. Writing a member
 
-Corpus programs follow five machine-driven conventions:
-
-- **`gp` names the active check.** Each check sets `li gp, N` and branches to `fail` on mismatch; `fail` writes `(gp << 1) | 1` to `tohost` and `pass` writes `1`, matching the `riscv-tests` HTIF exit-code convention.
-- **Save the store-side root from `c1` first.** Reset provides two root capabilities because no admitted permission set holds both store and execute: the execute root is in `PCC` and the store root is in `c1` (R-15-007l, R-15-007p, [step_ext.sail](../../model/model/postlude/step_ext.sail)). Because `c1` is also the link register, every member begins with `cmove c8, c1` and derives data authorities from `c8`.
-- **Every memory access derives explicit authority.** There is no default data capability or integer-addressed access (R-15-001c); `li` loads an address and `csetaddr` derives an authority from the root. Code and read-only data use `la` (`auipcc` + `cincoffsetimm`) to derive a capability from `PCC`, which faults on store.
-- **Keep capabilities in `c8` and above.** Integer and capability names alias the same merged register file (for example, `c5` and `t0`), so keeping capabilities out of the `t` registers avoids clobbering derived authorities.
-- **Standard six-line exit sequence.** `fail` encodes `gp`, `pass` sets `1`, `exit` derives the `tohost` capability and stores the verdict, and `halt` spins after the emulator stops on the HTIF write.
+- **Save the data root before calling another function.** Reset puts execute authority in `PCC` and store authority in `c1`, the link register (R-15-007l, R-15-007p). Handwritten programs typically start with `cmove c8, c1`. The generated [gallina-hello harness](../../corpus/gallina-hello.s) uses the ABI-reserved `c4` because compiled code can overwrite `c8`.
+- **Avoid register aliases.** Integer and capability names share the same register file. Writing `t0` overwrites `c5`, and writing `s0` overwrites `c8`. Reserve the integer aliases of all live capabilities.
+- **Derive authority for each access.** Use `li` for an address and `csetaddr` with the saved data root for access. For code and read-only data, `la` expands to `auipcc` and `cincoffsetimm` and derives a capability from `PCC`. That capability cannot authorize stores (R-15-001c).
+- **Report the active check.** Set `gp` to the check number before testing. On failure write `(gp << 1) | 1` to `tohost`. On success write `1`. The emulator stops on the HTIF exit write.
 
 ## 3. The assembler
 
-Because no upstream toolchain assembles this purecap dialect, the tools lane provides a self-contained Python assembler. **M1.4′** extended it to cover the purecap backend's emitted instruction mix, **M1.4** pairs it with LLVM disassembly and object tooling, and [tools/vos/compose.py](../../tools/vos/compose.py) links backend images into the same ELF container. Replacing the assembler or composer requires a reviewed contract. The corpus path spans three modules:
+FreeHold supplies the frozen dialect to [CheriAsm](../../tools/README.md#updating-cheriasm).
+M1.4′ covers the purecap backend's output and M1.4 pairs the assembler with
+LLVM disassembly and object tools. Replacing the assembler or composer requires
+a reviewed contract.
 
 - [tools/vos/dialect.py](../../tools/vos/dialect.py) loads [tools/generated/dialect-table.json](../../tools/generated/dialect-table.json), which [tools/vos/dialectgen.py](../../tools/vos/dialectgen.py) generates from the model's `mapping clause encdec` and `assembly` clauses in the Sail bundle (checked by **K-88**). Only `fence` remains hand-written because the emitter leaves its `assembly` clause as unstructured text. Where the curated model differs from the RISC-V manuals—`auipcc`, `cjal`, and `cjalr` reuse the base encodings of `auipc`, `jal`, and `jalr`; `lc` sits at MISC-MEM `funct3` `010` beside `cbo.zero`; and `sc` is the capability store rather than store-conditional—the encoder follows the model.
 - [FreeHold's assembler binding](../../tools/vos/asm.py) selects the dialect for [CheriAsm](../../tools/README.md#updating-cheriasm), which parses labels, expressions, data directives, arbitrary-width `li` constants, and PC-relative `la` pairs, iterating layout to a fixed point.
@@ -150,34 +158,33 @@ the interrupt without a fetch, so its opcode is zero and it reports `T 1 7`.
 | `W` | addr, width, tag, value | a data write of `width` bytes |
 | `T` | interrupt, cause | a trap taken |
 
-**The schema is capability-widened in exactly the places a capability is wider than an integer**, and the plan's [§10](../../PLAN.md#10-emulating-the-hardware-reference-execution-and-rtl-comparison) list of what it carries, *"PC, instruction, register and memory effects, plus tag, bounds, permissions, and seal state"*, is read off these records this way:
+**Capability records.** The 64-bit value and tag together identify the entire
+register (R-15-007i). The [capability format](../hardware/isa-profile.md#41-the-capability-format)
+encodes permissions, object type, exponent and both bounds mantissas in the
+value. The reader compares these bits directly without reimplementing the
+base and top calculation.
 
-- A register's **value** is its 64 data bits, which are its integer reading, and the **tag** is the one bit of a capability that reading cannot show (R-15-007i). Together they are the whole register. Permissions, object type, exponent and the two bounds mantissas are the fields of those 64 bits, at the offsets [isa-profile.md](../hardware/isa-profile.md) [§4.1](../hardware/isa-profile.md#41-the-capability-format) fixes, so the record carries them by carrying the encoding; **base and top are the *decode* of the bounds triple**, and the rig does not re-derive them, because a second implementation of the bounds algorithm inside the trace reader is a second place for it to be wrong.
-- The value is the register's **memory** encoding, the same bits a store writes and a load reads, so a register record and a memory record of the same capability are the same string. That is the null-capability transform's doing and it is why an all-zeroes granule reads back as untagged NULL (R-15-182).
-- A memory access carries **the tag of the access** rather than the tag in memory. A capability load asks for the metadata and reports what it got; a data load does not ask, and reports `0`, which is a true statement about the value it delivered.
-- The four capability registers outside the merged file get records of their own, because none of them appears in the register-file trace: `cspecialrw` writes them, and so does every trap.
+- Register and memory records use the same encoding. The null-capability transform makes an all-zero granule read back as untagged NULL (R-15-182).
+- A memory record reports the access tag. A capability load returns the stored tag. An ordinary data load reports `0` even when the memory granule is tagged.
+- Writes to special capability registers use `S` records, including writes by traps and `cspecialrw`.
 
-**Four things the schema does not carry**, each named rather than left to be discovered:
+**Comparison limits**
 
-1. **Instruction fetches.** They carry nothing the `I` record does not, they arrive in two 16-bit granules under this profile, and no `rvfi` port reports them, so an executor that fetched differently could not be compared on them anyway.
-2. **PCC.** Its address is the `I` record's `pc`; its bounds and permissions change only where a control transfer or a trap installs them, and a program that wants to see that reads PCC with `cspecialrw`, which produces an `X` record.
-3. **CSR reads.** A read is not an effect.
-4. **The `order` field, when comparing.** The commit callback numbers its `I`
-   records from zero. The number identifies the step within its stream. The
-   comparison drops it because executors can enter the compared code at
-   different points in their runs.
+- Fetches have no separate record. The `I` record carries the PC and instruction. The RTL port does not expose the individual fetch granules.
+- The trace omits the rest of PCC. A program can read it with `cspecialrw` to observe the result in an `X` record.
+- CSR reads have no effect record.
+- The callback numbers steps from zero. Comparison drops `order` because executors may enter the compared code at different points.
 
 ## 5. The transport
 
-The trace reuses the RVFI callback interface. The RVFI callbacks assemble
-effects into a packet. The commit callbacks group effects by traced step and
-emit them under `--trace-commit`.
+The RVFI callbacks assemble one packet per instruction. Commit callbacks
+emit a sequence of effects under `--trace-commit`. The [packet encoding](#94-a-dialect-of-the-standard-packet-and-not-an-extension-of-it)
+preserves the destination tag and the access tag without changing packet size.
 
-Two halves of that reuse are worth stating, because they went in opposite directions.
-
-**The packet is widened where it can be.** `rvfi_wX` now carries the tag of the value written to `rd`, in a bit taken from the Integer packet's padding, and `rvfi_read`/`rvfi_write` carry the tag of a memory access as **one bit above the byte mask**: an access of *w* bytes sets mask bits 0 through *w* − 1 for its bytes and bit *w* where it carried a tag. That is the extension the CHERI-widened 32-bit masks were sized for, and it closes the two `TODO`s the tree carried. The RTL's `rvfi` port is what this half is for (the plan's [§11](../../PLAN.md#11-building-an-fpga-from-it-all)).
-
-**The packet is not the transport.** It is fixed-size and holds one memory access per instruction, so it cannot express `cbo.zero`'s 64-byte block write or `cloadtags`' eight granule reads, and it has no field for the capability registers outside the merged file. The record stream carries the whole schema; the packet carries the subset it can, for the executor whose port emits packets. Where they overlap they say the same thing.
+A packet holds only one memory access and has no field for special capability
+registers. Use the record stream for all effects of `cbo.zero` (a 64-byte
+write) and `cloadtags` (eight granule reads).
+[Packet limits](#93-where-they-do-not)
 
 ## 6. How a run is adjudicated
 
@@ -186,7 +193,11 @@ Two halves of that reuse are worth stating, because they went in opposite direct
 * **HTIF exit status:** `1` on pass, or `(gp << 1) | 1` identifying the failing check.
 * **Commit-trace digest:** the normalized commit trace must match the digest in `corpus/manifest.json`.
 
-When comparing against a second executor, [tools/vos/trace.py](../../tools/vos/trace.py) aligns and adjudicates the normalized commit records instruction by instruction. The M0.4 oracle is not a second executor for this corpus because it implements 128-bit ISAv9 with hybrid mode and a default data capability rather than the 64+1-bit purecap profile. With M2's CHERI-QEMU fork struck ([§12](../../PLAN.md#12-build-order-milestones-and-execution-state)), the standing second executor is **the RTL under Verilator co-simulation (R2)**, compared through `trace.py` over both the RVFI-DII rig (S11) for generated streams and the retirement frame ([rtl-cosimulation-harness.md](rtl-cosimulation-harness.md)) for corpus programs.
+R2 compares the 64+1-bit purecap model with RTL under Verilator. Corpus
+programs use [retirement frames](rtl-cosimulation-harness.md#1-the-two-halves-of-one-comparison)
+and generated instructions use [RVFI-DII](#9-the-rvfi-dii-rig). The M0.4
+oracle implements 128-bit ISAv9 with hybrid mode and a default data
+capability, so it cannot execute this corpus as a matching reference.
 
 ## 7. What the corpus cannot exercise yet, and why
 
@@ -195,41 +206,45 @@ The table distinguishes missing execution cases from missing model or implementa
 | Absent | Why | Closes at |
 | --- | --- | --- |
 | `cseal`'s success case | [`ext_reset`](../../model/model/postlude/step_ext.sail) grants separate object-type authorities in `c2` and `c3`. The existing `cap-derive` case instead uses the store-side memory root and exercises refusal; it does not consume the seal root for a successful case. | a member exercising successful sealing from the reset object-type authority |
-| An access-system-registers violation | Reaching it means executing without ASR on PCC, which on this machine is a one-way door: nothing in reach gives it back. | a composed distribution with a non-privileged compartment, the plan's [§5](../../PLAN.md#5-kernel-coq) |
-| `cbo.scrub` correcting anything, and its fail-stop on an uncorrectable error | The model has no error model: no codeword carries a syndrome, so nothing is correctable and nothing is uncorrectable, and inventing a fault-injection register would model the harness rather than the machine. The refusals *are* exercised, and the detection joins the error path the block read already returns on. | an error model, which no milestone carries: the plan's [§10](../../PLAN.md#10-emulating-the-hardware-reference-execution-and-rtl-comparison) harness models ECC as no-ops-with-latency, and the sentinel the correction telemetry goes to is a class in the roster rather than an instrument |
-| The exit-path discharge and the refresh cadence themselves | The sequencer is a register slave the RoT drives while every requester is held in reset, so no instruction reaches it and no program can start one, observe one, or time one (R-15-247h). What a program exercises is the refusal, which is the whole of the requester-side contract; the mechanism is asserted as properties over the model instead. | a composed image whose RoT firmware drives it, M3.5's measured boot. M3.1 landed the sequencer as a register slave and M3.2 the firmware as a Gallina statement, and neither puts a driven sequencer under a running program, so the absence outlived both |
-| A revocation sweep with more than one covered interval | The covered union is a predicate over one composition-fixed interval, because one composed image has one revocable region; a second interval is a clause in that predicate rather than a mechanism. | the composed initial distribution, the plan's [§3](../../PLAN.md#3-m-mode-firmware-coq) |
-| The matrix datapath | The class is declared and its geometry is, and the instruction surface is a second-act item: R-15-116 admits the unit only against a sustained dense-GEMM margin, which is a measurement against generated output, so R-15-014a carries the surface at (ix) rather than a milestone carrying it now. The vector datapath is no longer absent here: `vector-memory` and `vector-geometry` run it. | the freeze's second act, R-15-014a (ix) |
-| An FEC decode that retires | The surface is in the model and [`fec-surface`](../../corpus/fec-surface.s) runs it, but only as far as the refusal: the gate is the composed roster entry's FEC attachment, the golden emulator is the C class, and the reference composition attaches the decoders to the pinned radio V pair, so no program this rig runs is on a hart that carries one. What a program reaches is the encoding and the trap; the pass, its two authorities, and the descriptor's refusals are asserted as properties over the model instead. | a composed image on a decoder-bearing hart, the plan's [§3](../../PLAN.md#3-m-mode-firmware-coq) |
+| An access-system-registers violation | Code that drops this permission from PCC cannot regain it through the available entry points. | A composition with an unprivileged compartment |
+| `cbo.scrub` correction or fail-stop on an uncorrectable error | The model has no error syndromes. The corpus exercises refusals only. | An error model that distinguishes correctable and uncorrectable faults |
+| Exit discharge and refresh timing | The root of trust drives the sequencer while requesters are in reset. Requester programs can test refusal. Model properties cover the mechanism. | A composed image whose root-of-trust firmware drives the sequencer during measured boot |
+| A sweep covering multiple intervals | The current composition has one revocable region. | An initial distribution with multiple covered intervals |
+| Matrix operations | The model declares the class and geometry. Admission depends on the measured dense-GEMM margin in R-15-116. | Final profile freeze under R-15-014a (ix) |
+| A successful FEC decode | [fec-surface](../../corpus/fec-surface.s) checks the encoding and trap on a C-class hart. Only the radio V pair has decoders. Model properties cover success, both authorities and descriptor refusals. | A composed image running on a hart with a decoder |
 | Vector arithmetic beyond the bit-count campaign, and the segment forms of vector memory | The generated bit-count campaign covers its count and supporting arithmetic instructions. The remaining arithmetic and segment forms lack corpus cases; the model and generated encoder already carry them. | members exercising those remaining forms |
 | The dictionary bundle format | A fetch container the model does not implement. | the freeze, the profile's [§1.1](../hardware/isa-profile.md#11-the-instruction-encoding) |
 
 ## 8. What CI holds
 
-Two instruments, and they run in different places for a reason: one needs a built emulator and one needs nothing but Python, so a corpus that has stopped assembling is a finding on the host rather than a surprise in WSL.
+Host checks can detect assembly errors before an emulator build. The table
+lists the commands that exercise each property. See the [CI contract](../../tools/ci/README.md#inputs-and-execution)
+for the checks in each hosted run.
 
-| Predicate | Where |
-| --- | --- |
-| every member assembles | `tools/check.py` (host) |
-| the manifest and this document name the same members, in both directions | `tools/check.py` (host) |
-| each member's recorded check count is the count its source carries | `tools/check.py` (host) |
-| every member runs to a HTIF verdict of success | `tools/run.py model corpus` (WSL) |
-| every member's commit trace matches the digest the manifest records | `tools/run.py model corpus` (WSL) |
-| the wire format of [§9](#9-the-rvfi-dii-rig) below is what the codec encodes and decodes | `tools/run.py test` (host) |
-| the emulator negotiates RVFI-DII v2 and retires an injected instruction | `tools/run.py testrig handshake` (WSL) |
-| a generated stream's packets and its commit records agree, one run, both dialects | `tools/run.py testrig bridge` (WSL) |
-| every seeded defect is reported, and no unseeded run diverges | `tools/run.py testrig run` (WSL) |
-| an RTL retirement frame is refused, projected and adjudicated as its contract states | `tools/run.py test` (host) |
+| Check | Command | Environment |
+| --- | --- | --- |
+| Assembly, manifest membership and check counts | `run.py check` | Host |
+| HTIF success and matching trace digests | `run.py model corpus` | Linux guest |
+| [Wire codec](#9-the-rvfi-dii-rig) and RTL frame refusal, projection and comparison | `run.py test` | Host |
+| RVFI-DII v2 negotiation and retirement of an injected instruction | `run.py testrig handshake` | Linux guest |
+| Packet and commit record agreement for one generated stream | `run.py testrig bridge` | Linux guest |
+| Detection of seeded defects and agreement on unmodified runs | `run.py testrig run` | Linux guest |
 
 ## 9. The RVFI-DII rig
 
-*[§4](#4-the-commit-trace-schema-version-1) above is the trace format the plan's [§10](../../PLAN.md#10-emulating-the-hardware-reference-execution-and-rtl-comparison) sentence names; this is the runner it has never had, and this section says what the wire is, where it meets [§4](#4-the-commit-trace-schema-version-1), and what the rig can drive today.*
-
-**The rig explores instruction streams beyond the fixed corpus campaigns.** A corpus member exercises its declared cases; a verification engine generates instruction streams, consumes execution traces, adjudicates two executors against each other, and **shrinks a counterexample automatically**, which no corpus can do at all. The instrument is [tools/run.py testrig](../../tools/vos/cli/testrig.py) over [vos/rvfi.py](../../tools/vos/rvfi.py), the wire format, and [vos/vengine.py](../../tools/vos/vengine.py), the generator, the socket and the shrinker; adjudication is [vos/trace.py](../../tools/vos/trace.py)'s, unchanged, so there is one adjudicator here and not two.
+[TestRIG](../../tools/vos/cli/testrig.py) explores instruction streams beyond
+the fixed corpus. The [engine](../../tools/vos/vengine.py) generates streams,
+drives the socket and shrinks counterexamples. The [packet codec](../../tools/vos/rvfi.py)
+maps effects to [commit records](#4-the-commit-trace-schema-version-1).
+[Same-run comparison](../../tools/vos/trace.py#adjudicate_complete) rejects
+extra or missing records, including leading and trailing effects.
 
 ### 9.1 The wire, and where it is read from
 
-**RVFI-DII is not this repository's format and is read at its own source**, which is `RVFI-DII.md` in CTSRD-CHERI's TestRIG at the commit [THIRD-PARTY.md](../../THIRD-PARTY.md) pins. Two structures over one socket, the implementation listening and the engine connecting:
+The engine connects to a listening executor over one socket. The pinned
+[CTSRD-CHERI TestRIG](../../THIRD-PARTY.md) document `RVFI-DII.md` describes
+version 1. The [Sail model](../../model/model/core/rvfi_dii_v2.sail) defines
+version 2.
 
 | Structure | Size | What it is |
 | --- | --- | --- |
@@ -237,11 +252,17 @@ Two instruments, and they run in different places for a reason: one needs a buil
 | execution packet, v1 | 88 bytes | one fixed structure, the field order that document states |
 | execution packet, v2 | 64 bytes and its extensions | a header stating its own total, then a 40-byte integer extension and an 88-byte memory extension where the header announces them |
 
-Two commands are defined, `0` EndOfTrace and `1` Instruction, and a third, `v`, selects the wire format. An EndOfTrace whose instruction word is the ASCII `VERS` is a version probe rather than a reset; the reply is a v1-shaped packet whose halt byte is 1 for an implementation carrying only v1 and 3 for one that also has v2. The v2 structure is **not** in that document, which describes v1 alone; it is read from the model's own [core/rvfi_dii_v2.sail](../../model/model/core/rvfi_dii_v2.sail), which is the format's only written statement.
+Command `1` injects an instruction. Command `0` (EndOfTrace) normally resets
+registers, memory and the PC to the initial state, with reset vector
+`0x80000000`. An EndOfTrace carrying ASCII `VERS` probes the version without
+resetting. The v1-shaped reply has halt byte `1` for v1 only or `3` for v2
+support. Command `v` selects the version.
 
-Three further requirements are the protocol's rather than the packet's, and this machine meets all three without anything being added for them: an EndOfTrace resets registers, memory and the program counter; the reset vector is `0x80000000`; and instructions are consumed from the socket rather than fetched, which `rvfi_fetch` does by taking the word out of the packet while still checking PCC's bounds and the alignment.
-
-**The target upstream names does not exist here and the capability does.** `sail-cheri-riscv` builds a separate binary, `cheri_riscv_rvfi_RV64`, from an RVFI-specific source list compiled with `-DRVFI_DII`; the curated tree follows the current C++ backend, where the same capability is one binary behind `--rvfi-dii <port>`. TestRIG's own runner constructs that binary's *name*, so an unmodified `runTestRIG.py` reaches this model through its `--path-to-sail-riscv-dir` argument at a directory carrying that name, and nothing else about the conversation differs.
+[Sail's injected fetch](../../model/model/postlude/fetch_rvfi.sail#rvfi_fetch)
+takes the word from the socket and still checks PCC and alignment. To use
+the unmodified upstream `runTestRIG.py`, point `--path-to-sail-riscv-dir`
+at a directory exposing the emulator as `cheri_riscv_rvfi_RV64`. The curated
+C++ emulator selects this mode with `--rvfi-dii <port>`.
 
 ### 9.2 Where the packet and §4's record meet, field by field
 
@@ -269,11 +290,13 @@ One field the packet has and this model never fills is the source half of the In
 
 ### 9.4 A dialect of the standard packet, and not an extension of it
 
-**M0.12's widening fits inside the standard v2 packet:** `rvfi_rd_tag` uses one padding bit in the Integer extension, and the memory masks place the tag one bit above the byte mask within the existing 32-bit mask fields.
+In v2, `rvfi_rd_tag` occupies one padding bit in the integer extension. For
+an access of *w* bytes, mask bits 0 through *w* − 1 identify the bytes and
+bit *w* holds the tag. Both fields fit the existing packet.
+[Projection limits](#93-where-they-do-not)
 
-**Effects that do not fit are structural:** variable-length effect lists, special capability registers, and trap causes require the full commit-trace grammar of [§4](#4-the-commit-trace-schema-version-1) rather than a wider fixed packet ([§9.3](#93-where-they-do-not)). As described in [§5](#5-the-transport), the record stream carries the full schema while the packet carries the representable subset, linked by [vos/rvfi.py](../../tools/vos/rvfi.py)'s projection.
-
-**Version 1 cannot carry the widening:** v1 lacks `rd_tag` and truncates the 32-bit masks to 8 bits, dropping the tag bit of an 8-byte capability access at bit 8. Every session therefore negotiates v2.
+Every session negotiates v2. Version 1 lacks `rd_tag` and truncates masks
+to eight bits, losing the tag at bit 8 for a capability access.
 
 ### 9.5 What a generated stream may contain
 
@@ -285,11 +308,12 @@ Two classes of words are excluded from generation:
 
 ### 9.6 What the rig adjudicates today, and what it will
 
-Until R2 connects the RTL's `rvfi` port, the rig runs in two modes:
-- **Seeded-defect adjudication (`testrig run`):** compares the golden emulator against itself under named packet-level mutations, verifying that the generator, adjudicator, and counterexample shrinker detect and minimize every seeded divergence.
-- **Cross-dialect bridge (`testrig bridge`):** runs a single emulator session emitting both RVFI-DII packets and commit-trace records, checking that [§9.2](#92-where-the-packet-and-4s-record-meet-field-by-field)'s projection agrees across both emitters.
+- `testrig run` checks that named packet mutations produce a divergence and that the shrinker reduces the counterexample.
+- `testrig bridge` compares the [projected effects](#92-where-the-packet-and-4s-record-meet-field-by-field) of packets and commit records from the same emulator session.
 
-When R2 attaches the RTL `rvfi` port, the same generator, projection, adjudicator, and shrinker will drive the RTL over the socket without modification.
+The [RTL socket adapter](rtl-cosimulation-harness.md#6-generated-streams-over-rvfi-dii)
+must supply reset, injection timing and effects before these comparisons can
+exercise the core over RVFI-DII.
 
 ### 9.7 Generated workloads that complete capability memory accesses
 

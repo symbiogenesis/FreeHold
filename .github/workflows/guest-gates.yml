@@ -1,21 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-# Native Linux evidence for Sail, Rocq and standalone RTL; tools/ci/README.md
-# defines the scope. Ordinary runs restore toolchains, validated proof inputs and
-# the model lane's Sail solver memos and compiler cache. Monthly and explicitly cold
-# runs install and check everything from scratch.
-# Each lane runs on its own runner. The proofs lane shares no toolchain or output
-# with the others and installs only its own. The rtl lane selects the model lane's
-# toolchains and restores, but never saves, that lane's download, toolchain and Sail
-# build memo caches, so the bundle and RTL checks run beside the model evidence sweep.
-# Only the model lane restores its compiler cache and its property test's memo.
-# Manual dispatch runs from main; its optional revision input pins checkout to a
-# commit already on main, verified before any checked-out code runs. Its optional reading_base input, verified there
-# too, names a proper ancestor of that revision whose proof sources the proofs lane
-# compiles, reads and compares with the passing gate's compile. A refused dispatch
-# runs no checked-out code afterwards: each later step that runs commands after a
-# failure also requires that check not to have failed. A run title follows
-# the workflow name with the title input, which the caller may supply,
-# or else with the checked-out revision.
+# Run the model, RTL and proof checks on separate Linux runners.
+# Verify the selected revision and any proof comparison base before running code.
+# See [Guest CI](../../tools/ci/README.md#inputs-and-execution) for cache and evidence rules.
 
 name: guest-gates
 run-name: ${{ format('{0}:{1}{2}', github.workflow, inputs.opam_candidate && 'opam-candidate-' || '', inputs.title || inputs.revision || github.sha) }}
@@ -199,10 +185,8 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.unchanged != 'true' }}
     runs-on: ubuntu-26.04
-    # A job that reaches this limit is cancelled before its report and upload, so each
-    # lane's step limits sum at least 30 minutes under it. That margin is left to the
-    # steps without a limit of their own, setup, caches, report and upload, which took
-    # under a minute in total in every measured hosted run.
+    # Reserve at least 30 minutes for setup, caches and reporting.
+    # Hitting the job limit would also cancel the artifact upload.
     timeout-minutes: 360
     strategy:
       # One lane's failure must not cancel another lane's verdict.
@@ -301,9 +285,8 @@ jobs:
           enable-cache: ${{ inputs.opam_candidate != true }}
           # Every lane resolves the same lockfile; one saver avoids a racing upload.
           save-cache: ${{ github.ref == 'refs/heads/main' && inputs.opam_candidate != true && matrix.lane == 'model' }}
-          # The key names the runner image but no workflow; the suffix keeps Host CI's
-          # smaller download set from claiming it on a shared image. The boot
-          # signature campaign restores this cache under the same suffix.
+          # The suffix separates Guest and Host downloads on shared images.
+          # The boot signature campaign restores the guest cache.
           cache-suffix: guest-gates
           cache-dependency-glob: |
             tools/pyproject.toml
@@ -411,10 +394,8 @@ jobs:
 
       - name: Restore the compiler cache
         id: ccache
-        # The model build compiles through ccache's launchers. The rtl lane's bundle
-        # check compiles nothing, and its RTL checks compile other sources, Verilator's
-        # generated C++ and the vector generator's C, under paths the model build never
-        # uses, so no entry of this cache could serve them.
+        # Only the model build uses these compiler outputs. RTL builds
+        # different sources and bundle validation needs no compilation.
         if: ${{ matrix.lane == 'model' && !cancelled() && steps.bootstrap.outcome == 'success' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -537,11 +518,9 @@ jobs:
       - name: Trim the compiler cache
         id: ccache-trim
         if: ${{ matrix.lane == 'model' && !cancelled() && steps.dispatch.outcome != 'failure' && steps.ccache-start.outcome == 'success' }}
-        # The statistics, this run's hits and misses, decide nothing; a failure here
-        # only skips the save.
+        # If statistics fail, skip the cache save without failing the gate.
         continue-on-error: true
-        # A hit renews an entry's time, so every entry older than the count's start went
-        # unused in this run and leaves before the save, which then holds one build.
+        # Hits refresh timestamps. Drop entries unused by this build.
         run: |
           ccache --show-stats --verbose || true
           started=$(<"$RUNNER_TEMP/ccache-start")
@@ -583,10 +562,8 @@ jobs:
         if: ${{ matrix.lane == 'proofs' && !cancelled() && steps.dispatch.outcome != 'failure' && steps.bootstrap.outcome == 'success' }}
         # Candidates only accelerate the gate; without an identity it checks everything.
         continue-on-error: true
-        # Give the identity and every proof gate the SAME explicit environment.
-        # Actions' per-run IDs and file-command paths must not force an otherwise
-        # valid cache miss. The gate still hashes its entire actual environment,
-        # tools and libraries.
+        # Hash and check the same environment. Per-run IDs and command file
+        # paths would otherwise change the proof cache key on every run.
         run: |
           proof_env=(HOME="$HOME" PATH="$PATH" LANG=C.UTF-8
             PYTHONUTF8=1 PYTHONUNBUFFERED=1 TMPDIR="$TMPDIR"
@@ -607,9 +584,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.GUEST_PROOF_PATHS }}
-          # The gate's identity stands for the image, Rocq snapshot and bootstrap: every
-          # image whose toolchain and context the gate accepts shares one lineage, and
-          # no other context's candidates are offered.
+          # The gate identity limits candidates to compatible toolchains and contexts.
           key: guest-proofs-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.proof-context.outputs.identity }}-${{ hashFiles('proofs/*.v', 'tools/**/*.py', 'tools/pyproject.toml', 'tools/uv.lock', 'docs/requirements-register.md', '.github/workflows/guest-gates.yml') }}
           # Older sources are candidates for the gate's dependency-aware validation.
           restore-keys: guest-proofs-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.proof-context.outputs.identity }}-
@@ -646,17 +621,13 @@ jobs:
         id: reading
         # Only a dispatch naming a reading base runs it, over a passing gate's compile.
         if: ${{ matrix.lane == 'proofs' && !cancelled() && steps.dispatch.outcome != 'failure' && inputs.reading_base != '' && steps.proofs.outcome == 'success' }}
-        # Each reading of the whole corpus, compile included, took about 245 s on the
-        # development guest. An hour bounds both on a runner and keeps the proofs lane's
-        # step limits under the job's, which a timed-out job would cut short before its
-        # report and artifact upload.
+        # Each full reading took about 245 s on the development guest.
+        # Allow an hour for both readings and leave time to upload the report.
         timeout-minutes: 60
         env:
           READING_BASE: ${{ inputs.reading_base }}
-        # Both readings and the comparison run in the gate's explicit environment, and
-        # the base's sources come from its own commit, never from the checkout's tree.
-        # The step passes once both readings are recorded and compared: it logs every
-        # difference the comparison names, and a refused reading or comparison fails it.
+        # Use the gate environment and the base commit's own sources.
+        # Log all differences. A refused reading or comparison fails the step.
         run: |
           if [[ ! "$READING_BASE" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::reading_base is not a full lowercase commit SHA"
@@ -703,13 +674,10 @@ jobs:
       - name: Check generated model bundle
         id: bundle
         if: ${{ matrix.lane == 'rtl' && !cancelled() && steps.dispatch.outcome != 'failure' && steps.bootstrap.outcome == 'success' }}
-        # The emission took at most 32 s on a hosted runner over a memo a passing sweep
-        # warmed. An older model's restored memo, or a cold run's empty one, is expected
-        # to add about the 6 minutes a cold memo adds to the sweep, an estimate no hosted
-        # run has measured yet.
+        # Warm emission took up to 32 s. The estimated six-minute cold
+        # overhead comes from the model sweep and remains unmeasured here.
         timeout-minutes: 15
-        # This lane builds no model tree, so the directory holding the memo Sail rewrites
-        # at exit stands only where a memo was restored.
+        # Create the memo directory even when this lane restored no cache.
         run: |
           mkdir -p -- "$VOS_BUILD_DIR/model"
           /usr/bin/time -f "$GUEST_TIME" python3 tools/run.py model bundle --check \

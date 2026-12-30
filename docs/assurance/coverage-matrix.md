@@ -17,7 +17,7 @@ residual cells. Only a new boundary or property expands the matrix.
 
 ## 1. The boundaries
 
-A boundary is a place where something crosses between parties that do not fully trust each other. Each is already named across the specification; this table fixes the set and the identifier, and nothing else in the repository restates it.
+A boundary separates parties that do not fully trust one another. This table defines the set of boundaries and their IDs.
 
 | Id | Boundary | Where the specification names it |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ A boundary is a place where something crosses between parties that do not fully 
 
 ## 2. The properties
 
-A property is what a boundary must hold, stated as a property and never as an attack, so that a cell can be completed rather than merely lengthened.
+Each property describes a guarantee to check at every boundary.
 
 | Id | Property | What it asserts of a boundary |
 | --- | --- | --- |
@@ -156,4 +156,4 @@ specifications used by a cell. Proof acceptance requires the evidence named by
 the governing requirements. Run `python tools/run.py check --fix` to regenerate the
 standing column. [Crown-jewel inventory](crown-jewels.md)
 
-To change a cell, change the register first. Adding a boundary or a property adds a row to one of the two enumerations above and thereby a whole line or column of cells, every one of which must be filled before the checker passes: that is the intended cost, and it is what keeps the enumerations honest rather than convenient.
+Change the register before updating a cell. For a new boundary, add a cell for every property. For a new property, add a cell for every boundary. The checker rejects missing pairs.

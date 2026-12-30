@@ -2,8 +2,8 @@
 
 Q35m meets the refusal endpoint of the
 [bounded dependency contract](machine-logic-breakdown.md#5-proposed-finite-cells-and-prerequisite-boundaries).
-The selected Islaris and Katamaran closures do not qualify under the locked
-Rocq 9.3.0 compiler settings. Direct compilation, independently of Dune,
+The selected Islaris and Katamaran dependency trees failed to qualify
+under the trial's Rocq 9.3.0 settings. Direct compilation, independently of Dune,
 reproduces source-level diagnostic refusals in mandatory dependencies of both
 frameworks. No framework port, machine-language instance or binary theorem is
 accepted. Q35k remains closed to implementation.
@@ -46,7 +46,7 @@ trees, licences, compiled libraries and private-prefix build products stay
 native; no upstream source or patch is redistributed in this delivery.
 Carriage of any dependency remains the opam/foundation owner's separate act.
 
-The locked inventory is Rocq 9.3.0, OCaml 5.4.1, Dune 3.24.2 and stdpp 1.13.0.
+The trial used Rocq 9.3.0, OCaml 5.4.1, Dune 3.24.2 and stdpp 1.13.0.
 It contains no installed Iris, Lithium, RecordUpdate or Equations. All Iris
 imports below explicitly map to the single selected native Iris 4.5.0 tree.
 There is no substitution of a newer Lithium API or a second Iris release.

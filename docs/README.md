@@ -1,6 +1,8 @@
 # Documentation
 
-[Project overview](../README.md) · [Implementation status](../PLAN.md#current-summary)
+Start with the [project overview](../README.md) and [current progress](../PLAN.md#current-summary).
+The specification explains the design. The requirements register defines what
+the project must deliver and how reviewers decide whether it meets each requirement.
 
 ## Specification and companions
 
@@ -10,12 +12,14 @@
 | [Requirements register](requirements-register.md) | Obligations, acceptance criteria and extraction defects |
 | [Review guide](assurance/reviewer-onramp.md) | Audit requirements and evidence |
 | [Project plan](../PLAN.md) | Backlog, build order, acceptance and estimates |
-| [Completion log](implementation/completion-log.md) | Recorded landing evidence |
+| [Completion log](implementation/completion-log.md) | What passed, on which revision and with what limits |
 | [Bug-class inventory](../README.md#bug-classes-removed-by-construction) | Intended safeguards and residual risks by bug class |
 
-Design entry points: [release scope](spec.md#r-18-004a),
-[elastic domain](spec.md#r-07-037e), [elastic memory pool](spec.md#r-08-047a),
-[independent review gate](spec.md#r-05-150), and [realization plan](spec.md#18-realization).
+For the first release, see the [laptop workload](spec.md#r-18-004a) and
+[production release criteria](../PLAN.md#production-security-qualification).
+The [desktop scheduling](spec.md#r-07-037e) and [memory pool](spec.md#r-08-047a)
+sections explain how apps share the machine. The [independent review](spec.md#r-05-150)
+and [release milestones](spec.md#18-realization) describe the path to release.
 
 ## Languages and compilation
 
@@ -33,12 +37,12 @@ Design entry points: [release scope](spec.md#r-18-004a),
 | [ISA profile](hardware/isa-profile.md) | Instructions, extensions and timing contracts |
 | [Absence contract](hardware/absence-contract.md) | Absent hardware structures and audit evidence |
 | [Crown-jewel inventory](assurance/crown-jewels.md) | Specifications, theorem targets and review status |
-| [Coverage matrix](assurance/coverage-matrix.md) | Property-boundary coverage |
+| [Coverage matrix](assurance/coverage-matrix.md) | Which protections apply at each boundary |
 | [Mathematical research evidence](background/math-evidence.md) | Versioned research dispositions and finite reference-composer dictionary shapes |
 | [Profile-freeze measurements](implementation/contracts/freeze-measurement.md) | Measurement recipe and acceptance thresholds |
 | [Block geometry](hardware/block-geometry-constraint.md) | Shared block-size constraints |
 | [Bank-count exploration](hardware/bank-count-dse-contract.md) | Candidate banks, constraints and objectives |
-| [Second-class macro architecture](hardware/second-class-macro-architecture.md) | Dense-memory architecture and measurands |
+| [Second-class macro architecture](hardware/second-class-macro-architecture.md) | Dense-memory design and quantities to measure |
 | [TRNG source model](hardware/trng-source-model-contract.md) | Source submission and qualification inputs |
 
 ## Hardware and ISA
@@ -57,7 +61,7 @@ Design entry points: [release scope](spec.md#r-18-004a),
 | Topic | Documents |
 | --- | --- |
 | Proof coverage and findings | [Machine-logic breakdown](assurance/machine-logic-breakdown.md), [Field bindings](assurance/field-bindings.md), [findings register](assurance/findings-register.md), [unassigned proof map](assurance/unassigned-proof-map.md) |
-| Proof sources | [Reuse inventory](assurance/proof-reuse.md), [subject records](assurance/proof-reuse/), [source bindings](implementation/reuse-source-bindings.md), [bearing record](assurance/proof-reuse-bearing.md) |
+| Proof sources | [Reuse inventory](assurance/proof-reuse.md), [subject records](assurance/proof-reuse/), [source bindings](implementation/reuse-source-bindings.md), [where each proof applies](assurance/proof-reuse-bearing.md) |
 | Model and RTL correspondence | [Canonical machine term](assurance/canonical-machine-term.md), [differential corpus](assurance/differential-corpus.md), [vector bit-count qualification](assurance/vector-bitcount.md), [RTL co-simulation harness](assurance/rtl-cosimulation-harness.md), [RTL correspondence boundary](assurance/rtl-correspondence-boundary.md) |
 | Sail/Rocq support qualification | [Emission compatibility](assurance/sail-rocq-emission.md), [memory and tag bindings](assurance/sail-memory-bindings.md), [native declaration inventory](assurance/sail-support-inventory.md) |
 | Resident read qualification | [Bounded reservation reference and proof evidence](assurance/resident-read-qualification.md) |

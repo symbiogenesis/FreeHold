@@ -31,14 +31,11 @@ the private helpers and validated input ancestry.
 
 ## Plan maintenance
 
-Record tasks and dependencies here. Keep rationale, requirements and evidence
-with their owners. The checklist conventions govern IDs, dispositions, estimates
-and archive entries. [Checklist conventions](#checklist-conventions)
-
-`python tools/run.py check --fix` regenerates totals and dispatch.
-`python docs/implementation/upstream-prs/render.py` renders the captured
-upstream snapshot as of its recorded observation.
-[Validation handoff](AGENTS.md#tool-execution-and-validation)
+Keep tasks, dependencies and open notes here. Follow the
+[checklist conventions](#checklist-conventions) for estimates and archiving.
+The [validation handoff](AGENTS.md#tool-execution-and-validation) regenerates
+totals and the dispatch view. Render the captured upstream snapshot with
+`python docs/implementation/upstream-prs/render.py` as of its recorded observation.
 
 ### Reuse within a validation or execution step
 
@@ -471,7 +468,7 @@ For the first-release MLME, join the [saved Wi-Fi credential policy](docs/spec.m
 * **Land the acceptance predicate before implementation.** Name the artifact, test and write boundary in the task cell. If an input is missing, record the refusal and its owner. [Acceptance-predicate decision](docs/implementation/completion-log.md#s18-author-the-acceptance-predicates-five-open-items-owe)
 * **Name what the evidence accepts.** For implementation or measurement, require executable or measured evidence at the claimed boundary. For a specification, name the remaining implementation owner and predicate. Report the measured result, counting predicate and revision. Repeat standing counts only where they change. Count proof constants in the item's file (F-208). [Proofs](proofs/)
 * **Archive accepted and struck items.** Keep one completion-log entry with the exact label, estimate cell, result, decisive validation and provenance, material limits, findings and tier. If the item stays here, keep its header and cell, one figure-free result line and the log link. Open notes stay here. K-82 checks correspondence and findings, K-84 the tier, K-113 the summary and own-entry link, and K-12 link resolution. [Completion log](docs/implementation/completion-log.md)
-* **Use one estimate cell per priced item.** Open `· 6 h, range 4–8 · X` uses the range midpoint. Completed `· 1.9 h actual` records the measured time. Default to attended session hours. Reprice splits, leave parents with priced children unpriced and keep shares out of item cells. Generate totals, shares, ranges and progress with `tools/check.py --fix`. Every open priced leaf needs a disposition, including conditional and unfunded work. [Work-order data](docs/implementation/work-order.json)
+* **Use one estimate cell per priced item.** Open `· 6 h, range 4–8 · X` uses the range midpoint. Completed `· 1.9 h actual` records the measured time. Default to attended session hours. Reprice splits, leave parents with priced children unpriced and keep shares out of item cells. The checker regenerates totals, shares, ranges and progress during [integration](tools/fanout.md#usage). Every open priced leaf needs a disposition, including conditional and unfunded work. [Work-order data](docs/implementation/work-order.json)
 * **Retain the last estimate when actual timing is irrecoverable.** Write `· 6 h retained estimate, actual n/a`. Preserve the original range, accepted evidence and missing intervals in the log. Require Tier A and the original technical gates. Keep both calibration columns `n/a` for retained checklist entries and omit unmeasured archive rows where appropriate (K-96). Completed scope adds actuals and retained weights. Count the two separately.
 * **Price remaining proof work.** Name reused sources and the acquisition, qualification, adaptation, representation, assumptions, implementation and integration still owed. Preserve completed actuals and existing reuse discounts. Assign and price missing mandatory foundations before dependent implementation. [Proof-reuse inventory](docs/assurance/proof-reuse.md)
 * **Classify by decision authority.** `I` is repository authority. `X` is external authority, uses the attended `X-authored` pool and needs an upper endpoint at least twice its lower (K-86). I has no span floor. Preserve historical pools and earliest estimates. [Estimate and schedule basis](#estimate-and-schedule-basis)
@@ -489,11 +486,19 @@ For the first-release MLME, join the [saved Wi-Fi credential policy](docs/spec.m
 
 ### Current summary
 
-M4.4b-i and M7.1e have passing joint target evidence for the finite scalar composition: normal restart, stale-grant refusal and incomplete-completion refusal. The completion log binds the final receipt to the accepted source and model inputs; full roster boot remains open.
+The scalar supervisor, kernel and copy service passed the joint target tests.
+They handled normal restart and refused both stale grants and incomplete
+completions. Full roster boot remains open.
+[Restart evidence](docs/implementation/completion-log.md#m44b-i-bind-scalar-restart-and-service-effects) · [Copy service evidence](docs/implementation/completion-log.md#m71e-realize-the-copy-based-service) · [MVP gates](#m8m10-and-later)
 
-These figures cover the priced reference-build, assessment and named hardening backlog, including unfunded options. They neither commission every option nor fully cost the end-to-end proof program: compiler/security preservation, native refinement/admission, binary constant-time, WCET, storage crash/concurrency/liveness composition and RTL-to-Sail proofs remain incompletely priced. Fabrication, laboratory calendar and additional qualification campaigns also lie outside these cells; existing hardware items retain their measured-device/laboratory boundaries. [Proof proposals](#proof-and-specification-proposals) and [mandatory unpriced work](#mandatory-work-outside-the-priced-total), traced through [the proof map](docs/assurance/unassigned-proof-map.md), enter the sums only when priced. Missing prices never imply zero. Actuals, retained weights and execution clocks follow the conventions above.
-
-* Checklist status and archived estimates supply completion totals. [Sequencing](#sequencing) owns the work order, and [the completion log](docs/implementation/completion-log.md) owns landing evidence and archived estimates.
+The estimates cover priced reference builds, assessments and hardening, including
+unfunded options. They exclude fabrication, lab schedules and additional
+qualification campaigns. Estimates for compiler security, native refinement
+and admission, binary constant time, worst-case execution time, storage crash
+recovery, concurrency and liveness proofs, and RTL refinement of Sail are
+incomplete. Priced hardware items retain their measurement requirements. See the [proof map](docs/assurance/unassigned-proof-map.md)
+for [proposals](#proof-and-specification-proposals) and [mandatory work](#mandatory-work-outside-the-priced-total)
+that enter the totals only when priced.
 
 <!-- estimate-summary:start -->
 | Measure | Value |
@@ -518,11 +523,25 @@ These figures cover the priced reference-build, assessment and named hardening b
 | Committed M8a open range h | 29.6–62.8 |
 <!-- estimate-summary:end -->
 
-Item cells and [calibration records](#calibration-record) generate this summary. Completed scope includes retained estimates with unavailable actuals. The calibrated total uses [attended authority-pool ratios](#estimate-and-schedule-basis), keeping execution clocks separate. **Committed remaining** sums open M8a, M8b and other committed leaves; **Remaining** also includes conditional work and unfunded options. Reclassifying optional work changes commitment, not full backlog effort. Q34j holds optional Wasm work after the minimal workflow checkpoint; unselected optimizations remain uncommissioned.
+**Committed remaining** covers the M8a scalar software roster, the parallel
+M8b RTL work and other priced release and hardening obligations. M8b consumes
+the M7 image without repeating the software review.
 
-* **Committed M8a** names only the scalar software roster's required leaves. **Committed M8b** names the parallel RTL deliverables; it consumes the M7 image without acquiring the rest of the software review. **Other committed** covers the remaining priced release and hardening obligations, with their existing delivery boundaries.
-* **Conditional** retains a priced trial or connection whose selected input, prerequisite qualification or adoption decision remains open. It does not cancel the required property. **Unfunded option** retains an estimate for an uncommissioned branch; reopening requires its stated admission decision. Deferral changes current priority, not total engineering effort.
-* [work-order.json](docs/implementation/work-order.json) owns these explicit, disjoint leaf sets. K-96 refuses an unclassified, multiply assigned, missing or ambiguous leaf. Completed leaves may remain in the owner for dispatch references but contribute no open hours. No broad parent sum or division by agent count is an elapsed critical-path forecast.
+**Remaining** adds conditional work and unfunded options. Conditional work
+awaits inputs, qualification or an adoption decision. The underlying property
+remains required. Unfunded options need an explicit decision to proceed.
+Q34j keeps optional Wasm work separate from the minimal workflow checkpoint.
+
+[Work-order data](docs/implementation/work-order.json) assigns each priced leaf
+to one group. K-96 checks that assignment. Completed leaves can remain as
+dispatch references but contribute no open hours. The totals measure effort.
+Dividing them by the number of agents does not predict elapsed time.
+
+Completed scope includes [archived estimates](docs/implementation/completion-log.md)
+when actual hours are unavailable. The calibrated total uses the
+[attended authority-pool ratios](#estimate-and-schedule-basis) from the
+[calibration record](#calibration-record). Execution clocks stay separate.
+See [sequencing](#sequencing) for work order.
 
 ### Sequencing
 
@@ -3272,9 +3291,14 @@ native QuickChick recipe remains with the instrument workflow.
 
 ## Proof structure maintenance
 
-The [proof structure contract](docs/implementation/contracts/proof-structure.md) commissions the shared foundation, semantic checker interfaces, named conditions, geometry projection, trace replay, sequence edits, scalar lifting, NTT shapes, independent updates and dependency-ordered crypto sources. Implemented refactors provide compatibility aliases and semantic interface lemmas. Source review preserves statements, behavior and non-vacuity; hosted compilation/assumption audits decide proof acceptance. Require published-revision Host CI and all Guest lanes dispatched cold; the proof verdict remains pending. No local Rocq installation or compile verdict is available.
-
-The contract's [further proof interfaces](docs/implementation/contracts/proof-structure.md#further-proof-interfaces) commission B-tree cases, named service/seeding conditions, codec composition, finite-roster completeness, compositional equality, support-local probability, crypto permutation laws, ordered admission verdicts, remaining shared laws and named service updates. Implemented clients use these interfaces. Source review preserves types, assumptions, behavior and refusals; native compilation, elaborated-reading comparison and proof-cost measurements remain pending. Dispatch cold Guest CI with the named base and finish without waiting. Source comparison establishes neither proof acceptance nor performance.
+The [proof structure contract](docs/implementation/contracts/proof-structure.md)
+and its [further interfaces](docs/implementation/contracts/proof-structure.md#further-proof-interfaces)
+define the refactors and their acceptance tests. Clients now use the shared
+lemmas and compatibility aliases. Source review found no changes to existing
+statements, assumptions, behavior, refusals or non-vacuity. Acceptance still
+requires Host CI, all cold Guest CI lanes, the assumption audit, elaborated
+readings against the named base and proof-cost measurements.
+[Validation handoff](AGENTS.md#tool-execution-and-validation)
 
 Candidate corrections for the [failed Guest CI proof lane](https://github.com/symbiogenesis/FreeHold/actions/runs/41165278678) address collection-alias unfolding, an explicit induction argument, geometry reduction, the last-event binder and standard-library list lifting. Butterfly proofs use scripts from the [passing revision](https://github.com/symbiogenesis/FreeHold/actions/runs/41012232758). Source comparison preserves everything outside opaque bodies. Host CI, cold Guest CI and elaborated-reading comparison remain outstanding.
 
@@ -3309,17 +3333,16 @@ profile, imported source bytes or the resident toolchain's admission contract.
   evidence, and rebuild or reject reuse when previously captured native inputs
   change even if their timestamps do not. Exercise positive and negative controls
   with focused host tests and hosted native CMake fixtures. Qualify the ordinary
-  model path through Guest CI; record its verdict as pending at dispatch.
+  model path through Guest CI. Record its verdict only when results are available.
 - **Limits:** identity and offline configuration do not establish independent
   bit-for-bit reproduction, OS-enforced network isolation or the checker
   bootstrap's DDC obligation. Retain those distinctions in the tool guide; do not
   add Nix, Bazel, a second model build graph or unqualified compiler hardening
   flags to satisfy this maintenance contract.
-- **Join:** integrate the isolated lanes into `main`, require Host CI on Windows
-  and Ubuntu, and dispatch every Guest CI lane at the settled revision through
-  [the validation handoff](AGENTS.md#tool-execution-and-validation). Use cold
-  installation evidence for the changed native preparation path and record any
-  acceptance checks outside the hosted workflows explicitly.
+- **Join:** record full Host CI and cold Guest CI for the settled revision in
+  the [validation handoff](AGENTS.md#tool-execution-and-validation). Require
+  installation evidence for the changed native preparation path and list
+  acceptance checks outside those workflows separately.
 
 ## Hosted CI repair after model build assurance
 
@@ -3345,13 +3368,23 @@ their acceptance conditions.
   the original budget across this helper revision. The empty-library
   control must refuse because of the missing Sail population and invalidate its
   identity, with the positive generation and reuse controls retained. Run focused
-  existing controls and dispatch a cold Guest proof check for the exact settled
-  revision. Source review or a pending hosted run supplies no proof-pass verdict.
-- **Join:** publish only `main`, record refreshed Host and all Guest lane run
-  identities and retire this repair batch's owned worktrees. The user's CI
-  monitoring handoff permits finishing without waiting on hosted verdicts.
+  existing controls. Proof acceptance requires a cold Guest proof check at
+  the exact settled revision.
+- **Join:** follow the [local handoff](AGENTS.md#tool-execution-and-validation)
+  with full Host CI and all cold Guest lanes. Record refreshed run identities
+  when the user supplies them.
 
-The CMake control normalizes wrapped whitespace, checks stamp invalidation independently and uses production compiler selection. Shared `LastEvent` laws relate selection presence to a boolean detector and expose positive cons; journal clients reuse them, retaining store-update induction. Other clients unfold projections before rewriting and avoid duplicate conjunction names. Source comparison preserves existing statements/definitions; new opaque laws and the `ProofSupport` dependency are reviewed. The pinned prover is unavailable locally; elaborated type/universe comparison, kernel acceptance and exact assumptions await cold Guest CI. `cmake-ci-helper-20261031` retains the source-review checkpoint and validation identities; lexical closure supplies no proof acceptance.
+The CMake control handles wrapped whitespace, checks stamp invalidation
+independently and uses production compiler selection. Journal clients use
+shared `LastEvent` laws for selection and positive cons while retaining
+store-update induction. Other clients unfold projections before rewriting
+and use distinct conjunction names.
+
+The `cmake-ci-helper-20261031` checkpoint records unchanged statements and
+definitions, review of the new opaque laws and `ProofSupport` dependency,
+and validation identities. The pinned prover was unavailable for that repair.
+Elaborated type and universe comparison, kernel
+acceptance and exact assumptions still require cold Guest CI.
 
 ## Recurring CI repair
 
@@ -3408,12 +3441,18 @@ Modernize active authored C declarations, initialization and compile-time checks
   frontend or bounded compiler controls. Preserve generated artifacts and refresh
   affected source bindings. No new refinement, constant-time or target-execution
   claim follows from syntax changes.
-- **Join:** merge isolated lanes into `main`, require Host CI on Windows and
-  Ubuntu, and dispatch every Guest CI lane at the settled revision through
-  [the validation handoff](AGENTS.md#tool-execution-and-validation). Record any
-  acceptance checks outside those workflows explicitly.
+- **Join:** use the [validation handoff](AGENTS.md#tool-execution-and-validation)
+  to record full Host CI on Windows and Ubuntu and all Guest lanes at the
+  settled revision. Record separate acceptance checks explicitly.
 
-The [language profile](docs/implementation/c-language-profile.md) distinguishes C17 host from admitted CompCert-C target code. Kernel, supervisor, copy-service and storage locals use narrower scopes and initialized immutable snapshots; host records use named fields where helpful. Host builds enforce strict prototypes and mutation anchors follow declarations. Frozen firmware, the source-bound IPC oracle and retained snapshots keep their bytes. `c-modern-20261031` owns hosted handoff. Private target recompilation/re-execution is deferred because the contained compiler is unavailable; no fresh target verdict is claimed.
+The [C language profile](docs/implementation/c-language-profile.md) distinguishes
+C17 host code from admitted CompCert-C target code. Kernel, supervisor, copy
+service and storage code now use narrower scopes and immutable initial values.
+Host records use named fields where helpful. Host builds enforce strict
+prototypes, and mutation anchors follow declarations. The changes preserve
+frozen firmware, the source-bound IPC oracle and retained snapshots. The `c-modern-20261031`
+handoff records the checks. Target recompilation and execution still require
+the private compiler.
 
 ## Host CI scheduling
 
@@ -3428,9 +3467,9 @@ Acceptance requires the focused workflow, sharding and runner controls, static
 analysis, and passing Host CI on the settled revision. Compare completed hosted
 job and mutation-phase timings with recent runs, record revisions and input scope
 under [the performance contract](tools/performance.md), and distinguish workload
-redistribution from reduced total validation work. Dispatch every Guest CI lane
-for the same revision and finish without waiting for its verdict. No checker,
-proof, model, cache-acceptance or test-selection change belongs to this task.
+redistribution from reduced total validation work. Include all Guest lanes for
+the same revision in the [validation handoff](AGENTS.md#tool-execution-and-validation).
+Keep the checker, proofs, model, cache acceptance and test selection unchanged.
 
 ## Development dependencies and independent checks
 

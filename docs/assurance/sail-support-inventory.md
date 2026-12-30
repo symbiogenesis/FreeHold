@@ -112,8 +112,8 @@ at `01b86fef6a51c6d0e3a9f2e50266f7fa1db3dbce`, adds the
 `module-printing-fallback` warning. After
 [qualified prover adoption](../../tools/opam/README.md#merged-checker-and-printer-improvements),
 rich-print queries should unset `Short Module Printing` and use
-`Set Warnings "+module-printing-fallback"`. Locked Rocq 9.3.0 lacks that refusal signal;
-the warning alone supplies no typed metadata.
+`Set Warnings "+module-printing-fallback"`. The pinned prover lacks this warning. Even with the warning,
+printed output alone supplies no typed metadata.
 
 Hosted acceptance requires provenance for every printed row, exact assumptions
 for each owned declaration, the complete control run and recursive kernel

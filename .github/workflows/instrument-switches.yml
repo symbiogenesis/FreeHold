@@ -1,21 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-# The instrument switch route: QuickChick's switch built and checked on hosted Linux;
-# tools/ci/README.md#instrument-switch-route owns its contract. No CertiRocq switch is
-# built, checked or dispatched here. Manual dispatch runs from main alone. The plan job
-# runs tools/ci/instrument_route.py from the dispatching commit and refuses the
-# dispatch before any requested revision is checked out; every later job runs the
-# route's own files from that commit and takes only the side's declarations,
-# instruments, harnesses and proofs from the revision it tests, checking each checkout
-# against main before any of its code runs. A refused check runs none of the requested
-# revision's code afterwards: each later step that runs a command after a failure also
-# requires the plan, or its job's side guard, not to have failed, except staging, which
-# runs only the route's instrument_route.py and reads no file of the side's checkout,
-# so a refused job still uploads its plan.json or receipt. Inputs reach a step only
-# through its environment, and a later job reads only the values the plan validated. No
-# switch or download cache is used: every switch a run reports is built in that run in
-# a fresh root. tools/ci/instrument_route.py owns each step's limit; each job's
-# timeout-minutes is the sum of its step limits plus the staging margin, and each
-# step's is a backstop above its limit. `run.py instrument-ci` dispatches and reads it.
+# Build and check QuickChick in fresh opam roots.
+# The dispatching commit supplies the planner, guards and receipt staging.
+# Check each revision against main before executing its code. After refusal,
+# stage diagnostics using only the dispatching commit's tools.
+# See the [instrument switch contract](../../tools/ci/README.md#instrument-switch-route).
 
 name: instrument-switches
 run-name: ${{ format('{0}:{1}', github.workflow, inputs.title || inputs.revision || github.sha) }}
@@ -68,7 +56,7 @@ permissions:
   contents: read
 
 concurrency:
-  # Every dispatch keeps its run: none is replaced while queued or cut while running.
+  # Keep every dispatch, including queued runs.
   group: ${{ github.workflow }}-${{ github.run_id }}
   cancel-in-progress: false
 
@@ -212,8 +200,7 @@ jobs:
         with:
           python-version-file: side/tools/pyproject.toml
 
-      # The side's run.py enters its locked tool environment, so uv comes first. Guest
-      # CI owns the saved cache this reads; nothing here saves one.
+      # Install uv before run.py. Guest CI owns the read-only download cache.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version-file: side/tools/pyproject.toml
@@ -250,8 +237,7 @@ jobs:
           python3 route/tools/ci/instrument_route.py step export -- \
             python3 route/tools/ci/bootstrap_instrument.py export --github-output "$GITHUB_OUTPUT"
 
-      # always(), after a refused side revision too: staging runs only the route's
-      # instrument_route.py over this job's private root and reads no side file.
+      # Staging is safe after refusal because it reads no files from the tested revision.
       - name: Stage the build's records
         if: ${{ always() && steps.route-python.outcome == 'success' }}
         env:
@@ -259,8 +245,7 @@ jobs:
         run: exec "$ROUTE_PYTHON" route/tools/ci/instrument_route.py stage --job build
 
       - name: Preserve the build's records
-        # always(): a job cut at its time limit still keeps its progress and logs. The
-        # export is staged only where every check on its switch passed.
+        # Keep partial logs on timeout. Only passing switches supply an export.
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -371,8 +356,7 @@ jobs:
 
       - name: Compare the imported switch with the build's
         id: compare
-        # The closure is compared whatever the check said; the check's exit is one of
-        # the comparison's three grounds.
+        # Compare closures even on failure. The check's exit status is a separate input.
         if: ${{ !cancelled() && steps.side.outcome != 'failure' && steps.import.outcome == 'success' }}
         timeout-minutes: 8
         run: |
