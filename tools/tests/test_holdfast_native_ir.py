@@ -21,6 +21,7 @@ from vos import (
     holdfast_native_history,
     holdfast_native_ir,
     holdfast_native_opt,
+    holdfast_native_registers,
     holdfast_native_replay,
     holdfast_native_resources,
     holdfast_native_service,
@@ -821,6 +822,54 @@ def _spill_layout() -> None:
     for change in ({"slot": 1}, {"slot": False}, {"slot_kind": "unknown"}):
         with patch.dict(slots[0], change):
             _reject_execution(observe, "spill declaration")
+
+
+def _register_spans() -> None:
+    reader = holdfast_native_registers
+    packet = (
+        b"Definition emitted_Example : IRStmt := IRFrame [SlotCap] "
+        b"(IRSeq (IRCall 999 [3%nat; 80%nat] 2) (IRSeq (IRSpillCap 222 3) "
+        b"(IRLoop 4096 (EConst 1) (IRWrite 3 (EConst 999) (EVar 4))))).\n"
+    )
+
+    def verify(raw: bytes, pair: list[int]) -> None:
+        terms = reader.frames(reader.definitions(raw), "first_slice", ("Example",))
+        reader.verify(terms, {"Example": {"register_span": pair}})
+
+    verify(packet, [81, 45])
+    for src, dst, spans in (
+        (b"80%nat", b"81%nat", [82, 46]), (b"80%nat", b"44%nat", [45, 81]),
+        (b"] 2)", b"] 45)", [81, 82]), (b"222 3", b"222 85", [86, 86]),
+        (b"EVar 4", b"ECapLen 45", [81, 82]), (b"IRWrite 3", b"IRWrite 93", [94, 94]),
+    ):
+        changed = packet.replace(src, dst)
+        verify(changed, spans)
+        _reject_execution(lambda raw=changed: verify(raw, [81, 45]), "register span")
+    _reject_execution(lambda: verify(packet + packet, [81, 45]), "repeated projected definition")
+    _reject_execution(lambda: verify(b"", [81, 45]), "missing projected register frame")
+    _reject_execution(lambda: verify(packet.replace(b"80%nat", b"80"), [81, 45]), "call arguments")
+    _reject_execution(lambda: verify(packet.replace(b"IRWrite", b"IRUnknown"), [81, 45]), "unknown projected term")
+    _reject_execution(lambda: verify(packet.replace(b").", b"."), [81, 45]), "incomplete projected term")
+
+    service = (
+        b"Definition emitted_WriteU32 : IRStmt := IRFrame [SlotInt] (IRValAssign 95 (EConst 0)).\n"
+        b"Definition service_WriteU32 := IRFrame [SlotInt] (IRCall 4 [25%nat] 30).\n"
+        b"Definition scan_test := EBin BLt (EVar 7) (EVar 5).\n"
+        b"Definition scan_step := IRRead 25 3 (EConst 12).\n"
+        b"Definition service_HasLiveRequestId := IRFrame [SlotCap] (IRLoop 64 scan_test scan_step).\n"
+        b"Definition copy_prefix (dst : nat) off (src : nat) start n :=\n"
+        b"  IRSeq (IRRead 81 src start) (IRWrite dst off (EVar 81)).\n"
+        b"Definition service_Submit := IRFrame [SlotCap] (copy_prefix 3 (EVar 5) 4 (EConst 0) (EVar 10)).\n"
+    )
+    table = {"WriteU32": {"register_span": [31, 31]}, "HasLiveRequestId": {"register_span": [26, 26]},
+             "Submit": {"register_span": [82, 46]}}
+    terms = reader.frames(reader.definitions(service), "copy_service", tuple(table))
+    reader.verify(terms, table)
+    _reject_execution(lambda: reader.verify(terms, {}), "function inventory")
+    for helper in ("scan_step", "scan_test", "copy_prefix"):
+        with patch.dict(terms):
+            del terms[helper]
+            _reject_execution(lambda: reader.verify(terms, table), "register helper")
 
 
 def _optimizer_index() -> None:
@@ -1641,6 +1690,7 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-prepared-qualifications", _prepared_native),
         Case("holdfast-native-ir-optimizer-export-bindings", _optimizer_proofs),
         Case("holdfast-native-ir-spill-layout", _spill_layout),
+        Case("holdfast-native-ir-register-spans", _register_spans),
         Case("holdfast-native-ir-optimizer-index-control", _optimizer_index),
         Case("holdfast-native-ir-annotated-frame-inputs", _erasure_inputs),
         Case("holdfast-native-ir-trace-certificates", _trace_proofs),
