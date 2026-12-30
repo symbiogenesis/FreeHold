@@ -1166,6 +1166,19 @@ slot list. A store site cannot establish which tags survived a restart.
 The [stopped-state comparison](../../docs/assurance/proof-reuse/hardware.md#installed-authority-and-isolation-probes)
 requires separate machine observations.
 
+Inspect `inventory.privileged_handoffs` for the
+[reset data root and privileged sentries](../vos/roster_roots.py#inspect).
+The kernel clears its storage sentry slot after loading it. Its private
+data root slot has no corresponding clear in the adapter. The storage
+switcher saves the incoming root and the copy sentry in separate slots.
+It reloads them before scrubbing its private frame. On the successful
+path the copy switcher clears those registers before client entry.
+On the storage failure path the adapter can reach its halt loop with
+the root in c1 and the sentry in c6. Keep both residuals open when
+reviewing the production handoff. The record describes static paths
+in the signed development image and supplies no observation of a live
+tag on a fault.
+
 The [bootstrap reader](../vos/roster_bootstrap.py#inspect) keeps separate
 records for the traced image and the signature-verifying image. It matches
 both images to the signed payload, reads each comparison loop, follows

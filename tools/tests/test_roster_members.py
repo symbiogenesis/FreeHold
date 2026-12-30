@@ -22,6 +22,7 @@ from vos import (
     roster_inventory,
     roster_kernel,
     roster_rebuild,
+    roster_roots,
     roster_slots,
     roster_storage,
     roster_target,
@@ -179,6 +180,7 @@ def _inventory() -> None:
            "omitted installed grants")
     _slot_controls(replay, lifecycle, inventory)
     _context_controls(replay, lifecycle, inventory)
+    _root_controls(replay, lifecycle, inventory)
     groups = {"payload": list(inventory["regions"])}
     _refuse(partial(roster_inventory._regions, layout, groups | {"another": [kernel.name]}), "assigned twice")
     _refuse(partial(roster_inventory._regions, layout, {"payload": groups["payload"][1:]}), "unassigned load")
@@ -297,6 +299,54 @@ def _context_controls(replay: roster_rebuild.Replay, lifecycle: roster_target.Li
                "partial retirement")
     wrong = replace(lifecycle, symbols=symbols | {"restore_context": symbols["saved_clear"]})
     _refuse(partial(check, layout, wrong), "separate within kernel storage")
+
+
+def _root_controls(replay: roster_rebuild.Replay, lifecycle: roster_target.Lifecycle,
+                   inventory: dict[str, Any]) -> None:
+    handoffs = inventory["privileged_handoffs"]
+    layout = replay.layout
+    grants = inventory["grants"]
+    slots = inventory["installed_slots"]
+    check = partial(roster_roots.inspect, symbols=lifecycle.symbols, grants=grants, bounded=slots)
+    first = handoffs["kernel_to_storage"]
+    second = handoffs["storage_to_copy"]
+    ensure(first["data"]["clear_pc"] is None and first["sentry"]["clear_pc"] == first["sentry"]["load_pc"] + 4,
+           "unexpected kernel root disposition")
+    ensure(second["data"]["clear_pc"] == second["sentry"]["clear_pc"] < second["dispatch"]
+           and second["failure_retained_registers"] == {"data": 1, "sentry": 6}
+           and handoffs["reset_roots_eliminated"] is False, "missing privileged residual")
+
+    def damage(name: str, pc: int, operation: str, args: list[int], reason: str = "expected") -> None:
+        sections = list(layout.sections)
+        index = next(i for i, section in enumerate(sections) if section.name == name)
+        section = sections[index]
+        sections[index] = replace(section, data=_change(section.data, pc, operation, args, section.addr))
+        _refuse(partial(check, replace(layout, sections=tuple(sections))), reason)
+
+    for transfer in (first, second):
+        for role in ("data", "sentry"):
+            holder = transfer[role]
+            _refuse(partial(check, layout, bounded=[*slots, {"address": holder["address"]}]), "aliased privileged")
+            for action, expected in (("store", "sc"), ("load", "lc")):
+                pc = holder[action + "_pc"]
+                index = holder[action + "_payload_offset"]
+                op, args = encoding_sites.inspect_text(replay.payload[index:index + 4], pc, {})[pc]
+                ensure(op == expected, "privileged slot witness misses the installed instruction")
+                damage(holder["issuer"], pc, op, [args[0], args[1] ^ 8, args[2]])
+            clear = holder["clear_pc"]
+            if clear is not None:
+                damage(holder["issuer"], clear, "sc", [1, 0, 31])
+        damage(transfer["sentry"]["issuer"], transfer["sentry"]["store_pc"] - 4, "cmove", [7, 7])
+    damage(".storage.switch", second["readiness_clear"], "cclear", [0, 0xe3e9])
+    damage(".storage.switch", second["dispatch"] - 8, "bne", [10, 0, second["dispatch"]])
+    damage(".storage.switch", second["failure_halt"], "cjal", [0, second["dispatch"]])
+    damage(".copy.switcher", handoffs["before_copy_client_clear"], "cclear", [0, 0xff6b])
+    area = next(s for s in slots if s["holder"] == "copy client" and s["role"] == "ring")
+    for register in (1, 4, 6):
+        damage(".copy.switcher", area["store_pc"], "sc", [register, 0, 2], "privileged register stored")
+    hijacked = deepcopy(grants)
+    next(g for g in hijacked if g["role"] == "c31")["base"] += 8
+    _refuse(partial(check, layout, grants=hijacked), "invalid privileged frame")
 
 
 def cases() -> list[Case]:
