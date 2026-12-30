@@ -177,6 +177,27 @@ The entry's actual [AFP licence instrument](https://isa-afp.org/LICENSE) is BSD-
 
 ## Sources that inform the search but are not qualified imports
 
+### Unute session refinement and isolation
+
+[Kashiwa et al., Unute, §§4–5 and 6.4](https://arxiv.org/pdf/2612.42643v1)
+relate WasmCert's Wasm 1.0 store to an instance in CompCert C on x86-64.
+The proof stops at the C syntax tree. Printing has a separate round-trip
+check. The model assumes corresponding host functions and runtime behavior
+and stops at the trap handler's entry. The call relation preserves effects
+before a trap. Failed instantiation leaves imported memory unconstrained
+by that theorem, a gap the [host comparison](../../implementation/contracts/wasm-execution.md#unute-session-comparison)
+tests explicitly.
+
+For [Q34g](../../../PLAN.md#wasm-delivery), relate the same memories,
+tables, globals and import bindings across start, calls and suspension.
+Prove that successful preparation establishes the engine's initial premises
+together, then that each return establishes the next call's premises.
+Relate effects up to a trap to the pinned semantics before retiring the
+binding. Prove confinement at each step, including reads and temporary
+writes invisible in the final state. Discharge the host and layout premises
+against the actual adapters and backing. Keep the [guest object judgment](../../spec.md#r-14-013i)
+separate. A module can stay inside its arena while crossing an object boundary.
+
 ### Guest object evidence
 
 **2026-12-14.** Almide's Rocq [`accepts_spatial`](https://github.com/almide/almide/blob/2de4216cb3332a44bd41b4c749b6a314bd6287e0/proofs/SpatialCert.v#L464)
