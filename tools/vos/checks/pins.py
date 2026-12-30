@@ -498,7 +498,7 @@ def _pins(ctx: Context) -> None:
     findings: list[str] = []
     settled: dict[str, tuple[pins_mod.Pin, str]] = {}
     seen: set[str] = set()
-    if ctx.target_rule == "K-81":
+    if "model_citations" not in shared:
         # K-63 reports read faults when the counts group also runs.
         findings.extend(ctx.citation_window[1])
     for pin in read.rows:
