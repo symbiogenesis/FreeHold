@@ -6,6 +6,46 @@ _Static_assert(sizeof(struct vos_resident_request) == 40u, "paired request trace
 _Static_assert(sizeof(((struct vos_resident_owner *)0)->sequence) == 16u, "paired sequences");
 
 #ifdef VOS_RESIDENT_TREE
+/* Exact rollbackable generation and one-leaf shape supplied by the admission
+ * fixture. Neither durable copy may lower the expected generation. */
+int resident_checkpoint_entry(const uint8_t *pair, uint32_t slot, struct service *s,
+                              struct vos_storage_typed_store *store, struct vos_storage_typed_medium *medium)
+{
+    const uint8_t *row = pair + ROW_BYTES;
+    const uint8_t *primary = pair + 2u * ROW_BYTES;
+    const uint8_t *mirror = primary + CHECKPOINT_SPAN;
+    store->open = 0u;
+    s->core.slot = slot;
+    s->core.pair = pair;
+    store->crypto = &s->core;
+    store->crypto_slot = slot;
+    store->medium = medium;
+    store->domain_id = row_domain(row);
+    store->key_epoch = 1u;
+    store->committed_generation = get_le64(row + RECORD + 32u);
+    medium->checkpoint.snapshot_count = 1u;
+    medium->checkpoint.snapshots[0] = 2u;
+    medium->checkpoint.commit_mode = VOS_STORAGE_COMMIT_ROLLBACKABLE;
+    const int first = candidate_slot(store, primary);
+    const int second = candidate_slot(store, mirror);
+    if ((!first && !second) ||
+        (first && second && !equal_bytes_ct(primary, mirror, CHECKPOINT_SPAN))) return 0;
+    const uint8_t *selected = first ? primary : mirror;
+    copy_bytes(medium->checkpoint.checkpoint_mac, selected + TREE_CHECKPOINT_BYTES, VOS_CRYPTO_DIGEST_BYTES);
+    copy_bytes(store->active_checkpoint_bytes, selected, TREE_CHECKPOINT_BYTES);
+    store->open = 1u;
+    return first ? 1 : 2;
+}
+
+/* Return the selection only after rechecking the installed copy. */
+int resident_checkpoint_probe(const uint8_t *pair, uint32_t slot, struct service *s,
+                              struct vos_storage_typed_store *store, struct vos_storage_typed_medium *medium)
+{
+    const int selected = resident_checkpoint_entry(pair, slot, s, store, medium);
+    if (selected == 0) return store->open ? 3 : 0;
+    return checked_checkpoint(store, row_domain(pair + ROW_BYTES)) ? selected : 3;
+}
+
 /* A separate owner holds an outstanding read across publication. Keep the
  * paired owner's closed backing undisturbed until the switcher reclaims it. */
 static int predecessor(struct service *s, const uint8_t *pair, const uint8_t *payload, int user)
@@ -66,6 +106,7 @@ static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
 {
     const uint8_t *row = pair + ROW_BYTES;
     const uint64_t domain = row_domain(row);
+#ifndef VOS_RESIDENT_TREE
     s->core.slot = slot;
     s->core.pair = pair;
     s->pio.device = &s->device;
@@ -81,16 +122,17 @@ static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
     medium->checkpoint.snapshot_count = 1u;
     medium->checkpoint.snapshots[0] = 2u;
     medium->checkpoint.commit_mode = VOS_STORAGE_COMMIT_ROLLBACKABLE;
-#ifdef VOS_RESIDENT_TREE
-    /* The bootstrap provides three checkpoint blocks, three node blocks
-     * and the extent block in a read-only grant after the admission rows. */
-    const uint8_t *checkpoint = pair + 2u * ROW_BYTES;
-    const uint8_t *mac = checkpoint + TREE_CHECKPOINT_BYTES;
-    const uint8_t *encrypted = checkpoint + 3u * VOS_STORAGE_BLKDEV_BLOCK_BYTES;
-    const uint8_t *cipher = encrypted + 3u * VOS_STORAGE_BLKDEV_BLOCK_BYTES;
+    const uint8_t *mac = row + CHECKPOINT;
     copy_bytes(medium->checkpoint.checkpoint_mac, mac, 32u);
-    copy_bytes(store->active_checkpoint_bytes, checkpoint, TREE_CHECKPOINT_BYTES);
-    store->key_epoch = 1u;
+#else
+    s->pio.device = &s->device;
+    s->pio.open_epoch = 1u;
+    s->pio.bound_store = store;
+    store->persistence = &s->pio;
+    if (!resident_checkpoint_entry(pair, slot, s, store, medium)) return 25;
+    const uint8_t *mac = medium->checkpoint.checkpoint_mac;
+    const uint8_t *encrypted = pair + 2u * ROW_BYTES + 2u * CHECKPOINT_SPAN;
+    const uint8_t *cipher = encrypted + 3u * VOS_STORAGE_BLKDEV_BLOCK_BYTES;
     uint8_t *block = store->plain_arena + 2u * TREE_BLOCK_BYTES;
     uint8_t changed[TREE_BLOCK_BYTES];
     copy_bytes(changed, encrypted, sizeof(changed));
@@ -100,9 +142,6 @@ static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
     for (size_t i = 0u; i < TREE_BLOCK_BYTES; ++i)
         if (block[i] != 0u) return 23;
     if (!open_root(store, domain, encrypted)) return 24;
-#else
-    const uint8_t *mac = row + CHECKPOINT;
-    copy_bytes(medium->checkpoint.checkpoint_mac, mac, 32u);
 #endif
 
     struct vos_storage_typed_resident_receipt *r = &s->receipt[1];

@@ -2,8 +2,11 @@
 """Focused Sail controls for the [live resident clients](storage_resident_join.py)."""
 
 import json
+import os
 import subprocess
 import tempfile
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +19,7 @@ from vos import (
     receipts,
     shared_simulator,
     simulator_build,
+    storage_resident_pio,
     storage_resident_tree,
     trace,
 )
@@ -24,7 +28,8 @@ from vos.storage_target_join import EXCHANGE, PLACEMENT, PROFILE
 
 
 def _control(work: Path, case: str, product: resident.Product, simulator: Path, profile: Path,
-             *, traffic: bool = False, reclaim_root: Path | None = None) -> dict[str, Any]:
+             *, traffic: bool = False, reclaim_root: Path | None = None,
+             selection: tuple[int, int] | None = None) -> dict[str, Any]:
     elf = work / "control.elf"
     image.write_elf(elf, product.sections, product.symbols, product.entry)
     identity = receipts.digest(elf)
@@ -33,7 +38,7 @@ def _control(work: Path, case: str, product: resident.Product, simulator: Path, 
         profile = work / "resident-device.json"
         profile.write_bytes(product.device[2])
     refusal = case in ("slot", "length", "output")
-    limit = "160000000" if product.trees else "8000000"
+    limit = "160000000" if product.trees and selection is None else "8000000"
     args = [str(simulator), "--config", str(profile), "--inst-limit", limit, "--trace-commit", str(elf)]
     with log.open("wb") as output:
         process = subprocess.run(args, cwd=work, stdout=output, stderr=subprocess.STDOUT, timeout=600, check=False)
@@ -44,7 +49,9 @@ def _control(work: Path, case: str, product: resident.Product, simulator: Path, 
     if ((result, code) != ("fail" if expected_code else "pass", expected_code)
             or process.returncode != int(bool(expected_code)) or receipts.digest(elf) != identity):
         raise ValueError(f"{case}: unexpected terminal {(result, code, process.returncode)} or changed ELF")
-    if reclaim_root is not None:
+    if selection is not None:
+        observer = resident.CheckpointObserver(product, selection)
+    elif reclaim_root is not None:
         observer = resident.SweepObserver(product, reclaim_root, delayed=case == "delayed")
     else:
         observer = resident.PairedObserver(product) if traffic else resident.Observer(product)
@@ -81,8 +88,10 @@ def _control(work: Path, case: str, product: resident.Product, simulator: Path, 
         if (not rejected or observer.counts["edge_digest"] != 1 or observer.counts["refuse"] != 1
                 or observer.counts[resident._DIGEST] or observer.counts["done"]):
             raise ValueError(f"{case}: imported digest was not refused before crypto entry")
-    elif case in ("clean", "delayed"):
+    elif selection is not None or case in ("clean", "delayed"):
         checked = observer.finish()
+        if selection is not None:
+            extra["selections"] = checked["selections"]
         if product.device:
             if profile.read_bytes() != product.device[2]:
                 raise ValueError("changed resident device profile")
@@ -105,16 +114,56 @@ def _control(work: Path, case: str, product: resident.Product, simulator: Path, 
             raise ValueError(f"{case} control survived")
     detector = {"clean": None, "delayed": "stored alias check"}.get(case,
                                                                   "switcher" if refusal else "common write observation")
+    if selection is not None:
+        detector = None if case == "clean" else "checkpoint selection"
     return {**extra, "case": case, "elf_sha256": identity, "htif_exit": code, "trace_digest": digest.hexdigest(),
             "retired": instructions, "owner_source_sha256": product.source_sha256,
             "live_digests": observer.counts[resident._DIGEST], "windows": observer.windows,
             "detected_by": detector}
 
 
+def _recovery_cases(product: resident.Product, profile: Path) -> list[tuple[str, resident.Product, tuple[int, int]]]:
+    """Change durable copies independently of their native publication and compiled consumer."""
+    start = storage_resident_tree.CHECKPOINT_SECTOR * storage_resident_tree.SECTOR
+    span = storage_resident_tree.CHECKPOINT_SPAN
+    checkpoint = storage_resident_tree.CHECKPOINT
+    result: list[tuple[str, resident.Product, tuple[int, int]]] = [("clean", product, (1, 1))]
+    for name, offsets, expected in (
+        ("primary", ((184,), (checkpoint,)), (2, 2)),
+        ("mirror", ((span + checkpoint,), (span + 184,)), (1, 1)),
+        ("system-loss", ((0, span + 256), ()), (0, 1)),
+        ("user-loss", ((), (128, span + checkpoint)), (1, 0)),
+        ("padding", ((span - 1,), (span - 1, 2 * span - 1)), (2, 0)),
+    ):
+        altered = []
+        for tree, damage in zip(product.trees, offsets, strict=True):
+            data = bytearray(tree)
+            for offset in damage:
+                data[start + offset - storage_resident_tree.VOLUME] ^= 1
+            altered.append(bytes(data))
+        trees = tuple(altered)
+        case = replace(product, trees=trees, device=storage_resident_pio.device(profile, trees))
+        result.append((name, case, expected))
+    # The durable transaction still authenticates. Request its missing successor.
+    sections = []
+    for section in product.sections:
+        if section.name in (".storage.0.0", ".storage.1.0"):
+            data = bytearray(section.data)
+            if int.from_bytes(data[480:488], "little") != 3:
+                raise ValueError("wrong admitted generation")
+            data[480] = 4
+            section = replace(section, data=bytes(data))
+        sections.append(section)
+    result.append(("behind", replace(product, sections=tuple(sections)), (0, 0)))
+    return result
+
+
 def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
         build_source: Path | None = None, *, traffic: bool = False, reclaim: bool = False,
-        authenticated: bool = False) -> dict[str, Any]:
+        authenticated: bool = False, recovery: bool = False) -> dict[str, Any]:
     """The roster supplies its own success trace. Paired readers run their own baseline."""
+    if recovery and (reclaim or not authenticated):
+        raise ValueError("checkpoint recovery requires --authenticated without --reclaim")
     storage = root / "components/storage"
     paths = [root / PROFILE, root / PLACEMENT, root / EXCHANGE / "crypto.json",
              root / EXCHANGE / "manifest.json", storage / "test/resident_imports.s",
@@ -162,6 +211,24 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
         names = ("clean",)
     if reclaim:
         names = ("delayed", "clean")
+    if recovery:
+        target = resident._build(root, work / "selection", compiler, lock=lock, base=0x80600000,
+                                 successor=None, tohost=None, paired=True, trees=trees, recovery=True)
+        # Each worker retains a whole trace until observation completes.
+        with ProcessPoolExecutor(max_workers=min(3, os.process_cpu_count() or 1)) as pool:
+            pending = []
+            for name, variant, expected in _recovery_cases(target, root / PROFILE):
+                directory = work / name
+                directory.mkdir()
+                pending.append(pool.submit(_control, directory, name, variant, simulator, root / PROFILE,
+                                           selection=expected))
+            for job in pending:
+                result = job.result()
+                print(f"Protected checkpoint case {result['case']} passed", flush=True)
+                cases.append(result)
+        names = ()
+        extra.update({"protected_node_open": False, "protected_extent_open": False,
+                      "checkpoint_selection_only": True})
     for name in names:
         print(f"Protected resident case {name}", flush=True)
         target = resident._build(root, work / name, compiler, lock=lock, base=0x80600000,
@@ -172,7 +239,13 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
     if (inputs() != bound or compiler_provenance.read(compiler, lock) != producer
             or receipts.digest(simulator) != sim or receipts.digest(receipt) != build):
         raise ValueError("resident control inputs changed")
-    if len({case["elf_sha256"] for case in cases}) != len(cases):
+    if recovery:
+        if (len({case["elf_sha256"] for case in cases[:-1]}) != 1 or
+                cases[-1]["elf_sha256"] == cases[0]["elf_sha256"] or
+                cases[-1]["device_profile_sha256"] != cases[0]["device_profile_sha256"] or
+                len({case["device_profile_sha256"] for case in cases[:-1]}) != len(cases) - 1):
+            raise ValueError("wrong checkpoint control population")
+    elif len({case["elf_sha256"] for case in cases}) != len(cases):
         raise ValueError("resident controls require distinct compiled images")
     scope = ("paired protected same-version resident reads" if traffic
              else "two-instance protected resident refusal controls")
@@ -180,6 +253,8 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
         scope = "paired readers through physical reuse of both service grants"
     if authenticated:
         scope += " with device reads, protected checkpoint, root and extent opening and target typed lookup"
+    if recovery:
+        scope = "protected checkpoint selection on two modeled volumes before any resident publication"
     return {**extra, "scope": scope, "inputs": bound,
             "compiler": producer[0], "simulator_sha256": sim, "build_receipt_sha256": build,
             "cases": cases, "native_successor_lookup": not authenticated, "production_admission": False}
@@ -187,7 +262,7 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
 
 def paired(root: Path, lane: Path, build: Path, compiler: Path, output: str,
            build_source: Path | None = None, *, reclaim: bool = False,
-           authenticated: bool = False) -> dict[str, Any]:
+           authenticated: bool = False, recovery: bool = False) -> dict[str, Any]:
     """Keep full commit logs in the private build lane and export only a verified report."""
     destination = fixed_composition.store_path(root, output)
     if destination.exists():
@@ -196,7 +271,7 @@ def paired(root: Path, lane: Path, build: Path, compiler: Path, output: str,
     receipt = build.resolve() / "simulator-build.json"
     with tempfile.TemporaryDirectory(prefix="resident-", dir=lane) as temporary:
         report = run(root, Path(temporary), compiler, simulator, receipt, build_source, traffic=True,
-                     reclaim=reclaim, authenticated=authenticated)
+                     reclaim=reclaim, authenticated=authenticated, recovery=recovery)
     destination.mkdir(parents=True)
     path = destination / "report.json"
     path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")

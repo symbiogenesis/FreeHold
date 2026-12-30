@@ -7,7 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from tests.harness import TOOLS, Case, ensure
-from vos import dialect, image, storage_resident_tree
+from vos import dialect, image, storage_resident_controls, storage_resident_tree
 from vos import storage_resident_join as resident
 from vos import storage_resident_pio as pio
 from vos.holdfast_packet_caller import _data_capability
@@ -213,7 +213,7 @@ def _paired_sources() -> None:
 
 def _device() -> None:
     """Challenge every transfer with a synthetic medium distinct at each sector."""
-    blocks = [2, 3, 4, 15, 16, 17, 28, 34, 35, 36, 47, 48, 49, 60]
+    blocks = [2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 28, 34, 35, 36, 37, 38, 39, 40, 41, 47, 48, 49, 60]
     backing = b"".join(bytes([i]) * 128 for i in range(64))
     trees = (backing[:4096], backing[4096:])
     base, _, profile = pio.device(_ROOT / resident.PROFILE, trees)
@@ -224,7 +224,7 @@ def _device() -> None:
     addresses = (0x807c2300, 0x808c2300)
     events: list[pio.Effect] = [("R", base + i * 8, value) for i, value in enumerate((1, 128, 64, 0))]
     for i, block in enumerate(blocks):
-        dst = addresses[i // 7] + 128 * (i % 7)
+        dst = addresses[i // 12] + 128 * (i % 12)
         events.extend([("W", base + 40, block), ("W", base + 48, 1), ("R", base + 24, 1),
                        ("R", base + 24, 2), ("R", base + 32, 0)])
         value = int.from_bytes(bytes([block]) * 8, "little")
@@ -288,6 +288,49 @@ def _device_grants() -> None:
     seen.node_opens = [False, True]
     _refuses(lambda: call(resident._DIGEST, node + 8, 320, source, 32), "authenticated leaf")
     call(resident._DIGEST, node, 320, source, 32)
+
+
+def _checkpoint_selection() -> None:
+    """Keep both physical reads, both checks and the installed selection independent."""
+    base = 0x80600000
+    core, rows = resident._rows(_ROOT, authenticated=True)
+    fixture = image.FixedSection(".storage.fixture", base + resident._KEYS, core)
+    banks = tuple(image.FixedSection(f".storage.{i}.0", base + resident._BANK * (i + 1) + resident._ROWS,
+                                    rows[i * 2] + rows[i * 2 + 1], writable=True) for i in range(2))
+    profile = _ROOT / resident.PROFILE
+    trees = (bytes(4096), bytes(4096))
+    product = resident.Product(base, 0, 0, (fixture, *banks), {}, rows, "", "", trees, pio.device(profile, trees))
+    variants = storage_resident_controls._recovery_cases(product, profile)
+    ensure(len(variants) == 7 and len({p.device for _, p, _ in variants}) == 6,
+           "independent selection control profiles")
+    ensure(all(p.sections == product.sections for _, p, _ in variants[:-1]),
+           "durable controls changed installed inputs")
+    ensure(variants[-1][1].device == product.device and all(s.data[480] == 4 for s in variants[-1][1].sections[1:]),
+           "stale generation control changed the authenticated medium")
+    seen = resident.CheckpointObserver(product, (0, 0))
+    seen.slot = 0
+    seen.digest_bytes = 348
+    seen.input_address = seen.snapshot_addresses[0]
+    seen.output_address = seen.input_address + 348
+    seen.payload = dict(enumerate(bytes(348)))
+    seen.reply = dict(enumerate(bytes(32)))
+    seen.registers[10] = (0, 1)
+    _refuses(seen._verified_checkpoint, "copy grant")
+    seen.registers[10] = (0, 0)
+    seen._verified_checkpoint()
+    _refuses(seen._verified_checkpoint, "copy grant")
+    _refuses(lambda: seen._visit("checkpoint_result", 1), "missing copy")
+    seen.input_address += 512
+    _refuses(seen._verified_checkpoint, "copy grant")
+    seen.output_address += 512
+    seen._verified_checkpoint()
+    seen.registers[10] = (0, 2)
+    _refuses(lambda: seen._visit("checkpoint_result", 2), "selection")
+    seen.registers[10] = (0, 0)
+    seen._visit("checkpoint_result", 2)
+    _refuses(lambda: seen._visit("checkpoint_result", 3), "selection")
+    _refuses(lambda: seen._visit("edge_open", 3), "resident activity")
+    _refuses(seen.finish, "incomplete protected")
 
 
 def _native_successor() -> None:
@@ -393,6 +436,7 @@ def cases() -> list[Case]:
             Case("resident_extent_open", _extent_open),
             Case("resident_device_snapshot", _device),
             Case("resident_device_grants", _device_grants),
+            Case("resident_checkpoint_selection", _checkpoint_selection),
             Case("resident_retired_store_coverage", _writers), Case("resident_paired_sources", _paired_sources),
             Case("resident_native_successor", _native_successor, lane="guest"),
             Case("resident_reclamation_coverage", _sweep)]

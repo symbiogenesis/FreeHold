@@ -346,7 +346,7 @@ _GRANTS = ((_ROWS, 1024, 2, 0), (_SERVICES, 8192, 0xfe, 1), (0, 524288, 0xfe, 2)
 
 
 def _grants(authenticated: bool) -> tuple[tuple[int, int, int, int], ...]:
-    return ((_ROWS, 2048, 2, 0), *_GRANTS[1:]) if authenticated else _GRANTS
+    return ((_ROWS, 768 + pio.SNAPSHOT, 2, 0), *_GRANTS[1:]) if authenticated else _GRANTS
 
 
 def _tree_inputs(old: bytes, new: bytes, tree: bytes) -> bytes:
@@ -356,7 +356,7 @@ def _tree_inputs(old: bytes, new: bytes, tree: bytes) -> bytes:
     data = old + successor
     exposed = data + tree[cp + block:]
     if (len(tree) != cp + block + storage_resident_tree.VOLUME or len(data) != 768 or
-            len(data) + pio.SNAPSHOT > 2048 or new[:39] in exposed or tree[cp:cp + block] in exposed):
+            len(data) + pio.SNAPSHOT > _CLIENT_STACK - _ROWS or new[:39] in exposed or tree[cp:cp + block] in exposed):
         raise ValueError("unexpected successor plaintext or invalid resident input size")
     return data
 
@@ -442,7 +442,7 @@ def build(root: Path, work: Path, compiler: Path, *, base: int, successor: int |
 
 def _build(root: Path, work: Path, compiler: Path, *, lock: Path, base: int, successor: int | None,
            tohost: int | None, control: str | None = None, paired: bool = False, reclaim: bool = False,
-           trees: tuple[bytes, ...] = ()) -> Product:
+           trees: tuple[bytes, ...] = (), recovery: bool = False) -> Product:
     """Share storage construction with the replay of the sealed development roster."""
     if base % _BANK or control not in (None, "slot", "length", "output", "delayed", *_TRAFFIC_DEFECTS):
         raise ValueError("unexpected storage placement or control")
@@ -465,6 +465,13 @@ def _build(root: Path, work: Path, compiler: Path, *, lock: Path, base: int, suc
     imports = (storage / "test/resident_imports.s").read_text(encoding="utf-8")
     if trees:
         imports += "\n" + (storage / "test/resident_verify_import.s").read_text(encoding="utf-8")
+    if recovery:
+        if not trees or reclaim or control or imports.count("call resident_entry") != 1:
+            raise ValueError("checkpoint selection requires the authenticated standalone client")
+        # The observer reads each actual selector result before the switcher
+        # advances to the other volume, including on a refusal.
+        imports = imports.replace("call resident_entry",
+                                  "call resident_checkpoint_probe\ncheckpoint_result:\n    li x10, 0")
     if control in ("slot", "length", "output"):
         site = "lc c5, 8(c2)"
         if imports.count(site) != 1:
@@ -506,6 +513,8 @@ def _build(root: Path, work: Path, compiler: Path, *, lock: Path, base: int, suc
             sections.append(image.FixedSection(f".storage.{slot}.{index}", address, data.ljust(size, b"\0"),
                                                writable=mask != 2 or device is not None))
     symbols: dict[str, tuple[str, int]] = {}
+    if recovery:
+        symbols["storage.client.checkpoint_result"] = (".storage.client", client.symbols["checkpoint_result"][1])
     if trees:
         for image_name, program, names in (("switch", kernel, ("edge_verify", "edge_open")),
                                            ("client", client, ("resume_verify", "resume_open", "vos_typed_tree_lookup",
@@ -858,9 +867,8 @@ class Observer:
         raise ValueError("undeclared resident write")
 
     def finish(self) -> dict[str, Any]:
-        if (not self.finished or self.active or len(self.windows) != 2 or self.counts["done"] != 2
-                or self.counts["return_core"] != self.counts["restore"]
-                or self.counts["return_core"] + 1 != sum(self.counts[k] for k in (_BIND, _DIGEST, _VERIFY, _OPEN))):
+        self._check_returns()
+        if len(self.windows) != 2:
             raise ValueError("incomplete protected storage trace")
         if any(window["common_stores"] for window in self.windows):
             raise ValueError("common owner writes during resident reads")
@@ -868,6 +876,12 @@ class Observer:
                 "live_domain_queries": self.counts[_BIND], "scrubbed_returns": self.counts["restore"],
                 "compiler_sha256": self.product.compiler_sha256, "owner_source_sha256": self.product.source_sha256,
                 "native_successor_lookup": not self.product.trees, "production_admission": False}
+
+    def _check_returns(self) -> None:
+        if (not self.finished or self.active or self.counts["done"] != 2
+                or self.counts["return_core"] != self.counts["restore"]
+                or self.counts["return_core"] + 1 != sum(self.counts[k] for k in (_BIND, _DIGEST, _VERIFY, _OPEN))):
+            raise ValueError("incomplete protected storage trace")
 
 
 @lru_cache(maxsize=16384)
@@ -907,9 +921,29 @@ class PairedObserver(Observer):
         self.published = False
         self.device_events: list[pio.Effect] = []
         self.device_blocks: list[int] = []
+        self.copies: list[bool] = []
         self.snapshot_addresses = (self.base + _BANK + _ROWS + 768, self.base + 2 * _BANK + _ROWS + 768)
         self.fence_after: int | None = None
         self.last_pc = 0
+
+    @override
+    def _verified_checkpoint(self) -> None:
+        if not self.product.device or len(self.copies) == 2:
+            super()._verified_checkpoint()
+            return
+        size = storage_resident_tree.CHECKPOINT
+        offset = len(self.copies) * storage_resident_tree.CHECKPOINT_SPAN
+        start = self.snapshot_addresses[self.slot] + offset
+        volume = self.product.trees[self.slot][-storage_resident_tree.VOLUME:]
+        at = storage_resident_tree.CHECKPOINT_SECTOR * storage_resident_tree.SECTOR + offset
+        payload, mac = volume[at:at + size], volume[at + size:at + size + 32]
+        key = self.slot * 384 + 88
+        valid = hmac.digest(self.keys[key:key + 32], payload, "sha256") == mac
+        if (self.input_address != start or self.output_address != start + size or
+                self.payload != dict(enumerate(payload)) or self.reply != dict(enumerate(mac)) or
+                self.registers[10] != (0, int(valid))):
+            raise ValueError("checkpoint copy grant, bytes or verdict mismatch")
+        self.copies.append(valid)
 
     @override
     def feed(self, kind: str, order: int | None, fields: tuple[int, ...]) -> None:
@@ -940,7 +974,7 @@ class PairedObserver(Observer):
             device, size, _ = self.product.device
             address, width, tag, value = fields
             mmio = device < address + width and address < device + size
-            if mmio or (kind == "W" and any(start - 768 < address + width and address < start + 1280
+            if mmio or (kind == "W" and any(start - 768 < address + width and address < start + pio.SNAPSHOT
                                             for start in self.snapshot_addresses)):
                 if self.slot >= 0 or tag or width != 8:
                     raise ValueError("unexpected storage device access or snapshot change")
@@ -984,6 +1018,7 @@ class PairedObserver(Observer):
                 self.device_blocks = pio.verify(self.device_events, self.product.device[0],
                                                 self.snapshot_addresses, self.product.trees)
             self.cuts.clear()
+            self.copies.clear()
             self.auth_events.clear()
             self.opens.clear()
             self.node_opens.clear()
@@ -1001,6 +1036,8 @@ class PairedObserver(Observer):
                     (self.open_output is not None and self.open_output != (out, length))):
                 raise ValueError("extent reader changed outputs on refusal or used wrong arguments")
             self.open_output = out, length
+        if name == "edge_open" and self.product.device and self.copies != [True, True]:
+            raise ValueError("missing primary or mirrored checkpoint verification")
         if name == "vos_crypto_core_open" and (
                 self.kind != _OPEN or self.counts[name] != len(self.node_opens) + len(self.opens) + 1 + 4 * self.slot):
             raise ValueError("unexpected crypto core open call")
@@ -1111,6 +1148,44 @@ class PairedObserver(Observer):
                 raise ValueError("missing device reads")
             result["device_blocks"] = self.device_blocks
         return result
+
+
+class CheckpointObserver(PairedObserver):
+    """Observe the selector return before proceeding to the peer even on failure."""
+
+    def __init__(self, product: Product, expected: tuple[int, int]) -> None:
+        super().__init__(product)
+        self.expected = expected
+        self.selections: list[dict[str, Any]] = []
+
+    @override
+    def _visit(self, name: str, order: int) -> None:
+        if name == "checkpoint_result":
+            if (self.slot != len(self.selections) or self.edge or self.kind or len(self.copies) != 2 or
+                    self.auth_events != ([("checkpoint", True)] if self.expected[self.slot] else []) or
+                    self.registers[10] != (0, self.expected[self.slot])):
+                raise ValueError("unexpected checkpoint selection or missing copy verdict")
+            self.selections.append({"slot": self.slot, "macs": self.copies.copy(),
+                                    "selected": ("refusal", "primary", "mirror")[self.registers[10][1]],
+                                    "order": order})
+        elif name == "done":
+            if (self.edge or self.kind or self.registers[10] != (0, 0) or
+                    len(self.selections) != self.slot + 1 or self.counts[name] != self.slot):
+                raise ValueError("incomplete checkpoint return")
+            self.counts[name] += 1
+        elif name in ("read_window", "vos_resident_publish", "edge_open", "edge_digest"):
+            raise ValueError("resident activity in a selection-only run")
+        else:
+            super()._visit(name, order)
+
+    @override
+    def finish(self) -> dict[str, Any]:
+        self._check_returns()
+        checks = 4 + sum(bool(x) for x in self.expected)
+        if (len(self.selections) != 2 or not self.device_blocks or
+                self.counts[_BIND] != 1 + checks or self.counts[_VERIFY] != checks or self.windows):
+            raise ValueError("missing protected checkpoint selection")
+        return {"device_blocks": self.device_blocks, "selections": self.selections}
 
 
 class SweepObserver(PairedObserver):
