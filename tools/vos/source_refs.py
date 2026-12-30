@@ -395,8 +395,8 @@ def findings(root: Path, corpus: Corpus, *,
                     bundle_obj, owners = sail_bundle
                 else:
                     raw = safe(sailbundle.BUNDLE).read_bytes()
-                    owners = sailbundle.read_source_identity(root, raw)
                     bundle_obj = sailbundle.parse(raw)
+                    owners = sailbundle.read_source_identity(root, raw, bundle=bundle_obj)
                 sail = {owner: set[str]() for owner in owners}
                 for declaration in bundle_obj.declarations():
                     file = declaration.source.file

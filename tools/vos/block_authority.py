@@ -278,8 +278,8 @@ def emit(root: Path, *, contract: str | None = None) -> str:
 
 
 def check(root: Path) -> list[str]:
-    wanted = emit(root)
+    wanted = emit(root).encode("utf-8")
     path = root / ARTIFACT
-    if not path.is_file() or path.read_text(encoding="utf-8") != wanted:
+    if not path.is_file() or path.read_bytes() != wanted:
         return [f"{ARTIFACT}: regenerate with tools/run.py block-authority emit"]
     return []

@@ -27,7 +27,7 @@ from tests.harness import TOOLS, Case, ensure
 from tests.test_boot_crypto import _STREAM
 from vos import boot_chain as bc
 from vos import boot_chain_target as target
-from vos import boot_crypto_target, compiler_provenance, python_dependencies, receipts
+from vos import boot_crypto_target, boot_target, compiler_provenance, python_dependencies, receipts
 from vos import boot_handoff as bh
 from vos import compiler_diff as cd
 from vos.checks import generated
@@ -718,7 +718,7 @@ def _staging(root: Path, out: Path) -> contextlib.ExitStack:
     for owner, attribute, value in (
             (boot_crypto_target, "compiler_provenance", lambda _: provenance),
             (boot_crypto_target, "staged", lambda _: ({}, {})),
-            (target.boot_target, "compiler_inputs", lambda _: {"/native/compcert.ini": "ini"}),
+            (boot_target, "compiler_inputs", lambda _: {"/native/compcert.ini": "ini"}),
             (target, "rot", rot), (target, "mmode", mmode),
             (cd, "compile_c", _compile_c(root)), (target.boot_signing, "SlhSigner", _Slh),
             (target, "MlDsaSigner", _MlDsa),
@@ -852,13 +852,36 @@ def _historical_staging_has_integrity_but_no_target_acceptance() -> None:
         with patch.object(boot_crypto_target, "staged", return_value=({}, {})) as signature:
             found = bc.staged(root, historical=True)
             signature.assert_called_once_with(root.resolve(), historical=True)
+            signature.reset_mock()
             row = next(row for row in generated.GENERATED if row.path == bc.MANIFEST)
+            signature_path = root / boot_crypto_target.MANIFEST
+            signature_row = next(row for row in generated.GENERATED if row.path == boot_crypto_target.MANIFEST)
+            signature.return_value = (json.loads(signature_path.read_bytes()), {})
             ctx = cast("Any", SimpleNamespace(root=root, shared={},
                                               corpus=SimpleNamespace(indexed=set(generated.CHAIN_PATHS))))
+            streams = generated._signature_row(ctx, signature_row, signature_path.read_bytes())
+            ensure(not streams.findings, f"failed to inspect historical streams: {streams.findings}")
             checked = generated._chain_row(ctx, row, (root / bc.MANIFEST).read_bytes())
-        ensure(not checked.findings and ctx.shared["chain_provenance"] ==
-               "historical incomplete compiler provenance; target acceptance unavailable",
-               f"K-88 concealed historical chain limits: {checked.findings}, {ctx.shared}")
+            signature.assert_called_once_with(root, historical=True)
+            ensure(not checked.findings and ctx.shared["chain_provenance"] ==
+                   "historical incomplete compiler provenance; target acceptance unavailable",
+                   f"K-88 concealed historical chain limits: {checked.findings}, {ctx.shared}")
+            drift = generated._signature_row(ctx, signature_row, b"different index")
+            ensure(any("indexed staging" in message for message in drift.findings),
+                   f"reuse skipped the per-file index comparison: {drift.findings}")
+            ctx.shared = {}
+            signature.return_value[0]["compiler_inputs_sha256"]["compcert.ini"] = "different"
+            streams = generated._signature_row(ctx, signature_row, signature_path.read_bytes())
+            mismatch = generated._chain_row(ctx, row, (root / bc.MANIFEST).read_bytes())
+            ensure(signature.call_count == 2 and not streams.findings and
+                   any("compcert.ini" in message for message in mismatch.findings),
+                   f"new run bypassed the verifier freeze: {mismatch.findings}")
+            ctx.shared = {}
+            signature.side_effect = ValueError("stale signature stream")
+            streams = generated._signature_row(ctx, signature_row, signature_path.read_bytes())
+            mismatch = generated._chain_row(ctx, row, (root / bc.MANIFEST).read_bytes())
+            ensure(all(any("stale signature stream" in message for message in result.findings)
+                       for result in (streams, mismatch)), "failed inspection was reused as a valid manifest")
         ensure(found.manifest["compiler_provenance"] == old, "inspection fabricated provenance")
         try:
             target.verify(root)
@@ -1068,7 +1091,7 @@ def _preserving_stage_refuses_changed_inputs() -> None:
             original = bytes.fromhex(data["images"]["stage0"])
             changed = bc.flip(original, f["BOOT_HDR_SIGNATURE"] + bc.SIGNATURE_FLIP_AT)
             data["images"]["stage0"] = changed.hex()
-            path.write_bytes(target._json(data))
+            path.write_bytes(boot_target.staging_bytes(data))
 
             def bind_changed_signature(manifest: dict[str, Any]) -> None:
                 manifest["files_sha256"].update({"images.json": receipts.digest(path)})

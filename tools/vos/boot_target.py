@@ -6,9 +6,11 @@ capabilities. This is signature target execution, not the RoT release driver.
 Compiler products remain in the native output lane and are never published.
 """
 
+import json
 import re
 import subprocess
 import time
+from collections.abc import Mapping
 from itertools import batched
 from pathlib import Path
 
@@ -17,6 +19,21 @@ from vos import boot_handoff as bh
 from vos import compiler_diff as cd
 
 SOURCE = "firmware/harness/slh_target.c"
+_MARKER = re.compile(r'^# \d+ "([^"]+)"', re.MULTILINE)
+
+
+def marked_sources(root: Path, unit: cd.CompilationResult) -> dict[str, str]:
+    """Digest checkout files named by the preprocessor relative to its working directory."""
+    base = root.resolve()
+    text = unit.preprocessed.path.read_text(encoding="utf-8", errors="replace")
+    found: dict[str, str] = {}
+    for name in dict.fromkeys(_MARKER.findall(text)):
+        if name.startswith("<"):
+            continue
+        path = (Path(unit.preprocessed.cwd) / name).resolve()
+        if path.is_relative_to(base):
+            found[path.relative_to(base).as_posix()] = receipts.digest(path)
+    return found
 
 
 def compiler_inputs(arguments: list[str]) -> dict[str, str]:
@@ -32,6 +49,19 @@ def compiler_inputs(arguments: list[str]) -> dict[str, str]:
             raise ValueError(f"compiler input does not exist: {path}")
         paths.extend([path] if path.is_file() else sorted(p for p in path.rglob("*") if p.is_file()))
     return {str(path): receipts.digest(path) for path in paths}
+
+
+def digests_by_name(files: Mapping[str, str]) -> dict[str, str]:
+    """Remove machine paths from compiler inputs and receipts without losing a binding."""
+    named = {Path(path).name: digest for path, digest in files.items()}
+    if len(named) != len(files):
+        raise ValueError("compiler inputs and receipts need distinct file names")
+    return dict(sorted(named.items()))
+
+
+def staging_bytes(payload: object) -> bytes:
+    """Encode staged JSON before comparing it with the tracked bytes or publishing it."""
+    return (json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
 
 
 def target_identities(ccomp: Path, simulator: Path, build_receipt: Path, image_path: Path,

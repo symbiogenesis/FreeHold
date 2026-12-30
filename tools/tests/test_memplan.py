@@ -4,8 +4,9 @@
 from contextlib import redirect_stdout
 from dataclasses import replace
 from io import StringIO
+from unittest.mock import patch
 
-from tests.harness import Case, ensure
+from tests.harness import Case, ensure, sandbox_tree
 from vos import corpus as corpus_mod
 from vos import memplan
 from vos.cli import placement
@@ -485,6 +486,29 @@ def _the_export_is_the_tracked_artifact() -> None:
     ensure("\r" not in text and text.endswith("\n"), "LF throughout and one at the end")
 
 
+def _check_reports_the_first_differing_byte_line() -> None:
+    text = "first\nsecond\n"
+    with (sandbox_tree({memplan.ARTIFACT: text}) as root,
+          patch.object(corpus_mod, "find_root", return_value=root),
+          patch.object(memplan, "emit", return_value=text)):
+        path = root / memplan.ARTIFACT
+        for data, status, message in (
+            (text.encode("utf-8"), 0, "byte-identical"),
+            (b"first\r\nsecond\n", 1, "line 1"),
+            (b"first\nsecond", 1, "line 2"),
+            (b"first\n\xff\n", 1, "line 2"),
+            (b"first\nsecond\n\n", 1, "line 3"),
+            (None, 1, "not in the working tree"),
+        ):
+            if data is None:
+                path.unlink()
+            else:
+                path.write_bytes(data)
+            with redirect_stdout(StringIO()) as output:
+                code = placement.main(["check"])
+            ensure(code == status and message in output.getvalue(), output.getvalue())
+
+
 def cases() -> list[Case]:
     return [
         Case("the-reader-reads-the-live-file", _the_reader_reads_the_live_file),
@@ -508,4 +532,5 @@ def cases() -> list[Case]:
              _the_enumerator_is_complete_over_the_toy),
         Case("the-score-reads-what-a-base-can-move", _the_score_reads_what_a_base_can_move),
         Case("the-export-is-the-tracked-artifact", _the_export_is_the_tracked_artifact),
+        Case("check-reports-first-differing-byte-line", _check_reports_the_first_differing_byte_line),
     ]

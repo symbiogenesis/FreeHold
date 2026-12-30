@@ -630,7 +630,6 @@ def _k81(files: dict[str, str], residues: dict[tuple[str, str], str],
                        "THIRD-PARTY.md": record, **files}) as root:
         ctx = _context(root)
         ctx.corpus.gitlinks["upstream/example-core"] = "1234abcd" + "0" * 32
-        ctx.shared["citation_window"] = []
         with (patch.object(pins, "RESIDUE", {}),
               patch.object(pins, "SITE_RESIDUE", residues)):
             pins._pins(ctx)
@@ -762,7 +761,7 @@ def _k88_foreign_library_is_a_finding() -> None:
                hashes={"/root/.opam/unselected-switch/share/sail/lib/arith.sail":
                        {"md5": "0" * 32}})
     bundle = sailbundle.Bundle(raw)
-    with (sandbox_tree({"docs/requirements-register.md": _REGISTER_MIN}) as root,
+    with (sandbox_tree({"docs/requirements-register.md": _REGISTER_MIN, sailbundle.SOURCE_IDENTITY: "{}"}) as root,
           patch.object(sailbundle, "read_source_identity", return_value={})):
         owners, findings = generated._owners(
             _context(root), generated.GENERATED[0], bundle, json.dumps(raw).encode("utf-8"))

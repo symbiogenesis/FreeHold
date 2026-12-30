@@ -16,9 +16,9 @@ from unittest.mock import patch
 
 from tests import compiler_fixture
 from tests.harness import TOOLS, Case, ensure
+from vos import boot_chain_target, boot_target, compiler_provenance, toolenv
 from vos import boot_crypto as b
 from vos import boot_crypto_target as target
-from vos import compiler_provenance, toolenv
 from vos.checks import generated
 from vos.cli import boot_crypto as cli
 
@@ -366,6 +366,13 @@ def _stage_fixture(root: Path, shift: str | None = None) -> Callable[..., object
     return compile_mode
 
 
+def staging_keeps_portable_names_and_bytes() -> None:
+    named = boot_target.digests_by_name({"/b/z.ini": "1", "/a/é.ini": "2", "/c/a.ini": "3"})
+    ensure(list(named) == ["a.ini", "z.ini", "é.ini"], "unsorted compiler input names")
+    ensure(boot_target.staging_bytes({"z": "é", "a": 1}) == b'{\n  "a": 1,\n  "z": "\xc3\xa9"\n}\n',
+           "staged JSON changed its key order, indentation, encoding or line endings")
+
+
 def staging_writes_what_staged_accepts() -> None:
     with tempfile.TemporaryDirectory() as name:
         root = Path(name).resolve()
@@ -380,7 +387,7 @@ def staging_writes_what_staged_accepts() -> None:
                     inputs: dict[str, str] | None = None) -> dict[str, Any]:
             with (patch.object(target, "compile_mode", _stage_fixture(root, shift)),
                   patch.object(target, "compiler_provenance", return_value=provenance),
-                  patch.object(target.boot_target, "compiler_inputs",
+                  patch.object(boot_target, "compiler_inputs",
                                return_value=inputs or {"/native/compcert.ini": "c"})):
                 return target.stage(root, out, Path("ccomp"), ["-conf", "/native/compcert.ini"], check)
         try:
@@ -429,7 +436,7 @@ def staging_reads_marked_sources() -> None:
         unit_path = root / "unit.i"
         unit_path.write_text(
             '# 1 "signature_target.c"\n# 1 "<built-in>" 1\n# 1 "<command line>" 1\n'
-            '# 1 "./keccak.c" 1\n'
+            '# 1 "./keccak.c" 1\n# 15 "./keccak.c" 2\n'
             f'# 1 "{(root / "firmware/include/vos_fixture.h").as_posix()}" 1\n'
             f'# 1 "{(root.parent / "outside-compiler/include/stddef.h").as_posix()}" 1\n',
             encoding="utf-8")
@@ -437,7 +444,17 @@ def staging_reads_marked_sources() -> None:
         found = target.read_sources(root, cast("Any", unit))
         ensure(set(found) == {target.SOURCE, "firmware/crypto/keccak.c", "firmware/include/vos_fixture.h"},
                f"marked checkout sources misread: {sorted(found)}")
+        ensure(boot_chain_target.read_sources(root, cast("Any", unit), target.SOURCE) == found,
+               "chain and signature readers disagree on the marked source set")
         unit_path.write_text('# 1 "./keccak.c" 1\n', encoding="utf-8")
+        ensure(set(boot_chain_target.read_sources(root, cast("Any", unit), None)) == {"firmware/crypto/keccak.c"},
+               "the chain mutant must still bind its headers")
+        try:
+            boot_chain_target.read_sources(root, cast("Any", unit), target.SOURCE)
+        except ValueError as error:
+            ensure(target.SOURCE in str(error), f"missing chain source not named: {error}")
+        else:
+            raise AssertionError("a chain unit that never names its source was accepted")
         try:
             target.read_sources(root, cast("Any", unit))
         except ValueError:
@@ -581,6 +598,7 @@ def cases() -> list[Case]:
             Case("historical staging has integrity without target acceptance",
                  historical_staging_has_integrity_but_no_target_acceptance),
             Case("staging reads the preprocessor's checkout sources", staging_reads_marked_sources),
+            Case("staging keeps portable names and bytes", staging_keeps_portable_names_and_bytes),
             Case("staging writes what the staged check accepts", staging_writes_what_staged_accepts),
             Case("interfaces select their own population", interfaces_select_their_population),
             Case("joined shards form one consistent campaign", joined_campaigns_are_complete_and_consistent),

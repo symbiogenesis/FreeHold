@@ -132,14 +132,14 @@ def _read(root: Path) -> tuple[sailbundle.Bundle, str, dict[str, _Owner]]:
         if not re.fullmatch(r"[0-9a-f]{32}", digest):
             raise ValueError(f"{key}: malformed recorded MD5")
     captured: dict[str, bytes] = {}
-    sailbundle.read_source_identity(root, raw, captured=captured)
+    hashes = sailbundle.read_source_identity(root, raw, bundle=bundle, captured=captured)
     owners: dict[str, _Owner] = {}
     for rel, data in sorted(captured.items()):
         try:
             data.decode("utf-8")
         except UnicodeError as exc:
             raise ValueError(f"{rel}: cannot read UTF-8 source: {exc}") from exc
-        owners[rel] = _Owner(data, hashlib.sha256(data).hexdigest(),
+        owners[rel] = _Owner(data, hashes[rel],
                              tuple([0] + [match.end() for match in _NEWLINE.finditer(data)]))
     return bundle, hashlib.sha256(raw).hexdigest(), owners
 

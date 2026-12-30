@@ -31,12 +31,11 @@ for downstream groups.
 """
 
 import hashlib
-import json
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import fiat_crypto_emit as fiat
 from vos import (
@@ -61,7 +60,7 @@ from vos import (
     wire_formats,
 )
 from vos import corpus as corpus_mod
-from vos.report import abbreviate_revisions
+from vos.report import abbreviate_revisions, byte_difference
 
 if TYPE_CHECKING:
     from . import Context
@@ -108,6 +107,14 @@ def _source_identity_row(ctx: Context, row: Row, staged: bytes | None) -> Readin
     return out
 
 
+def _boot_inspection(ctx: Context) -> boot_chain.HistoricalInspection:
+    inspection = ctx.shared.get("boot_inspection")
+    if not isinstance(inspection, boot_chain.HistoricalInspection) or inspection.root != ctx.root:
+        inspection = boot_chain.HistoricalInspection(ctx.root)
+        ctx.shared["boot_inspection"] = inspection
+    return inspection
+
+
 def _signature_row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
     """Hold one staged signature stream member to its index, and the set to its manifest.
 
@@ -126,7 +133,7 @@ def _signature_row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
         out.findings.append(f"{row.path} cannot be read: {exc}")
     if "signature_staging" not in ctx.shared:
         try:
-            manifest, _ = boot_crypto_target.staged(ctx.root, historical=True)
+            manifest = _boot_inspection(ctx).signature()
             ctx.shared["signature_provenance"] = boot_crypto_target.inspect_provenance(
                 manifest["compiler_provenance"], ctx.root / boot_crypto_target.LOCK)
             ctx.shared["signature_staging"] = ""
@@ -164,7 +171,7 @@ def _chain_row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
                                     f"`{row.generator}` where the contained compiler is")
             return out
         try:
-            found = boot_chain.staged(ctx.root, historical=True)
+            found = _boot_inspection(ctx).chain()
             ctx.shared["chain_provenance"] = boot_crypto_target.inspect_provenance(
                 found.manifest["compiler_provenance"], ctx.root / boot_crypto_target.LOCK)
             ctx.shared["chain_staging"] = ""
@@ -589,17 +596,6 @@ class Reading:
     bundle: sailbundle.Bundle | None = None
 
 
-def _digest(path: Path) -> str | None:
-    """One file's md5, or `None` where it is not there. md5 because that is what the
-    emitter records; the question is agreement with the artifact's own record and not
-    the strength of the digest, and choosing a different one would mean recomputing
-    what Sail wrote rather than reading it."""
-    try:
-        return hashlib.md5(path.read_bytes(), usedforsecurity=False).hexdigest()
-    except OSError:
-        return None
-
-
 def _owners(ctx: Context, row: Row, bundle: sailbundle.Bundle,
             bundle_bytes: bytes) -> tuple[int, list[str]]:
     """The artifact's own record of what it was emitted from, against this checkout.
@@ -614,24 +610,28 @@ def _owners(ctx: Context, row: Row, bundle: sailbundle.Bundle,
     findings: list[str] = []
     source_count = 0
     try:
-        owners = sailbundle.read_source_identity(ctx.root, bundle_bytes, bundle=bundle)
+        identity = sailbundle.owner_path(ctx.root, sailbundle.SOURCE_IDENTITY).read_bytes()
+        owners = sailbundle.read_source_identity(ctx.root, bundle_bytes, identity_bytes=identity,
+                                                 bundle=bundle)
         source_count = len(owners)
-        identity_path = ctx.root / sailbundle.SOURCE_IDENTITY
-        if owners and identity_path.is_file():
-            ctx.shared["sail_source_identity"] = (
-                bundle_bytes, identity_path.read_bytes(), owners)
+        ctx.shared["sail_source_identity"] = (bundle_bytes, identity, owners)
     except (OSError, sailbundle.BundleError) as exc:
         findings.append(f"{row.path} has no current complete project source identity: {exc}")
-    for rel, recorded in sorted(bundle.owners().items()):
-        got = _digest(ctx.root / rel)
-        if got is None:
-            findings.append(f"{row.path} was emitted from {rel}, which this checkout "
-                            f"does not carry; regenerate it with `{row.generator}`")
-        elif got != recorded:
-            findings.append(f"{row.path} records {rel} at {recorded} and the file in "
-                            f"this checkout hashes {got}, so the artifact describes a "
-                            f"model that has moved; regenerate it with "
-                            f"`{row.generator}`")
+        # A complete identity already checked both digests. On refusal retain
+        # the per-owner diagnostics even when the manifest cannot be read.
+        for rel, recorded in sorted(bundle.owners().items()):
+            try:
+                data = sailbundle.owner_path(ctx.root, rel).read_bytes()
+            except (OSError, sailbundle.BundleError):
+                findings.append(f"{row.path} was emitted from {rel}, which this checkout "
+                                f"does not carry; regenerate it with `{row.generator}`")
+                continue
+            got = hashlib.md5(data, usedforsecurity=False).hexdigest()
+            if got != recorded:
+                findings.append(f"{row.path} records {rel} at {recorded} and the file in "
+                                f"this checkout hashes {got}, so the artifact describes a "
+                                f"model that has moved; regenerate it with "
+                                f"`{row.generator}`")
     try:
         libraries = len(bundle.library_owners())
     except sailbundle.BundleError as err:
@@ -683,12 +683,10 @@ def _host_row(ctx: Context, row: Row, bundle: sailbundle.Bundle | None,
     except (RuntimeError, ValueError, KeyError) as exc:
         out.findings.append(f"the generator for {row.path} raised: {exc}")
         return out
-    if working == expected:
+    difference = byte_difference(expected, working)
+    if difference is None:
         return out
-    where = 0 if working is None else next(
-        (i for i, (a, b) in enumerate(zip(expected, working, strict=False)) if a != b),
-        min(len(expected), len(working)))
-    line = expected.count(b"\n", 0, where) + 1
+    where, line = difference
     out.findings.append(
         f"{row.path} is generated by `{row.generator}` and the working tree differs "
         f"from what its generator writes at line {line}, byte {where} of "
@@ -729,7 +727,7 @@ def _row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
         return out
 
     try:
-        held = sailbundle.Bundle(_json(working), row.path)
+        held = sailbundle.parse(working, row.path)
     except sailbundle.BundleError as exc:
         out.findings.append(f"{row.path} is not readable: {exc}")
         return out
@@ -738,10 +736,8 @@ def _row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
     out.findings += owner_findings
     out.bundle = held
 
-    if working != staged:
-        where = next((i for i, (a, b) in enumerate(zip(staged, working, strict=False))
-                      if a != b), min(len(staged), len(working)))
-        line = staged.count(b"\n", 0, where) + 1
+    if (difference := byte_difference(staged, working)) is not None:
+        where, line = difference
         out.findings.append(
             f"{row.path} is generated by `{row.generator}` and the working tree "
             f"differs from the index at line {line}, byte {where} of "
@@ -762,7 +758,7 @@ def _repair(ctx: Context, row: Row, staged: bytes, out: Reading) -> None:
     if not ctx.fix:
         return
     try:
-        indexed = sailbundle.Bundle(_json(staged), row.path)
+        indexed = sailbundle.parse(staged, row.path)
     except sailbundle.BundleError as exc:
         out.findings.append(f"the index's {row.path} is not readable either, so there "
                             f"are no generated bytes to restore: {exc}")
@@ -779,20 +775,6 @@ def _repair(ctx: Context, row: Row, staged: bytes, out: Reading) -> None:
     out.bundle, out.owners = indexed, owners
     out.fixed.append(f"fixed: {row.path} restored from the index, "
                      f"{len(staged)} bytes")
-
-
-def _json(raw: bytes) -> dict[str, Any]:
-    """The staged blob as the mapping a bundle is, raising the reader's own error where
-    it is not. Written here rather than in `sailbundle.load` because that one opens a
-    path and this one is handed bytes git produced."""
-    try:
-        got = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError) as exc:
-        raise sailbundle.BundleError(f"the staged blob is not JSON: {exc}") from exc
-    if not isinstance(got, dict):
-        raise sailbundle.BundleError(
-            f"the staged blob is a {type(got).__name__} and not a bundle")
-    return got
 
 
 def _composition_row(ctx: Context, row: Row, project: Projection,

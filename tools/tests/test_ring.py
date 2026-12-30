@@ -10,10 +10,12 @@ Verifies that:
    crashing.
 """
 
+import io
 import json
 import subprocess
 import sys
 from collections.abc import Callable
+from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -23,6 +25,7 @@ from vos import corpus as corpus_mod
 from vos import ring
 from vos.checks import Context
 from vos.checks import ring as rule
+from vos.cli import ring as ring_cli
 from vos.jsonc import Json
 from vos.register import Register, read_artifacts
 from vos.report import Reporter
@@ -216,6 +219,27 @@ def _emitted_bytes_match_the_tracked_artifact() -> None:
     root = corpus_mod.find_root()
     ensure(ring.emit(root).encode("utf-8") == (root / ring.ARTIFACT).read_bytes(),
            "library extraction changed generated ring artifact bytes")
+
+
+def _byte_drift_has_the_same_line_in_both_checks() -> None:
+    text = "first\nsecond\n"
+    files = {ring.ARTIFACT: text, "docs/requirements-register.md": "# R\n"}
+    with (sandbox_tree(files) as root, patch.object(corpus_mod, "find_root", return_value=root),
+          patch.object(ring, "emit", return_value=text), patch.object(ring_cli, "emit", return_value=text)):
+        corpus = corpus_mod.load(root)
+        path = root / ring.ARTIFACT
+        for changed, line in ((b"first\r\nsecond\n", 1), (b"first\nsecond", 2),
+                              (b"first\n\xff\n", 2), (b"first\nsecond\n\n", 3)):
+            path.write_bytes(changed)
+            ctx = Context(root=root, corpus=corpus, requirements=_register(),
+                          artifacts=read_artifacts(corpus), reporter=Reporter())
+            rule.run(ctx)
+            output = io.StringIO()
+            with redirect_stdout(output):
+                status = ring_cli.main(["check"])
+            ensure(status == 1 and f"line {line}" in output.getvalue(), output.getvalue())
+            ensure(any(f"{ring.ARTIFACT}:{line} " in message for message in ctx.reporter.out),
+                   f"wrong K-89 diagnostic for {changed!r}: {ctx.reporter.out}")
 
 
 def _declaration_refuses_wrong_types() -> None:
@@ -489,6 +513,7 @@ def cases() -> list[Case]:
     return [
         Case("library-import-boundary", _library_import_boundary),
         Case("emitted-bytes-match-the-tracked-artifact", _emitted_bytes_match_the_tracked_artifact),
+        Case("byte-drift-reported-by-both-checks", _byte_drift_has_the_same_line_in_both_checks),
         Case("the-lost-wakeup-exclusion-is-a-property-a-rule-can-fail",
              _the_lost_wakeup_exclusion_is_a_property_a_rule_can_fail),
         Case("the-dma-clauses-are-properties-a-declaration-can-fail",
