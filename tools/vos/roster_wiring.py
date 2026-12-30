@@ -42,6 +42,11 @@ def stages(record: dict[str, Any], supervisor: image.FixedSection) -> None:
             or events[2:2 + 2 * len(entries)] != ["ENTER supervisor", "TRAP"] * len(entries)
             or events.count("ENTER supervisor") != len(entries) or events.count("TRAP") != len(traps)):
         raise ValueError("inconsistent lifecycle coverage or stage chronology")
+    for fact in ("actual_fresh_bounded_entry", "all_capability_checks_observed",
+                 "timer_only_consumption", "bitmap_and_fresh_roots", "saved_context_and_mepcc_cleared",
+                 "resident_old_root_cleared", "real_owned_bytes_cleared", "post_replenish_epoch"):
+        if fact not in effects["facts"]:
+            raise ValueError(f"missing lifecycle authority observation: {fact}")
     last = kernel
     for start, trap in zip(entries, traps, strict=True):
         if (not last < start < trap["order"] < storage or (trap["interrupt"], trap["cause"]) != (1, 7)

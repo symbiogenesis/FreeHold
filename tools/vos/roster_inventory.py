@@ -175,7 +175,7 @@ def export(root: Path, layout: authenticated_kernel_boot._Payload, report: dict[
     if first != order or tuple(raw["startup"]["order"]) != first[3:]:
         raise ValueError("first entries differ from the installed order")
     return {"input": source, "roster": contract, "members": members, "regions": inventory, "grants": bindings,
-            "installed_slots": slots,
+            "installed_slots": slots, "supervisor_context": roster_slots.context_cycle(layout, lifecycle, slots),
             "startup": raw["startup"], "supervisor_authority": raw["supervisor"]["authority"],
             "handler_graph": composer.graph_document(graph), "tohost": layout.tohost,
             "switcher_entries": {k: sections[k].addr for k in (".storage.switch", ".copy.switcher")},

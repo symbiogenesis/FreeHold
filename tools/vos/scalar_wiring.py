@@ -101,7 +101,8 @@ class _Wiring(GrantReader):
         self.image_manifest = "supervisor_manifest" in assembler.externals
         start = assembler.text_base
         self.lines = {site.address: site.source for site in assembler.sites}
-        limit = self.s.get("scalar_client_dispatch_end", self.s["lifecycle_halt"])
+        limit = (self.s["lifecycle_halt"] + 4 if storage_entry is not None
+                 else self.s.get("scalar_client_dispatch_end", self.s["lifecycle_halt"]))
         words = encoding_sites.inspect_text(text[:limit - start], start, {})
         if storage_entry is None:
             entry = self.s["scalar_join_copy_entry"]
@@ -523,11 +524,9 @@ class _Wiring(GrantReader):
         self.at("lifecycle_policy_done")
         self.dispatch("lifecycle")
 
-    def copy(self) -> None:
-        self.phase = "copy"
+    def publish(self) -> None:
         s = self.s
-        idle = s["scalar_join_idle"]
-        self.pc = s["lifecycle_ack_publish"]
+        self.at("lifecycle_ack_publish")
         self.expect("fence", 3, 3)
         self.expect("sd", 10, 0, 20)
         self.expect("addi", 12, 10, 0)
@@ -539,6 +538,13 @@ class _Wiring(GrantReader):
         self.expect("beq", 10, 0, s["lifecycle_fail"])
         self.address(20, "request")
         self.expect("sd", 0, 0, 20)
+
+    def copy(self) -> None:
+        self.phase = "copy"
+        s = self.s
+        idle = s["scalar_join_idle"]
+        self.pc = s["lifecycle_ack_publish"]
+        self.publish()
         self.address(20, "acknowledgment")
         self.expect("ld", 5, 8 * self.layout["ACK_STATUS"], 20)
         self.expect("bne", 5, 0, idle)
@@ -623,10 +629,90 @@ class _Wiring(GrantReader):
         self.expect("cjal", 0, s["scalar_join_copy_idle"])
         self.at("scalar_join_copy_code_end")
 
+    def first_release(self) -> None:
+        """Seed the exact owned span and branch past the trap handler to a fresh restore."""
+        self.phase = "first release"
+        self.literal(7, 0x777, "owned seed")
+        self.at("seed_owned")
+        self.expect("sd", 7, 0, 20)
+        self.expect("cincoffsetimm", 20, 20, 8)
+        self.expect("addi", 6, 6, -1)
+        self.expect("bne", 6, 0, self.s["seed_owned"])
+        self.expect("lc", 20, 24, 31)
+        self.expect("ld", 6, 0, 20)
+        self.literal(7, lifecycle_target.SLOT, "first slot")
+        self.expect("add", 6, 6, 7)
+        self.expect("sd", 6, 48, 31)
+        self.literal(5, 1, "initial release")
+        self.expect("sd", 5, 40, 31)
+        self.expect("sd", 0, 64, 31)
+        self.literal(7, 0, "skip initial padding")
+        self.expect("cjal", 0, self.s["lifecycle_dispatch_setup"])
+        self.at("lifecycle_timer_entry")
+
+    def request(self) -> None:
+        """Distinguish a fault, final dispatch, retirement, start and ordinary acknowledgment."""
+        self.phase = "request"
+        s = self.s
+        self.expect("csrrs", 5, dialect.CSRS["mcause"], 0)
+        self.literal(6, 0x8000000000000007, "timer interrupt")
+        self.expect("bne", 5, 6, s["lifecycle_fault_entry"])
+        self.expect("ld", 5, 64, 31)
+        self.expect("bne", 5, 0, s["lifecycle_finish_check"])
+        self.roots()
+        for reg, name in enumerate(("lifecycle", "effects", "request"), 10):
+            self.address(reg, name)
+        self.expect("lc", 20, 24, 31)
+        self.expect("ld", 13, 0, 20)
+        self.expect("cjal", 1, s["k_vos_kernel_lifecycle_prepare"])
+        self.roots()
+        self.literal(5, 2, "retire decision")
+        self.expect("beq", 10, 5, s["lifecycle_retire_clear"])
+        self.literal(5, 3, "start decision")
+        self.expect("beq", 10, 5, s["lifecycle_start"])
+        self.expect("cjal", 0, s["lifecycle_acknowledge"])
+        self.at("lifecycle_start")
+        self.roots()
+        self.address(10, "lifecycle")
+        self.address(11, "effects")
+        self.expect("cjal", 1, s["k_vos_kernel_lifecycle_start_finish"])
+        self.roots()
+        self.literal(3, 2, "start failure")
+        self.expect("beq", 10, 0, s["lifecycle_fail"])
+        self.expect("cjal", 0, s["lifecycle_acknowledge"])
+        self.at("lifecycle_retire_clear")
+
+    def next_release(self, boundary: int) -> None:
+        """Require successful publication before advancing the release or enabling storage."""
+        self.phase = "next release"
+        s = self.s
+        self.publish()
+        self.address(20, "acknowledgment")
+        self.expect("ld", 5, 0, 20)
+        self.literal(6, 3, "restart sequence")
+        self.expect("bne", 5, 6, s["lifecycle_not_done"])
+        self.literal(5, 1, "final visit")
+        self.expect("sd", 5, 64, 31)
+        self.at("lifecycle_not_done")
+        self.expect("ld", 5, 40, 31)
+        self.expect("addi", 5, 5, 1)
+        self.expect("sd", 5, 40, 31)
+        self.literal(6, 12, "visit limit")
+        self.literal(3, 5, "visit failure")
+        self.expect("bltu", 6, 5, s["lifecycle_fail"])
+        self.expect("ld", 7, 48, 31)
+        self.literal(6, boundary, "padded boundary")
+        self.expect("add", 7, 7, 6)
+        self.expect("sd", 7, 56, 31)
+        self.literal(6, lifecycle_target.SLOT, "next slot")
+        self.expect("add", 6, 7, 6)
+        self.expect("sd", 6, 48, 31)
+        self.at("lifecycle_dispatch_setup")
+
     def storage(self) -> None:
         """Check the dispatch decision and the transfer to the protected storage adapter."""
         self.phase = "storage dispatch"
-        self.pc = self.s["lifecycle_finish_check"]
+        self.at("lifecycle_finish_check")
         for name, code in (("outcome", 7), ("dispatchable", 8)):
             self.roots()
             self.address(10, "effects")
@@ -643,6 +729,31 @@ class _Wiring(GrantReader):
         self.expect("cclear", 0, 0xfffd)
         self.expect("cclear", 1, 0xffef)
         self.expect("cjalr", 0, 20, 0)
+
+    def terminal(self, tohost: int) -> None:
+        """The no-link transfer has no continuation. Faults must reach the failed HTIF exit."""
+        self.phase = "terminal"
+        s = self.s
+        self.expect("cjal", 0, s["lifecycle_control_pass"])
+        self.at("lifecycle_fault_entry")
+        self.address(10, "request")
+        self.expect("cjal", 1, s["k_vos_kernel_lifecycle_fault"])
+        self.roots()
+        self.literal(3, 10, "fault failure")
+        self.expect("cjal", 0, s["lifecycle_fail"])
+        self.at("lifecycle_control_pass")
+        self.literal(3, 0, "control success")
+        self.at("lifecycle_fail")
+        self.roots()
+        self.expect("slli", 6, 3, 1)
+        self.expect("ori", 6, 6, 1)
+        self.literal(5, tohost, "roster HTIF")
+        self.expect("csetaddr", 20, 18, 5)
+        self.expect("sd", 6, 0, 20)
+        self.at("lifecycle_halt")
+        self.expect("cjal", 0, self.pc)
+        if self.pc != max(self.words) + 4:
+            raise ValueError("unexpected instructions after kernel halt")
 
     def complete(self) -> None:
         if self.stores:
@@ -752,16 +863,20 @@ def verify(root: Path, source: str, elf: bytes, *, manifest: bytes | None = None
 
 
 def roster_sites(root: Path, assembler: asm.Assembler, text: bytes, data: bytes,
-                 storage_entry: int) -> list[dict[str, int | str | bool]]:
-    """Inspect the joined kernel's adapter with its own reset extent and continuation."""
+                 storage_entry: int, *, boundary: int, tohost: int) -> list[dict[str, int | str | bool]]:
+    """Read the joined adapter in physical order, checking every edge between grant sequences."""
     try:
         wiring = _Wiring(root, assembler, text, storage_entry=storage_entry)
         wiring.placement(data)
         wiring.bootstrap()
+        wiring.first_release()
         wiring.trap()
+        wiring.request()
         wiring.restart()
+        wiring.next_release(boundary)
         wiring.supervisor()
         wiring.storage()
+        wiring.terminal(tohost)
         wiring.complete()
     except KeyError as error:
         raise ValueError(f"missing installed scalar wiring input {error}") from error

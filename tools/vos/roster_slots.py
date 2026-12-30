@@ -162,3 +162,85 @@ def resolve(root: Path, layout: authenticated_kernel_boot._Payload, lifecycle: r
     if installed & registers or installed | registers != grants.keys():
         raise ValueError("incomplete recipient classification")
     return witnesses
+
+
+def context_cycle(layout: authenticated_kernel_boot._Payload, lifecycle: roster_target.Lifecycle,
+                  slots: list[dict[str, Any]]) -> dict[str, Any]:
+    """Join physical grants to the [save](kernel_effects.py#emit_save) and [restore](kernel_restore.py#emit) ABIs.
+
+    The [adapter check](scalar_wiring.py#roster_sites) establishes the base
+    registers and the paths through initialization, retirement and dispatch.
+    Resolve the slots again here from the installed words and stage offsets.
+    """
+    kernel, _, data, _ = layout.sections[:4]
+    if lifecycle.sections != layout.sections[:4]:
+        raise ValueError("context instructions differ from installed lifecycle")
+    symbols = lifecycle.symbols
+    private = symbols["kernel_private"]
+    saved, restore = symbols["saved_clear"], symbols["restore_context"]
+    size, width = kernel_restore.CONTEXT_BYTES, kernel_restore.SLOT_BYTES
+    if not (data.addr <= private < saved <= saved + size <= restore
+            and restore + size <= private + 65536 <= data.addr + len(data.data)):
+        raise ValueError("saved and restore frames must be separate within kernel storage")
+    end = symbols["lifecycle_halt"] + 4
+    code = kernel.data[:end - kernel.addr]
+
+    def site(pc: int, operation: str, *operands: int) -> int:
+        index = pc - kernel.addr
+        expected = dialect.encode(operation, list(operands), pc).to_bytes(4, "little")
+        if index < 0 or pc % 4 or code[index:index + 4] != expected:
+            raise ValueError(f"wrong context {operation} at {pc:#x}")
+        return layout.offsets[0] + index
+
+    grants = [row for row in slots if row["holder"] == "supervisor restore"]
+    by_role = {row["role"]: row for row in grants}
+    if len(grants) != len(by_role) or set(by_role) != {"c2", "c10", "c11", "c12", "mepcc"}:
+        raise ValueError("unexpected supervisor restore grants")
+    # The clear is unrolled, unlike the two counted loops at retirement.
+    zeroes = b"".join(dialect.encode("sc", [0, offset, 19], 0).to_bytes(4, "little")
+                      for offset in range(0, size, width))
+    index = code.find(zeroes)
+    if index < 0 or index % 4 or code.count(zeroes) != 1:
+        raise ValueError("missing or ambiguous restore clear")
+    clear = kernel.addr + index
+    if not (symbols["saved_clear_loop"] < clear
+            and clear + len(zeroes) <= min(g["store_pc"] for g in grants)
+            and max(g["store_pc"] for g in grants) < symbols["lifecycle_policy_set"]):
+        raise ValueError("restore grant outside the fresh context setup")
+    saves = symbols["lifecycle_trap_save_begin"] + 4
+    loads = symbols["vos_restore_begin"]
+    rows = []
+    for offset in range(0, size, width):
+        n = offset // width
+        role = "mepcc" if offset == kernel_restore.ENTRY_OFFSET else f"c{n}"
+        # c31 comes back from MTDC via c30. MEPCC then reuses that scratch register.
+        store = saves + n * 4
+        if n == 31:
+            store += 4
+        elif role == "mepcc":
+            store += 12
+        save_offset = site(store, "sc", min(n, 30), saved - private + offset, 31)
+        grant = by_role.get(role)
+        if grant is not None and (grant["address"] != restore + offset or grant["region"] != data.name
+                                  or grant["slot_payload_offset"] != layout.offsets[2] + restore + offset - data.addr):
+            raise ValueError(f"grant does not supply restored {role}")
+        row = {"role": role, "save_address": saved + offset, "save_pc": store, "save_payload_offset": save_offset,
+               "restore_address": restore + offset, "clear_pc": clear + 4 * n,
+               "source": "grant" if grant else "integer policy" if n == 13 else "zero"}
+        if grant:
+            row["grant_pc"] = grant["store_pc"]
+        if n:
+            pc = symbols["vos_restore_setup"] if role == "mepcc" else loads + (n - 1) * 4
+            register = 30 if role == "mepcc" else n
+            row["load_pc"] = pc
+            row["load_payload_offset"] = site(pc, "lc", register, offset, 31)
+        rows.append(row)
+    retire = {}
+    for name in ("saved_clear", "restore_context"):
+        pc = symbols["lifecycle_retire_" + name]
+        retire[name] = {"address": symbols[name], "bytes": size, "pc": pc,
+                        "payload_offset": site(pc, "sc", 0, 0, 20)}
+    special = symbols["lifecycle_retire_mepcc"] + 4
+    retire["mepcc"] = {"pc": special, "payload_offset": site(special, "cspecialrw", 0, dialect.SCRS["mepcc"], 5)}
+    return {"slots": rows, "retirement": retire, "dispatch": symbols["vos_restore_dispatch"],
+            "timer_entry": symbols["lifecycle_timer_entry"], "complete_machine_state": False}
