@@ -355,6 +355,43 @@ Verilator 5.054 matched all 396 Sail records over 189 retirements,
 including nine handler entries and returns.
 [Synchronous scalar trap and return comparison](../implementation/retained-evidence/r1b-traps-20261227/manifest.json), SHA256 `fd2f0301d66b087dc00064880edc1c0eb5e1749df2312b5371ac904187c635df`.
 
+### Machine CSR retirement
+
+Run `rtl scalar-run --traps` against the C-class Sail configuration. Compare
+the complete [conditional select and CSR program](../../corpus/zicond-csr.s)
+with its corpus digest and the staged core. The
+[machine CSR program](../../tools/vos/rtl_execution.py#_csr_source)
+crosses all six register and immediate forms with zero and nonzero source
+and destination fields. It exercises the integer views of the trap
+capabilities, the timer registers, `misa`, `mstatus`, `mcause`, `mtval`
+and the [model's integer scratch register](../../model/model/core/sys_regs.sail).
+The [bench](../../tools/cheri-equiv/vos_scalar_core_tb.sv) checks the latched
+bank after each commit and compares the ordered effects with Sail. A write
+to `mepc` or `mtvec` updates the backing capability before delivering the
+old cursor to the destination and reporting the final integer value.
+
+The scalar bank exposes the composed C-class `misa.V` and four-state
+`mstatus.VS`. Writing a dirty VS sets SD on the same update. The test
+sets every other input bit while exercising each VS state. The separate
+vector datapath and its changes to VS remain outside this elaboration.
+[Configuration](../../rtl/vos_c_class_config_pkg.sv) ·
+[Profile registers](isa-profile.md#51-present)
+
+The [identifier program](../../tools/vos/rtl_execution.py#_identifier_source)
+checks all five read-only identity registers on hart zero. A zero source
+field turns set or clear into a read. A register containing zero still
+requests a write. After the caller drops system-register authority,
+[Sail's access order](../../model/model/extensions/Zicsr/zicsr_insts.sail)
+requires an illegal instruction on each forbidden write and a PCC
+permission fault on each otherwise legal read. Both ordinary accesses to
+`mstatus` fault on PCC authority. Each trap resumes at the next word.
+
+At `4f8088c86` on 2026-12-29, Verilator 5.054 matched Sail on all
+three programs, including 42 refused instructions. The
+[replay](../../tools/tests/test_rtl_execution.py#_csr_replay) rejects
+altered effects and a matched pair of traces with the wrong fault priority.
+[Live scalar machine CSR comparison](../implementation/retained-evidence/r1b-csr-20261229/manifest.json), SHA256 `9eea0ef540e9e0e20cf5584733bc2ea9b7048f20655c7ef23a808fb6d8816ba9`.
+
 ### Machine trap capabilities
 
 The [staged decoder](scalar-width-transform-contract.md#canonical-capability-decode)
