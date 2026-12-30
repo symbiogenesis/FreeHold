@@ -326,6 +326,55 @@ def _limit_result(code: dict[int, Word], proof: Certificate, start: int, maximum
         raise ValueError("copy limit helper has no return")
 
 
+def _selector(code: dict[int, Word], start: int, config: Config) -> None:
+    """Check the [operation selector](copy_service.py#configuration_header) over a complete input partition.
+
+    None represents every selector outside the declaration. Only moves
+    and equality tests against declared indices or the same symbol can
+    consume that value. The frame checks cover the spills and return.
+    """
+    declared = range(len(config.payloads))
+    budget = 65536
+    for case in range(len(declared) + 1):
+        registers: dict[int, int | None] = {0: 0, 10: case if case in declared else None}
+        expected = config.payloads[case] if case in declared else 0
+        pc = start
+        while True:
+            budget -= 1
+            if budget < 0:
+                raise ValueError("copy selector analysis budget exceeded")
+            word = code[pc]
+            op, args, dest = word.op, word.args, word.dest
+            successor = pc + 4
+            if op == "cjalr":
+                if registers.get(10) != expected:
+                    raise ValueError(f"{pc:#x}: copy selector result differs for case {case}")
+                break
+            if op in ("beq", "bne"):
+                if args[0] not in registers or args[1] not in registers:
+                    raise ValueError("unknown copy selector comparison")
+                a, b = registers[args[0]], registers[args[1]]
+                if ((a is None and b is not None and b not in declared)
+                        or (b is None and a is not None and a not in declared)):
+                    raise ValueError("comparison splits the unknown selector class")
+                if (a == b) == (op == "beq"):
+                    successor = args[-1]
+            elif op == "cjal" and dest == 0:
+                successor = args[-1]
+            elif op in ("sc", "cmove", "cincoffsetimm", "lc"):
+                if dest:
+                    registers.pop(dest, None)
+            elif op == "addi" and args[2] == 0 and args[1] in registers and dest:
+                registers[dest] = registers[args[1]]
+            elif op in ("addiw", "addi") and args[1] == 0 and dest:
+                registers[dest] = args[2] % (1 << 64)
+            elif op == "lui" and dest:
+                registers[dest] = (args[1] << 12) % (1 << 64)
+            else:
+                raise ValueError(f"{pc:#x}: unsupported copy selector instruction")
+            pc = successor
+
+
 def _length_guard(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config) -> int:
     """Recognize the [submit length test](../../docs/implementation/contracts/production-admission.md#length-bounds-in-the-installed-copy-service)."""
     blocks = {block.start: block for block in proof.blocks}
@@ -345,6 +394,8 @@ def _length_guard(code: dict[int, Word], proof: Certificate, plan: Plan, config:
     g = blocks[gate]
     helper = blocks[call]
     if (g.kind != "branch" or g.end == initial or helper.kind != "call" or helper.end != compared
+            or tal_copy_induction._body(helper, code) != (
+                ("lw", (12, 16, 2)), ("addi", (10, 12, 0)), ("cjal", (1, helper.targets[0])))
             or tal_copy_induction._body(g, code) != (("addi", (12, 12, 0)), ("beq", (12, 0, initial)))
             or tal_copy_induction._body(blocks[rejected], code) != (("addiw", (12, 0, 1)),)
             or tal_copy_induction._body(blocks[compared], code) != (
@@ -353,6 +404,7 @@ def _length_guard(code: dict[int, Word], proof: Certificate, plan: Plan, config:
                 ("sltu", (12, 12, 13)), ("cjal", (0, gate)))):
         raise ValueError("invalid copy length guard")
     _limit_result(code, proof, helper.targets[0], config.maximum)
+    _selector(code, helper.targets[0], config)
     return g.end - 4
 
 

@@ -376,8 +376,15 @@ writer preserves that invariant. The initializer writes zero. Every
 arrival at the staging loop header must justify the length register,
 including after the latch. Each export reports its
 `bounded_staging_contexts`. This check assumes disjoint argument objects
-and no conflicting mutation. It establishes an upper bound without
-deciding the correct limit for each operation.
+and no conflicting mutation.
+
+The [selector check](../vos/tal_copy_origins.py#_selector) also compares
+the exact return for each declared operation and a symbolic input for
+all remaining values. It permits that symbol only in copies and equality
+comparisons that cannot split the remaining class. The result for that
+class must be zero. The reader checks the caller's operation load from
+the saved slot. Matching the original request through to that slot remains
+separate from checking the helper's result.
 
 ## Detached argument records
 

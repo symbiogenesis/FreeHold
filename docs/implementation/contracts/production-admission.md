@@ -444,7 +444,7 @@ guard against all returns of the compiled limit helper. Follow its saved
 length across calls and branches. At every reachable staging loop header
 require the length register to be bounded, including on the back edge.
 
-Check the helper itself against the [generated selector](../../../tools/vos/copy_service.py).
+Check the helper itself against the [generated selector](../../../tools/vos/copy_service.py#configuration_header).
 Require the declared limit for every operation number and zero for all other
 inputs. Refuse an incorrect result even within the common bound, a changed
 selector comparison, a wrong default and substitution of the caller's

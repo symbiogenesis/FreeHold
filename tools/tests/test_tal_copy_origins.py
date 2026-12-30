@@ -118,9 +118,17 @@ def _lengths() -> None:
     for pc in range(helper, end, 4):
         if trial.words[pc].dest == 10:
             _refused(partial(trial.check, (pc, "lui", [10, 2])), "unbounded copy limit")
-    ensure(trial.check((helper + 24, "addiw", [10, 0, 1])) == trial.check(),
-           "a smaller legal limit should preserve coverage")
+            within = int(trial.words[pc].args[-1] == 0)
+            _refused(partial(trial.check, (pc, "addiw", [10, 0, within])), "copy selector result")
     for pc, op, args in (
+        (helper + 20, "beq", list(trial.words[helper + 20].args)),
+        (helper + 76, "addiw", [31, 0, 2]),
+    ):
+        _refused(partial(trial.check, (pc, op, args)), "copy selector result")
+    _refused(partial(trial.check, (helper + 96, "addiw", [31, 0, len(trial.config.payloads)])),
+             "unknown selector class")
+    for pc, op, args in (
+        (compare - 8, "lw", [12, 20, 2]),
         (compare + 24, "sltu", [12, 13, 12]),
         (compare + 4, "ld", [11, 56, 2]),
         (gate - 8, "addiw", [12, 0, 0]),
