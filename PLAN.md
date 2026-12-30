@@ -745,7 +745,18 @@ The `fd5e173` handoff reconstructs the protected component from the checked lowe
 
 The [packet-replay validator](tools/vos/holdfast_q25ba.py) uses the [`f594585f` fixture from the broader 159-case run](docs/implementation/retained-evidence/holdfast-q25ba-f594585-20261127/manifest.json), SHA256 `eced82532d3ad3ffa0f8535b9e3b46ba6f17dd4534e9a81c496aa10ce264c6e1`.
 
-At `64253b0`, `run.py holdfast-pin packet-package --active-q25ba` matched all 3,248 executable bytes in each of the three development ELFs and at three FirstClass placements. The fixed package exports only `holdfast_packet_checked_entry`. The [assembler check](tools/vos/composition_packet.py) examines even untaken branches, restricts calls to earlier routines and checks link saves, direct stack stores and return sequences. The guard's success edge is the only direct entry to the raw wrapper, which forwards the four arguments to the validator. The [packet receipt verifier](tools/vos/composition_packet_receipt.py) reconstructed the package identity and five CAS object references, repeated the protected-entry trace checks and checked the canonical ELF layout and executable bytes against the recipe. The instruction words retired across all three traces match the translated component at every observed offset. [Q25ba-bound packet package at `64253b0`](docs/implementation/retained-evidence/holdfast-packet-package-64253b0-20261229/manifest.json), SHA256 `6dfb9bed7195d11a7c9bbc27edc7c7d1d0b45bdf877e3895dcfb134b1698e648`.
+The fixed package exports only `holdfast_packet_checked_entry`.
+The [assembler check](tools/vos/composition_packet.py) examines untaken
+branches, restricts calls to earlier routines and checks link saves,
+direct stack stores and return sequences. Only the guard's success edge
+reaches the raw wrapper. The [receipt verifier](tools/vos/composition_packet_receipt.py#verify_active)
+checked the recipe, CAS objects, executable bytes and protected entry
+traces against the active packet replay. The
+[placement replay](tools/vos/holdfast_packet_placement.py#projection)
+matched every protected exit at every checked base through caller
+resumption and termination.
+[Q25ba-bound packet package and translated Sail calls at `fd5e173`](docs/implementation/retained-evidence/holdfast-packet-package-fd5e173-20261229/manifest.json), SHA256 `d86d2473647e552f09b002a17416fbabcd79a19a46ee8aa87085a728d11a6f97`.
+[Q25ba-bound packet package at `64253b0`](docs/implementation/retained-evidence/holdfast-packet-package-64253b0-20261229/manifest.json), SHA256 `6dfb9bed7195d11a7c9bbc27edc7c7d1d0b45bdf877e3895dcfb134b1698e648`.
 
 Use the [protected histories](tools/vos/holdfast_packet_history.py#verify)
 to test the fixed package at each checked FirstClass placement.
@@ -907,8 +918,13 @@ At `fd5e173`, Q25bb reproduces the 9 frozen `498127d6` preparation outputs and p
 The [provider comparison](tools/vos/holdfast_copy.py#verify_providers)
 reconstructs the package and ABI locks before and after the private slot
 table refactoring. It checks imported calls, release effects and the
-refusal controls. The independent client trial and installed evidence
-remain open.
+refusal controls. For the separate packet and copy builds at `fd5e173`,
+require each lane's exact Menhir executable digest. Their build inputs
+match. A local ELF section comparison found differences only in the GNU
+build ID and debug information. Require identical parser inputs, generated
+parser and runtime identities across the two lanes. Check substituted
+or exchanged generator identities with `run.py test --only test_holdfast_copy`.
+The independent client trial and installed evidence remain open.
 
 The reviewed extent-disjointness lowering changes the adapted purecap assembly and images, distinct from the frozen standalone C baseline. The independent footprint reader still observes no caller-buffer access on refusals, the requested read on successful submit and the requested write on successful take. It detects the compiled overread control despite HTIF `0`. The active copy-service replay retains the measured retired-instruction and executable-byte counts, the changed adapter identities and the footprint controls.
 

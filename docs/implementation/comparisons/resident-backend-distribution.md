@@ -329,7 +329,8 @@ the copy-service loop, including their iterator slots and declared bound shapes.
 The raw IR stays in native build storage.
 [Independent reader](../../../tools/vos/holdfast_native_ir.py) ·
 [External HoldFast containment](../../../THIRD-PARTY.md#used-by-the-build-not-conveyed) ·
-[Q25dd Stage 0 replay at `64253b0`](../retained-evidence/holdfast-native-ir-64253b0-20261229/manifest.json), SHA256 `f97ac55e2ed2785f20d1f9989f605d54a676283a0bc6820501d96a5a1de646c1`.
+[Q25dd Stage 0 replay at `fd5e173`](../retained-evidence/holdfast-native-ir-fd5e173-20261229/manifest.json), SHA256 `3874883e32e4331e72b677109d974778315d0d67b4aa832065ba19f914217f7a`.
+[Prior Q25dd Stage 0 replay at `64253b0`](../retained-evidence/holdfast-native-ir-64253b0-20261229/manifest.json), SHA256 `f97ac55e2ed2785f20d1f9989f605d54a676283a0bc6820501d96a5a1de646c1`.
 
 Offline readiness checks the observations against the active Q25ba handoff
 and reviewed target identities. Stale revisions, changed target inputs,
@@ -399,7 +400,8 @@ The static call graph bounds simultaneous frames and slots at 2 and 13 for
 `PrepareAndValidatePacket`, 4 and 51 for `Submit`, and 3 and 32 for `Take`.
 These are IR bounds. Physical stack bytes depend on the emitted calling
 convention, spills and frame layout.
-[Q25dd bounded execution at `64253b0`](../retained-evidence/holdfast-native-execution-64253b0-20261229/manifest.json), SHA256 `a911ca6553e07ad2fc6a9872c78fc1b8c51bda3d319efae2a8bc55ee213660ad`.
+[Q25dd bounded execution at `fd5e173`](../retained-evidence/holdfast-native-execution-fd5e173-20261229/manifest.json), SHA256 `e9bbe0ee0b7412416047d2d0e7d480aea8eb7ba584a5f8fa470aa1729d1b68bf`.
+[Prior Q25dd bounded execution at `64253b0`](../retained-evidence/holdfast-native-execution-64253b0-20261229/manifest.json), SHA256 `a911ca6553e07ad2fc6a9872c78fc1b8c51bda3d319efae2a8bc55ee213660ad`.
 
 The [native IR regression tests](../../../tools/tests/test_holdfast_native_ir.py#_execution_receipts)
 use earlier packet, IR and execution records to check the coverage required
