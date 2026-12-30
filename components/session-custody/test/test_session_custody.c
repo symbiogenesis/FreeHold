@@ -457,6 +457,18 @@ static int test_end_to_end_software_and_unit_flows(int traces)
           clone.conn.used_nonce_count == 0u && chal_wire[0] == 0xA5u && chal_len == 0u &&
           full.contexts[h_a.slot].appraisal_pending == 0u, "full vault refuses before publication");
     clone = sess_a;
+    clone.conn.phase = VOS_ATLS_PHASE_WAITING;
+    CHECK(vos_sc_session_begin(&clone, &full, &profile, &pol_sw,
+                               (const uint8_t *)"nonce-sw-a", 10u, 1u, 10u,
+                               NULL, 0u, NULL) == VOS_SC_ERR_ATLS &&
+          clone.conn.phase == VOS_ATLS_PHASE_WAITING, "phase error preserves pending attempt");
+    clone = sess_a;
+    CHECK(vos_sc_session_begin(&clone, &full, &profile, &pol_sw,
+                               (const uint8_t *)"nonce-sw-a", 10u, 1u, 10u,
+                               NULL, 0u, NULL) == VOS_SC_ERR_CAPACITY &&
+          clone.conn.used_context_count == 0u && clone.conn.used_nonce_count == 0u,
+          "full vault refuses without optional wire");
+    clone = sess_a;
     CHECK(vos_sc_session_begin(&sess_a, &vault, &profile, &pol_sw,
                                (const uint8_t *)"nonce-sw-a", 10u, 1u, 10u,
                                chal_wire, sizeof(chal_wire), &chal_len) == VOS_SC_OK,
@@ -469,6 +481,11 @@ static int test_end_to_end_software_and_unit_flows(int traces)
                                chal_wire, sizeof(chal_wire), &chal_len) == VOS_SC_ERR_SPENT_CONTEXT &&
           clone.conn.used_context_count == 0u && vault.spent_context_count == 1u,
           "fresh session copy cannot spend a second time");
+    clone = sess_a;
+    CHECK(vos_sc_session_begin(&clone, &full, &profile, &pol_sw,
+                               NULL, 0u, 1u, 10u, NULL, 0u, NULL) == VOS_SC_ERR_SPENT_CONTEXT &&
+          clone.conn.phase == VOS_ATLS_PHASE_CLOSED && clone.conn.used_nonce_count == 1u,
+          "local spend precedes phase and nonce errors with a different vault copy");
 
     /* Unauthenticated fetch fallback before decide MUST fail. */
     const uint8_t obj_bytes[8] = { 'v', 'o', 's', '-', 'd', 'a', 't', 'a' };

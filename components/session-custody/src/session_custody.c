@@ -797,33 +797,34 @@ enum vos_sc_status vos_sc_session_begin(struct vos_sc_session *session,
     if (rst != VOS_SC_OK) {
         return rst;
     }
-    if (sc_id_in_list(session->conn.used_contexts, session->conn.used_context_count, slot->context_id) ||
-        sc_id_in_list(vault->spent_contexts, vault->spent_context_count, slot->context_id)) {
+    if (sc_id_in_list(vault->spent_contexts, vault->spent_context_count, slot->context_id)) {
         vos_atls_close(&session->conn);
         return VOS_SC_ERR_SPENT_CONTEXT;
     }
-    if (vault->spent_context_count >= VOS_SC_MAX_SPENT_CONTEXTS) {
-        /* Preserve protocol error precedence without publishing a challenge or spending a nonce. */
-        struct vos_atls_connection probe = session->conn;
-        uint8_t scratch[VOS_ATLS_MAX_CHALLENGE_WIRE_BYTES];
-        size_t length = 0u;
-        const enum vos_atls_status status = vos_atls_begin_appraisal(
-            profile, policy, &probe, nonce, nonce_len, now, deadline,
-            out_challenge_wire == NULL ? NULL : scratch, cap, out_len == NULL ? NULL : &length);
-        session->conn.phase = probe.phase;
-        sc_zero_bytes((uint8_t *)&probe, sizeof(probe));
-        if (status != VOS_ATLS_OK) {
-            return VOS_SC_ERR_ATLS;
+
+    const int full = vault->spent_context_count >= VOS_SC_MAX_SPENT_CONTEXTS;
+    const enum vos_atls_status status = full
+        ? vos_atls_check_begin(profile, policy, &session->conn, nonce, nonce_len, now, deadline,
+                               out_challenge_wire, cap, out_len)
+        : vos_atls_begin_appraisal(profile, policy, &session->conn, nonce, nonce_len, now, deadline,
+                                   out_challenge_wire, cap, out_len);
+    if (status != VOS_ATLS_OK) {
+        /* An older vault copy can lack a local spend. Custody gives that
+         * spend precedence even over failures before the protocol history check. */
+        if (status == VOS_ATLS_ERR_SPENT_CONTEXT ||
+            sc_id_in_list(session->conn.used_contexts, session->conn.used_context_count,
+                          slot->context_id)) {
+            vos_atls_close(&session->conn);
+            return VOS_SC_ERR_SPENT_CONTEXT;
         }
+        if (full && status != VOS_ATLS_ERR_PHASE) {
+            vos_atls_close(&session->conn);
+        }
+        return VOS_SC_ERR_ATLS;
+    }
+    if (full) {
         vos_atls_close(&session->conn);
         return VOS_SC_ERR_CAPACITY;
-    }
-
-    const enum vos_atls_status bst = vos_atls_begin_appraisal(
-        profile, policy, &session->conn, nonce, nonce_len, now, deadline,
-        out_challenge_wire, cap, out_len);
-    if (bst != VOS_ATLS_OK) {
-        return VOS_SC_ERR_ATLS;
     }
 
     vault->spent_contexts[vault->spent_context_count++] = slot->context_id;
