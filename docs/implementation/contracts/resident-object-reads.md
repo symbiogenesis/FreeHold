@@ -152,6 +152,25 @@ connection. M5.3d's target join runs the system-image and user-data instances
 through the same implementation. Complete proof/model/RTL suites and all benchmarks
 remain GitHub Actions-only under the repository's validation handoff.
 
+### Authenticated reads through physical reuse
+
+Run the [paired reader](../../../components/storage/resident-reads.md#physical-sweep-of-both-resident-service-allocations)
+with both `--authenticated` and `--reclaim` on the focused simulator.
+The two images must agree through the closed read windows on both volumes,
+including the device profile, ordered block reads, verified contents,
+predecessor behavior and store classifications. Both snapshots belong to
+the writable inventory even though the clients receive read-only grants.
+Compare the complete sweep with a second run leaving the user typed store
+unscanned. Require the omitted span and two remaining saved references to
+account for the entire difference. The second run must halt before either
+allocation is cleared or released. Check zeroing and fresh use of both
+allocations after complete coverage.
+
+Use separate logs and the same simulator, compiler and native publication.
+Exercise the comparison with changed window, device and retirement results
+in the [observer tests](../../../tools/tests/test_storage_resident_join.py).
+The fixture omits the installed kernel, device holders and scheduling.
+
 ## Acceptance boundary
 
 A successful qualification establishes the stated no-common-write path and its
