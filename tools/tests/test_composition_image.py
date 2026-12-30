@@ -145,11 +145,21 @@ def _containing_load_segment() -> None:
 
 
 def _format_and_reservation() -> None:
-    _refused_image(lambda root: (root / IMAGE).write_bytes(b"image metadata is insufficient"), "supported ELF64")
-    _refused_image(lambda root: (root / IMAGE).write_bytes((root / IMAGE).read_bytes()[:80]),
-                   "ELF extent exceeds")
-    _refused_image(_segment_mutation("<Q", 24, (1 << 64) - 8), "load segment wraps")
-    _refused_image(_changed_section("addr", (1 << 64) - 8), "section wraps")
+    _refused_image(lambda root: (root / IMAGE).write_bytes(bytes(image.EHDR_SIZE - 1)), "ELF header is truncated")
+    _refused_image(lambda root: (root / IMAGE).write_bytes(bytes(image.EHDR_SIZE)), "ELF64 RISC-V executable")
+    _refused_image(lambda root: (root / IMAGE).write_bytes((root / IMAGE).read_bytes()[:image.EHDR_SIZE]),
+                   "ELF program header table is invalid or truncated")
+    _refused_image(_segment_mutation("<Q", 24, (1 << 64) - 8), "unexpected ELF load segment extent")
+
+    def wrap_section(root: Path) -> None:
+        # The writer rejects wrapping sections. Exercise the reader on an already emitted graph.
+        path = root / IMAGE
+        blob = bytearray(path.read_bytes())
+        shoff = struct.unpack_from("<Q", blob, 40)[0]
+        struct.pack_into("<Q", blob, shoff + 2 * image.SHDR_SIZE + 16, (1 << 64) - 8)
+        path.write_bytes(blob)
+
+    _refused_image(wrap_section, "section wraps")
     with _products() as root:
         raw = c.load(root)
         raw["graph_placement"] = None
