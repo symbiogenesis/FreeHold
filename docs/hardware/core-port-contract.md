@@ -422,6 +422,13 @@ cases and privilege exceptions from the staged bank. The
 former state and selector names while allowing the unused RVFI fields
 tied to zero. [Profile exclusions](isa-profile.md#52-absent)
 
+On the Verilator tree, `rtl flatcheck` requires exactly one instantiated
+CSR bank, its interrupt registers and the tied-off inhibit port. The
+[inventory](../../tools/vos/cli/rtl.py#_inventory) rejects the performance
+counter module and declarations bearing the cycle, retirement, event,
+counter or inhibit names in that bank. Renamed logic and the production
+netlist still need an independent absence audit.
+
 Under `rtl scalar-run --traps`, the
 [counter program](../../tools/vos/rtl_execution.py#_counter_source)
 attempts a read and a write at every slot in the machine and user
@@ -430,8 +437,7 @@ halves, and the enable and inhibit registers. The bench checks that the
 performance interface remains zero. Require an illegal instruction at
 each attempt, an unchanged integer destination, the handler's count
 and a precise return. [Replay controls](../../tools/tests/test_rtl_execution.py#_counter_replay)
-also check the word population independently of the assembler. The
-production netlist still needs its own absence audit.
+also check the word population independently of the assembler.
 
 ### Machine trap capabilities
 
