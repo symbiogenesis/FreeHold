@@ -224,7 +224,8 @@ def main() -> int:
             "tools/wasm-oracle/run_wasmtime.py", "tools/pyproject.toml", "tools/uv.lock"))
     if args.trial_wasmtime:
         selected.extend(root / name for name in (
-            "tools/wasm-oracle/run_demo.mjs", "components/wasm-host/test/object_access.mjs"))
+            "tools/wasm-oracle/run_demo.mjs", "tools/wasm-oracle/run_session.mjs",
+            "components/wasm-host/test/object_access.mjs"))
     selected += [root / name for name in proof_inputs]
     selected += sorted((root / "tools/vos").rglob("*.py"))
     sources = {str(path): sha(path) for path in selected}

@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The suspended-import adapter replays one exact local fixture."""
+"""Host comparisons bind the exact guest bytes, runner settings and outcomes."""
 
 import json
 import subprocess
 import sys
 from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from tests.harness import TOOLS, Case, ensure
 from vos.wasm_fixture import load_fixture
@@ -66,9 +68,41 @@ def _manifest_drift() -> None:
     _refuses(duplicate, source, "duplicate JSON key: schema_version")
 
 
+def _session() -> None:
+    def run(*args: str, success: bool = True) -> bytes:
+        result = subprocess.run([sys.executable, "-m", "vos.wasm_fixture", "--session", *args],
+                                cwd=TOOLS, capture_output=True, timeout=10, check=False)
+        ensure(result.returncode == (0 if success else 1), f"session CLI: {result.stderr!r}")
+        if not success:
+            ensure(not result.stdout and result.stderr.startswith(b"fixture:"), "failure emitted a result")
+        return result.stdout
+
+    report = json.loads(run())
+    manifest = report["fixture"]
+    identity = sha256(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    ensure(report["manifest_sha256"] == identity, "session manifest identity differs")
+    observed = manifest["expected"]
+    module = run("--wasm", "--manifest-sha256", identity)
+    ensure(sha256(module).hexdigest() == observed["module_sha256"], "session module identity differs")
+    run("--wasm", "--manifest-sha256", "0" * 64, success=False)
+    calls, failed = observed["runs"]
+    ensure([entry["outcome"] for entry in calls] == ["ready", 12, 42, "unreachable"]
+           and [entry["outcome"] for entry in failed] == ["unreachable"], "wrong session outcomes")
+    with TemporaryDirectory() as directory:
+        trace = Path(directory) / "observation.json"
+        trace.write_text(json.dumps(observed), encoding="utf-8")
+        run("--compare", str(trace))
+        trace.write_text('{"runs": [], ' + json.dumps(observed)[1:], encoding="utf-8")
+        run("--compare", str(trace), success=False)
+        calls[-1]["page_sha256"] = calls[-2]["page_sha256"]
+        trace.write_text(json.dumps(observed), encoding="utf-8")
+        run("--compare", str(trace), success=False)
+
+
 def cases() -> list[Case]:
     return [
         Case("shared suspended-import fixture emits its original bytes and bound settings", _replay),
         Case("suspended-import fixture refuses source drift and rebound module drift", _source_and_module_drift),
         Case("suspended-import fixture refuses changed settings, results and duplicate keys", _manifest_drift),
+        Case("Wasm session exports bound bytes and checks external observations", _session),
     ]

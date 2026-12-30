@@ -202,8 +202,10 @@ needs an aligned, in-bounds pointer, a valid tag and an exact Boolean.
 The controls compare both engines on
 synthetic modules and compare the decisions, module bytes and full page
 digests of the [imported-memory example](../../components/wasm-host/test/object_access.mjs).
-They also test traps, invalid modules, fuel exhaustion, excess memory and
-malformed values. Only that fixed example receives imported memory.
+The [Unute session comparison](../../docs/implementation/contracts/wasm-execution.md#unute-session-comparison)
+checks callback order and memory across calls and traps. Only these fixed
+controls receive imports. Compiler output remains import-free. The controls
+also test invalid modules, fuel exhaustion, excess memory and malformed values.
 
 For fresh complete vectors, activate the [oracle switch](#build-and-run)
 and use the [component inputs](#the-purecap-counterpart-ipc_oraclec-m12f)
@@ -280,8 +282,9 @@ On each architecture the qualified job runs the
 [application host controls](../../components/wasm-host/README.md#validation),
 including strict C17 execution, sanitizers and compiled mutants. Every
 native job retains the imported-memory transcript, including refusal reasons,
-module digests and full page digests. The
-[paired measurements](../ci/wasm_oracle_qualification.py#measure) time fresh
+module digests and full page digests. The [qualification reader](../ci/wasm_oracle_qualification.py#vectors)
+rechecks the session observations against the [expected trace](../vos/wasm_fixture.py#session_trace).
+The [paired measurements](../ci/wasm_oracle_qualification.py#measure) time fresh
 engine processes on the same positive and widened-mask modules. Each sample
 includes process start, module loading, execution and vector output. The
 Wasmtime command also checks its binding identity. Each pair alternates

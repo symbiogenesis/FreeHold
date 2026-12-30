@@ -492,8 +492,23 @@ earlier effects and skip the later store. Inspect the host's memory without
 calling the trapped guest again. The [binding rules](../../spec.md#r-14-013f)
 still forbid starting a replacement during preparation.
 
-Keep the module exportable for an offline comparison. A future Unute adapter
-must identify the [reviewed compiler and runtime](../../../THIRD-PARTY.md#candidates-whose-terms-decide-a-consumer),
+Run the [dual-engine controls](../../../tools/wasm-oracle/README.md#wasmtime-trial)
+to exercise the [Wasmtime](../../../tools/vos/wasm_controls.py#_session_controls)
+and [Node](../../../tools/wasm-oracle/run_session.mjs) adapters. For offline
+replay, run `python -m vos.wasm_fixture --session` from `tools/` to obtain
+the [fixture](../../../tools/vos/wasm_fixture.py#SESSION_MODULE) manifest.
+Append `--wasm` to emit the binary on standard output or `--compare FILE`
+to check an observed JSON object in the shape of `fixture.expected`.
+Use `--manifest-sha256 SHA256` with either command to bind the saved settings.
+
+For each input, set byte zero of a fresh zero-filled page to `initial_i8`.
+Record instantiation first, then call `step` with each `step_i32` argument
+until a trap. Each event lists the ordered `h.record` pairs of signed
+argument and page SHA-256 at callback entry. Record the outcome (`ready`,
+signed result or `unreachable`) and the page SHA-256 after the operation.
+Include the SHA-256 of the actual module in the observation.
+
+A future Unute adapter must identify the [reviewed compiler and runtime](../../../THIRD-PARTY.md#candidates-whose-terms-decide-a-consumer),
 use explicit bounds checks and compare the same bytes and trace. Record
 unsupported cases as gaps. The [suspended import](#host-import-replay) needs
 GC and reference types beyond Wasm 1.0. Neither comparison qualifies the

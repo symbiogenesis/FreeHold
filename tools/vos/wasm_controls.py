@@ -11,7 +11,7 @@ from types import ModuleType
 from typing import Protocol, TypedDict, Unpack
 
 from vos import compiler_component as cc
-from vos import receipts
+from vos import receipts, wasm_fixture
 from vos.jsonutil import unique_object
 
 
@@ -124,6 +124,52 @@ def _object_controls(runtime: Runtime) -> list[list[str]]:
     return observations
 
 
+def _session_controls(runtime: Runtime, root: Path, path: Path) -> dict[str, object]:
+    """Run identical guest bytes twice per engine with fresh imported pages."""
+    api = runtime.api
+    binary = wasm_fixture.SESSION_MODULE
+    api.Module.validate(runtime.engine, binary)
+    module = api.Module(runtime.engine, binary)
+
+    def run(seed: int, steps: tuple[int, ...]) -> list[dict[str, object]]:
+        store = runtime.store()
+        memory = api.Memory(store, api.MemoryType(api.Limits(1, 1)))
+        memory.write(store, struct.pack("b", seed))
+        imports: list[list[object]] = []
+
+        def record(caller: object, value: int) -> None:
+            imports.append([value, receipts.digest_bytes(memory.read(caller))])
+
+        callback = api.Func(store, api.FuncType([api.ValType.i32()], []), record, access_caller=True)
+        events: list[dict[str, object]] = []
+        instance = None
+        for delta in (None, *steps):
+            imports.clear()
+            try:
+                if instance is None:
+                    instance = api.Instance(store, module, [memory, callback])
+                    outcome = "ready"
+                else:
+                    outcome = instance.exports(store)["step"](store, delta)
+            except api.Trap as error:
+                if error.trap_code != api.TrapCode.UNREACHABLE:
+                    raise
+                outcome = "unreachable"
+            events.append({"imports": imports.copy(), "outcome": outcome,
+                           "page_sha256": receipts.digest_bytes(memory.read(store))})
+            if outcome == "unreachable":
+                break
+        return events
+
+    inputs = wasm_fixture.SESSION_RUNS
+    observed = {"module_sha256": receipts.digest_bytes(binary), "runs": [run(*args) for args in inputs]}
+    wasm_fixture.check_session(observed, "Wasmtime")
+    path.write_bytes(binary)
+    node = _node(root, "tools/wasm-oracle/run_session.mjs", str(path), json.dumps(inputs))
+    wasm_fixture.check_session(json.loads(node, object_pairs_hook=unique_object), "Node")
+    return observed
+
+
 def controls(runtime: Runtime, root: Path) -> dict[str, object]:
     api = runtime.api
 
@@ -154,6 +200,7 @@ def controls(runtime: Runtime, root: Path) -> dict[str, object]:
             cc.compare(answer, cc.decode(node, names))
             if answer.values != (True, raw == 3):
                 raise ValueError("unexpected vector result")
+        session = _session_controls(runtime, root, path)
 
     refused = []
     for label, invalid, ids in (
@@ -181,4 +228,4 @@ def controls(runtime: Runtime, root: Path) -> dict[str, object]:
     transcript = _object_controls(runtime)
     if transcript != json.loads(node_page, object_pairs_hook=unique_object):
         raise ValueError("imported-memory decisions, module bytes or page bytes differ")
-    return {"passed": True, "refused": refused, "imported_memory": transcript}
+    return {"passed": True, "refused": refused, "imported_memory": transcript, "session": session}

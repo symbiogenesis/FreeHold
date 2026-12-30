@@ -15,7 +15,7 @@ from ci import bootstrap_oracle as bootstrap
 from ci import wasm_oracle_qualification as oracle
 from tests.harness import TOOLS, Case, ensure
 from vos import compiler_component as component
-from vos import gallina, opam_client, proofaudit, receipts, yamlutil
+from vos import gallina, opam_client, proofaudit, receipts, wasm_fixture, yamlutil
 
 _REVISION = "1" * 40
 _REPO = "https://github.com/owner/repo"
@@ -185,7 +185,8 @@ def _stage(folder: Path, stage: str, machine: str, export: bytes = b"candidate")
     ids = component.population(oracle.ipc_source())
     receipts.write(vectors / "population.json", ids)
     transcript = vectors / "wasmtime-controls.stdout"
-    receipts.write(transcript, {"passed": True, "refused": ["trap"], "imported_memory": [["copied"]]})
+    receipts.write(transcript, {"passed": True, "refused": ["trap"], "imported_memory": [["copied"]],
+                                "session": wasm_fixture.session_trace()})
     receipts.write(vectors / "steps.json", [{"name": "wasmtime-controls", "exit": 0,
                                             "stdout_sha256": receipts.digest(transcript)}])
     (folder / "application.log").write_bytes(b"ok test_wasm_host: fixture")
@@ -299,6 +300,44 @@ def _vector_evidence() -> None:
         population = vectors / "population.json"
         receipts.write(population, json.loads(population.read_bytes())[::-1])
         _refuse(lambda: oracle.stage_record(out, "candidate", "x86_64", _REVISION, _RUN, 1), "population")
+
+
+def _session_evidence() -> None:
+    """Rebinding every enclosing file digest cannot replace the observations."""
+    with TemporaryDirectory() as directory:
+        out = Path(directory)
+        _stage(out, "candidate", "x86_64")
+        trace = out / "vectors/wasmtime-controls.stdout"
+        steps = out / "vectors/steps.json"
+        result = out / "vectors/result.json"
+        original = trace.read_bytes()
+        for fault in ("missing", "module", "reorder", "import", "callback", "result", "trap", "start"):
+            controls = json.loads(original)
+            session = controls["session"]
+            calls, failed = session["runs"]
+            match fault:
+                case "missing":
+                    del controls["session"]
+                case "module":
+                    session["module_sha256"] = "0" * 64
+                case "reorder":
+                    calls[1], calls[2] = calls[2], calls[1]
+                case "import":
+                    calls[1]["imports"] *= 2
+                case "callback":
+                    calls[2]["imports"][0][1] = calls[2]["page_sha256"]
+                case "result":
+                    calls[2]["outcome"] = float(calls[2]["outcome"])
+                case "trap":
+                    calls[-1]["outcome"] = "ready"
+                case "start":
+                    failed[0]["page_sha256"] = calls[0]["page_sha256"]
+            receipts.write(trace, controls)
+            actions = json.loads(steps.read_bytes())
+            actions[0]["stdout_sha256"] = receipts.digest(trace)
+            receipts.write(steps, actions)
+            receipts.write(result, {**oracle.read(result), "steps_sha256": receipts.digest(steps)})
+            _refuse(lambda: oracle.stage_record(out, "candidate", "x86_64", _REVISION, _RUN, 1), "Wasm session")
 
 
 def _hosted_controls() -> None:
@@ -424,6 +463,7 @@ def cases() -> list[Case]:
             Case("oracle joins require an exact replay and unchanged assumptions on both hosts", _join),
             Case("both replay imports start beside the candidate builds", _workflow),
             Case("engine comparison redecodes both vectors and checks controls", _vector_evidence),
+            Case("session evidence rejects missing or changed observations after rehashing", _session_evidence),
             Case("paired timings, imported memory and native application controls are mandatory", _hosted_controls),
             Case("complete model snapshot matches the run and architecture", _snapshot),
             Case("standalone Wasmtime target requires the exact hosted modules", _target_comparison),

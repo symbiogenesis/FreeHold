@@ -31,6 +31,7 @@ from vos import (  # noqa: E402
     proof_staging,
     proofaudit,
     receipts,
+    wasm_fixture,
 )
 from vos.model_snapshot import model_snapshot, read  # noqa: E402
 
@@ -173,6 +174,7 @@ def vectors(folder: Path, switch: str, snapshot: str, machine: str, *, target: b
         require(control["exit"] == 0 and control["stdout_sha256"] == receipts.digest(transcript)
                 and controls["passed"] is True and controls["refused"] and controls["imported_memory"],
                 "missing Wasmtime or imported memory controls")
+        wasm_fixture.check_session(controls.get("session"))
     for row, (name, first) in zip(result["rows"], (("positive", 0), ("mask-mutant", failed)), strict=True):
         positions = [first] if first else []
         require(row["name"] == name and row["population"] == len(ids)
