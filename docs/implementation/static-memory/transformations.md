@@ -223,28 +223,35 @@ explicitly unknown.
 
 ## Intermediate storage comparison
 
-Isolate the cost of passing mapped bytes to the next operation. Use the same
-two map passes over the same frame in every arm. In each pass produce a whole
-chunk before consuming it, first for the checksum and then for XOR. Compare
-one frame-sized chunk with a bounded reusable tile and with direct consumption
-by the fused operations. The complete checksum precedes the first XOR even
-with fusion. Keep the one-pass map alternatives in the broader comparison.
+The [replay](#replay-and-identity) reports `experiment.intermediate_storage`
+to isolate the cost of passing mapped bytes to the next operation. Each arm
+maps the same frame twice. The first pass computes the complete checksum
+before the second pass starts XOR. The broader comparison retains the
+alternatives that evaluate the map only once.
 
-The `static-memory transform` receipt must identify each program and its
-placement, check the reference output and complete erasure, and reject unequal
-map or arithmetic work. Count actual reads and writes of the intermediate
-separately from other payload, control, ingress, egress, descriptor and scrub
-traffic. Reconcile their sum to executed bytes. Also price the same operations
-with only descriptor reads removed, keeping bindings and both scrubs. Report
-reserved span separately. A smaller tile can save capacity while moving every
-intermediate byte just as often.
+- `full` and `bounded` specialize `tiled-rematerialized` to one frame-sized
+  chunk or a reusable tile. Each pass fills the whole useful chunk before
+  consuming it. When the frame fits one tile the programs coincide.
+- `fused` consumes each mapped byte immediately in `map-sum` or `map-xor`.
+  Its `tile` field records the generator argument. It reserves no tile.
+
+Each row binds the program and placement by digest. The report checks
+reference output, backing erasure and equal map and arithmetic counts.
+The disjoint `traffic_bytes` entries sum to `memory_traffic_bytes`.
+Each staged pass writes and reads one intermediate byte per input byte.
+Those accesses appear as `staging_writes` and `staging_reads` even though
+neither program executes a `copy`. The remaining entries cover other
+payload, control, ingress, egress, descriptors and scrubs.
+`bytes_without_descriptor_reads` removes only descriptor lookups. Both
+scrubs, binding writes and the full `reserved_span` remain charged.
 
 The [focused tests](../../../tools/tests/test_static_memory_transform.py)
-must independently predict the traffic for full, short and partial tiles,
-check the producer completes each chunk before consumption, and detect a
-wrong charge even with correct output. These are storage schedules in one
-interpreter arena. Registers, scratchpad placement, bank traffic and spill
-costs require evidence from the target.
+predict traffic independently for short, full and partial tiles and check
+the order of production and consumption. They detect a missing charge and
+a misclassified charge that preserves both the total and the result.
+These are storage schedules in one interpreter arena. The
+[target trial](../../performance/intermediate-placement.md#matched-schedules)
+needs emitted evidence of registers, local scratch, spills and bank traffic.
 
 ## Finite prototype disposition
 
@@ -284,7 +291,10 @@ memory/arithmetic advantage and fused rematerialization's modeled traffic advant
 leave an explicit tradeoff in the default candidate set. None of these findings
 establishes a better placement algorithm: reported charged peaks and spans show
 whether a gain comes from changed reservation lifetimes or eliminated resources.
-Descriptor pricing and possible additional fusion require further ablations.
+The [matched schedules](#intermediate-storage-comparison) isolate why a
+smaller tile can reduce reserved span while moving every intermediate byte
+just as often. Fusion removes those transfers even when descriptor lookups
+are priced at zero. Actual register pressure and descriptor costs remain open.
 
 Q5 can consume the exported reservation cases and independently checked plans.
 Q8 still owes emitted target code, execution/bandwidth bounds and power evidence;
