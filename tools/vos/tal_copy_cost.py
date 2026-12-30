@@ -46,6 +46,7 @@ class Cost:
 class Checked:
     bounds: dict[int, Cost]
     header_visits: dict[int, int]
+    code: dict[int, Word]
 
 
 def premises(config: Config) -> dict[str, int]:
@@ -256,4 +257,4 @@ def check(text: bytes, base: int, entries: Mapping[str, int], proof: Certificate
         costs[pc] = Cost(count, peak)
     if protected:
         tal_copy_stack.check(code, dict(entries), stack_limit, protected=protected)
-    return Checked({pc: costs[pc] for pc in sorted(roots)}, limits)
+    return Checked({pc: costs[pc] for pc in sorted(roots)}, limits, code)

@@ -8,7 +8,7 @@ authority, trip policy or installed address is accepted from the sender.
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any, Final
 
-from vos import composer, copy_service, ring, tal_copy_flow
+from vos import composer, copy_service, ring, tal_copy_flow, tal_copy_origins
 from vos import tal_copy_certificate as cert
 from vos import tal_copy_cost as cost
 from vos.receipts import digest, digest_bytes, file_digests
@@ -23,7 +23,7 @@ _MAGIC: Final = b"FH-COPY\x01"
 _KINDS: Final = ("next", "branch", "jump", "call", "return", "guard")
 _ARITY: Final = (1, 2, 1, 2, 0, 0)
 _DECODER: Final = "canonical-rv64-copy-v1"
-_PROFILE: Final = "copy-frames-instructions-and-payload-v2"
+_PROFILE: Final = "copy-frames-instructions-and-payload-v3"
 
 
 def _hash(value: object) -> str:
@@ -81,6 +81,7 @@ def _inputs(root: Path, record: dict[str, Any]) -> tuple[Installation, copy_serv
     reader = file_digests(root, ("tools/vos/tal_copy_certificate.py", "tools/vos/tal_copy_cost.py",
                                  "tools/vos/tal_copy_wire.py", "tools/vos/copy_returns.py",
                                  "tools/vos/tal_copy_flow.py", "tools/vos/copy_authority.py",
+                                 "tools/vos/tal_copy_origins.py", "tools/vos/copy_envelope.py",
                                  "tools/vos/tal_copy_induction.py", "tools/vos/tal_copy_stack.py",
                                  "tools/vos/composition_copy_activation.py", "tools/vos/copy_activation.py"))
     home = Installation(
@@ -225,6 +226,11 @@ def decode(home: Installation, data: bytes) -> tuple[cert.Certificate, cost.Plan
 
 
 def check(home: Installation, data: bytes) -> dict[str, Any]:
+    """Check only the transport, block and cost obligations, including small fixtures."""
+    return _checked(home, data)[0]
+
+
+def _checked(home: Installation, data: bytes) -> tuple[dict[str, Any], cost.Checked, cert.Certificate, cost.Plan]:
     proof, plan = decode(home, data)
     visits = tuple(n for _, n in home.obligations)
     checked = cost.check(home.text, home.base, dict(home.entries), proof, plan, visits, home.stack_limit)
@@ -242,7 +248,7 @@ def check(home: Installation, data: bytes) -> dict[str, Any]:
                    "conditional_header_visits": n or None,
                    "evidence": "R-05-107 pending" if n else "decoded counter"}
                   for (name, n), loop in zip(home.obligations, plan.loops, strict=True)],
-    }
+    }, checked, proof, plan
 
 
 def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str, Any]:
@@ -253,11 +259,17 @@ def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str,
     else:
         with source.open("rb") as stream:
             raw = stream.read(MAX_BYTES + 1)
-    result = check(home, raw)
+    result, checked, proof, plan = _checked(home, raw)
     stacks = {key: value["stack_bytes"] for key, value in result["entry_bounds"].items() if key != "_start"}
     if stacks != record["stack_bounds_bytes"]:
         raise ValueError("certificate disagrees with the installed per-entry stack analysis")
-    result["payload_flow"] = tal_copy_flow.installed(record, config, result["entry_bounds"])
+    origins = tal_copy_origins.check(checked.code, proof, plan, config)
+    expected = record["installed_copy_structure"]["entries"]
+    if origins.keys() != expected.keys() or any(
+            row["sites"] != expected[name]["reachable_instructions"] for name, row in origins.items()):
+        raise ValueError("copy argument coverage differs from the installed instruction inventory")
+    result["argument_origins"] = origins
+    result["payload_flow"] = tal_copy_flow.installed(record, config, result["entry_bounds"], checked.code)
     if source is None:
         result["certificate_hex"] = raw.hex()
     return result

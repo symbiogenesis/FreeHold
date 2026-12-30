@@ -304,13 +304,14 @@ needs the slot decoder, full profile, proof checking and metatheory.
 ## Payload flow on installed calls
 
 Both certificate commands also run the [payload trial](../../docs/implementation/contracts/production-admission.md#payload-flow-through-installed-copy-calls).
-The reader binds its implementation under the second trial profile.
-Regenerate certificates from the first profile. The wire grammar is unchanged.
+The third trial profile binds the interpreter and the
+[argument analysis](#argument-origins-across-branches).
+Regenerate earlier certificates. The wire grammar is unchanged.
 
 The [interpreter](../vos/tal_copy_flow.py#Machine) starts from the
 [checked client and switcher](../vos/roster_copy.py#inspect) arguments and
-grants. It decodes the service bytes independently, including the entry
-jump. It evaluates public scalars at RV64 width and keeps each payload
+grants. It uses the certificate reader's independent decode, including
+the entry jump. It evaluates public scalars at RV64 width and keeps each payload
 byte symbolic. A byte can pass through a byte mask, staging store and
 reload. Using it as an address, condition, arithmetic input or public
 result fails. Each call has its own stack and return links. Reads require
@@ -335,3 +336,30 @@ and occupied rings, and ordered device accesses across the identity space.
 Only the test adapter permits tagged request loads outside the stack.
 These synthetic cases have no target verdict. Neither this serial replay nor
 the static cost bound establishes all-path safety or constant time.
+
+## Argument origins across branches
+
+Both [signed replay commands](#signed-copy-certificate-replay) report
+`argument_origins` for every public export and the installed entry jump.
+Each row counts distinct instructions, conditional branches, return sites
+to the caller and instruction locations distinguished by their call stack.
+It hashes the sorted instruction offsets as little-endian four-byte integers.
+The site counts must match the reconstructed instruction inventory.
+
+The [offline analysis](../vos/tal_copy_origins.py#check) follows both edges
+of public tests. It tracks which argument supplied a pointer, follows
+private spills through direct calls and drops incompatible facts at joins.
+The initializer's unsigned guard and the masked cursor calculations bound
+the slot index. Batch cursors must advance by one element before the next
+iteration. A staging or delivery store needs a payload byte. A branch,
+effective address, metadata field or public return cannot use one.
+The [controls](../tests/test_tal_copy_origins.py) change decoded operations
+and regenerate the structural certificate before testing these rules.
+
+This analysis computes a fixed point under the
+[argument and length assumptions](../../docs/implementation/contracts/production-admission.md#copy-arguments-across-branches).
+The first rejected path stops replay. The site count covers possible paths,
+including unexecuted alternatives. Only the separate payload replay checks
+the order and values of the observed effects. The analysis still needs
+producer-supplied states and a one-pass reader for
+[TAL-051](../../docs/languages/typed-assembly-language.md#85-attributes-transfer-and-joins).

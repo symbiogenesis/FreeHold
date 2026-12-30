@@ -84,6 +84,12 @@ def _signed() -> None:
            result["entry_bounds"]["vos_copy_init_generation"]["instructions"] + 1,
            "entry prefix omitted")
     flow = result["payload_flow"]
+    origins = result["argument_origins"]
+    ensure(origins.keys() == record["entries"].keys() and
+           origins["_start"]["sites"] == origins["vos_copy_init_generation"]["sites"] + 1,
+           "argument analysis omitted entries or the installed prefix")
+    ensure(origins["vos_copy_submit_batch"]["branches"] > origins["vos_copy_submit"]["branches"] > 0,
+           "expected both the batch and nested submission paths")
     ensure(not flow["all_paths_checked"] and list(flow["calls"]) == [
         row["entry"] for row in record["observed_calls"]], "incomplete or overstated payload trial")
     for row in record["observed_calls"]:
@@ -102,6 +108,9 @@ def _signed() -> None:
               patch.object(encoding_sites, "inspect_text", side_effect=AssertionError),
               patch.object(dialect, "TABLE", {})):
             ensure(wire.replay(root, record, saved) == result, "replay differs from producer verdict")
+            structure = record["installed_copy_structure"]
+            changed = {**record, "installed_copy_structure": {**structure, "entries": {}}}
+            _refused(partial(wire.replay, root, changed, saved), "argument coverage")
             for key in ("capability_loads", "capability_stores", "stack_displacement_bytes"):
                 first, *rest = record["observed_calls"]
                 changed = {**record, "observed_calls": [{**first, key: first[key] + 1}, *rest]}
