@@ -336,7 +336,8 @@ module vos_scalar_core_tb #(
     end else if (retired && core.eret) begin
       effects[0][0] = csr_write(12'h300, `CSR.mstatus_d & StatusFields);
       count = 1;
-    end else if (retired && core.csr_op_commit_csr == ariane_pkg::CSR_WRITE) begin
+    end else if (retired && core.csr_op_commit_csr inside
+                 {ariane_pkg::CSR_WRITE, ariane_pkg::CSR_SET, ariane_pkg::CSR_CLEAR}) begin
       // A CSpecialRW returns the old value before publishing its new one.
       if (core.csr_addr_ex_csr inside {12'h03c, 12'h03d, 12'h03f}) begin
         case (core.csr_addr_ex_csr)
@@ -345,21 +346,30 @@ module vos_scalar_core_tb #(
           default: effects[0][count[2:0]] = special_write(31, `CSR.mepc_d);
         endcase
         count = count + 1;
-      end else if (core.csr_addr_ex_csr inside {12'h300, 12'h304, 12'h344}) begin
+      end else if (core.csr_addr_ex_csr inside {12'h300, 12'h301, 12'h304, 12'h340, 12'h342, 12'h343, 12'h344}) begin
         case (core.csr_addr_ex_csr)
           12'h300: effects[0][count[2:0]] = csr_write(12'h300, `CSR.mstatus_d & StatusFields);
+          12'h301: effects[0][count[2:0]] = csr_write(12'h301, `CSR.IsaCode);
           12'h304: effects[0][count[2:0]] = csr_write(12'h304, `CSR.mie_d);
+          12'h340: effects[0][count[2:0]] = csr_write(12'h340, ariane_pkg::reg_to_x(`CSR.mscratch_d));
+          12'h342: effects[0][count[2:0]] = csr_write(12'h342, `CSR.mcause_d);
+          12'h343: effects[0][count[2:0]] = csr_write(12'h343, `CSR.mtval_d);
           default: effects[0][count[2:0]] = csr_write(12'h344, `CSR.mip_d);
         endcase
         count = count + 1;
-      end else if (core.csr_addr_ex_csr == 12'h305) begin
-        effects[0][0] = special_write(28, `CSR.mtvec_d);
-        effects[0][1] = csr_write(12'h305, cap_addr_bits(`CSR.mtvec_d));
-        count = 2;
-      end else if (core.csr_addr_ex_csr == 12'h341) begin
-        effects[0][0] = special_write(31, `CSR.mepc_d);
-        effects[0][1] = csr_write(12'h341, cap_addr_bits(`CSR.mepc_d));
-        count = 2;
+      end else if (core.csr_addr_ex_csr inside {12'h305, 12'h341}) begin
+        // Updating the integer PC view updates its backing capability
+        // before the old integer value is delivered to rd.
+        if (writing) effects[0][1] = effects[0][0];
+        count = count + 1;
+        if (core.csr_addr_ex_csr == 12'h305) begin
+          effects[0][0] = special_write(28, `CSR.mtvec_d);
+          effects[0][count[2:0]] = csr_write(12'h305, cap_addr_bits(`CSR.mtvec_d));
+        end else begin
+          effects[0][0] = special_write(31, `CSR.mepc_d);
+          effects[0][count[2:0]] = csr_write(12'h341, cap_addr_bits(`CSR.mepc_d));
+        end
+        count = count + 1;
       end
     end
   end
@@ -409,8 +419,8 @@ module vos_scalar_core_tb #(
     logic [4:0] rd;
     capw_t readback;
     logic [63:0] pc;
-    logic [Cfg.REGLEN-1:0] vector_state, saved_state, data_state;
-    logic [63:0] status_state, cause_state, value_state;
+    logic [Cfg.REGLEN-1:0] vector_state, saved_state, data_state, scratch_state;
+    logic [63:0] status_state, cause_state, value_state, enable_state, pending_state;
     logic mapped_write, mapped_accepted, slave_refused, load_refused;
     logic retired_store, refused_store;
     logic [RowBits-1:0] late_row;
@@ -788,6 +798,9 @@ module vos_scalar_core_tb #(
         vector_state = `CSR.mtvec_d;
         saved_state = `CSR.mepc_d;
         data_state = `CSR.mtdc_d;
+        scratch_state = `CSR.mscratch_d;
+        enable_state = `CSR.mie_d;
+        pending_state = `CSR.mip_d;
         status_state = `CSR.mstatus_d;
         cause_state = `CSR.mcause_d;
         value_state = `CSR.mtval_d;
@@ -801,8 +814,10 @@ module vos_scalar_core_tb #(
       tick();
       if (change) release core.wdata_commit_id[0][Cfg.REGLEN-1];
       if (trap_run && committed &&
-          {vector_state, saved_state, data_state, status_state, cause_state, value_state} !==
-          {`CSR.mtvec_q, `CSR.mepc_q, `CSR.mtdc_q, `CSR.mstatus_q, `CSR.mcause_q, `CSR.mtval_q})
+          {vector_state, saved_state, data_state, status_state, cause_state, value_state,
+           scratch_state, enable_state, pending_state} !==
+          {`CSR.mtvec_q, `CSR.mepc_q, `CSR.mtdc_q, `CSR.mstatus_q, `CSR.mcause_q, `CSR.mtval_q,
+           `CSR.mscratch_q, `CSR.mie_q, `CSR.mip_q})
         $fatal(1, "CSR state did not latch");
       if (observe) begin
         read_pending = 0;

@@ -1105,7 +1105,8 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
               "tools/vos/trace.py", "tools/vos/differential.py", "model/config/verifiedos.json",
               "corpus/manifest.json", "corpus/base-integer.s", "corpus/base-memory.s", "corpus/mul-div.s",
               "corpus/cap-memory.s", "corpus/cap-revoke.s", "corpus/bitmanip.s",
-              "corpus/cap-inspect.s", "corpus/cap-derive.s", "corpus/cap-control.s", "corpus/cap-trap.s")
+              "corpus/cap-inspect.s", "corpus/cap-derive.s", "corpus/cap-control.s", "corpus/cap-trap.s",
+              "corpus/zicond-csr.s")
     revisions = {name: subprocess.run(["git", "-C", str(root / name), "rev-parse", "HEAD"],
                                       capture_output=True, text=True, check=True).stdout.strip()
                  for name in (".", CORE, PRIM_UPSTREAM)}
@@ -1658,7 +1659,7 @@ def _flags(name: str, sub: argparse.ArgumentParser) -> None:
         sub.add_argument("--capabilities", action="store_true",
                          help="compare cap-inspect, cap-derive and cap-control against live Sail")
         sub.add_argument("--traps", action="store_true",
-                         help="compare faults, timer interrupts, handler CSRs and mret with live Sail")
+                         help="compare faults, timer interrupts, zicond-csr, machine CSRs and mret with live Sail")
         sub.add_argument("--models", action="store_true",
                          help="also execute the replacement RVFI model vectors on the staged core and Sail")
         sub.add_argument("--memory", action="store_true",

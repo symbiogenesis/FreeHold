@@ -576,7 +576,7 @@
     {
       "path": "core/csr_regfile.sv",
       "source_sha256": "5f0a8cfca5f393bfb58e824d740221911d9eaa8b4d8c743d4115bbefb7e1bd2f",
-      "output_sha256": "2b2d2508f46d1df6a604a822e3dde5d1649054efc32c543067bfc3d4866efdb8",
+      "output_sha256": "582611b5c728d559082c0ff084d03fa67dcdbffa8a5ded9257e78eddcb19a810",
       "edits": [
         {
           "old": "        riscv::CSR_MSTATUS: csr_rdata = mstatus_extended;\n",
@@ -941,6 +941,36 @@
         {
           "old": "      mie_q <= {CVA6Cfg.XLEN{1'b0}};",
           "new": "      `ifdef VOS_FLAT_PORT\n      mie_q <= CVA6Cfg.XLEN'(riscv::MIP_MTIP);\n      `else\n      mie_q <= {CVA6Cfg.XLEN{1'b0}};\n      `endif",
+          "count": 1
+        },
+        {
+          "old": "(CVA6Cfg.XLEN'(CVA6Cfg.RVV) << 21)  // V - Vector extension",
+          "new": "(CVA6Cfg.XLEN'(1) << 21)  // C-class V is a separate datapath",
+          "count": 1
+        },
+        {
+          "old": "riscv::CSR_MVENDORID: csr_rdata = {{CVA6Cfg.XLEN - 32{1'b0}}, OPENHWGROUP_MVENDORID};",
+          "new": "riscv::CSR_MVENDORID: csr_rdata = '0;",
+          "count": 1
+        },
+        {
+          "old": "riscv::CSR_MARCHID: csr_rdata = {{CVA6Cfg.XLEN - 32{1'b0}}, ARIANE_MARCHID};",
+          "new": "riscv::CSR_MARCHID: csr_rdata = '0;",
+          "count": 1
+        },
+        {
+          "old": "riscv::CSR_MIMPID: csr_rdata = {{CVA6Cfg.XLEN - 32{1'b0}}, ARIANE_MIMPID};",
+          "new": "riscv::CSR_MIMPID: csr_rdata = '0;",
+          "count": 1
+        },
+        {
+          "old": "          mstatus_d    = {{64 - CVA6Cfg.XLEN{1'b0}}, csr_wdata};\n          mstatus_d.xs = riscv::Off;\n          if (!CVA6Cfg.FpPresent) begin\n            mstatus_d.fs = riscv::Off;\n          end\n          if (!CVA6Cfg.RVV) begin\n            mstatus_d.vs = riscv::Off;\n          end\n          if (!CVA6Cfg.RVS) begin\n            mstatus_d.sie  = riscv::Off;\n            mstatus_d.spie = riscv::Off;\n            mstatus_d.spp  = riscv::Off;\n            mstatus_d.sum  = riscv::Off;\n            mstatus_d.mxr  = riscv::Off;\n            mstatus_d.tvm  = riscv::Off;\n            mstatus_d.tsr  = riscv::Off;\n          end\n          if (!CVA6Cfg.RVU) begin\n            mstatus_d.tw   = riscv::Off;\n            mstatus_d.mprv = riscv::Off;\n          end\n          if ((!CVA6Cfg.RVH & mstatus_d.mpp == riscv::PRIV_LVL_HS) |\n              (!CVA6Cfg.RVS & mstatus_d.mpp == riscv::PRIV_LVL_S) |\n              (!CVA6Cfg.RVU & mstatus_d.mpp == riscv::PRIV_LVL_U)) begin\n            mstatus_d.mpp = mstatus_q.mpp;\n          end\n          mstatus_d.wpri5 = 1'b0;\n          mstatus_d.wpri4 = 21'b0;\n          mstatus_d.wpri3 = 9'b0;\n          mstatus_d.wpri1 = 1'b0;\n          mstatus_d.wpri2 = 1'b0;\n          mstatus_d.wpri0 = 1'b0;\n          mstatus_d.ube   = 1'b0;  // CVA6 is little-endian\n",
+          "new": "          mstatus_d.mie = csr_wdata[3];\n          mstatus_d.mpie = csr_wdata[7];\n          mstatus_d.vs = riscv::xs_t'(csr_wdata[10:9]);\n",
+          "count": 1
+        },
+        {
+          "old": "    // hardwired extension registers\n    if (CVA6Cfg.RVS || CVA6Cfg.RVF) begin\n      mstatus_d.sd = (mstatus_q.xs == riscv::Dirty) | (mstatus_q.fs == riscv::Dirty);\n    end else begin\n      mstatus_d.sd = riscv::Off;\n    end\n",
+          "new": "    mstatus_d.sd = mstatus_d.vs == riscv::Dirty;\n",
           "count": 1
         }
       ]
