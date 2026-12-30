@@ -10,10 +10,10 @@ from vos.holdfast_clight import (
     _READ,
     _VALIDATOR,
     Record,
-    _canonical,
     _match,
     _registers,
     _temporary,
+    _verify_inputs,
 )
 from vos.holdfast_clight_caller import _move
 from vos.holdfast_clight_read import _CALL_ASSUMPTIONS
@@ -126,19 +126,13 @@ def verify_header(report: Record, decision: Record, handoff: Record, dump: bytes
             sources = holdfast_handoff_census.PACKET_EXECUTION_SOURCES
         if holdfast_handoff_census.requires_packet_roundtrip(revision):
             sources = holdfast_handoff_census.ROUNDTRIP_SOURCES
-        for name in names:
-            path = f"tools/toolchain/{name}"
-            _match(closure[path], sources[path], f"header source {name}")
-        _match(report["source_closure_sha256"], digest_bytes(_canonical(closure)), "header source closure")
-        _match(report["producer_revision"], revision, "header revision")
-        _match(report["receipt_sha256"], handoff["packet_replay"]["receipt_sha256"], "header receipt")
-        _match(report["clight_sha256"], digest_bytes(dump), "header dump")
         premises = _EXTENDED_PREMISES if extended else _PREMISES
         if success:
             premises = _SUCCESS_PREMISES
         if instance:
             premises = holdfast_clight_instance.PREMISES
-        _match(digest_bytes(_canonical(report["premises"])), premises, "header premises")
+        pins = {name: sources[f"tools/toolchain/{name}"] for name in names}
+        _verify_inputs("header", report, handoff, pins, premises, dump=dump)
         additions = ("guards", "disjoint", "fill", "rejections") if extended else ()
         if success:
             additions += _SUCCESS_SECTIONS

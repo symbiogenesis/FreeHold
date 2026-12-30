@@ -10,10 +10,10 @@ from vos.holdfast_clight import (
     _CONTEXT,
     _VALIDATOR,
     Record,
-    _canonical,
     _match,
     _registers,
     _temporary,
+    _verify_inputs,
 )
 from vos.holdfast_clight_caller import _POINTER, _move
 from vos.holdfast_clight_read import _CALL_ASSUMPTIONS
@@ -76,14 +76,9 @@ def verify_decision(report: Record, loop: Record, handoff: Record, dump: bytes) 
     """Check conditional branch selection, preserving the guard and exit obligations."""
     try:
         closure = handoff["source_closure"]
-        for name in ("PacketDecision.ml", "PacketClightDecision.v", "packet_clight_decision.py"):
-            path = f"tools/toolchain/{name}"
-            _match(closure[path], holdfast_handoff_census.DECISION_SOURCES[path], f"decision source {name}")
-        _match(report["source_closure_sha256"], digest_bytes(_canonical(closure)), "decision source closure")
-        _match(report["producer_revision"], handoff["git_revision"], "decision revision")
-        _match(report["receipt_sha256"], handoff["packet_replay"]["receipt_sha256"], "decision receipt")
-        _match(report["clight_sha256"], digest_bytes(dump), "decision dump")
-        _match(digest_bytes(_canonical(report["premises"])), _PREMISES, "decision premises")
+        names = ("PacketDecision.ml", "PacketClightDecision.v", "packet_clight_decision.py")
+        sources = {name: holdfast_handoff_census.DECISION_SOURCES[f"tools/toolchain/{name}"] for name in names}
+        _verify_inputs("decision", report, handoff, sources, _PREMISES, dump=dump)
 
         # The joint context moves to the new root. Earlier proof statements,
         # assumptions and controls must agree with the separate loop replay.

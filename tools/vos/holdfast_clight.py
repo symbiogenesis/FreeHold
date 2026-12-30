@@ -65,6 +65,20 @@ def _match(actual: object, expected: object, field: str) -> None:
         raise ValueError(f"packet Clight {field} differs")
 
 
+def _verify_inputs(stage: str, report: Record, handoff: Record, sources: Mapping[str, str],
+                   premises: str, *, dump: bytes | None = None) -> None:
+    """Bind one replay to its reviewed source pins, complete handoff and premises."""
+    closure = handoff["source_closure"]
+    for name, expected in sources.items():
+        _match(closure[f"tools/toolchain/{name}"], expected, f"{stage} source {name}")
+    _match(report["source_closure_sha256"], digest_bytes(_canonical(closure)), f"{stage} source closure")
+    _match(report["producer_revision"], handoff["git_revision"], f"{stage} revision")
+    _match(report["receipt_sha256"], handoff["packet_replay"]["receipt_sha256"], f"{stage} receipt")
+    if dump is not None:
+        _match(report["clight_sha256"], digest_bytes(dump), f"{stage} dump")
+    _match(digest_bytes(_canonical(report["premises"])), premises, f"{stage} premises")
+
+
 def _kernel(rocq: Record, coverage: Record, toolchain: Record) -> None:
     _match(digest_bytes(_canonical(rocq["compiler_sources_sha256"])), _COMPILER_SOURCES, "compiler sources")
     _match(rocq["unit_sha256"], {**coverage["rocq"]["unit_sha256"], "PacketClight.v": _PROOF}, "proof units")
