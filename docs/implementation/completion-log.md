@@ -4975,7 +4975,10 @@ kernel retains its data root slot. The storage failure exit can halt with
 the data root and copy sentry in registers. The successful copy dispatch
 clears the incoming registers before client entry. These findings concern
 static paths. Q49b-ii owns observed states and M7.1d-ii-b owns production
-wiring and removal of excess authority. No separate prior estimate.
+wiring and removal of excess authority. The merged rebuild at `568606bae`
+using CheriAsm `81102de` matched the same signed payload and produced
+member export SHA256 `64567b814663b5cf1f516681d08deea100bb2dc20e14720d143c97bf01354c80`.
+All 18 roster checks passed on the combined sources. No separate prior estimate.
 
 Landed: Tier A.
 
@@ -5178,6 +5181,54 @@ SHA256 `2dfb4d463fbb38f94fc8c656c2057fd659639c46fb5b3f6f427b58d68b84b289`.
 Staging retains the caller's length bound. External pointers must
 exclude the private stack. These instruction counts establish no
 cycle or concurrency bound. Estimate at `05860ad6d` was 2–6 h.
+
+Landed: Tier A.
+
+<a id="m71n-check-capability-origins-and-payload-use-across-copy-branches"></a>
+
+#### M7.1n · Check capability origins and payload use across copy branches
+
+**Archived estimate** · M7 · 0.15 h actual · agent-parallel
+
+On 2026-12-29 at `454319328`, the [argument analysis](../../tools/admission/README.md#argument-origins-across-branches)
+followed both arms of public branches with separate direct-call stacks.
+All 29 copy cases passed. Both compiled placements gave matching relative
+coverage. The signed export included the installed jump. Controls changed
+field widths, capability reloads, batch stride, slot selection and secret
+operands while regenerating the structural certificate. At `ccf093a03`
+all four argument cases passed with a further check that the atomic swap
+cannot publish its address as data.
+
+The live argument extents, separation, slot lengths and bounded staging
+remain assumptions. The [argument contract](contracts/production-admission.md#copy-arguments-across-branches)
+leaves concurrent changes, faults and the full judgment to the executable
+profile. Estimate at `d4b367d77` was 3–9 h.
+
+Landed: Tier A.
+
+<a id="m71o-replay-copy-argument-states-without-a-fixed-point-search"></a>
+
+#### M7.1o · Replay copy argument states without a fixed-point search
+
+**Archived estimate** · M7 · 0.12 h actual · agent-parallel
+
+On 2026-12-29 at `ccf093a03`, the [argument records](../../tools/admission/README.md#detached-argument-records)
+encoded differences from the first incoming state. On the merged sources at
+`950d2c44b`, the signed certificate used 5,296 bytes including 823 bytes
+of argument records. Across nine entries the reader visited 536 blocks
+and checked 701 edges, counting each direct call context separately.
+The certificate SHA256 was `4661d81cef013ee45cabff47152d4c59e434e26f5d4fa6c7e498f2504eff7309`.
+The 29 focused cases passed across the joined run and the corrected
+wire controls. The missing-link case preserves all later records.
+The detached reader reproduced the producer verdict with argument joins,
+state search, cost proposal and assembly disabled. It refused missing or
+extra records, invalid locations, forbidden widening and a later incoming
+edge that did not support the first predecessor's claims.
+
+The private stack pass still performs a separate analysis. The certificate
+requires the new encoding and current input bindings. Full TAL checking,
+correspondence, timing qualification and production admission remain open.
+Estimate at `a48cfcd26` was 3–7 h.
 
 Landed: Tier A.
 
@@ -5757,6 +5808,34 @@ comparison remain open. No separate prior estimate.
 
 Landed: Tier A.
 
+<a id="r1b-xiv-execute-conditional-capability-moves-and-masked-register-clears"></a>
+
+#### R1b-xiv · Execute conditional capability moves and masked register clears
+
+**Archived estimate** · RTL · 0.24 h actual · agent-parallel
+
+On 2026-12-29 at `fface7136`, the
+[staged pipeline](../hardware/core-port-contract.md#conditional-moves-and-masked-clear)
+matched 207 selection and 837 register stress records across 520
+retirements with Verilator 5.054 and Sail. The comparison exercised
+immediate consumers, aliasing, suppressed writes, skipped instructions
+and every single-bit mask in both halves. The decoder, register and
+control checks passed 328,284 cases. The width and execution suites
+passed 27 cases and the register probe passed ten.
+The joined comparison at `950d2c44b` repeated both CSR and register campaigns against the
+updated assembler in a single elaboration. All trap, timer, tag and
+capability controls passed.
+[Joined scalar and storage comparisons](retained-evidence/fh-joined-20261229/manifest.json), SHA256 `5d8870fa49b76c012f9a0b30ef6b955056a2b97419ef33d7b9ec6245d54d407c`.
+[Live scalar conditional move and masked clear comparison](retained-evidence/r1b-select-20261229/manifest.json), SHA256 `40a813e7dc38467d386fd72ca26f57b2e6c1b97f4bf9f5b2c4f39ae1d5b6c3e5`.
+
+The register operations and their live comparison account for 0.2–0.4 h
+of R1b-iii’s prior 4.8–9.6 h. The machine CSR bank and fault ordering
+account for another 0.2–0.4 h. The remaining 4.4–8.8 h cover other
+operations, platform state, memory, prediction and the integrated
+checks. No separate prior estimate.
+
+Landed: Tier A.
+
 <a id="r3a-rehearse-verified-image-loading-and-reset-release"></a>
 
 #### R3a · Rehearse verified image loading and reset release
@@ -6201,6 +6280,30 @@ passed. The longer paired path did not use the changed fixture logic.
 The bootstrap reads a native publication with a single leaf per volume
 and fixture keys. Installed I/O, target publication, lifetime and complete
 reclamation remain with Q44-ii and M5.3d-ii. No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="q44-xii-compare-authenticated-resident-reads-through-physical-reuse"></a>
+
+### Q44-xii · Compare authenticated resident reads through physical reuse
+
+**Archived estimate** · Q · 0.19 h actual · agent-parallel
+
+On 2026-12-29, the [physical reuse trial](contracts/resident-object-reads.md#authenticated-reads-through-physical-reuse)
+ran at `568606bae` with the qualified Q39 compiler and focused Sail.
+Both images consumed the same native publication and matched all 24
+ordered block reads and both resident windows. The complete pass scanned
+1,664,064 bytes including both snapshots, cleared 14 tags, zeroed 16,384
+bytes and reused both allocations. HTIF reported success after 111,710,235
+retirements. Omitting the 524,288-byte user store left two references live
+and stopped both releases at HTIF 92 after 111,669,205 retirements.
+The 11 Linux observer and producer cases passed. With CheriAsm `81102de`,
+all seven checkpoint cases reproduced the earlier image and trace digests.
+[Joined scalar and storage comparisons](retained-evidence/fh-joined-20261229/manifest.json), SHA256 `5d8870fa49b76c012f9a0b30ef6b955056a2b97419ef33d7b9ec6245d54d407c`.
+
+The privileged switcher serializes retirement. Installed kernel, context
+and device holders, target publication, scheduled sweep and service
+reactivation remain with Q44-ii and M5.3d-ii. No separate prior estimate.
 
 Landed: Tier A.
 

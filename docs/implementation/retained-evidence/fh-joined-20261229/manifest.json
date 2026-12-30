@@ -1,0 +1,24 @@
+{
+  "files": {
+    "reuse.json": {
+      "bytes": 31333,
+      "encoding": "identity",
+      "path": "reuse.json",
+      "sha256": "e0308eee5917052e649d25441e0fda720c6f005c2573bdf0b8a259d1ef7f8b78"
+    },
+    "rtl.json.gz": {
+      "bytes": 529096,
+      "encoding": "gzip",
+      "path": "rtl.json.gz",
+      "sha256": "e1b832c7bab733ec56da0e2fb09c351c9176d8e90fd4ace7be6221625dc43283",
+      "stored_bytes": 57559,
+      "stored_sha256": "e24fdce4665917a38c56057fe31ef088893d8e8e6f8c6e2284beb1b49b22aa1c"
+    },
+    "selection.json": {
+      "bytes": 20654,
+      "encoding": "identity",
+      "path": "selection.json",
+      "sha256": "7695c11376bdeffb0f69a915971972ab64b87cafbb3f6ef01d00b82b6814ca42"
+    }
+  }
+}
