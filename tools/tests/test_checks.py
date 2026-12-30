@@ -630,7 +630,6 @@ def _k81(files: dict[str, str], residues: dict[tuple[str, str], str],
                        "THIRD-PARTY.md": record, **files}) as root:
         ctx = _context(root)
         ctx.corpus.gitlinks["upstream/example-core"] = "1234abcd" + "0" * 32
-        ctx.shared["citation_window"] = []
         with (patch.object(pins, "RESIDUE", {}),
               patch.object(pins, "SITE_RESIDUE", residues)):
             pins._pins(ctx)
