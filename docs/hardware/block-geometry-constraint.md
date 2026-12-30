@@ -1,40 +1,35 @@
-# The Welded Block Size: Its Constraint Set and the Shape of an Answer
+# Constraints on the shared block size <a id="the-welded-block-size-its-constraint-set-and-the-shape-of-an-answer"></a>
 
-> This view defines how final freeze selects the block size shared by four
-> instructions. Selection requires measurements of both memory classes.
-> [Governing requirements](../requirements-register.md#15-hardware-platform)
+The final freeze requires an interval of block sizes that fits both classes of memory (R-15-014a, item vii). The model constrains the candidates. Choosing a size still requires measured SRAM and deck geometries, instruction timings, a schedule and the bank count.
 
 ## How to read this
 
-The **welded block size** is the naturally aligned granule group that `cbo.zero` allocates, `cloadtags` reports the tags of, `creclaim` sweeps, and `cbo.scrub` verifies. R-15-007q welds the tag group to the CBO block rather than leaving it the implementation-defined cache line upstream ties it to, so the four are one parameter and not four. R-15-014a puts it in the closed delta of the final freeze, item (vii), and says in the same clause what an answer must be: *scored against a first-class SRAM macro geometry and a second-class deck row and page geometry together, whose answer is the interval satisfying both and not a value satisfying one*.
-
-That sentence is the whole reason this document exists rather than a number. A value satisfying only the SRAM macro forecloses the second class **silently**: nothing in the model, the configuration, or any report would say that the deck geometry had never been consulted, because the parameter would be sitting there looking decided. So the instrument's output is a matrix of intervals, and its refusals are aimed at the ways an answer can look complete while resting on one geometry.
-
-This is not a second freeze-measurement instrument. [The freeze-measurement contract](../implementation/contracts/freeze-measurement.md) records in its own [§10](../implementation/contracts/freeze-measurement.md#10-what-this-contract-does-not-decide-and-what-it-owes-elsewhere) that this item and the per-class bank count are re-derived from realized macro geometry rather than from a composed image, so no corpus, no composition recipe, and no byte threshold reaches them, and a freeze report quoting either from that instrument is a finding against it. This document therefore carries none of that machinery, and acquiring any of it would make it the thing that contract already refuses.
+R-15-007q ties the tag group to the naturally aligned cache-block operation (CBO) unit. This **welded block size** applies to `cbo.zero`, `cloadtags`, `creclaim` and `cbo.scrub` together. The [image measurement contract](../implementation/contracts/freeze-measurement.md#10-what-this-contract-does-not-decide-and-what-it-owes-elsewhere) excludes geometry decisions.
 
 ## 1. Where the parameter lives
 
-**The sites below declare or repeat the block size, and this document states the set it must lie in.** The model's declaration and the composition's are independent statements of one fact, asserted equal at each consuming instruction rather than merged, and the assertion is what keeps them from drifting once something executes. The harness, the generated configurations and the authored capability package are transcriptions with no assertion behind them at all, which is what the rule below is for.
+The model and the composition declare the block size independently. K-57 compares both declarations with the harness, configuration template and RTL, then checks the result against the [candidate set](#3-the-constraints).
 
 | Site | What it writes | Role |
 | --- | --- | --- |
 | [`core/cap_format.sail`](../../model/model/core/cap_format.sail) | `log2_cap_block_size`, and `caps_per_block` derived from it and the granule | the model's declaration, beside the granule it is a multiple of |
 | [`config/verifiedos.json`](../../model/config/verifiedos.json) | `platform.cache_block_size_exp` | the frozen profile's own composition |
-| [`config/config.json.in`](../../model/config/config.json.in) | the same key | the generated test-matrix configurations |
+| [`config/config.json.in`](../../model/config/config.json.in) | `platform.cache_block_size_exp` | template for the test matrix |
 | [`unit_tests/test_cheri_insts.sail`](../../model/model/unit_tests/test_cheri_insts.sail) | `caps_per_block` as a literal | the harness's transcription of the group width |
 | [`vos_cheri_pkg.sv`](../../rtl/vos_cheri_pkg.sv) | `Log2CapBlockSize` | the authored RTL's transcription, and the one site outside the model |
-| [`core/platform_config.sail`](../../model/model/core/platform_config.sail) | the key itself, at `range(0, 12)` | the bound a composition is read under, not a value |
-| this document | the candidate set the number must lie in | the constraint statement |
+| [`core/platform_config.sail`](../../model/model/core/platform_config.sail) | `range(0, 12)` | legal range for the exponent |
 
-The four consumers, each reading one of the two declarations and asserting the other agrees: `cbo.zero` ([`Zicboz/zicboz_insts.sail`](../../model/model/extensions/Zicboz/zicboz_insts.sail)) allocates the block in one write; `cloadtags` and `creclaim` ([`CHERI/cheri_insts.sail`](../../model/model/extensions/CHERI/cheri_insts.sail)) walk it a granule at a time and return `bits(caps_per_block)`; `cbo.scrub` ([`platform/cbo_scrub.sail`](../../model/model/extensions/platform/cbo_scrub.sail)) reads every codeword in it through the ECC check. Two further readers take the parameter without deciding it: the attested devicetree emits the block size as a property, and the configuration validator refuses a `Zic64b` composition at any exponent but six.
+[`cbo.zero`](../../model/model/extensions/Zicboz/zicboz_insts.sail) uses the configured size for a single write. [`cloadtags` and `creclaim`](../../model/model/extensions/CHERI/cheri_insts.sail) visit each granule and return `bits(caps_per_block)`. [`cbo.scrub`](../../model/model/extensions/platform/cbo_scrub.sail) checks every codeword for ECC errors. The tag operations and scrub assert that the configured size matches the model.
+
+The attested devicetree publishes the size. The configuration validator rejects a `Zic64b` composition unless the exponent is six.
 
 ## 2. The candidate space
 
-Both declarations spell the parameter as an exponent, so every candidate is a power of two and the space is the exponent's range rather than an arbitrary byte count. The model bounds that range at `range(0, 12)`, which is `max_mem_access`, because `cbo.zero` performs the whole block in a single write.
+The block size in bytes is two raised to the configured exponent. The exponent's upper bound keeps the single `cbo.zero` write within `max_mem_access`.
 
 ## 3. The constraints
 
-One row per constraint, each citing the entry that owns it. The **status** column has two admitted values and no third: `derivable` means the constraint can be evaluated against artifacts that exist, and `owed` means it cannot and names what supplies it.
+A `derivable` constraint can be evaluated now. An `owed` constraint needs the input named in its status column.
 
 | Id | Constraint | Ground | Status |
 | --- | --- | --- | --- |
@@ -43,48 +38,46 @@ One row per constraint, each citing the entry that owns it. The **status** colum
 | C3 | the group fits an integer register: `caps_per_block` at most XLEN | R-15-007q, R-15-002a | derivable |
 | C4 | the block is at most `max_mem_access` | the single-write allocation; subsumed by C3 | derivable |
 | C5 | the block is a whole number of ECC codewords at the selected payload | R-15-181, R-15-181a, R-15-182 | derivable |
-| C6 | every granule of the block has its own revocation bit or lies outside the covered union; the covered intervals retain their declared alignment | R-08-005a, R-15-007s | derivable, and vacuous |
-| C7 | the block is a whole number of first-class SRAM macro rows, and does not straddle one | R-15-014a (vii) | owed, and to no item this plan schedules, R4 having authored the second class alone and R5 qualifying that class alone |
-| C8 | the block is a whole number of second-class deck rows, and lies within one page | R-15-014a (vii), R-15-247 | owed to R5, R4 having defined the row and the page and stated no figure for either |
+| C6 | each granule has its own revocation bit or lies outside the covered union. Covered intervals retain their declared alignment | R-08-005a, R-15-007s | derivable |
+| C7 | the block covers whole first-class SRAM macro rows with no partial row | R-15-014a (vii) | owed, no planned source |
+| C8 | the block covers whole second-class deck rows within one page | R-15-014a (vii), R-15-247 | owed to R5 |
 | C9 | the block's single-access sense width is realizable on the second class | R-15-181a's fallback clause, R-15-247m | owed to R5 |
 | C10 | the per-block latency of each of the four instructions is inside its slot | R-15-182, R-15-177a | owed to R-17-041's magnitudes, the M1 schedule |
 | C11 | the sweep's preemption granularity survives the block width | R-08-007, R-08-007b | owed to R-17-041's magnitudes, the M1 schedule |
 | C12 | the block is consistent with the frozen per-class bank count | R-15-247p | owed to R5, the freeze's second act |
 
-**C3 is the architectural bound this view derives, and the register records it.** `cloadtags` and `creclaim` both end by zero-extending `bits(caps_per_block)` into an integer destination register. A group wider than XLEN granules therefore has no destination to be returned in, and the model refuses it at typecheck rather than at run time. The byte ceiling is XLEN times the capability granule's byte width. [R-15-007q's acceptance criterion](../requirements-register.md) owns its exact value; K-57 checks that value against the model and checks each declared block against the candidate set below.
+**Upper bound (C3).** Each tag occupies one bit in the integer result of `cloadtags` or `creclaim`. A group wider than XLEN granules fails type checking. K-57 checks the byte ceiling in R-15-007q against XLEN times the granule size. This also satisfies C4.
 
-**C5 and C3 bind; the other derivable rows are implied by them.** The floor is C5's codeword and the ceiling is C3's integer destination, so **the block is 32, 64, 128, 256, or 512 bytes**, which is 4, 8, 16, 32, or 64 granules. This is the single generated candidate calculation, held by K-57 against the model's granule and register width and R-15-181a's primary payload. C2 is implied by C5, a codeword being a whole number of granules; C4 is implied by C3; and C6 is vacuous rather than merely unbinding, which is a stronger statement than one about the set. R-08-005a keys one revocation bit to each capability granule and aligns only the *covered intervals*, and `creclaim` applies the bit a granule at a time (R-15-007s), so there is no interval-level object for a block to straddle: a block that crosses an interval boundary is a run of granules each with its own bit, or with none where it lies outside the covered union, exactly as one that does not. No candidate, in the set or outside it, is excluded on that ground, and the row stands so that a bitmap keyed at a coarser unit than the granule would have a row to become binding in. Selecting [R-15-181a's fallback payload](../requirements-register.md) requires recomputing the candidate set with that payload as the floor.
+**Lower bound (C5).** Each block must hold at least one ECC codeword. The payload spans whole granules, satisfying C2. With the primary payload in R-15-181a, **the block is 32, 64, 128, 256, or 512 bytes**, which is 4, 8, 16, 32, or 64 granules. K-57 checks this set. Recompute it if the fallback payload is selected.
 
-Membership in that set establishes only the derivable constraints. The owed rows still decide which admissible value the freeze takes.
+**Revocation (C6).** Crossing an interval boundary excludes no candidate. `creclaim` checks one granule at a time, using a bit only where the bitmap covers the granule. Revisit C6 if the bitmap ever uses a coarser unit.
 
-**Three of the owed rows have their instrument and not their figure, which is why a landed instrument does not close them.** The timing-annotated model carries a row for each of the four instructions ([core/timing.sail](../../model/model/core/timing.sail)), and R-17-041 makes the magnitudes in those rows the crown-jewel specification, not one of which is measured, so C10 and C11 have a table to be evaluated in and nothing to evaluate in it; the slot the latency is held against is the schedule's, which arrives with M1. C12 is the same shape one artifact over: [the bank-count instrument](bank-count-dse-contract.md) states that search and its pruning predicate has no operands, so no candidate is admitted there either, and the count arrives with R5's macro evidence at the freeze's second act rather than out of the search alone.
+**Timing and banks (C10–C12).** The [timing model](../../model/model/core/timing.sail) identifies all four operations, but C10 and C11 need their measured latencies and the M1 schedule. C12 depends on the [bank-count search](bank-count-dse-contract.md) and R5 measurements.
 
 ## 4. Why one parameter answers to two geometries
 
-The block is a first-class unit and a second-class unit at once, and the coupling is not a symmetry anybody chose. `cbo.zero` and `cbo.scrub` are the first class's allocation and verify units, sized against an SRAM macro row. But `cbo.zero`, `cbo.scrub`, `cloadtags` and `creclaim` reach the second class on the same terms as the first (R-15-247s), which makes the allocation and verify units second-class units too. So the same block that must be a whole number of SRAM macro rows must also be a whole number of oxide-deck rows inside one page, and the two geometries have no reason to admit a common multiple that is also a power of two inside the C1 to C6 set.
-
-That is the failure R-15-014a (vii) is written against, and it is why C7 and C8 are separate rows rather than one. A search that evaluated C7 alone would return a healthy-looking interval; the point at which C8 turned out to admit nothing inside it would be R5, long after the freeze.
+All four instructions reach both memory classes (R-15-247s). A size that fits whole SRAM rows may split a deck row or cross a page. Even if each geometry admits some candidate, their intersection can be empty. Evaluate C7 and C8 separately before combining the results.
 
 ## 5. The shape of an answer
 
-One row per first-class macro geometry candidate, one column per second-class deck row-and-page candidate, each cell the interval over the C1 to C6 set intersected with that pair's own C7 to C9 constraints.
+For each pair of geometries, report the interval of C1–C6 candidates that also satisfy C7–C9.
 
 | First-class macro geometry | Second-class deck row and page geometry | Feasible interval |
 | --- | --- | --- |
 | not authored | not authored | n/a |
 
-**The matrix ships with both axes empty, and that is this item's result rather than its failure.** No deck row width, page size, or single-access sense width exists anywhere in this repository, and R-15-247m forbids one being asserted ahead of the macro measurement: *no density figure is an architectural input ahead of that measurement*. The macro architecture that would state a row and a page is authored: [the second-class macro architecture](second-class-macro-architecture.md) defines the deck, the row and the page and carries the deck row width and the page size as measurands R5 returns, every one of them pending, so the column axis has a definition and still no candidate. **The row axis has neither**, that document being the second class's alone and R5's qualification the same class's, so the first-class macro geometry C7 is stated over is supplied by no item this plan schedules. What M0.13 can do before them is fix the candidate space, close the derivable constraints over it, and state what an inadmissible answer looks like, which is what M0.11 did for the freeze report before a backend existed.
+Both inputs are missing. R4 defines the [deck measurements](second-class-macro-architecture.md#5-the-measurands) that R5 must supply for C8 and C9. R-15-247m requires qualification before using density figures. Neither milestone supplies the first-class SRAM geometry for C7.
 
 ## 6. What makes an answer inadmissible
 
 | Id | The refusal |
 | --- | --- |
-| BG-1 | a report naming a point rather than an interval, the freeze taking the value and the interval being what this instrument owes it |
-| BG-2 | an interval whose binding constraint is a first-class row alone, which is the silent foreclosure R-15-014a (vii) exists to prevent |
-| BG-3 | a second-class geometry or density figure used as an input while its qualification state is false, which is M0.14's own finding applied to this axis |
-| BG-4 | a candidate outside the C1 to C6 set, which is a search defect rather than a choice |
-| BG-5 | a freeze report reaching this item from the freeze-measurement instrument, which that contract's [§10](../implementation/contracts/freeze-measurement.md#10-what-this-contract-does-not-decide-and-what-it-owes-elsewhere) already makes a finding against itself |
+| BG-1 | a single recommendation in place of the feasible interval |
+| BG-2 | an interval based on first-class rows alone |
+| BG-3 | use of second-class geometry or density while the class is unqualified |
+| BG-4 | a candidate outside the C1–C6 set |
+| BG-5 | a freeze report attributing the block size to image measurements |
 
-## 7. What this document is not
+## 7. Final selection <a id="7-what-this-document-is-not"></a>
 
-It is not [the macro architecture](second-class-macro-architecture.md), which R4 authored. It is not the per-class bank count, which R-15-247p owns and [its own instrument](bank-count-dse-contract.md) constrains the way this one constrains the block. It does not name a value, and neither does that one: the block size is item (vii) of R-15-014a's closed final-freeze delta and the bank count is item (viii) of the same closed delta, so a document naming either would be taking a freeze decision early, which is an amendment that reruns the review gate under R-18-034 rather than a second-act decision.
+The final freeze selects the block size and per-class bank counts together (R-15-014a, items vii and viii). Making either permanent earlier requires an amendment and renewed review under R-18-034.
