@@ -252,7 +252,9 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
             prediction = pc + 4
         elif word & 0x7F in (0x63, 0x67):
             prediction = _target(pc, word) if word & 0x8000007F == 0x80000063 else pc + 4
-        wrote_status = word & 0xFFF0007F == 0x30000073 and any(row.startswith("C 300 ") for row in group)
+        # Trap entry also updates mstatus. Only a successful CSR write
+        # ends with the status effect and discards the following fetch.
+        wrote_status = word & 0xFFF0007F == 0x30000073 and group[-1].startswith("C 300 ")
         expired_on_write = ("C 344 0000000000000080" in group and
                             any(row.startswith("W ") and program.device_paths.get(int(row.split()[1], 16)) == 6
                                 for row in group))
