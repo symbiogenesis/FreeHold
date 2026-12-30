@@ -8,7 +8,13 @@ import sys
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 
-from vos import composition_packet, holdfast_packet_entry, holdfast_pin, holdfast_readiness
+from vos import (
+    composition_packet,
+    holdfast_handoff_census,
+    holdfast_packet_entry,
+    holdfast_pin,
+    holdfast_readiness,
+)
 from vos.corpus import find_root
 
 
@@ -223,6 +229,9 @@ def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
             raise ValueError("expected revision differs from the active Q25ba protected-entry producer")
         if report_sha != expected_sha:
             raise ValueError("local protected-entry report SHA-256 differs from the active Q25ba replay")
+        if (args.compose_dir and not args.history_dir
+                and holdfast_handoff_census.requires_packet_handoff(producer_revision)):
+            raise ValueError("active packet composition requires --history-dir and --simulator")
         if not args.compose_dir:
             holdfast_packet_entry.replay(report_path, expected_sha, producer_revision, call_layout=call_layout_bytes)
         expected_revision = producer_revision

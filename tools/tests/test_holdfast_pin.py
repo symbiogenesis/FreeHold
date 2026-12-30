@@ -1294,6 +1294,13 @@ def _packet_package_binds_active_q25ba_report() -> None:
             directory.mkdir(parents=True)
             table = root / "producer-table.json"
             composed = [*args, "--compose-dir", "out/composed", "--encoding-table", str(table)]
+            ensure(holdfast_pin_cli.main(composed) == 1 and "--history-dir" in stderr.getvalue(),
+                   "missing translated runs must stop composition")
+            ensure(holdfast_pin_cli.main([*composed, "--history-dir", str(protected)]) == 1,
+                   "history directory without simulator accepted")
+            extract.assert_called_once()
+            simulator = root / "simulator"
+            composed.extend(["--history-dir", str(protected), "--simulator", str(simulator)])
             with (
                 patch.object(holdfast_pin_cli.composition_packet, "compose_and_verify_fixed_package",
                              side_effect=[{"rx_bytes": 4}, {"rx_bytes": 8}]),
@@ -1307,6 +1314,9 @@ def _packet_package_binds_active_q25ba_report() -> None:
                 ensure(verify.call_args.args[0] == root and verify.call_args.args[2] == protected,
                        "independent check used different source or protected directory")
                 ensure(verify.call_args.kwargs["encoding_table"] == table, "lost the producer's encoding table")
+                ensure(verify.call_args.kwargs["simulator"] == simulator
+                       and verify.call_args.kwargs["history_dir"] == protected, "lost translated execution inputs")
+                replay.assert_called_once()
                 previous = package.read_bytes()
                 verify.side_effect = ValueError("unmatched retired instruction")
                 ensure(holdfast_pin_cli.main(composed) == 1, "failed independent packet verification was ignored")
