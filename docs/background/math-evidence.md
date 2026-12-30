@@ -904,9 +904,9 @@ Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected
 
 Selected sources:
 
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/760912fa8172d77588fc953cf7d663eb53acdd5c/arenaplan/structure.py); identity `760912fa8172d77588fc953cf7d663eb53acdd5c`.
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/760912fa8172d77588fc953cf7d663eb53acdd5c/arenaplan/_stacks.py); identity `760912fa8172d77588fc953cf7d663eb53acdd5c`.
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/760912fa8172d77588fc953cf7d663eb53acdd5c/arenaplan/_intervals.py); identity `760912fa8172d77588fc953cf7d663eb53acdd5c`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/2cd1092ef39d87e9c0816067c68f9c716a976828/arenaplan/structure.py); identity `2cd1092ef39d87e9c0816067c68f9c716a976828`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/2cd1092ef39d87e9c0816067c68f9c716a976828/arenaplan/_stacks.py); identity `2cd1092ef39d87e9c0816067c68f9c716a976828`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/2cd1092ef39d87e9c0816067c68f9c716a976828/arenaplan/_intervals.py); identity `2cd1092ef39d87e9c0816067c68f9c716a976828`.
 
 Assumptions and exclusions:
 
@@ -1027,11 +1027,12 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [proofs/ProofSupport.v](../../proofs/ProofSupport.v) | `530d3f148985f32bb42d64efc32db0feac46a3250e467ee4baeaa921fdbc5449` |
 | [tools/pyproject.toml](../../tools/pyproject.toml) | `9e023c132aa3076179c6132a460b8bdfdb61aa1df2ad917e67aa95370c753dce` |
 | [tools/uv.lock](../../tools/uv.lock) | `c83b6f85a03ba9febb0cf69d3c72eaa505df4f3c29d87ee8e5091d65b54c20d2` |
-| [tools/cheriasm-pin.json](../../tools/cheriasm-pin.json) | `51c31b5918616c97740928e3eb3c4b1fa24ff35a7e50ab5142d9c8cfad97cc79` |
+| [tools/cheriasm-pin.json](../../tools/cheriasm-pin.json) | `742ab0542d8781c60bdf0236b114be7a5fb8f276434ae0f144cd08ecfb986b3f` |
 | `tools/cheriasm/__init__.py` | `711be8f0d23065a27d2f029d886b0f7618eafdc5534b4a1906b4642200de52a7` |
 | `tools/cheriasm/__main__.py` | `8a8137d7e142aa4ea2489323dc44604db6eb24de60783d08c8e9f6a96af582d7` |
-| `tools/cheriasm/asm.py` | `50aecd66a53a587371eb54dfbc24b15812029fd3f0541dba5768aba2fee47ece` |
-| `tools/cheriasm/dialect.py` | `f5813d6539626cce72f844833dd2b642fa5022ae066dc1b61b99950d89d90767` |
+| `tools/cheriasm/_encoding.py` | `384a5432f6404f9ec2f8f828c46b98f5ba8e6fa19f866877ae2a415acc75a3fb` |
+| `tools/cheriasm/asm.py` | `8198ff1fafe6bd78f35223756709dbefdcfcddc18782caf6e401d58c5631ebf6` |
+| `tools/cheriasm/dialect.py` | `aa916642e902cf4a78bcc20f8f3a2384edb03cd4627bedcff410ef4c6a4dc9d6` |
 | `tools/cheriasm/image.py` | `e03bb0f7fdcf38882bab767b0932dd1387fa40fbe235acbb8e0ac413067d42e0` |
 | `tools/cheriasm/pin.py` | `a3fc0b9da9249d7c0b76c4e57ed9c8c377656d11298578fcf4589fc56021c7d9` |
 | `tools/cheriasm/py.typed` | `01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |

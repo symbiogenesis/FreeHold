@@ -62,7 +62,7 @@ def _member(root: Path, inputs: dict[Path, bytes], name: str, expected: str, *, 
 # The retained recipes predate the UART source split and the assembler pin.
 # The current replay requires both UART sources, the reviewed pin and its typing marker.
 _COPY_MODEL_REFRESH: Final[dict[str, tuple[str | None, str]]] = {
-    assembly_sources.PIN: (None, "51c31b5918616c97740928e3eb3c4b1fa24ff35a7e50ab5142d9c8cfad97cc79"),
+    assembly_sources.PIN: (None, "742ab0542d8781c60bdf0236b114be7a5fb8f276434ae0f144cd08ecfb986b3f"),
     "tools/cheriasm/py.typed": (None, "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"),
     sailbundle.BUNDLE: (
         "8d302aeb02143c17d1fa9119b520460ddbe86ecfdea2ada8fca0df240f015357",
