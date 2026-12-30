@@ -601,6 +601,14 @@ the [target storage transaction](README.md#typed-device-persistence-entry).
 
 ### Physical sweep of both resident service allocations
 
+Combine `--reclaim` with `--authenticated` to include both durable
+checkpoint copies, root and extent opening and both writable device
+snapshots in the [paired comparison](../../docs/implementation/contracts/resident-object-reads.md#authenticated-reads-through-physical-reuse).
+The [observer](../../tools/vos/storage_resident_controls.py#_compare_reuse)
+compares both read windows before accepting the effect of omitting one
+typed store. This mode uses two independent traces of one publication.
+The shorter `--checkpoint-recovery` trial ends before these reads.
+
 Add `--reclaim` to the [paired reader command](#paired-reads-of-one-version-on-purecap)
 with a new output directory. This layout places both 8 KiB service
 allocations inside the scalar profile's revocation interval. Each contains

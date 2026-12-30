@@ -1035,10 +1035,17 @@ The output reports current and historical projection identities separately.
 The graph and policy bytes must match even when the source inventories
 in the projection envelopes have changed.
 
-The [kernel reader](../vos/scalar_wiring.py#roster_sites) decodes reset,
-trap save, retirement, supervisor restoration and the final storage
-transfer from the assembled instructions. The
-[storage reader](../vos/roster_wiring.py#storage_sites) checks the
+The [kernel reader](../vos/scalar_wiring.py#roster_sites) follows every
+instruction of the development adapter from reset through its halt loop.
+It checks the first release, timer cause, start and retirement branches,
+acknowledgment publication and the padded successor release. It requires
+the supervisor restore on dispatch, the outcome and dispatchability checks
+before the storage transfer and the failure exit on a non-timer trap.
+The [stage reader](../vos/roster_wiring.py#stages) requires the captured
+authority observations, including retirement of the saved context and
+MEPCC, loss of the old root and the successor epoch.
+
+The [storage reader](../vos/roster_wiring.py#storage_sites) checks the
 switcher's grants against separate role constraints for the two banks,
 crypto stack, fixture and readiness reply. It decodes the client import
 instructions and checks the resulting return addresses against the
@@ -1145,11 +1152,32 @@ populate separate slots on the two client stacks. The supervisor restore
 slots hold the stack, policy, acknowledgment, request and sealed entry.
 The old and fresh root arrays also have separate slots.
 
+Use `inventory.supervisor_context` to follow each
+[context slot](../vos/roster_slots.py#context_cycle) through the signed
+kernel's trap save, fresh clear and restore. Each register has distinct
+save and restore addresses. A grant points back to the corresponding
+store in `installed_slots`. The integer policy uses c13. The remaining
+slots start clear, and c0 never needs a reload. The retirement record
+locates both frame clears and the MEPCC reset before the fresh grant.
+
 These are static installation sites in the checked adapters. Register-only
 grants, broad bootstrap roots and dynamic call frames lie outside this
 slot list. A store site cannot establish which tags survived a restart.
 The [stopped-state comparison](../../docs/assurance/proof-reuse/hardware.md#installed-authority-and-isolation-probes)
 requires separate machine observations.
+
+Inspect `inventory.privileged_handoffs` for the
+[reset data root and privileged sentries](../vos/roster_roots.py#inspect).
+The kernel clears its storage sentry slot after loading it. Its private
+data root slot has no corresponding clear in the adapter. The storage
+switcher saves the incoming root and the copy sentry in separate slots.
+It reloads them before scrubbing its private frame. On the successful
+path the copy switcher clears those registers before client entry.
+On the storage failure path the adapter can reach its halt loop with
+the root in c1 and the sentry in c6. Keep both residuals open when
+reviewing the production handoff. The record describes static paths
+in the signed development image and supplies no observation of a live
+tag on a fault.
 
 The [bootstrap reader](../vos/roster_bootstrap.py#inspect) keeps separate
 records for the traced image and the signature-verifying image. It matches

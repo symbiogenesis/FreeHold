@@ -41,7 +41,9 @@ def _guards() -> None:
     program = asm.Assembler(source, text_base=kernel.addr, data_base=lifecycle_target.DATA_BASE,
                             externals=externals)
     (code, data), _, _ = program.assemble(record_sites=True)
-    grant_sites = scalar_wiring.roster_sites(root, program, bytes(code.data), bytes(data.data), successor)
+    grant_sites = scalar_wiring.roster_sites(root, program, bytes(code.data), bytes(data.data), successor,
+                                            boundary=report["timer_account"]["padded_boundary_steps"],
+                                            tohost=layout.tohost)
     grants = [row for row in grant_sites if row["phase"] == "supervisor"]
     end = program.symbols["supervisor_failed"] + 8
     words = encoding_sites.inspect_text(text.data[:end - text.addr], text.addr, {})

@@ -137,7 +137,8 @@ def _lifecycle(root: Path, work: Path, compiler: Path, successor: int, tohost: i
         image.FixedSection(".data.kernel", data.addr, bytes(data.data), writable=True),
         image.FixedSection(supervisor_manifest.SECTION, lifecycle_target.IMAGE_MANIFEST_BASE, policy),
     )
-    grants = scalar_wiring.roster_sites(root, program, sections[0].data, sections[2].data, successor)
+    grants = scalar_wiring.roster_sites(root, program, sections[0].data, sections[2].data, successor,
+                                       boundary=steps, tohost=tohost)
     return Lifecycle(sections, symbols, windows, bitmap, bound, manifest, grants, supervisor_stream, kernel_stream)
 
 

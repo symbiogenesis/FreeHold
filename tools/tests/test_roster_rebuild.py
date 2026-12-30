@@ -57,6 +57,11 @@ def _installed() -> None:
     _refuse(lambda: roster_signature._check_payload(changed_report, redirected, handoff._decode(redirected)),
             "invalid installed entry")
     supervisor = next(s for s in sections if s.name == ".text.supervisor")
+    for fact in ("saved_context_and_mepcc_cleared", "bitmap_and_fresh_roots", "resident_old_root_cleared",
+                 "actual_fresh_bounded_entry", "timer_only_consumption", "post_replenish_epoch"):
+        record = deepcopy(report)
+        del record["observations"]["lifecycle"]["facts"][fact]
+        _refuse(partial(roster_wiring.stages, record, supervisor), f"missing lifecycle authority observation: {fact}")
     for mode, reason in (("timing", "timer account"), ("release", "timer account"),
                          ("boot", "stage order"), ("late", "timer trap"), ("retire", "retirement"),
                          ("window", "read window"), ("slot", "storage and crypto"),
@@ -168,9 +173,10 @@ def _kernel() -> None:
     bitmap = kernel_target.revocation_window(root, lifecycle_target.DATA_BASE)
     storage = roster_target._STORAGE_BASE
     tohost = 0x81200000
+    boundary = 1 << 18
 
     def generate(kernel: str, supervisor: str) -> str:
-        return roster_target._adapter(kernel, supervisor, timer, bitmap, 1 << 18, storage, tohost)
+        return roster_target._adapter(kernel, supervisor, timer, bitmap, boundary, storage, tohost)
 
     # Only the kernel adapter runs through the instruction reader. No C behavior is assumed.
     calls = {i.args[0] for i in asm.Assembler(generate("", "")).items if i.text == "call"}
@@ -183,7 +189,8 @@ def _kernel() -> None:
                                 data_base=lifecycle_target.DATA_BASE,
                                 externals={supervisor_manifest.SYMBOL: lifecycle_target.IMAGE_MANIFEST_BASE})
         (text, data), _, _ = adapter.assemble(record_sites=True)
-        return scalar_wiring.roster_sites(root, adapter, bytes(text.data), bytes(data.data), storage)
+        return scalar_wiring.roster_sites(root, adapter, bytes(text.data), bytes(data.data), storage,
+                                          boundary=boundary, tohost=tohost)
 
     original = generate(stubs("k_"), stubs("s_"))
     expected = check(original)
@@ -191,6 +198,16 @@ def _kernel() -> None:
            == ["c2", "c10", "c11", "c12", "mepcc"], "unexpected supervisor grant population")
     for old, new, reason in (
             ("li x12, 0x100000001", "li x12, 1", "initial epoch"),
+            ("li x7, 0x777", "li x7, 0", "owned seed"),
+            ("j lifecycle_dispatch_setup", "j lifecycle_restore", "expected ('cjal'"),
+            ("bne x5, x6, lifecycle_fault_entry", "beq x5, x6, lifecycle_fault_entry", "expected ('bne'"),
+            ("bnez x5, lifecycle_finish_check", "bnez x5, lifecycle_service_dispatch", "expected ('bne'"),
+            ("beq x10, x5, lifecycle_retire_clear", "beq x10, x5, lifecycle_acknowledge", "expected ('beq'"),
+            ("bne x5, x6, lifecycle_not_done", "bne x5, x6, lifecycle_finish_check", "expected ('bne'"),
+            (f"li x6, {boundary}", f"li x6, {boundary - 1}", "padded boundary"),
+            ("li x3, 10", "li x3, 0", "fault failure"),
+            (f"li x5, {tohost}", f"li x5, {tohost + 8}", "roster HTIF"),
+            ("j lifecycle_halt", "j lifecycle_control_pass", "expected ('cjal'"),
             (f"li x5, {storage}", f"li x5, {storage + 4}", "storage switcher"),
             ("sc c20, 96(c31)", "sc c18, 96(c31)", "expected ('sc'"),
             ("sc cnull, 96(c31)", "sc c20, 96(c31)", "expected ('sc'"),

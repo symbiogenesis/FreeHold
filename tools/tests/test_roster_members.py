@@ -14,6 +14,7 @@ from vos import (
     copy_service,
     dialect,
     encoding_sites,
+    kernel_restore,
     kernel_target,
     lifecycle_target,
     roster_bootstrap,
@@ -21,6 +22,7 @@ from vos import (
     roster_inventory,
     roster_kernel,
     roster_rebuild,
+    roster_roots,
     roster_slots,
     roster_storage,
     roster_target,
@@ -123,7 +125,9 @@ def _inventory() -> None:
     externals[supervisor_manifest.SYMBOL] = layout.manifest.addr
     program = asm.Assembler(source, text_base=kernel.addr, data_base=lifecycle_target.DATA_BASE, externals=externals)
     (code, data), _, _ = program.assemble(record_sites=True)
-    grants = scalar_wiring.roster_sites(root, program, bytes(code.data), bytes(data.data), successor)
+    inspect = partial(scalar_wiring.roster_sites, root, storage_entry=successor,
+                      boundary=account["padded_boundary_steps"], tohost=layout.tohost)
+    grants = inspect(program, bytes(code.data), bytes(data.data))
     for original, altered, reason in (
         ("sc c20, 96(c31)", "sc c20, 88(c31)", "expected ('sc', (20, 96, 31))"),
         ("sc cnull, 96(c31)", "sc c20, 96(c31)", "expected ('sc', (0, 96, 31))"),
@@ -136,14 +140,25 @@ def _inventory() -> None:
                                 externals=externals)
         (changed_code, changed_data), _, _ = rebuilt.assemble(record_sites=True)
         ensure(changed_code.data != code.data, "roster mutation left assembled bytes unchanged")
-        _refuse(partial(scalar_wiring.roster_sites, root, rebuilt, bytes(changed_code.data),
-                        bytes(changed_data.data), successor), reason)
+        _refuse(partial(inspect, rebuilt, bytes(changed_code.data), bytes(changed_data.data)), reason)
     # Resolve the labels of the lowered functions only for checking changes to the captured adapter.
     # The qualified rebuild obtains them independently from the compiler.
     first = program.symbols["lifecycle_halt"] + 4
     sites = encoding_sites.inspect_text(kernel.data[:first - kernel.addr], kernel.addr, {})
     calls = {pc: args[1] for pc, (op, args) in sites.items() if op == "cjal" and args[0] == 1}
     functions = dict(zip(roster_kernel._CALLS, calls.values(), strict=True))
+    program.externals.update({"k_" + name: entry for name, entry in functions.items()})
+    ensure(inspect(program, kernel.data, layout.sections[2].data) == grants,
+           "installed authority differs from the adapter with stub calls")
+    # Redirect each installed direct jump and branch to another in-range word.
+    # A range check alone would accept the changed flow between grant sequences.
+    for pc, (op, operands) in sites.items():
+        if op not in ("beq", "bne", "blt", "bltu", "bge", "bgeu", "cjal") or pc in calls:
+            continue
+        target = operands[-1]
+        alternate = target + 4 if target + 4 < first else target - 4
+        changed_code = _change(kernel.data, pc, op, [*operands[:-1], alternate], kernel.addr)
+        _refuse(partial(inspect, program, changed_code, layout.sections[2].data), "expected")
     adapter = partial(roster_kernel._adapter, first=first, functions=functions, symbols=program.symbols)
     adapter(kernel)
     for pc, target in calls.items():
@@ -164,6 +179,8 @@ def _inventory() -> None:
     ensure(len(inventory["grants"]) == len(grants) + len(wiring["grants"]) + len(replay.storage_grants),
            "omitted installed grants")
     _slot_controls(replay, lifecycle, inventory)
+    _context_controls(replay, lifecycle, inventory)
+    _root_controls(replay, lifecycle, inventory)
     groups = {"payload": list(inventory["regions"])}
     _refuse(partial(roster_inventory._regions, layout, groups | {"another": [kernel.name]}), "assigned twice")
     _refuse(partial(roster_inventory._regions, layout, {"payload": groups["payload"][1:]}), "unassigned load")
@@ -245,6 +262,91 @@ def _slot_controls(replay: roster_rebuild.Replay, lifecycle: roster_target.Lifec
         ensure(grant[key] != value, "unchanged recipient control")
         grant[key] = value
         _refuse(partial(resolve, layout, bindings=changed), "recipient contract")
+
+
+def _context_controls(replay: roster_rebuild.Replay, lifecycle: roster_target.Lifecycle,
+                      inventory: dict[str, Any]) -> None:
+    context = inventory["supervisor_context"]
+    slots = inventory["installed_slots"]
+    rows = context["slots"]
+    ensure([slot["role"] for slot in rows] == [*(f"c{i}" for i in range(32)), "mepcc"],
+           "incomplete register file")
+    ensure({r["role"] for r in rows if r["source"] == "grant"} == {"c2", "c10", "c11", "c12", "mepcc"}
+           and [r["role"] for r in rows if r["source"] == "integer policy"] == ["c13"],
+           "unexpected supervisor context grants")
+    layout = replay.layout
+    kernel = layout.sections[0]
+    symbols = lifecycle.symbols
+    check = partial(roster_slots.context_cycle, slots=slots)
+    for n, row in enumerate(rows):
+        off = n * kernel_restore.SLOT_BYTES
+        ensure(row["restore_address"] == symbols["restore_context"] + off
+               and row["save_address"] == symbols["saved_clear"] + off, "aliased context slots")
+        for field in ("save", "load") if n else ("save",):
+            pc, offset = row[field + "_pc"], row[field + "_payload_offset"]
+            op, args = encoding_sites.inspect_text(replay.payload[offset:offset + 4], pc, {})[pc]
+            ensure(op == ("sc" if field == "save" else "lc"), "wrong context site")
+            altered = _change(kernel.data, pc, op, [args[0], args[1] ^ 8, args[2]], kernel.addr)
+            sections = (replace(kernel, data=altered), *layout.sections[1:])
+            _refuse(partial(check, replace(layout, sections=sections),
+                            replace(lifecycle, sections=sections[:4])), "wrong context")
+    moved = deepcopy(slots)
+    next(row for row in moved if row["role"] == "mepcc")["address"] -= 8
+    _refuse(partial(check, layout, lifecycle, slots=moved), "does not supply restored mepcc")
+    for region in ("saved_clear", "restore_context"):
+        span = context["retirement"][region]
+        ensure(span["address"] == symbols[region] and span["bytes"] == kernel_restore.CONTEXT_BYTES,
+               "partial retirement")
+    wrong = replace(lifecycle, symbols=symbols | {"restore_context": symbols["saved_clear"]})
+    _refuse(partial(check, layout, wrong), "separate within kernel storage")
+
+
+def _root_controls(replay: roster_rebuild.Replay, lifecycle: roster_target.Lifecycle,
+                   inventory: dict[str, Any]) -> None:
+    handoffs = inventory["privileged_handoffs"]
+    layout = replay.layout
+    grants = inventory["grants"]
+    slots = inventory["installed_slots"]
+    check = partial(roster_roots.inspect, symbols=lifecycle.symbols, grants=grants, bounded=slots)
+    first = handoffs["kernel_to_storage"]
+    second = handoffs["storage_to_copy"]
+    ensure(first["data"]["clear_pc"] is None and first["sentry"]["clear_pc"] == first["sentry"]["load_pc"] + 4,
+           "unexpected kernel root disposition")
+    ensure(second["data"]["clear_pc"] == second["sentry"]["clear_pc"] < second["dispatch"]
+           and second["failure_retained_registers"] == {"data": 1, "sentry": 6}
+           and handoffs["reset_roots_eliminated"] is False, "missing privileged residual")
+
+    def damage(name: str, pc: int, operation: str, args: list[int], reason: str = "expected") -> None:
+        sections = list(layout.sections)
+        index = next(i for i, section in enumerate(sections) if section.name == name)
+        section = sections[index]
+        sections[index] = replace(section, data=_change(section.data, pc, operation, args, section.addr))
+        _refuse(partial(check, replace(layout, sections=tuple(sections))), reason)
+
+    for transfer in (first, second):
+        for role in ("data", "sentry"):
+            holder = transfer[role]
+            _refuse(partial(check, layout, bounded=[*slots, {"address": holder["address"]}]), "aliased privileged")
+            for action, expected in (("store", "sc"), ("load", "lc")):
+                pc = holder[action + "_pc"]
+                index = holder[action + "_payload_offset"]
+                op, args = encoding_sites.inspect_text(replay.payload[index:index + 4], pc, {})[pc]
+                ensure(op == expected, "privileged slot witness misses the installed instruction")
+                damage(holder["issuer"], pc, op, [args[0], args[1] ^ 8, args[2]])
+            clear = holder["clear_pc"]
+            if clear is not None:
+                damage(holder["issuer"], clear, "sc", [1, 0, 31])
+        damage(transfer["sentry"]["issuer"], transfer["sentry"]["store_pc"] - 4, "cmove", [7, 7])
+    damage(".storage.switch", second["readiness_clear"], "cclear", [0, 0xe3e9])
+    damage(".storage.switch", second["dispatch"] - 8, "bne", [10, 0, second["dispatch"]])
+    damage(".storage.switch", second["failure_halt"], "cjal", [0, second["dispatch"]])
+    damage(".copy.switcher", handoffs["before_copy_client_clear"], "cclear", [0, 0xff6b])
+    area = next(s for s in slots if s["holder"] == "copy client" and s["role"] == "ring")
+    for register in (1, 4, 6):
+        damage(".copy.switcher", area["store_pc"], "sc", [register, 0, 2], "privileged register stored")
+    hijacked = deepcopy(grants)
+    next(g for g in hijacked if g["role"] == "c31")["base"] += 8
+    _refuse(partial(check, layout, grants=hijacked), "invalid privileged frame")
 
 
 def cases() -> list[Case]:
