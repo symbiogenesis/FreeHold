@@ -311,8 +311,21 @@ def _translated_histories() -> None:
     ensure(package_artifacts.digest("\n".join(translated).encode()) ==
            selected["cases"]["full"]["traces_sha256"][hex(bases[0])], "wrong translated digest")
     paired = list(zip(source, translated, strict=True))
-    # Bind the moved sentry, translated PCs, nested return spills and reloads. Scalar data stays fixed.
-    for prefix in ("I ", "X 14 1 ", "W ", "R "):
+    guard, resume = case["guard_pc"], case["resume_pc"]
+    entry = next(i for i, row in enumerate(source) if row.startswith(f"I {guard:016X} "))
+    returned = next(i for i, row in enumerate(source) if row.startswith(f"I {resume:016X} "))
+    ensure(translated[entry] == f"I {bases[0]:016X} {source[entry].split()[-1]}",
+           "guard must start at the package base with its original word")
+    ensure(translated[returned:] == source[returned:], "caller resumption and exit moved")
+    outer = f"{0xE900000000000000 | resume:016X}"
+    for op in ("W", "R"):
+        links = [(old, new) for old, new in paired if old.startswith(op + " ") and " 8 1 E9" in old]
+        ensure(any(old.endswith(outer) and old == new for old, new in links), "external return sentry moved")
+        nested = [(old, new) for old, new in links if old != new]
+        ensure(nested and all(before.split()[:-1] == after.split()[:-1] and
+                              int(after.split()[-1], 16) - int(before.split()[-1], 16) == bases[0] - guard
+                              for before, after in nested), "internal sentry displacement changed")
+    for prefix in (f"I {guard:016X} ", "X 14 1 E88", "W ", "R "):
         i = next(i for i, (before, after) in enumerate(paired) if before.startswith(prefix) and before != after)
         altered = translated.copy()
         altered[i] = source[i]
@@ -326,6 +339,15 @@ def _translated_histories() -> None:
         _placement_refusal(altered, translated)
     _placement_refusal(translated[:-1], translated)
     _placement_refusal(translated + [translated[-1]], translated)
+    for old in (source[entry - 8], source[entry - 5], source[entry - 3]):
+        malformed = source.copy()
+        malformed[malformed.index(old)] = old[:-1] + ("1" if old.endswith("0") else "0")
+        try:
+            hp._translate(malformed, case, size, bases[0])
+        except ValueError as error:
+            ensure("entry derivation" in str(error), str(error))
+        else:
+            raise AssertionError("changed source entry derivation accepted")
     logs["full"] = logs["partial"]
     _expect_packet_error("history", project, "substituted protected history")
     del logs["truncated"]
