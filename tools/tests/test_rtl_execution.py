@@ -291,6 +291,104 @@ def _trap_replay() -> None:
     raise AssertionError("missing mret refetch accepted")
 
 
+def _register_replay() -> None:
+    path = TOOLS.parent / "docs/implementation/retained-evidence/r1b-select-20261229/select.json.gz"
+    report = gzip.decompress(retained_evidence.read_record(path))
+    sources = {
+        "cap-select": (TOOLS.parent / "corpus/cap-select.s").read_text(encoding="utf-8"),
+        "registers": execution._register_source(),
+    }
+    moves = {dialect.TABLE[op].word: op for op in ("cmovz", "cmovn")}
+    clear = dialect.TABLE["cclear"]
+    arms = json.loads(report)["runs"]
+    for name, source in sources.items():
+        program, _, wire = _replay_arm(name, source, report, {})
+        ensure(receipts.digest_bytes(program.elf) == arms[name]["elf_sha256"], f"changed {name} ELF")
+        ensure(receipts.digest_bytes(wire) == arms[name]["frame_sha256"], f"changed {name} frame")
+        execution._check_memory(program, execution.Capture(wire, []))
+        registers = {0: "0 0000000000000000"}
+        moved: set[tuple[str, bool]] = set()
+        masks: set[tuple[int, int]] = set()
+        for head, *effects in trace.instruction_groups(program.golden):
+            word = int(head.split()[2], 16)
+            if op := moves.get(word & dialect.TABLE["cmovz"].mask):
+                rd, rs1, rs2 = (word >> bit & 31 for bit in (7, 15, 20))
+                zero = int(registers[rs2].split()[1], 16) == 0
+                taken = zero == (op == "cmovz")
+                expected = [f"X {rd} {registers[rs1]}"] if taken and rd else []
+                ensure(effects == expected, f"{name}: incorrect {op} whole-register selection")
+                if rd:
+                    moved.add((op, taken))
+            if word & clear.mask == clear.word:
+                half = word >> 24 & 1
+                mask = (word >> 20 & 15) << 12 | (word >> 25) << 5 | word >> 7 & 31
+                masks.add((half, mask))
+                targets = [half * 16 + i for i in range(16) if mask >> i & 1]
+                ensure(effects == [f"X {i} {registers[0]}" for i in targets if i], "incorrect masked writes")
+            for row in effects:
+                if row.startswith("X "):
+                    _, destination, value = row.split(maxsplit=2)
+                    ensure(destination != "0", "wrote the zero register")
+                    registers[int(destination)] = value
+        ensure(moved == {(op, taken) for op in moves.values() for taken in (False, True)}, "missing move arm")
+        if name == "registers":
+            expected_masks = {0, 0x5555, 0xaaaa, 0xffff, *(1 << i for i in range(16))}
+            ensure(masks == {(h, m) for h in (0, 1) for m in expected_masks}, "incomplete mask sweep")
+
+
+def _csr_replay() -> None:
+    path = TOOLS.parent / "docs/implementation/retained-evidence/r1b-csr-20261229/csr.json.gz"
+    report = gzip.decompress(retained_evidence.read_record(path))
+    sources = {
+        "zicond-csr": (TOOLS.parent / "corpus/zicond-csr.s").read_text(encoding="utf-8"),
+        "csr": execution._csr_source(),
+        "identifiers": execution._identifier_source(),
+    }
+    arms = json.loads(report)["runs"]
+    for name, source in sources.items():
+        program, _, wire = _replay_arm(name, source, report, {})
+        arm = arms[name]
+        ensure(receipts.digest_bytes(program.elf) == arm["elf_sha256"], f"changed {name} ELF")
+        ensure(receipts.digest_bytes(wire) == arm["frame_sha256"], f"changed {name} frame")
+        check = execution._check_traps if name == "identifiers" else execution._check_memory
+        check(program, execution.Capture(wire, []))
+        # Select the first instance of each observed effect, including the
+        # special-register writes that precede the integer results.
+        selected: set[tuple[bytes, bytes]] = set()
+        for line in wire.splitlines():
+            if not line.startswith(b"D "):
+                continue
+            kind, index = line.split()[3:5]
+            if kind not in (b"C", b"S", b"X", b"T") or (kind, index) in selected:
+                continue
+            selected.add((kind, index))
+            changed = line[:-1] + (b"0" if line.endswith(b"1") else b"1")
+            try:
+                check(program, execution.Capture(wire.replace(line, changed, 1), []))
+            except ValueError:
+                continue
+            raise AssertionError(f"{name}: changed effect accepted: {line!r}")
+        if name == "csr":
+            observed = {int(index, 16) for kind, index in selected if kind == b"C"}
+            ensure(observed == {0x300, 0x301, 0x304, 0x305, *range(0x340, 0x345)}, "missing machine CSR")
+            ensure({(b"S", b"28"), (b"S", b"31")} <= selected, "missing capability update")
+            status = [int(row.split()[-1], 16) for row in program.golden if row.startswith("C 300 ")]
+            ensure(status[-4:] == [0x88, 0x288, 0x488, 0x8000000000000688], "incorrect VS or SD")
+        if name == "identifiers":
+            # Preserve frame/reference agreement while reinstating the wrong
+            # priority on a read-only write from a restricted caller.
+            prefix, match, suffix = wire.rpartition(b" T 0 2\n")
+            ensure(bool(match), "missing read-only fault")
+            wrong = prefix + b" T 0 28\n" + suffix
+            altered = replace(program, golden=rtltrace.decode_v2(wrong).records)
+            try:
+                check(altered, execution.Capture(wrong, []))
+            except ValueError as error:
+                ensure("unexpected trap population" in str(error), "wrong fault-priority diagnosis")
+            else:
+                raise AssertionError("wrong CSR exception priority accepted")
+
+
 def _timer_replay() -> None:
     compare = 0x02004000
     path = TOOLS.parent / "docs/implementation/retained-evidence/r1b-timer-20261229/timer.json.gz"
@@ -420,6 +518,8 @@ def cases() -> list[Case]:
             Case("static-prediction-displacements", _displacements),
             Case("static-prediction-replay", _prediction_replay),
             Case("synchronous-trap-replay", _trap_replay),
+            Case("machine-csr-replay", _csr_replay),
+            Case("masked-register-replay", _register_replay),
             Case("deferred-timer-replay", _timer_replay),
             Case("ordinary-and-waiting-timer-replay", _wakeup_replay),
             Case("machine-trap-capability-replay", _authority_replay),

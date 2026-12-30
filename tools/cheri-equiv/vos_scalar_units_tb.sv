@@ -209,6 +209,17 @@ module vos_scalar_units_tb;
     sweep_decode(0, 29);
     sweep_decode(17, 29);
     sweep_decode(31, 31);
+    for (int i = 0; i < 131072; i++) begin
+      instruction = {i[11:5], i[16], i[15:12], 8'b0, i[4:0], 7'h0b};
+      #1;
+      if (decoded[0].ex.valid || decoded[0].op != CCLEAR || decoded[0].fu != NONE ||
+          decoded[0].rs1 != 0 || decoded[0].rs2 != 0 || decoded[0].rd != 0 ||
+          decoded[0].result !== (Cfg.REGLEN'(i[15:0]) << (i[16] ? 16 : 0)))
+        $fatal(1, "masked clear decode %h", instruction);
+      checks++;
+    end
+    for (int i = 1; i < 32; i++)
+      expect_illegal({12'hfff, i[4:0], 3'b000, 5'h1f, 7'h0b});
     // Retired encoding families and adjacent live instructions.
     expect_illegal({7'h09, 10'b0, 3'd1, 5'd0, 7'h33});
     expect_illegal({7'h0a, 10'b0, 3'd1, 5'd0, 7'h33});

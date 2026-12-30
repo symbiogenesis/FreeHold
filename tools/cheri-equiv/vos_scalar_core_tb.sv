@@ -257,7 +257,7 @@ module vos_scalar_core_tb #(
   endfunction
 
   int probe_fault = -1, delivery_fault = -1;
-  effect_t effects[1][7];
+  effect_t effects[1][16];
   effect_t load_effect;
   logic trapping, trap_run, vector_pending = 0;
   logic [63:0] vector_pc;
@@ -296,7 +296,13 @@ module vos_scalar_core_tb #(
                    `COMMIT.fu == ariane_pkg::CTRL_FLOW ? target : `COMMIT.pc + 4;
   always_comb begin
     count = 0;
-    for (int i = 0; i < 7; i++) effects[0][i] = '0;
+    for (int i = 0; i < 16; i++) effects[0][i] = '0;
+    for (int i = 1; i < 32; i++) begin
+      if (`GPR.clear_mask_i[i]) begin
+        effects[0][count[3:0]] = '{kind: RegisterWrite, index: 12'(i), default: '0};
+        count = count + 1;
+      end
+    end
     if (loading) begin
       effects[0][0] = load_effect;
       count = 1;
@@ -306,7 +312,7 @@ module vos_scalar_core_tb #(
         effects[0][0] = csr_write(12'h344, `CSR.mip_d);
         count = 1;
       end
-      effects[0][count[2:0]] = '{kind: MemoryWrite, address: 64'(`HEAD.address), address_digits: 16,
+      effects[0][count[3:0]] = '{kind: MemoryWrite, address: 64'(`HEAD.address), address_digits: 16,
                          byte_width: 7'd1 << `HEAD.data_size, tag: `HEAD.cap_tag,
                          value: (8*MaxMemoryBytes)'(payload(`HEAD.data, 64'(`HEAD.address), `HEAD.data_size)),
                          default: '0};
@@ -319,9 +325,9 @@ module vos_scalar_core_tb #(
       count = 1;
     end
     if (writing) begin
-      effects[0][count[2:0]] = `GPR.vos_gpr_probe.effect[0];
+      effects[0][count[3:0]] = `GPR.vos_gpr_probe.effect[0];
       if (loading && order == 64'(probe_fault))
-        effects[0][count[2:0]].tag = !`GPR.vos_gpr_probe.effect[0].tag;
+        effects[0][count[3:0]].tag = !`GPR.vos_gpr_probe.effect[0].tag;
       count = count + 1;
     end
     if (trapping) begin
@@ -336,34 +342,44 @@ module vos_scalar_core_tb #(
     end else if (retired && core.eret) begin
       effects[0][0] = csr_write(12'h300, `CSR.mstatus_d & StatusFields);
       count = 1;
-    end else if (retired && core.csr_op_commit_csr == ariane_pkg::CSR_WRITE) begin
+    end else if (retired && core.csr_op_commit_csr inside
+                 {ariane_pkg::CSR_WRITE, ariane_pkg::CSR_SET, ariane_pkg::CSR_CLEAR}) begin
       // A CSpecialRW returns the old value before publishing its new one.
       if (core.csr_addr_ex_csr inside {12'h03c, 12'h03d, 12'h03f}) begin
         case (core.csr_addr_ex_csr)
-          12'h03c: effects[0][count[2:0]] = special_write(28, `CSR.mtvec_d);
-          12'h03d: effects[0][count[2:0]] = special_write(29, `CSR.mtdc_d);
-          default: effects[0][count[2:0]] = special_write(31, `CSR.mepc_d);
+          12'h03c: effects[0][count[3:0]] = special_write(28, `CSR.mtvec_d);
+          12'h03d: effects[0][count[3:0]] = special_write(29, `CSR.mtdc_d);
+          default: effects[0][count[3:0]] = special_write(31, `CSR.mepc_d);
         endcase
         count = count + 1;
-      end else if (core.csr_addr_ex_csr inside {12'h300, 12'h304, 12'h344}) begin
+      end else if (core.csr_addr_ex_csr inside {12'h300, 12'h301, 12'h304, 12'h340, 12'h342, 12'h343, 12'h344}) begin
         case (core.csr_addr_ex_csr)
-          12'h300: effects[0][count[2:0]] = csr_write(12'h300, `CSR.mstatus_d & StatusFields);
-          12'h304: effects[0][count[2:0]] = csr_write(12'h304, `CSR.mie_d);
-          default: effects[0][count[2:0]] = csr_write(12'h344, `CSR.mip_d);
+          12'h300: effects[0][count[3:0]] = csr_write(12'h300, `CSR.mstatus_d & StatusFields);
+          12'h301: effects[0][count[3:0]] = csr_write(12'h301, `CSR.IsaCode);
+          12'h304: effects[0][count[3:0]] = csr_write(12'h304, `CSR.mie_d);
+          12'h340: effects[0][count[3:0]] = csr_write(12'h340, ariane_pkg::reg_to_x(`CSR.mscratch_d));
+          12'h342: effects[0][count[3:0]] = csr_write(12'h342, `CSR.mcause_d);
+          12'h343: effects[0][count[3:0]] = csr_write(12'h343, `CSR.mtval_d);
+          default: effects[0][count[3:0]] = csr_write(12'h344, `CSR.mip_d);
         endcase
         count = count + 1;
-      end else if (core.csr_addr_ex_csr == 12'h305) begin
-        effects[0][0] = special_write(28, `CSR.mtvec_d);
-        effects[0][1] = csr_write(12'h305, cap_addr_bits(`CSR.mtvec_d));
-        count = 2;
-      end else if (core.csr_addr_ex_csr == 12'h341) begin
-        effects[0][0] = special_write(31, `CSR.mepc_d);
-        effects[0][1] = csr_write(12'h341, cap_addr_bits(`CSR.mepc_d));
-        count = 2;
+      end else if (core.csr_addr_ex_csr inside {12'h305, 12'h341}) begin
+        // Updating the integer PC view updates its backing capability
+        // before the old integer value is delivered to rd.
+        if (writing) effects[0][1] = effects[0][0];
+        count = count + 1;
+        if (core.csr_addr_ex_csr == 12'h305) begin
+          effects[0][0] = special_write(28, `CSR.mtvec_d);
+          effects[0][count[3:0]] = csr_write(12'h305, cap_addr_bits(`CSR.mtvec_d));
+        end else begin
+          effects[0][0] = special_write(31, `CSR.mepc_d);
+          effects[0][count[3:0]] = csr_write(12'h341, cap_addr_bits(`CSR.mepc_d));
+        end
+        count = count + 1;
       end
     end
   end
-  vos_rvfi_frame_v2 #(.MaxEffects(7)) writer (
+  vos_rvfi_frame_v2 #(.MaxEffects(16)) writer (
     .clk_i(clk), .rst_ni(running), .finish_i(finish_frame || fail_stop), .valid_i(retired),
     .trap_i(trapping), .order_i(order), .pc_i(`COMMIT.pc), .next_pc_i(next_pc),
     .insn_i(interrupt ? 32'b0 : trapping ? issued_word[`COMMIT.trans_id] : `COMMIT.ex.tval[31:0]),
@@ -406,11 +422,13 @@ module vos_scalar_core_tb #(
     addr_t address;
     data_t data;
     logic observe, change, committed, stop_frame, waiting;
+    logic check_registers;
+    logic [31:0][Cfg.REGLEN-1:0] registers;
     logic [4:0] rd;
     capw_t readback;
     logic [63:0] pc;
-    logic [Cfg.REGLEN-1:0] vector_state, saved_state, data_state;
-    logic [63:0] status_state, cause_state, value_state;
+    logic [Cfg.REGLEN-1:0] vector_state, saved_state, data_state, scratch_state;
+    logic [63:0] status_state, cause_state, value_state, enable_state, pending_state;
     logic mapped_write, mapped_accepted, slave_refused, load_refused;
     logic retired_store, refused_store;
     logic [RowBits-1:0] late_row;
@@ -781,6 +799,15 @@ module vos_scalar_core_tb #(
                        `HEAD.be != lanes(64'(`HEAD.address), `HEAD.data_size)))
         $fatal(1, "invalid committed store");
       if (writing && !retired) $fatal(1, "unowned register write");
+      check_registers = retired && `COMMIT.op inside {ariane_pkg::CMOVZ, ariane_pkg::CMOVN, ariane_pkg::CCLEAR};
+      if (|`GPR.clear_mask_i && (!check_registers || `COMMIT.op != ariane_pkg::CCLEAR || writing))
+        $fatal(1, "unowned register clear");
+      if (check_registers) begin
+        registers = `GPR.mem;
+        for (int i = 1; i < 32; i++)
+          if (`GPR.clear_mask_i[i]) registers[i] = NullCap;
+        if (writing) registers[`GPR.waddr_i[0]] = `GPR.wdata_i[0];
+      end
       if (loading && (!read_pending || !writing))
         $fatal(1, "missing load response or destination");
       committed = retired || trapping;
@@ -788,6 +815,9 @@ module vos_scalar_core_tb #(
         vector_state = `CSR.mtvec_d;
         saved_state = `CSR.mepc_d;
         data_state = `CSR.mtdc_d;
+        scratch_state = `CSR.mscratch_d;
+        enable_state = `CSR.mie_d;
+        pending_state = `CSR.mip_d;
         status_state = `CSR.mstatus_d;
         cause_state = `CSR.mcause_d;
         value_state = `CSR.mtval_d;
@@ -800,9 +830,13 @@ module vos_scalar_core_tb #(
       if (change) force core.wdata_commit_id[0][Cfg.REGLEN-1] = 1'b1;
       tick();
       if (change) release core.wdata_commit_id[0][Cfg.REGLEN-1];
+      if (check_registers && registers !== `GPR.mem)
+        $fatal(1, "register file failed to latch a move or clear");
       if (trap_run && committed &&
-          {vector_state, saved_state, data_state, status_state, cause_state, value_state} !==
-          {`CSR.mtvec_q, `CSR.mepc_q, `CSR.mtdc_q, `CSR.mstatus_q, `CSR.mcause_q, `CSR.mtval_q})
+          {vector_state, saved_state, data_state, status_state, cause_state, value_state,
+           scratch_state, enable_state, pending_state} !==
+          {`CSR.mtvec_q, `CSR.mepc_q, `CSR.mtdc_q, `CSR.mstatus_q, `CSR.mcause_q, `CSR.mtval_q,
+           `CSR.mscratch_q, `CSR.mie_q, `CSR.mip_q})
         $fatal(1, "CSR state did not latch");
       if (observe) begin
         read_pending = 0;

@@ -1,0 +1,12 @@
+{
+  "files": {
+    "csr.json.gz": {
+      "bytes": 391838,
+      "encoding": "gzip",
+      "path": "csr.json.gz",
+      "sha256": "2786df16382a9a8c4e402388f1fe13189b7b9503bd978042386fc30b81f6a502",
+      "stored_bytes": 41078,
+      "stored_sha256": "bed020ebc34b9a9f107b01abba3389c071ee173b5af8ef298c93ed53c3b6328c"
+    }
+  }
+}

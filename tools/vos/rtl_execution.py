@@ -252,7 +252,9 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
             prediction = pc + 4
         elif word & 0x7F in (0x63, 0x67):
             prediction = _target(pc, word) if word & 0x8000007F == 0x80000063 else pc + 4
-        wrote_status = word & 0xFFF0707F == 0x30001073
+        # Trap entry also updates mstatus. Only a successful CSR write
+        # ends with the status effect and discards the following fetch.
+        wrote_status = word & 0xFFF0007F == 0x30000073 and group[-1].startswith("C 300 ")
         expired_on_write = ("C 344 0000000000000080" in group and
                             any(row.startswith("W ") and program.device_paths.get(int(row.split()[1], 16)) == 6
                                 for row in group))
@@ -648,6 +650,73 @@ def _access_fault_source(source: str, uart: int, size: int) -> tuple[str, tuple[
     return "\n".join(lines) + "\n" + source[source.index(marker):], cases
 
 
+def _register_source() -> str:
+    """Exercise source, selector and destination aliases followed by immediate consumers."""
+    lines = [".text", ".globl _start", "_start:", "cmove c8, c1", "la c9, halt", "csealentry c9, c9"]
+    for move in ("cmovz", "cmovn"):
+        for selector in ("zero", "c8", "c9", "t0"):
+            for target in ("cnull", "c10", "c11", "ct0"):
+                lines.extend(("cmove c10, c9", "cmove c11, c8", "li t0, 1",
+                              f"{move} {target}, c10, {selector}", f"cmove c12, {target}"))
+    lines.extend(("beq zero, zero, skip", "cclear 0, 0xffff", "skip:", "cmove c31, c8"))
+    for half in (0, 1):
+        root = "c31" if half == 0 else "c8"
+        for bit in range(16):
+            reg = f"c{16 * half + bit}"
+            lines.extend((f"cmove {reg}, {root}", f"cclear {half}, {1 << bit}", f"cmove c10, {reg}"))
+        for mask in (0, 0x5555, 0xaaaa, 0xffff):
+            lines.extend(f"cmove c{i}, {root}" for i in range(16 * half, 16 * half + 16))
+            lines.append(f"cclear {half}, {mask}")
+        if half == 0:
+            lines.append("cmove c8, c31")
+    lines.extend(("li t0, 1", "li t1, tohost", "csetaddr c31, c8, t1", "sd t0, 0(c31)",
+                  "halt:", "j halt", ".data", ".align 3", "tohost:", ".dword 0"))
+    return "\n".join(lines) + "\n"
+
+
+_CSR_OPS = ("csrrw", "csrrs", "csrrc", "csrrwi", "csrrsi", "csrrci")
+_IDENTIFIERS = ("mvendorid", "marchid", "mimpid", "mhartid", "mconfigptr")
+
+
+def _csr_source() -> str:
+    """Exercise every Zicsr form with and without source and destination effects."""
+    lines = [".text", ".globl _start", "_start:", "cmove c8, c1", "li t0, 0x80000689"]
+    # The [machine scratch CSR](../../model/model/core/sys_regs.sail) has no assembler alias.
+    bank = [dialect.CSRS[key] for key in ("mstatus", "misa", "mie", "mtvec", "mepc", "mcause", "mtval", "mip")]
+    for address in (*bank, 0x340):
+        for op in _CSR_OPS:
+            nonzero = 31 if op.endswith("i") else 5
+            for rd, operand in ((6, nonzero), (7, 0), (0, nonzero), (0, 0)):
+                word = dialect.encode(op, [rd, address, operand], 0)
+                lines.append(f".word 0x{word:08x}")
+    for state in range(4):
+        # Set every other bit, including the read-only summary bit.
+        lines.extend((f"li t0, {-1 ^ ((3 - state) << 9)}", "csrrw t1, mstatus, t0", "csrr t2, mstatus"))
+    lines.extend(("li t0, 1", "li t1, tohost", "csetaddr c31, c8, t1", "sd t0, 0(c31)",
+                  "halt:", "j halt", ".data", ".align 3", "tohost:", ".dword 0"))
+    return "\n".join(lines) + "\n"
+
+
+def _identifier_source() -> str:
+    """Contrast writes with pure reads, including a register containing zero."""
+    lines = [".text", ".globl _start", "_start:", "cmove c8, c1", "li t0, handler", "csrw mtvec, t0", "li t0, 0"]
+    for csr in _IDENTIFIERS:
+        for op in _CSR_OPS:
+            lines.append(f"{op} t1, {csr}, {'1' if op.endswith('i') else 't0'}")
+            if op not in ("csrrw", "csrrwi"):
+                lines.append(f"{op} t2, {csr}, {'0' if op.endswith('i') else 'zero'}")
+    # The [architectural checks](../../model/model/extensions/Zicsr/zicsr_insts.sail)
+    # reject writes to read-only addresses before checking PCC authority.
+    lines.extend(("la c12, restricted", "li t5, 0x1cb", "candperm c12, c12, t5", "cjr c12", "restricted:"))
+    for csr in _IDENTIFIERS:
+        lines.extend((f"csrr t2, {csr}", f"csrrw t1, {csr}, t0"))
+    lines.extend(("csrr t2, mstatus", "csrrw t1, mstatus, t0"))
+    lines.extend(("li t0, 1", "li t1, tohost", "csetaddr c31, c8, t1", "sd t0, 0(c31)",
+                  "halt:", "j halt", "handler:", "csrr t4, mepc", "addi t4, t4, 4", "csrw mepc, t4", "mret",
+                  ".data", ".align 3", "tohost:", ".dword 0"))
+    return "\n".join(lines) + "\n"
+
+
 def _timer_source(compare: int) -> str:
     """Arm the comparator inside a synchronous handler with every enable setting."""
     lines = [".text", ".globl _start", "_start:", "cmove c8, c1", "li t0, handler", "csrw mtvec, t0",
@@ -762,6 +831,15 @@ def _check_traps(program: Program, capture: Capture) -> None:
     causes = [fault.cause for fault in program.faults] if program.faults else [28] * 6 + [4, 2, 2]
     if program.name == "authority":
         causes = [28] * 6
+    if program.name == "identifiers":
+        causes = [2] * (len(_IDENTIFIERS) * len(_CSR_OPS)) + [28, 2] * len(_IDENTIFIERS) + [28, 28]
+        expected_words = [dialect.encode(op, [6, dialect.CSRS[csr], 1 if op.endswith("i") else 5], 0)
+                          for csr in _IDENTIFIERS for op in _CSR_OPS]
+        for csr in (*_IDENTIFIERS, "mstatus"):
+            expected_words.extend((dialect.encode("csrrs", [7, dialect.CSRS[csr], 0], 0),
+                                   dialect.encode("csrrw", [6, dialect.CSRS[csr], 5], 0)))
+        if [int(row[4], 16) for row in headers if row[5] == "1"] != expected_words:
+            raise ValueError("unexpected identifier or authority faults")
     if expected != [f"T 0 {cause}" for cause in causes]:
         raise ValueError("unexpected trap population")
     grant, = (row.split()[3] for row in program.golden if row.startswith("S 28 1 "))
@@ -1002,6 +1080,21 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
             print(f"PASS prediction: {len(program.golden)} records, "
                   f"{len(_prediction_events(program)) // 2} predictions and resolutions")
         if traps:
+            source = _csr_source()
+            (output / "csr.s").write_text(source, encoding="ascii")
+            for program in (_member(lane, output, "zicond-csr"),
+                            _sail(lane, output, "csr", asm.Assembler(source, "csr.s"))):
+                capture = _simulate(binary, output / program.name, program, False, "+traps")
+                _check_memory(program, capture)
+                record(program.name, program, capture, "matched")
+                print(f"PASS {program.name}: {len(program.golden)} records")
+            source = _identifier_source()
+            (output / "identifiers.s").write_text(source, encoding="ascii")
+            program = _sail(lane, output, "identifiers", asm.Assembler(source, "identifiers.s"))
+            capture = _simulate(binary, output / program.name, program, False, "+traps")
+            _check_traps(program, capture)
+            record(program.name, program, capture, "matched")
+            print(f"PASS identifiers: {len(program.golden)} records")
             program = _member(lane, output, "cap-trap")
             capture = _simulate(binary, output / program.name, program, False, "+traps")
             _check_traps(program, capture)
@@ -1061,7 +1154,14 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
             print(f"PASS wakeup: {len(program.golden)} records, clocks to trap and handler {delays}")
         members = ["base-integer", "mul-div", "bitmanip"] if integer else []
         if capabilities:
-            members.extend(("cap-inspect", "cap-derive", "cap-control"))
+            members.extend(("cap-inspect", "cap-derive", "cap-control", "cap-select"))
+            source = _register_source()
+            (output / "registers.s").write_text(source, encoding="ascii")
+            program = _sail(lane, output, "registers", asm.Assembler(source, "registers.s"))
+            capture = _simulate(binary, output / program.name, program, False)
+            _check_memory(program, capture)
+            record(program.name, program, capture, "matched")
+            print(f"PASS registers: {len(program.golden)} records")
         for name in members:
             program = _member(lane, output, name)
             capture = _simulate(binary, output / name, program, False)

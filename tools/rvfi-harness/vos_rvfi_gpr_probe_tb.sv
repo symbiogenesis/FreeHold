@@ -22,7 +22,7 @@ module vos_rvfi_gpr_probe_tb;
   ariane_regfile #(.CVA6Cfg(Cfg), .DATA_WIDTH(Cfg.REGLEN), .NR_READ_PORTS(1),
                    .ZERO_REG_ZERO(1), .ZERO_VAL(REG_NULL_CAP), .INIT_VAL(REG_NULL_CAP)) dut (
       .clk_i(clk), .rst_ni(rst_n), .test_en_i(1'b0), .raddr_i(addr),
-      .rdata_o(out_data), .waddr_i(addr), .wdata_i(in_data), .we_i(enable)
+      .rdata_o(out_data), .waddr_i(addr), .wdata_i(in_data), .we_i(enable), .clear_mask_i('0)
   );
 
   assign pc = 64'h80000000 + 4 * order;

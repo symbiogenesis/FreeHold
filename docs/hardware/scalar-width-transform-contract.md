@@ -285,8 +285,23 @@ internal selectors. At commit the bank checks the executing PCC's
 system-register permission. A refusal identifies the addressed special
 register and suppresses both writes. A zero source reads without writing.
 The [authority comparison](core-port-contract.md#machine-trap-capabilities)
-covers these operations. Conditional moves (`cmovz`, `cmovn`), `cloadtags`
-and `creclaim` remain pending.
+covers these operations. `cloadtags` and `creclaim` remain pending under
+`0x5b`.
+
+For `cmovz` and `cmovn`, the scoreboard tests the forwarded integer view
+of the selector at issue. An untaken move records destination zero before
+any younger instruction can use that entry for forwarding. The capability
+unit copies the whole source for either polarity. For
+[`cclear`](../../model/model/extensions/CHERI/cheri_custom.sail) the decoder
+expands the split constant into a 32-bit mask with no source or destination
+register dependency. The scoreboard blocks younger reads until the clear
+retires or is discarded. Only an enabled commit drives the synchronous
+clear lines in the flip-flop register file. Each selected register receives
+NULL on the same edge, with register zero hardwired to NULL.
+The [unit bench](../../tools/cheri-equiv/vos_scalar_units_tb.sv) checks
+both halves for every mask and rejects every nonzero reserved source.
+The [live comparison](core-port-contract.md#conditional-moves-and-masked-clear)
+checks the effects of selection and clearing.
 
 The [model instructions](../../model/model/extensions/CHERI/cheri_insts.sail)
 share `narrow_bounds` between the register and immediate forms (R-15-007k).
