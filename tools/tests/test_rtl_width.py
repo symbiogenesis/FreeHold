@@ -254,6 +254,21 @@ def _csr_root_grants() -> None:
             ensure(width.transform(text, source, _NOTICE) == expected, "reset grant refused")
 
 
+def _csr_counter_omission() -> None:
+    text = "mtvec_q <= REG_ROOT_CODE;\nmepc_q <= REG_ROOT_CODE;\nextra"
+    for name in ("cycle", "instret", "mcountinhibit", "mcounteren", "scounteren", "hcounteren"):
+        for candidate in (f"assign rvfi_csr_o.{name}_q = '0;", f"{name}_d = '0;", f"logic {name}_q;",
+                          f"assign rvfi_csr_o.{name}_q = data;", f"riscv::CSR_{name.upper()}: csr_rdata = '0;",
+                          "riscv::CSR_MHPM_EVENT_31: perf_we_o = 1'b1;", "riscv::CSR_HPM_COUNTER_3: ;"):
+            expected = _NOTICE + text.replace("extra", candidate)
+            source = width.Source("core/csr_regfile.sv", width.digest(text), width.digest(expected),
+                                  (width.Edit("extra", candidate, 1),))
+            if candidate.endswith("_q = '0;"):
+                ensure(width.transform(text, source, _NOTICE) == expected, "zero observation rejected")
+            else:
+                _refused(source, text)
+
+
 def _decoder_reference_follows_dialect_and_rejects_drift() -> None:
     candidates = rtl_decode.csr_reference()
     ensure("12'h008" not in candidates and "12'h340" in candidates and "12'h3b0" not in candidates,
@@ -298,5 +313,5 @@ def cases() -> list[Case]:
         _recorded_pin_is_exact_or_refused, _checked_in_registry_loads_with_exact_identities, _no_edit_reintroduces_a_retired_name,
         _no_edit_reads_an_absent_member, _every_frozen_name_an_edit_uses_is_declared,
         _excluded_operations_decode_as_illegal, _reset_grants_follow_the_model, _csr_root_grants,
-        _decoder_reference_follows_dialect_and_rejects_drift,
+        _csr_counter_omission, _decoder_reference_follows_dialect_and_rejects_drift,
     )]

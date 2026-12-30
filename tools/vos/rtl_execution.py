@@ -717,6 +717,26 @@ def _identifier_source() -> str:
     return "\n".join(lines) + "\n"
 
 
+def _counter_words() -> list[int]:
+    """Read and write the counter banks, high halves, selectors and access controls."""
+    addresses = [0x106, 0x306, 0x606, 0x320, *range(0x323, 0x340), *range(0x723, 0x740),
+                 *(base + n for base in (0xb00, 0xb80, 0xc00, 0xc80) for n in range(32))]
+    return [dialect.encode(op, [6, addr, src], 0) for addr in addresses for op, src in (("csrrs", 0), ("csrrw", 5))]
+
+
+def _counter_source() -> str:
+    lines = [".text", ".globl _start", "_start:", "cmove c8, c1", "li t0, handler", "csrw mtvec, t0",
+             "li t0, -1", "li t1, 123", "li s2, 0"]
+    words = _counter_words()
+    lines.extend(f".word 0x{word:08x}" for word in words)
+    lines.extend((f"li t2, {len(words)}", "bne s2, t2, fail", "li t2, 123", "bne t1, t2, fail",
+                  "li t0, 1", "j exit", "handler:", "csrr t4, mepc", "addi t4, t4, 4", "csrw mepc, t4",
+                  "addi s2, s2, 1", "mret", "fail:", "li t0, 3", "exit:", "li t1, tohost",
+                  "csetaddr c31, c8, t1", "sd t0, 0(c31)", "halt:", "j halt",
+                  ".data", ".align 3", "tohost:", ".dword 0"))
+    return "\n".join(lines) + "\n"
+
+
 def _timer_source(compare: int) -> str:
     """Arm the comparator inside a synchronous handler with every enable setting."""
     lines = [".text", ".globl _start", "_start:", "cmove c8, c1", "li t0, handler", "csrw mtvec, t0",
@@ -870,7 +890,7 @@ def _check_responses(program: Program, capture: Capture, clint: int, phase: int)
         entry = edge("T", order + 1)
         previous = edge("H", order + 2)
         if (expiry != acceptance + 1 or reply != expiry + (phase - expiry) % _GRANT_PERIOD or
-                not reply < entry < previous):
+                entry != reply + 1 or previous <= entry):
             raise ValueError("wrong timer expiry, response phase or interrupt timing")
         delays.append((reply - expiry, entry - expiry, previous - expiry))
     if next(events, None) is not None:
@@ -886,6 +906,11 @@ def _check_traps(program: Program, capture: Capture) -> None:
     causes = [fault.cause for fault in program.faults] if program.faults else [28] * 6 + [4, 2, 2]
     if program.name == "authority":
         causes = [28] * 6
+    if program.name == "counters":
+        words = _counter_words()
+        causes = [2] * len(words)
+        if [int(row[4], 16) for row in headers if row[5] == "1"] != words:
+            raise ValueError("unexpected counter instruction or order")
     if program.name == "identifiers":
         causes = [2] * (len(_IDENTIFIERS) * len(_CSR_OPS)) + [28, 2] * len(_IDENTIFIERS) + [28, 28]
         expected_words = [dialect.encode(op, [6, dialect.CSRS[csr], 1 if op.endswith("i") else 5], 0)
@@ -1150,6 +1175,13 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
             _check_traps(program, capture)
             record(program.name, program, capture, "matched")
             print(f"PASS identifiers: {len(program.golden)} records")
+            source = _counter_source()
+            (output / "counters.s").write_text(source, encoding="ascii")
+            program = _sail(lane, output, "counters", asm.Assembler(source, "counters.s"))
+            capture = _simulate(binary, output / program.name, program, False, "+traps", "+counters")
+            _check_traps(program, capture)
+            record(program.name, program, capture, "matched")
+            print(f"PASS counters: {len(program.golden)} records, {len(_counter_words())} illegal accesses")
             program = _member(lane, output, "cap-trap")
             capture = _simulate(binary, output / program.name, program, False, "+traps")
             _check_traps(program, capture)

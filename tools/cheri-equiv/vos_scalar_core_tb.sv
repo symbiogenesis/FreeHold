@@ -431,6 +431,7 @@ module vos_scalar_core_tb #(
 
   initial begin : run
     int fd;
+    int cycle_limit;
     addr_t address;
     data_t data;
     logic observe, change, committed, stop_frame, waiting;
@@ -448,6 +449,7 @@ module vos_scalar_core_tb #(
     data_t waiting_data;
     boot = '0;
     devices = $test$plusargs("devices");
+    cycle_limit = devices ? 1000000 : $test$plusargs("counters") ? 50000 : 5000;
     if (devices) begin
       fd = $fopen("devices.txt", "r");
       if (fd == 0) $fatal(1, "no device inputs");
@@ -514,8 +516,11 @@ module vos_scalar_core_tb #(
         core.csr_regfile_i.mtvec_q !== RootCodeCap || core.csr_regfile_i.mepc_q !== RootCodeCap)
       $fatal(1, "invalid reset grants");
     running = 1;
-    for (int cycle = 0; cycle < (devices ? 1000000 : 5000); cycle++) begin
+    for (int cycle = 0; cycle < cycle_limit; cycle++) begin
       #1;
+      if (core.csr_regfile_i.perf_we_o || core.csr_regfile_i.perf_addr_o != 0 ||
+          core.csr_regfile_i.perf_data_o != 0 || core.csr_regfile_i.mcountinhibit_o != 0)
+        $fatal(1, "active counter interface");
       if (late && (issued || soc.bus.sram.store || !empty))
         $fatal(1, "rejected store reached the SRAM FIFO");
       if (late && storing) begin
@@ -872,7 +877,7 @@ module vos_scalar_core_tb #(
       end
       if (committed) order++;
       if (stop_frame) finished = 1;
-      if (cycle == (devices ? 999999 : 4999)) $fatal(1, "no exit");
+      if (cycle == cycle_limit - 1) $fatal(1, "no exit");
     end
   end
   `undef COMMIT
