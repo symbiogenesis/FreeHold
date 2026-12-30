@@ -13,9 +13,10 @@ _OPERATIONS: dict[str, str] = {
     "cincoffset": "CADD", "cincoffsetimm": "CADD", "csetboundsimm": "SCBNDS",
     "ctoptr": "CTOPTR", "cfromptr": "CFROMPTR", "csub": "CSUB",
     "cseqx": "SCEQ", "cseal": "CSEAL", "cunseal": "CUNSEAL",
+    "cmovz": "CMOVZ", "cmovn": "CMOVN",
 }
 
-_PENDING = {"cmovz", "cmovn", "cloadtags", "creclaim"}
+_PENDING = {"cloadtags", "creclaim"}
 
 
 def csr_reference() -> str:

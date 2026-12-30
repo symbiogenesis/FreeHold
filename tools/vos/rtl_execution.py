@@ -650,6 +650,30 @@ def _access_fault_source(source: str, uart: int, size: int) -> tuple[str, tuple[
     return "\n".join(lines) + "\n" + source[source.index(marker):], cases
 
 
+def _register_source() -> str:
+    """Exercise source, selector and destination aliases followed by immediate consumers."""
+    lines = [".text", ".globl _start", "_start:", "cmove c8, c1", "la c9, halt", "csealentry c9, c9"]
+    for move in ("cmovz", "cmovn"):
+        for selector in ("zero", "c8", "c9", "t0"):
+            for target in ("cnull", "c10", "c11", "ct0"):
+                lines.extend(("cmove c10, c9", "cmove c11, c8", "li t0, 1",
+                              f"{move} {target}, c10, {selector}", f"cmove c12, {target}"))
+    lines.extend(("beq zero, zero, skip", "cclear 0, 0xffff", "skip:", "cmove c31, c8"))
+    for half in (0, 1):
+        root = "c31" if half == 0 else "c8"
+        for bit in range(16):
+            reg = f"c{16 * half + bit}"
+            lines.extend((f"cmove {reg}, {root}", f"cclear {half}, {1 << bit}", f"cmove c10, {reg}"))
+        for mask in (0, 0x5555, 0xaaaa, 0xffff):
+            lines.extend(f"cmove c{i}, {root}" for i in range(16 * half, 16 * half + 16))
+            lines.append(f"cclear {half}, {mask}")
+        if half == 0:
+            lines.append("cmove c8, c31")
+    lines.extend(("li t0, 1", "li t1, tohost", "csetaddr c31, c8, t1", "sd t0, 0(c31)",
+                  "halt:", "j halt", ".data", ".align 3", "tohost:", ".dword 0"))
+    return "\n".join(lines) + "\n"
+
+
 _CSR_OPS = ("csrrw", "csrrs", "csrrc", "csrrwi", "csrrsi", "csrrci")
 _IDENTIFIERS = ("mvendorid", "marchid", "mimpid", "mhartid", "mconfigptr")
 
@@ -1130,7 +1154,14 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
             print(f"PASS wakeup: {len(program.golden)} records, clocks to trap and handler {delays}")
         members = ["base-integer", "mul-div", "bitmanip"] if integer else []
         if capabilities:
-            members.extend(("cap-inspect", "cap-derive", "cap-control"))
+            members.extend(("cap-inspect", "cap-derive", "cap-control", "cap-select"))
+            source = _register_source()
+            (output / "registers.s").write_text(source, encoding="ascii")
+            program = _sail(lane, output, "registers", asm.Assembler(source, "registers.s"))
+            capture = _simulate(binary, output / program.name, program, False)
+            _check_memory(program, capture)
+            record(program.name, program, capture, "matched")
+            print(f"PASS registers: {len(program.golden)} records")
         for name in members:
             program = _member(lane, output, name)
             capture = _simulate(binary, output / name, program, False)

@@ -6,7 +6,7 @@
     {
       "path": "core/include/ariane_pkg.sv",
       "source_sha256": "f29a6b4d91f59a228b691c7509e937445d37f3829516fcb7586049e430e42a8c",
-      "output_sha256": "0a92f704f6f02606e4654a71138c494608271fe3b959273a80ec22e3f7827a42",
+      "output_sha256": "420299379efeb4bc34ca17dd4b30e55a893b8fe2c5cda0cd0c146b420b2088b9",
       "edits": [
         {
           "old": "localparam CLEN = CheriPresent ? 2 * XLEN : XLEN;",
@@ -51,6 +51,11 @@
         {
           "old": "    SHA512SUM1\n  } fu_op;",
           "new": "    SHA512SUM1,\n    GCSEALED, GCOFFSET, GCADDR, GCTOP,\n    SCOFFSET, CTOPTR, CFROMPTR, CSUB, CSEAL, CUNSEAL\n  } fu_op;",
+          "count": 1
+        },
+        {
+          "old": "CTOPTR, CFROMPTR, CSUB, CSEAL, CUNSEAL\n",
+          "new": "CTOPTR, CFROMPTR, CSUB, CSEAL, CUNSEAL, CMOVZ, CMOVN, CCLEAR\n",
           "count": 1
         }
       ]
@@ -232,7 +237,7 @@
     {
       "path": "core/issue_read_operands.sv",
       "source_sha256": "92971a15045fd619b27710a31a13bdd1e0838e43f3f5012469990326183c6861",
-      "output_sha256": "97736f3c1b14ae617167bc70e452fa34a8228f663245d108e2152cc819d2d81e",
+      "output_sha256": "2833873e73bad105d042344303e0920daf2bad083d99e4fea503c1461da8a8ac",
       "edits": [
         {
           "old": "  cva6_cheri_pkg::cap_meta_data_t pcc_meta;",
@@ -397,6 +402,26 @@
         {
           "old": "      fu_data_n[i].use_ddc   = CVA6Cfg.CheriPresent ? issue_instr_i[i].use_ddc : '0;\n",
           "new": "",
+          "count": 1
+        },
+        {
+          "old": "    input logic backend_empty_i,",
+          "new": "    input logic backend_empty_i,\n    input logic [31:0] clear_mask_i,",
+          "count": 1
+        },
+        {
+          "old": "    // Stall while there is an outstanding change to bounds.",
+          "new": "    // A masked clear has no single forwarding destination. Hold all younger\n    // reads through its commit edge, regardless of which bits it selects.\n    for (int slot = 0; slot < CVA6Cfg.NR_SB_ENTRIES; slot++)\n      if (fwd_i.still_issued[slot] && fwd_i.sbe[slot].op == ariane_pkg::CCLEAR)\n        stall_raw[0] = 1'b1;\n\n    // Stall while there is an outstanding change to bounds.",
+          "count": 1
+        },
+        {
+          "old": "    ) i_ariane_regfile (",
+          "new": "    ) i_ariane_regfile (\n        .clear_mask_i,",
+          "count": 1
+        },
+        {
+          "old": "        ) i_ariane_fp_regfile (",
+          "new": "        ) i_ariane_fp_regfile (\n            .clear_mask_i ('0),",
           "count": 1
         }
       ]
@@ -983,7 +1008,7 @@
     {
       "path": "core/cheri_unit.sv",
       "source_sha256": "189a7dc04eb17680a440b405cc10aa00ee9186278fc1bfb4d9feb77787825897",
-      "output_sha256": "81ffa1eb757c67670a7efca332a54c84287d15ed16a4d26aca7ae8d9db6f4e32",
+      "output_sha256": "02bcbb325697ac610c9ea488707c95af8df59106ffb4c657bc316ef248890599",
       "edits": [
         {
           "old": "  cap_meta_data_t op_a_meta_info;",
@@ -1203,6 +1228,11 @@
         {
           "old": "      // CGetBase\n",
           "new": "      ariane_pkg::GCSEALED:\n        clu_result = ariane_pkg::x_to_reg(CVA6Cfg.XLEN'(operand_a_is_sealed));\n      ariane_pkg::GCOFFSET:\n        clu_result = ariane_pkg::x_to_reg(get_cap_offset_bits(operand_a));\n      ariane_pkg::GCADDR:\n        clu_result = ariane_pkg::x_to_reg(cap_addr_bits(operand_a));\n      ariane_pkg::GCTOP:\n        clu_result = ariane_pkg::x_to_reg(CVA6Cfg.XLEN'(get_cap_top_bits(operand_a)));\n      ariane_pkg::SCOFFSET:\n        clu_result = set_cap_offset_checked(operand_a, ariane_pkg::reg_to_x(operand_b));\n      ariane_pkg::CTOPTR:\n        clu_result = ariane_pkg::x_to_reg(operand_a.tag ?\n            cap_addr_bits(operand_a) - get_cap_base_bits(operand_b) : '0);\n      ariane_pkg::CFROMPTR:\n        clu_result = ariane_pkg::reg_to_x(operand_b) == '0 ? REG_NULL_CAP :\n            set_cap_offset_checked(operand_a, ariane_pkg::reg_to_x(operand_b));\n      ariane_pkg::CSUB:\n        clu_result = ariane_pkg::x_to_reg(cap_addr_bits(operand_a) - cap_addr_bits(operand_b));\n      ariane_pkg::CSEAL: clu_result = seal_with_key(operand_a, operand_b);\n      ariane_pkg::CUNSEAL: clu_result = unseal_with_key(operand_a, operand_b);\n      // CGetBase\n",
+          "count": 1
+        },
+        {
+          "old": "      // CMV\n      ariane_pkg::CMV: begin",
+          "new": "      // The scoreboard discards the destination of an untaken move at issue.\n      ariane_pkg::CMV, ariane_pkg::CMOVZ, ariane_pkg::CMOVN: begin",
           "count": 1
         }
       ]
@@ -1528,7 +1558,7 @@
     {
       "path": "core/ariane_regfile_ff.sv",
       "source_sha256": "33cae31cf370eaf0487eb4e6656bdd204ffa0b8e718eae7cf2225b72b65ade52",
-      "output_sha256": "a08330e4ff40920747547639f12d6748f2da53824c46749e682b8837b9b2faef",
+      "output_sha256": "4fb25f78584e6bd7c9e914d3d4c32410da2454b01a769eec5610250f3b51f713",
       "edits": [
         {
           "old": "    parameter logic                  [DATA_WIDTH-1:0] ZERO_VAL      = '0\n) (",
@@ -1538,6 +1568,16 @@
         {
           "old": "        mem[i] <= INIT_VAL;\n",
           "new": "        mem[i] <= INIT_FILE[i];\n",
+          "count": 1
+        },
+        {
+          "old": "    // write port",
+          "new": "    input logic [31:0] clear_mask_i,\n    // write port",
+          "count": 1
+        },
+        {
+          "old": "          if (we_dec[j][i]) begin",
+          "new": "          if (clear_mask_i[i]) begin\n            mem[i] <= ZERO_VAL;\n          end else if (we_dec[j][i]) begin",
           "count": 1
         }
       ]
@@ -1592,7 +1632,7 @@
     {
       "path": "core/decoder.sv",
       "source_sha256": "1e6065d48ba93e5a011a3442ab3c3bd821c14f5aa7e3e4a55273423502a698a3",
-      "output_sha256": "98c67b228fc49556e460a063787035087b11fb3ab88a87be20e7f435df0d8bfb",
+      "output_sha256": "c26ea5bb693ecb4691da40eeed4ccf0418862af053d4a4142fd4ecf6e41b514a",
       "edits": [
         {
           "old": "        end\n        // Memory ordering instructions\n",
@@ -1748,6 +1788,21 @@
           "old": "else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b011010000111)",
           "new": "else if (instr.instr[31:20] == 12'b011010000111)",
           "count": 1
+        },
+        {
+          "old": "                7'h21: instruction_o.op = ariane_pkg::SCEQ;",
+          "new": "                7'h21: instruction_o.op = ariane_pkg::SCEQ;\n                7'h22: instruction_o.op = ariane_pkg::CMOVZ;\n                7'h23: instruction_o.op = ariane_pkg::CMOVN;",
+          "count": 1
+        },
+        {
+          "old": "        7'b1011011: begin",
+          "new": "        7'b0001011: begin\n          // No sources or single destination. NONE preserves the mask until commit.\n          if (instruction_i[19:12] == '0) instruction_o.op = ariane_pkg::CCLEAR;\n          else illegal_instr = 1'b1;\n        end\n\n        7'b1011011: begin",
+          "count": 1
+        },
+        {
+          "old": "    endcase\n\n    if (CVA6Cfg.EnableAccelerator) begin\n      if (is_accel) begin",
+          "new": "    endcase\n    if (instruction_o.op == ariane_pkg::CCLEAR)\n      instruction_o.result[31:0] = {16'b0, instruction_i[23:20], instruction_i[31:25],\n                                    instruction_i[11:7]} << {instruction_i[24], 4'b0};\n\n    if (CVA6Cfg.EnableAccelerator) begin\n      if (is_accel) begin",
+          "count": 1
         }
       ]
     },
@@ -1889,11 +1944,21 @@
     {
       "path": "core/scoreboard.sv",
       "source_sha256": "fa544d7c1f911ebfe5eff4818dec94f97197cf58c960e0fd2be34aa9f962d433",
-      "output_sha256": "404e51bcc057565820ae767831be740c05519a0f7e08b09e1b8bbc45c30020ef",
+      "output_sha256": "76e35e0db351538491cc4724b355f1f7d3d7eb716ad3e5abcbce1894b0a3fe1a",
       "edits": [
         {
           "old": "ariane_pkg::reg_to_x(resolved_branch_i.target_address)",
           "new": "vos_cheri_pkg::cap_addr_bits(resolved_branch_i.target_address)",
+          "count": 1
+        },
+        {
+          "old": "    // An exception has been detected in issue_read_operands",
+          "new": "    input logic [CVA6Cfg.NrIssuePorts-1:0][CVA6Cfg.REGLEN-1:0] selector_i,\n    // An exception has been detected in issue_read_operands",
+          "count": 1
+        },
+        {
+          "old": "        automatic scoreboard_entry_t new_sbe = decoded_instr_i[i];",
+          "new": "        automatic scoreboard_entry_t new_sbe = decoded_instr_i[i];\n        // Use the forwarded integer view before this slot can feed a younger read.\n        if ((new_sbe.op == ariane_pkg::CMOVZ && ariane_pkg::reg_to_x(selector_i[i]) != '0) ||\n            (new_sbe.op == ariane_pkg::CMOVN && ariane_pkg::reg_to_x(selector_i[i]) == '0))\n          new_sbe.rd = '0;",
           "count": 1
         }
       ]
@@ -1901,7 +1966,7 @@
     {
       "path": "core/issue_stage.sv",
       "source_sha256": "42c063c34d0ab3109e435606ddbc4a08d41d652caa447fb301ce4c330ad08756",
-      "output_sha256": "5dc817bf264e69857900774c8c7f62f2c310376e386fd0566a0e1af30098eb9f",
+      "output_sha256": "2e35f366f2d94074c3c10e4553a38cf5f11f1ee2c30dae87abf225316f0fed68",
       "edits": [
         {
           "old": "    // Int mode flag in PCC register - ID_STAGE\n    output logic int_mode_o,\n",
@@ -1911,6 +1976,16 @@
         {
           "old": "      .int_mode_o,\n",
           "new": "",
+          "count": 1
+        },
+        {
+          "old": "      .issue_ack_i             (issue_ack_iro_sb),",
+          "new": "      .issue_ack_i             (issue_ack_iro_sb),\n      .selector_i              (rs2_forwarding_o),",
+          "count": 1
+        },
+        {
+          "old": "      .waddr_i,",
+          "new": "      .clear_mask_i            (we_gpr_i[0] && commit_instr_o[0].op == ariane_pkg::CCLEAR ?\n                                commit_instr_o[0].result[31:0] : 32'b0),\n      .waddr_i,",
           "count": 1
         }
       ]
