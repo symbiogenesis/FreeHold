@@ -224,10 +224,18 @@ checks the placement of scalar and capability slots. It derives each
 frame's local spill space from the certified slot bounds and follows
 the heaviest active call chain before and after inlining. For each
 register assignment it charges both overflow and live caller saves.
+The [register reader](../../../tools/vos/holdfast_native_registers.py#verify)
+collects register operands in each projected function and its helpers.
+It checks both the original span and the span after exchanging the copy
+loop temporaries with lower registers.
 The [packet work calculation](../../../tools/vos/holdfast_native_resources.py#_packet_visits)
 counts framed statements, loop tests and joins at both capacities.
-FreeHold also reconstructs the staged prefix loop and checks the other
-service visit bounds against the reviewed certificate. Physical stack
+The [service counter](../../../tools/vos/holdfast_native_work.py#verify)
+visits the same parsed terms. It sums sequential work, takes the larger
+branch, charges each bounded loop and expands static calls. It checks
+the reductions from inlining, removing no-ops and resolving tests on
+masked values. Offline checks bind the counts to the reviewed certificate
+and reconstruct the staged prefix loop. Physical stack
 consumption and target latency still require target measurements.
 
 The [authority proof](https://github.com/symbiogenesis/HoldFast/blob/64253b0ca177639fab60051a8e3f04486b571e96/docs/extensions/unified-source-contract.md#stage-0-authority-and-byte-histories)

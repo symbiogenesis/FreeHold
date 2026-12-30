@@ -24,6 +24,7 @@ from vos import (
     holdfast_native_registers,
     holdfast_native_service,
     holdfast_native_slots,
+    holdfast_native_work,
     holdfast_pin,
 )
 from vos.jsonutil import unique_object
@@ -899,6 +900,9 @@ def _read_client_proofs(ir_dir: Path, revision: str, *, resources: object = None
             bodies = holdfast_native_registers.definitions(projection)
             terms = holdfast_native_registers.frames(bodies, client, _CLIENTS[client][1])
             holdfast_native_registers.verify(terms, _obj(resource.get("registers"), "register assignments"))
+            if kind == "service":
+                budgets = _obj(resource.get("ir_budgets"), "service budgets")
+                holdfast_native_work.verify(terms, _obj(budgets.get("0"), "service work"))
         proofs[kind] = _json((ir_dir / f"native-{kind}.json").read_bytes(), kind)
     return proofs
 

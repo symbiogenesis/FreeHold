@@ -679,7 +679,11 @@ The current inventory includes the output of `holdfast-parser check-native-opt`
 in `native-opt.json`. The [resource check](vos/holdfast_native_resources.py#verify)
 uses the frame proofs, register spans and inlining decisions to check
 spill and private storage peaks. It checks statement counts at both
-packet capacities and binds the copy service to its own work bounds.
+packet capacities. With the raw projections, the
+[register reader](vos/holdfast_native_registers.py#verify) checks every
+function's span under both assignments. The
+[service counter](vos/holdfast_native_work.py#verify) reconstructs each
+visit bound before and after optimization from the same terms.
 These are IR quantities. Earlier receipts predate the allocation checks.
 Fresh qualifications request `--frames-output` for each schema 2 client.
 The [native reader](vos/holdfast_native_ir.py#verify_active) checks the
