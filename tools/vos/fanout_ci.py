@@ -20,8 +20,8 @@ from vos import ci_scope
 
 HOST = "host-gates.yml"
 GUEST = "guest-gates.yml"
-# host-gates.yml names each aggregate job for its platform, never for its runner
-# image, so an image move leaves this set and the evidence it accepts unchanged.
+# Legacy hosted journals still require the original pair of successful job names.
+# Local handoffs record scope only. The current workflow publishes a single verdict.
 HOST_JOBS = {"host-gates (Ubuntu)", "host-gates (Windows)"}
 API_VERSION = "2026-03-10"
 

@@ -97,9 +97,10 @@ Each OS has an unpartitioned job for the checker, typecheck, Markdown lint and
 repair. Ubuntu also runs [workflow analysis](#workflow-analysis) in that job and
 [model hooks](#model-hooks) separately. Members run concurrently in PowerShell or
 bash, with shard selection and verdict paths in environment variables.
-Platform-named aggregates require the scope job and every selected job to pass,
-and other jobs to be skipped. `HOST_JOBS` owns the names for historical evidence
-validation and its test checks the workflow's names.
+One `host-gates` verdict requires the scope job and every selected job on both
+platforms to pass, and other jobs to be skipped. Before publication, migrate
+any external required checks from `host-gates (Ubuntu)` and `host-gates (Windows)`
+to `host-gates`. Historical journals still require both names in `HOST_JOBS`.
 [Names](vos/fanout_ci.py) · [Workflow test](tests/test_fanout_ci.py)
 
 <a id="workflow-analysis"></a>**Ubuntu's unpartitioned job checks workflows and
@@ -1681,8 +1682,8 @@ appear in declaration order and both must pass. This selection rejects
 `--fix`, `--tests`, `--shard` and `--unpartitioned`.
 [Change selection](ci/README.md#change-selection)
 
-Model hooks run when the selection includes their inputs. Both platform
-aggregates remain mandatory and reject unexpected skips as well as failures.
+Model hooks run when the selection includes their inputs. The host verdict
+rejects unexpected skips as well as failures on either platform.
 `--rule` and `--only` cannot narrow a shard. A partition count larger than its
 mutation or module population is refused.
 
