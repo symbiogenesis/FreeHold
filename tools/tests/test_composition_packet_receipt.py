@@ -322,7 +322,7 @@ def _translated_histories() -> None:
         links = [(old, new) for old, new in paired if old.startswith(op + " ") and " 8 1 E9" in old]
         ensure(any(old.endswith(outer) and old == new for old, new in links), "external return sentry moved")
         nested = [(old, new) for old, new in links if old != new]
-        ensure(nested and all(before.split()[:-1] == after.split()[:-1] and
+        ensure(bool(nested) and all(before.split()[:-1] == after.split()[:-1] and
                               int(after.split()[-1], 16) - int(before.split()[-1], 16) == bases[0] - guard
                               for before, after in nested), "internal sentry displacement changed")
     for prefix in (f"I {guard:016X} ", "X 14 1 E88", "W ", "R "):
@@ -338,7 +338,7 @@ def _translated_histories() -> None:
         altered[store] = " ".join(parts)
         _placement_refusal(altered, translated)
     _placement_refusal(translated[:-1], translated)
-    _placement_refusal(translated + [translated[-1]], translated)
+    _placement_refusal([*translated, translated[-1]], translated)
     for old in (source[entry - 8], source[entry - 5], source[entry - 3]):
         malformed = source.copy()
         malformed[malformed.index(old)] = old[:-1] + ("1" if old.endswith("0") else "0")

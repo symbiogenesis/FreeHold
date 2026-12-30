@@ -15,8 +15,9 @@ def _masked_guard(assignment: Term, following: Term) -> bool:
     match assignment, following:
         case (("IRValAssign", (reg, ("EBin", ("BAnd", _, ("EConst", (str(mask),)))))),
               ("IRBranch", (("EBin", (op, ("EVar", (tested,)), ("EConst", (str(limit),)))), _, _))):
-            return reg == tested and (op == "BLt" and int(mask) < int(limit)
-                                      or op == "BLe" and int(mask) <= int(limit))
+            return reg == tested and (
+                (op == "BLt" and int(mask) < int(limit)) or (op == "BLe" and int(mask) <= int(limit))
+            )
         case _:
             return False
 
@@ -37,7 +38,7 @@ def _visits(terms: Mapping[str, Term], *, optimized: bool) -> dict[str, int]:
 
     def visit(node: str | Term) -> int:
         if isinstance(node, str):
-            raise ValueError("expected a service statement")
+            raise TypeError("expected a service statement")
         op, args = node
         if op in ("IRRead", "IRWrite", "IRValAssign", "IRFailExit", "IRNop"):
             return 1

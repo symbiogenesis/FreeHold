@@ -132,7 +132,8 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
             scorecard["ready_locally"].append("q25ba_packet_encoding_comparison")
         if "translated_sail" in scorecard["development_route"]["packet_package"]:
             scorecard["ready_locally"].append("q25ba_translated_sail_trace_digests")
-        if "resources" in native.get("optimizer", {}):
+        optimizer = native.get("optimizer")
+        if isinstance(optimizer, dict) and "resources" in optimizer:
             scorecard["ready_locally"].append("q25dd_native_placement_and_work_bounds")
         if "packet_projection_sha256" in native:
             scorecard["ready_locally"].extend(("q25dd_packet_execution_proof", "q25dd_payload_round_trip_proof"))

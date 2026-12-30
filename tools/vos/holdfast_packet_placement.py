@@ -57,7 +57,7 @@ def _translate(records: list[str], case: Record, size: int, base: int) -> list[s
             original, word, before, after = site[pc]
             if int(bits, 16) != original or effects != [f"X 14 1 {before:016X}"]:
                 raise ValueError("unexpected packet entry derivation")
-            effects = [f"X 14 1 {after:016X}"]
+            effects[0] = f"X 14 1 {after:016X}"
             visited.append(pc)
         elif guard <= pc < guard + size:
             pc += delta
@@ -133,47 +133,54 @@ def _execute(elf: bytes, simulator: Path, config: Path, expected: list[str]) -> 
         _compare(result.stdout.decode().splitlines(), executable, expected)
 
 
+def _project(
+    report: Record, logs: Mapping[str, bytes], bases: list[int], size: int, config: Path, *,
+    directory: Path | None, rx: bytes | None, simulator: Path | None,
+) -> dict[str, object]:
+    producers = report["producers"]
+    simulator_sha = producers["simulator"]["sha256"]
+    profile_sha = producers["configuration"]["sha256"]
+    if (directory is None) != (rx is None) or (directory is None) != (simulator is None):
+        raise ValueError("live placement check needs original ELFs, package and simulator together")
+    if (set(logs) != set(holdfast_packet_history.ALL_CASES) or report["cases"].keys() != logs.keys()
+            or receipts.digest(config) != profile_sha or len(set(bases)) != len(bases) or len(bases) < 2):
+        raise ValueError("packet case inventory, profile or placements differ")
+    if rx is not None and (len(rx) != size or receipts.digest_bytes(rx) != holdfast_packet_history._COMPONENT):
+        raise ValueError("wrong executable component for packet placements")
+    if simulator is not None:
+        simulator = simulator.resolve(strict=True)
+        if receipts.digest(simulator) != simulator_sha:
+            raise ValueError("packet simulator differs from the qualified run")
+    comparisons = {}
+    for name in holdfast_packet_history.ALL_CASES:
+        case = report["cases"][name]
+        records = holdfast_packet_history._records(report, name, case, logs[name], None)
+        fingerprints = {}
+        original = (holdfast_packet_entry._read_bound(directory / f"{name}.elf", case["elf_sha256"])
+                    if directory is not None else None)
+        stack_top = case["guard_data_authority"]["registers"]["c2"]["top"]
+        for base in bases:
+            if (type(base) is not int or base % 4 or base < stack_top
+                    or base + size > holdfast_packet_caller._ADDRESS_LIMIT):
+                raise ValueError("placement must leave the development caller and data separate")
+            expected = _translate(records, case, size, base)
+            if original is not None and rx is not None and simulator is not None:
+                _execute(_placed(original, case, rx, base), simulator, config, expected)
+            fingerprints[hex(base)] = receipts.digest_bytes("\n".join(expected).encode("ascii"))
+        comparisons[name] = {"original_elf_sha256": case["elf_sha256"], "traces_sha256": fingerprints}
+    if (receipts.digest(config) != profile_sha
+            or (simulator is not None and receipts.digest(simulator) != simulator_sha)):
+        raise ValueError("packet simulator or profile changed during execution")
+    return {"scope": "development-caller-translated-sail", "simulator_sha256": simulator_sha,
+            "profile_sha256": profile_sha, "cases": comparisons}
+
+
 def projection(
     report: Record, logs: Mapping[str, bytes], bases: list[int], size: int, config: Path, *,
     directory: Path | None = None, rx: bytes | None = None, simulator: Path | None = None,
 ) -> dict[str, object]:
     """Compare new Sail runs or reconstruct the expected fingerprints from the retained original runs."""
     try:
-        producers = report["producers"]
-        simulator_sha = producers["simulator"]["sha256"]
-        profile_sha = producers["configuration"]["sha256"]
-        if (directory is None) != (rx is None) or (directory is None) != (simulator is None):
-            raise ValueError("live placement check needs original ELFs, package and simulator together")
-        if (set(logs) != set(holdfast_packet_history.ALL_CASES) or report["cases"].keys() != logs.keys()
-                or receipts.digest(config) != profile_sha or len(set(bases)) != len(bases) or len(bases) < 2):
-            raise ValueError("packet case inventory, profile or placements differ")
-        if rx is not None and (len(rx) != size or receipts.digest_bytes(rx) != holdfast_packet_history._COMPONENT):
-            raise ValueError("wrong executable component for packet placements")
-        if simulator is not None:
-            simulator = simulator.resolve(strict=True)
-            if receipts.digest(simulator) != simulator_sha:
-                raise ValueError("packet simulator differs from the qualified run")
-        comparisons = {}
-        for name in holdfast_packet_history.ALL_CASES:
-            case = report["cases"][name]
-            records = holdfast_packet_history._records(report, name, case, logs[name], None)
-            fingerprints = {}
-            original = (holdfast_packet_entry._read_bound(directory / f"{name}.elf", case["elf_sha256"])
-                        if directory is not None else None)
-            stack_top = case["guard_data_authority"]["registers"]["c2"]["top"]
-            for base in bases:
-                if (type(base) is not int or base % 4 or base < stack_top
-                        or base + size > holdfast_packet_caller._ADDRESS_LIMIT):
-                    raise ValueError("placement must leave the development caller and data separate")
-                expected = _translate(records, case, size, base)
-                if original is not None and rx is not None and simulator is not None:
-                    _execute(_placed(original, case, rx, base), simulator, config, expected)
-                fingerprints[hex(base)] = receipts.digest_bytes("\n".join(expected).encode("ascii"))
-            comparisons[name] = {"original_elf_sha256": case["elf_sha256"], "traces_sha256": fingerprints}
-        if (receipts.digest(config) != profile_sha
-                or (simulator is not None and receipts.digest(simulator) != simulator_sha)):
-            raise ValueError("packet simulator or profile changed during execution")
-        return {"scope": "development-caller-translated-sail", "simulator_sha256": simulator_sha,
-                "profile_sha256": profile_sha, "cases": comparisons}
+        return _project(report, logs, bases, size, config, directory=directory, rx=rx, simulator=simulator)
     except (KeyError, IndexError, AttributeError, TypeError, ValueError, dialect.AsmError) as error:
         raise composition_packet.PacketPackageError(f"packet placement replay: {error}") from error

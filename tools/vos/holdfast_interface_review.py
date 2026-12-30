@@ -394,7 +394,7 @@ def _client_bundle(bundle: object, build: Document, entry: Document, review: Doc
     """Check every emitted file against the validated build and the standalone prelude."""
     prelude = "HoldFastPreludeV1.v"
     modules = build["modules"]
-    expected = {prelude: units[prelude]}
+    expected: dict[str, str] = {prelude: units[prelude]}
     for module in build["build_order"]:
         row = modules[module]
         expected[row["file"]] = row["gallina_sha256"]
