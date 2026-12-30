@@ -1,6 +1,10 @@
 # Reviewing the requirements register
 
-*Non-normative guidance for independent, Coq-literate reviewers. The [requirements register](../requirements-register.md) governs the review (R-05-150a).*
+This guide helps independent reviewers familiar with Coq navigate the
+[requirements register](../requirements-register.md). The register governs
+review. The guide adds no obligations and supplies no evidence of review
+(R-05-150a). Qualified reviewers are scarce, and the time needed to bring
+new reviewers up to speed remains unpriced.
 
 ## 1. Scope of review
 
@@ -12,22 +16,27 @@ Audit the register entry by entry and cite requirement IDs (R-05-150, R-05-152).
 
 ## 2. How to read one entry
 
-Use the [entry format](../requirements-register.md#how-to-read-this) to check each obligation.
+The [entry format](../requirements-register.md#how-to-read-this) defines
+each line. Four questions help test an entry.
 
-1. All acceptance criteria must hold and each must contribute to the decision. `IS` entries are definitions or classifications whose correctness is reviewed.
-2. Each entry must contain the facts needed to decide it. Report any missing fact as a finding. Delete or make testable any clause that contributes nothing.
-3. `· Fail-closed:` and `· RoT-fresh:` declare membership in the seam register and freshness enumeration. The checker compares declarations with both sets. K-20 flags candidate refusal seams for review. Judge whether either marker is missing.
-4. Confirm the named crown-jewel specification matches the obligation. Prose bookmarks derive from requirement IDs. The checker resolves them. Read the target to judge whether it supports the entry.
+1. Does every acceptance criterion affect the decision? For `IS` entries, is the definition or classification correct?
+2. Can you decide the obligation from the entry alone? A missing premise or an untestable clause is a finding.
+3. Should this entry declare a refusal or fresh state? `· Fail-closed:` and `· RoT-fresh:` add it to the refusal and freshness sets. The checker compares the sets with their declarations. K-20 flags possible missing refusal declarations.
+4. Does the trace name the right specification? Follow the bookmark derived from the ID or the explicit exception. The checker resolves the bookmark. Judge whether the text supports the entry.
 
 ## 3. Conventions that can look like errors
 
-Permanent IDs allow gaps, letter suffixes and struck entries. A reference to another entry's set keeps one definition. Review counts and sets at their source and use the checker to detect stale copies. Report missing generators and incorrect sources. [Register conventions](../requirements-register.md#how-to-read-this) · [Review stability](../background/critique.md)
-
-K-12 checks that linked headings and anchors exist. Read the linked section to confirm the reference fits.
+Permanent IDs explain gaps, letter suffixes and struck entries. A reference to
+another entry's set keeps one definition. For derived figures and sets, check
+the source and report a missing generator or a mismatch.
+[Register conventions](../requirements-register.md#how-to-read-this)
 
 ## 4. Co-read ledger
 
-Use `coread --show` to read an entry and its cited prose, then `coread --bless` to record agreement for that text. K-61 flags edits to either side. Reviewers judge agreement independently. [Co-read commands](../../tools/README.md#running-them)
+K-61 flags edits to an entry or its cited prose. `coread --show <id>` displays
+both texts. After reading them together, an author can use `coread --bless <id>`
+to record agreement for that exact pair. Independent reviewers still judge it.
+[Co-read commands](../../tools/README.md#running-them)
 
 ## 5. Questions for the reviewer
 
