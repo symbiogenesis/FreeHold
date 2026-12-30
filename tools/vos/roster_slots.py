@@ -226,8 +226,8 @@ def context_cycle(layout: authenticated_kernel_boot._Payload, lifecycle: roster_
             raise ValueError(f"grant does not supply restored {role}")
         row = {"role": role, "save_address": saved + offset, "save_pc": store, "save_payload_offset": save_offset,
                "restore_address": restore + offset, "clear_pc": clear + 4 * n,
-               "source": "grant" if grant else "integer policy" if n == 13 else "zero"}
-        if grant:
+               "source": "grant" if grant is not None else "integer policy" if n == 13 else "zero"}
+        if grant is not None:
             row["grant_pc"] = grant["store_pc"]
         if n:
             pc = symbols["vos_restore_setup"] if role == "mepcc" else loads + (n - 1) * 4

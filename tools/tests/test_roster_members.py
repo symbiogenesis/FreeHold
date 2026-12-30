@@ -347,6 +347,13 @@ def _root_controls(replay: roster_rebuild.Replay, lifecycle: roster_target.Lifec
     hijacked = deepcopy(grants)
     next(g for g in hijacked if g["role"] == "c31")["base"] += 8
     _refuse(partial(check, layout, grants=hijacked), "invalid privileged frame")
+    for issuer, role in ((".text.kernel", "c31"), (".storage.switch", "private"), (".copy.switcher", "client")):
+        changed = deepcopy(grants)
+        item = next(g for g in changed if (g["issuer"], g["role"]) == (issuer, role))
+        site = item["pc"]
+        for invalid in (float(site), site + 1, 0, None):
+            item["pc"] = invalid
+            _refuse(partial(check, layout, grants=changed), "invalid grant instruction")
 
 
 def cases() -> list[Case]:

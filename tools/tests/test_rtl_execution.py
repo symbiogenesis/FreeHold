@@ -311,7 +311,7 @@ def _register_replay() -> None:
         masks: set[tuple[int, int]] = set()
         for head, *effects in trace.instruction_groups(program.golden):
             word = int(head.split()[2], 16)
-            if op := moves.get(word & dialect.TABLE["cmovz"].mask):
+            if (op := moves.get(word & dialect.TABLE["cmovz"].mask)) is not None:
                 rd, rs1, rs2 = (word >> bit & 31 for bit in (7, 15, 20))
                 zero = int(registers[rs2].split()[1], 16) == 0
                 taken = zero == (op == "cmovz")

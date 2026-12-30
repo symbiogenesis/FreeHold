@@ -59,12 +59,18 @@ def inspect(layout: authenticated_kernel_boot._Payload, symbols: dict[str, int],
             raise ValueError(f"invalid privileged adapter {code.name}")
         return GrantReader(code.addr, encoding_sites.inspect_text(code.data[:stop], code.addr, {}))
 
+    def grant_site(code: image.FixedSection, slot: str) -> int:
+        pc: object = by_role[code.name, slot].get("pc")
+        if type(pc) is not int or pc % 4 or not code.addr <= pc <= code.addr + len(code.data) - 4:
+            raise ValueError(f"invalid grant instruction in {code.name}")
+        return pc
+
     def frame(code: image.FixedSection, slot: str, name: str, base: int, size: int) -> int:
         grant = by_role[code.name, slot]
         if (grant["target"], grant["base"], grant["cursor"], grant["bytes"], grant["mask"],
                 grant["sealed"]) != (name, base, base, size, 0xfe, False):
             raise ValueError(f"invalid privileged frame in {code.name}")
-        return grant["pc"]
+        return grant_site(code, slot)
 
     def holder(code: image.FixedSection, data: image.FixedSection, address: int,
                store: int, load: int, clear: int | None) -> dict[str, Any]:
@@ -143,7 +149,7 @@ def inspect(layout: authenticated_kernel_boot._Payload, symbols: dict[str, int],
 
     reader = read(copy, len(copy.data))
     reader.expect("cmove", 4, 1)
-    reader.pc = by_role[copy.name, "client"]["pc"]
+    reader.pc = grant_site(copy, "client")
     reader.expect("candperm", 7, 7, 5)
     # c1 and its c4 copy carry the data root. c6 carried the incoming sentry.
     for pc in reader.stores:
