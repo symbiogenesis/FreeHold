@@ -45,7 +45,8 @@ class _Trial:
         visits = tuple(tal_copy_cost.premises(self.config).values())
         plan = tal_copy_cost.propose(proof, visits)
         with patch.object(encoding_sites, "inspect_text", side_effect=AssertionError), patch.object(dialect, "TABLE", {}):
-            costs = tal_copy_cost.check(body, self.base, self.entries, proof, plan, visits, copy_activation.STACK_BYTES)
+            costs = tal_copy_cost.check(body, self.base, self.entries, proof, plan, visits,
+                                        copy_activation.STACK_BYTES, require_aliases=True)
             return tal_copy_origins.check(costs.code, proof, plan, self.config)
 
 
@@ -106,6 +107,11 @@ def _staging() -> None:
 
 def _spills() -> None:
     trial = _Trial(copy_replay._load(TOOLS.parent, {}), "lower")
+    atomics = [(pc, word) for pc, word in trial.words.items() if word.op == "amoswap.w.aqrl"]
+    ensure(bool(atomics), "missing ring activation swap")
+    for pc, word in atomics:
+        dest, _, pointer = word.args
+        _refused(partial(trial.check, (pc, word.op, [dest, pointer, pointer])), "external store")
     start = trial.entries["vos_copy_submit"]
     signal = trial.site("sc", (17, 24, 2), after="vos_copy_submit")
     reload = next(pc for pc, w in trial.words.items() if pc > start and (w.op, w.args) == ("lc", (5, 24, 2)))

@@ -269,11 +269,11 @@ Run `python tools/run.py boot export-roster-copy --certificate` for the
 checked report and `certificate_hex`. Decode that field to a binary file
 for `python tools/run.py boot export-roster-copy --check-certificate FILE`.
 Both commands reconstruct the [signed installation](../composer/README.md#exporting-the-installed-copy-service).
-The [reader](../vos/tal_copy_wire.py#check) takes that local result and
+The [reader](../vos/tal_copy_wire.py#replay) takes that local result and
 the binary certificate separately. The reader needs neither a sender's
 instruction stream nor a search for register states or a cost order.
 
-The format starts with ASCII `FH-COPY`, byte 1 and the eight SHA-256
+The format starts with ASCII `FH-COPY`, byte 2 and the eight SHA-256
 [commitments](../../docs/languages/typed-assembly-language.md#91-the-commitment)
 in [binding order](../vos/tal_copy_wire.py#Installation.binding).
 The installed text has no separate read-only data. The layout binds the
@@ -283,11 +283,12 @@ captured and current policy and graph projections and the ring declaration.
 The wiring includes the service stack grant. Decoder and trial profile
 versions bind the selected source bytes and loop policy.
 
-The [codec](../vos/tal_copy_wire.py#decode) reads three counted sequences.
+The [codec](../vos/tal_copy_wire.py#decode) reads three counted structural sequences.
 Blocks carry a word length, incoming and outgoing register masks, a transfer
 tag and its ordered targets. The loop records give header, latch and visit
-limit. Zero requests structural inference. The final sequence is the
-dependency order. Locations are word indices from the bound base. Unsigned
+limit. Zero requests structural inference. The third sequence is the
+dependency order. [Argument records](#detached-argument-records) follow
+in signed replay. Locations are word indices from the bound base. Unsigned
 integers use minimal base-128 encoding with the low group first. Masks
 have 32 bits and other numerals at most 64. The reader limits input to
 65,536 bytes, text to 16,384 bytes, blocks to 1,024, edges to two per
@@ -304,9 +305,9 @@ needs the slot decoder, full profile, proof checking and metatheory.
 ## Payload flow on installed calls
 
 Both certificate commands also run the [payload trial](../../docs/implementation/contracts/production-admission.md#payload-flow-through-installed-copy-calls).
-The third trial profile binds the interpreter and the
+The fourth trial profile binds the interpreter and the
 [argument analysis](#argument-origins-across-branches).
-Regenerate earlier certificates. The wire grammar is unchanged.
+Regenerate earlier certificates for the new argument records.
 
 The [interpreter](../vos/tal_copy_flow.py#Machine) starts from the
 [checked client and switcher](../vos/roster_copy.py#inspect) arguments and
@@ -356,10 +357,30 @@ effective address, metadata field or public return cannot use one.
 The [controls](../tests/test_tal_copy_origins.py) change decoded operations
 and regenerate the structural certificate before testing these rules.
 
-This analysis computes a fixed point under the
+The producer computes a fixed point under the
 [argument and length assumptions](../../docs/implementation/contracts/production-admission.md#copy-arguments-across-branches).
 The first rejected path stops replay. The site count covers possible paths,
 including unexecuted alternatives. Only the separate payload replay checks
-the order and values of the observed effects. The analysis still needs
-producer-supplied states and a one-pass reader for
-[TAL-051](../../docs/languages/typed-assembly-language.md#85-attributes-transfer-and-joins).
+the order and values of the observed effects.
+
+## Detached argument records
+
+The [reader](../vos/tal_copy_origins.py#check) visits exports in name order
+and blocks in breadth-first order, taking the branch target before fallthrough.
+Calls push their instruction address and returns pop it. A block reached
+with a different call stack gets a separate entry record. The report counts
+these blocks and their outgoing edges. The outer return has no successor.
+
+Each entry records differences from the first incoming state or the initial
+ABI. A count precedes strictly increasing location indices, each shifted
+left one bit. Registers use their number and stack byte offset `-n` uses
+`31+n`. A clear low bit removes a fact. A set bit widens a constant or
+bounded index to a public scalar of the same width. No change may invent
+a pointer, forget a secret's classification while keeping its value, or
+refer to a missing location.
+
+The reader checks every incoming edge against the supplied entry, even
+when it already visited the block. It runs the decoded transfers once per
+context. Only the argument component has this
+[detached replay contract](../../docs/implementation/contracts/production-admission.md#detached-copy-argument-states).
+The stack alias pass still computes its own facts.

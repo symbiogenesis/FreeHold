@@ -19,11 +19,11 @@ if TYPE_CHECKING:
 MAX_BYTES: Final = 65536
 _BLOCKS: Final = 1024
 _LOOPS: Final = 64
-_MAGIC: Final = b"FH-COPY\x01"
+_MAGIC: Final = b"FH-COPY\x02"
 _KINDS: Final = ("next", "branch", "jump", "call", "return", "guard")
 _ARITY: Final = (1, 2, 1, 2, 0, 0)
 _DECODER: Final = "canonical-rv64-copy-v1"
-_PROFILE: Final = "copy-frames-instructions-and-payload-v3"
+_PROFILE: Final = "copy-frames-instructions-and-payload-v4"
 
 
 def _hash(value: object) -> str:
@@ -192,6 +192,13 @@ class _Reader:
 
 def decode(home: Installation, data: bytes) -> tuple[cert.Certificate, cost.Plan]:
     """Parse a single canonical derivation, prior to checking its semantic claims."""
+    proof, plan, reader = _tables(home, data)
+    if reader.offset != len(data):
+        raise ValueError("trailing copy certificate bytes")
+    return proof, plan
+
+
+def _tables(home: Installation, data: bytes) -> tuple[cert.Certificate, cost.Plan, _Reader]:
     if len(data) > MAX_BYTES:
         raise ValueError("copy certificate exceeds byte limit")
     prefix = home.prefix()
@@ -219,21 +226,21 @@ def decode(home: Installation, data: bytes) -> tuple[cert.Certificate, cost.Plan
     loops = tuple(cost.Loop(address(), address(), reader.number((1 << 64) - 1))
                   for _ in reader.count(min(len(blocks), _LOOPS), 3))
     order = tuple(address() for _ in reader.count(len(blocks), 1))
-    if reader.offset != len(data):
-        raise ValueError("trailing copy certificate bytes")
     return (cert.Certificate(home.base, digest_bytes(home.text), home.entries, tuple(blocks)),
-            cost.Plan(loops, order))
+            cost.Plan(loops, order), reader)
 
 
 def check(home: Installation, data: bytes) -> dict[str, Any]:
     """Check only the transport, block and cost obligations, including small fixtures."""
-    return _checked(home, data)[0]
-
-
-def _checked(home: Installation, data: bytes) -> tuple[dict[str, Any], cost.Checked, cert.Certificate, cost.Plan]:
     proof, plan = decode(home, data)
+    return _checked(home, proof, plan, data)[0]
+
+
+def _checked(home: Installation, proof: cert.Certificate, plan: cost.Plan,
+             data: bytes, *, require_aliases: bool = False) -> tuple[dict[str, Any], cost.Checked]:
     visits = tuple(n for _, n in home.obligations)
-    checked = cost.check(home.text, home.base, dict(home.entries), proof, plan, visits, home.stack_limit)
+    checked = cost.check(home.text, home.base, dict(home.entries), proof, plan, visits, home.stack_limit,
+                         require_aliases=require_aliases)
     costs = checked.bounds
     return {
         "schema_version": 1, "scope": "installed development copy block and conditional cost certificate",
@@ -248,7 +255,7 @@ def _checked(home: Installation, data: bytes) -> tuple[dict[str, Any], cost.Chec
                    "conditional_header_visits": n or None,
                    "evidence": "R-05-107 pending" if n else "decoded counter"}
                   for (name, n), loop in zip(home.obligations, plan.loops, strict=True)],
-    }, checked, proof, plan
+    }, checked
 
 
 def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str, Any]:
@@ -259,11 +266,32 @@ def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str,
     else:
         with source.open("rb") as stream:
             raw = stream.read(MAX_BYTES + 1)
-    result, checked, proof, plan = _checked(home, raw)
+    proof, plan, reader = _tables(home, raw)
+    result, checked = _checked(home, proof, plan, raw, require_aliases=True)
     stacks = {key: value["stack_bytes"] for key, value in result["entry_bounds"].items() if key != "_start"}
     if stacks != record["stack_bounds_bytes"]:
         raise ValueError("certificate disagrees with the installed per-entry stack analysis")
-    origins = tal_copy_origins.check(checked.code, proof, plan, config)
+    offset = reader.offset
+    emitted = bytearray()
+
+    def write(changes: tuple[int, ...]) -> None:
+        emitted.extend(_number(len(changes)))
+        for change in changes:
+            emitted.extend(_number(change))
+        if offset + len(emitted) > MAX_BYTES:
+            raise ValueError("copy certificate exceeds byte limit")
+
+    def read(limit: int) -> tuple[int, ...]:
+        return tuple(reader.number(2 * (31 + home.stack_limit) + 1) for _ in reader.count(limit, 1))
+
+    origins = tal_copy_origins.check(checked.code, proof, plan, config,
+                                     write=write if source is None else None,
+                                     read=read if source is not None else None)
+    if reader.offset != len(raw):
+        raise ValueError("trailing copy argument bytes")
+    raw += emitted
+    result.update(certificate_bytes=len(raw), certificate_sha256=digest_bytes(raw),
+                  argument_bytes=len(raw) - offset)
     expected = record["installed_copy_structure"]["entries"]
     if origins.keys() != expected.keys() or any(
             row["sites"] != expected[name]["reachable_instructions"] for name, row in origins.items()):

@@ -16,6 +16,8 @@ from vos import copy_envelope, copy_returns
 from vos.receipts import digest_bytes
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from vos.copy_service import Config
     from vos.tal_copy_certificate import Certificate
     from vos.tal_copy_cost import Plan
@@ -45,6 +47,10 @@ class _Index:
 type _Value = int | _Kind | _Pointer | _Index
 type _Point = tuple[int, tuple[int, ...]]
 type _State = dict[int, tuple[int, _Value]]
+type _Table = dict[_Point, _State]
+type _Projection = Callable[[_Point, _State], _State]
+type Write = Callable[[tuple[int, ...]], None]
+type Read = Callable[[int], tuple[int, ...]]
 
 _SCALAR = (int, _Index)
 _BATCH = "vos_copy_submit_batch"
@@ -299,39 +305,91 @@ def _check_result(state: _State) -> None:
         raise ValueError("invalid public return")
 
 
+def _covers(source: _State, target: _State) -> bool:
+    for key, (size, claim) in target.items():
+        if key not in source:
+            return False
+        width, available = source[key]
+        if width != size or (claim != available and not (claim is _Kind.PUBLIC and _public(available))):
+            return False
+    return True
+
+
+def _changes(source: _State, target: _State) -> tuple[int, ...]:
+    """Describe a weaker entry by differences from its first incoming edge."""
+    if not _covers(source, target):
+        raise ValueError("inconsistent inferred argument state")
+    return tuple(sorted(2 * (key if key >= 0 else 31 - key) + int(key in target)
+                        for key, value in source.items() if target.get(key) != value))
+
+
+def _project(source: _State, changes: tuple[int, ...]) -> _State:
+    state = source.copy()
+    last = -1
+    for change in changes:
+        index, widen = divmod(change, 2)
+        key = index if index < 32 else 31 - index
+        if index <= last or key not in source:
+            raise ValueError("unknown or unordered argument location")
+        last = index
+        if widen:
+            width, value = source[key]
+            if not isinstance(value, _SCALAR):
+                raise ValueError("invalid argument widening")
+            state[key] = width, _Kind.PUBLIC
+        else:
+            del state[key]
+    return state
+
+
 def _entry(name: str, start: int, code: dict[int, Word], config: Config,
-           guards: dict[int, _Index], batch_edge: tuple[int, int]) -> dict[str, int | str]:
+           guards: dict[int, _Index], batch_edge: tuple[int, int], ends: dict[int, int],
+           project: _Projection | None) -> tuple[_Table, dict[str, int | str]]:
     entry = _INIT if name == "_start" else name
     initial: _State = {0: (8, 0), 1: (8, _Kind.LINK), 2: (8, _Pointer("stack"))}
     for reg, role in _ARGUMENTS[entry].items():
         initial[reg] = 8, _Pointer(role)
     for reg in _SCALARS.get(entry, ()):
         initial[reg] = 8, _Kind.PUBLIC
-    reached: dict[_Point, _State] = {}
+    reached: _Table = {}
     pending: deque[_Point] = deque()
+    edges = 0
 
-    def send(pc: int, calls: tuple[int, ...], state: _State) -> None:
+    def send(source: int, pc: int, calls: tuple[int, ...], state: _State) -> None:
+        nonlocal edges
+        edges += 1
         key = (pc, calls)
         previous = reached.get(key)
+        if project is not None:
+            if previous is None:
+                reached[key] = project(key, state)
+                pending.append(key)
+            if not _covers(state, reached[key]):
+                raise ValueError(f"{source:#x} -> {pc:#x}: unjustified argument state")
+            return
         merged = state if previous is None else _join(previous, state)
         if previous != merged:
             reached[key] = merged
             pending.append(key)
 
-    send(start, (), initial)
+    send(start, start, (), initial)
     returns = set()
     steps = 0
     while pending:
         pc, calls = pending.popleft()
-        steps += 1
-        if steps > 65536 or len(calls) > 32 or pc not in code or code[pc].op == "ebreak":
+        end = ends[pc]
+        steps += (end - pc) // 4
+        if steps > 65536 or len(calls) > 32 or code[pc].op == "ebreak":
             raise ValueError(f"{entry}: unsupported path or argument analysis budget")
-        word = code[pc]
         try:
-            state = _step(entry, reached[pc, calls], word, config)
+            state = reached[pc, calls]
+            for site in range(pc, end, 4):
+                state = _step(entry, state, code[site], config)
+            pc = end - 4
+            word = code[pc]
             if word.op == "cjalr":
                 if calls:
-                    send(calls[-1] + 4, calls[:-1], state)
+                    send(pc, calls[-1] + 4, calls[:-1], state)
                 else:
                     _check_result(state)
                     returns.add(pc)
@@ -339,25 +397,29 @@ def _entry(name: str, start: int, code: dict[int, Word], config: Config,
                 target = word.args[1]
                 if (pc, target) == batch_edge:
                     state = _advance(state)
-                send(target, (*calls, pc) if word.dest else calls, state)
+                send(pc, target, (*calls, pc) if word.dest else calls, state)
             else:
                 if word.op in copy_returns._BRANCH:
-                    send(word.args[-1], calls, state)
+                    send(pc, word.args[-1], calls, state)
                     if pc in guards:
                         state = {**state, 5: (8, guards[pc])}
-                send(pc + 4, calls, state)
+                send(pc, pc + 4, calls, state)
         except ValueError as exc:
             raise ValueError(f"{name} at {pc:#x}: {exc}") from exc
     if not returns:
         raise ValueError(f"{name}: missing public return")
     base = min(code)
-    sites = sorted({pc for pc, _ in reached})
-    return {"sites": len(sites), "contexts": len(reached), "returns": len(returns),
-            "branches": sum(code[pc].op in copy_returns._BRANCH for pc in sites),
-            "relative_sites_sha256": digest_bytes(b"".join((pc - base).to_bytes(4, "little") for pc in sites))}
+    sites = sorted({site for pc, _ in reached for site in range(pc, ends[pc], 4)})
+    return reached, {
+        "sites": len(sites), "contexts": steps, "returns": len(returns),
+        "blocks": len(reached), "edges": edges - 1,
+        "branches": sum(code[pc].op in copy_returns._BRANCH for pc in sites),
+        "relative_sites_sha256": digest_bytes(b"".join((pc - base).to_bytes(4, "little") for pc in sites)),
+    }
 
 
-def check(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config) -> dict[str, dict[str, int | str]]:
+def check(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config, *,
+          write: Write | None = None, read: Read | None = None) -> dict[str, dict[str, int | str]]:
     """Consume the same decoded words and validated loop plan as the cost reader."""
     entries = dict(proof.entries)
     if (set(entries) - {"_start"} != set(copy_envelope.PUBLIC_ENTRIES)
@@ -365,6 +427,25 @@ def check(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config)
         raise ValueError("argument analysis requires the complete copy exports and loops")
     guards = _indices(code, proof, plan, config)
     batch = plan.loops[-1]
-    blocks = {block.start: block for block in proof.blocks}
-    edge = blocks[batch.latch].end - 4, batch.header
-    return {key: _entry(key, pc, code, config, guards, edge) for key, pc in sorted(entries.items())}
+    ends = {block.start: block.end for block in proof.blocks}
+    edge = ends[batch.latch] - 4, batch.header
+    if read is not None and write is not None:
+        raise ValueError("choose argument replay or emission")
+
+    def verify(key: str, pc: int) -> dict[str, int | str]:
+        def walk(project: _Projection | None) -> tuple[_Table, dict[str, int | str]]:
+            return _entry(key, pc, code, config, guards, edge, ends, project)
+
+        def claim(point: _Point, state: _State) -> _State:
+            if read is not None:
+                changes = read(len(state))
+            else:
+                changes = _changes(state, facts[point])
+                if write is not None:
+                    write(changes)
+            return _project(state, changes)
+
+        facts = walk(None)[0] if read is None else {}
+        return walk(claim)[1]
+
+    return {key: verify(key, pc) for key, pc in sorted(entries.items())}
