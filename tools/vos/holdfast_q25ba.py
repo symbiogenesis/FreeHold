@@ -165,10 +165,10 @@ def _require_sha256_str(value: object, label: str) -> str:
 
 
 def _assembler_inputs(reviewed: Mapping[str, str]) -> dict[str, str]:
-    """Use the same committed pin as the producer, without trusting the ignored package directory."""
+    """Verify the packet producer's assembler independently of FreeHold's current toolchain."""
     pin = "tools/cheriasm-pin.json"
-    raw = (_TOOLS.parent / pin).read_bytes()
-    _require(_sha256(raw) == reviewed[pin], "local CheriAsm pin differs from reviewed HoldFast pin")
+    raw = (_TOOLS / "holdfast/packet-cheriasm-pin.json").read_bytes()
+    _require(_sha256(raw) == reviewed[pin], "retained CheriAsm pin differs from reviewed HoldFast pin")
     files = _as_mapping(_unique_json_object(raw, pin).get("files"), "CheriAsm files")
     _require(bool(files), "empty CheriAsm file inventory")
     return {f"tools/cheriasm/{name}": _require_sha256_str(value, name) for name, value in files.items()}

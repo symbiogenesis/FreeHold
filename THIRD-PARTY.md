@@ -445,10 +445,11 @@ in temporary native storage. FreeHold distributes the client only.
 That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/64253b0ca177639fab60051a8e3f04486b571e96/REUSE.toml)
 assigns Apache-2.0 to the tools and examples. The license texts match the
 previous pilot revision. The licensing policy file now has the same
-Apache-2.0 assignment as the other tool configuration. HoldFast and
-FreeHold share the [CheriAsm pin](tools/cheriasm-pin.json). The assembler
-sources stay in the external toolchain. FreeHold checks each assembler
-input in the packet receipt against that pin and retains the digests.
+Apache-2.0 assignment as the other tool configuration. FreeHold checks each
+assembler input in the packet receipt against the [CheriAsm pin from the
+reviewed HoldFast revision](tools/holdfast/packet-cheriasm-pin.json).
+The assembler sources stay in the external toolchain. FreeHold can update
+its [own assembler pin](tools/cheriasm-pin.json) independently.
 The GitHub mark in `docs/github.svg` and the web
 assets stay in the external checkout. HoldFast builds its parser generator and checked
 parser support from the same [Menhir fork revision](https://github.com/symbiogenesis/Menhir/tree/3f178a1fe1fb22edde7fc8333864d1dcf4997256).
