@@ -398,6 +398,23 @@ of authority on normal instruction edges. It leaves faults, concurrent
 changes, exact object lifetimes, caller compliance and the full judgment
 and soundness proof to the executable profile.
 
+### Detached copy argument states
+
+Carry [argument facts](#copy-arguments-across-branches) in the bounded
+signed-installation certificate. The producer may iterate. The detached
+argument reader must visit each reachable block once per export and direct
+call context and check every edge, including back edges, against the supplied
+target facts. Report the offending edge for an unsupported claim. Preserve
+the register, stack, cost and payload checks and their separate assumptions.
+
+Require exact agreement with producer replay while disabling argument joins,
+assembly and certificate search. Refuse a missing, malformed or extra state,
+a changed binding and a target retaining a fact lost on another incoming
+path. Keep the complete certificate within the existing byte limit. This
+trial concerns the argument component of
+[TAL-051](../../languages/typed-assembly-language.md#85-attributes-transfer-and-joins).
+The independent stack alias analysis and the full judgment remain separate.
+
 ## Offline CIC consumer
 
 Select **the bounded Gallina PCUIC checker evaluated at composition time**
