@@ -1,21 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check groups executed by [check.py](../../check.py#run).
+"""Run [check groups](../../check.py#run) in dependency order.
 
-Each module in `GROUPS` owns one `=== <group> ===` heading and the `K-nn` rules bound
-to that group in [check-registry.json](../../check-registry.json). `GROUPS` is ordered by
-data dependency: earlier groups populate [`Context`](#Context) fields (`fixed`, `quantities`,
-`floors`, `shared`, `proof_reading`) read by later groups. In particular,
-[`generated`](generated.py#run) runs first so downstream groups read the settled Sail
-bundle and generated artifacts.
-
-The [`counts`](counts.py#run) group delegates its metric families to the internal
-`counts_*.py` helper modules in this package.
-
-To add a rule, implement its check, declare its metadata in
-[check-registry.json](../../check-registry.json), regenerate
-[check-rules.md](../../check-rules.md), and add a mutant in
-[vos/cli/selftest.py](../cli/selftest.py) (see
-[tools/README.md](../../README.md#adding-a-rule-to-the-checker)).
+Earlier groups populate [Context](#Context) for later groups. In particular,
+[generated](generated.py#run) settles the Sail bundle before its readers run.
+Follow the [rule authoring guide](../../README.md#adding-a-rule-to-the-checker)
+when changing group membership.
 """
 
 from dataclasses import dataclass, field

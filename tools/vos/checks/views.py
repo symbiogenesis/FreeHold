@@ -1,23 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check derived views against the requirements register (`K-14`..`K-17`, `K-29`, `K-49`, `K-74`, `K-76`, `K-95`).
+"""Check derived views against the requirements that determine membership.
 
-Each derived view in `VIEWS` declares its governing requirement and membership criteria
-(owned §15 subsections via `secs`, requirement body matches via `body`, coverage-matrix
-cells, CSR bank rows, or `CJ-` targets). `K-49` verifies that every declared view file
-exists, and `K-14`..`K-17` and `K-29` verify that each view carries every member its
-criteria select. (Reverse citation resolution belongs to [names.py](names.py).)
-
-For [docs/assurance/coverage-matrix.md](../../../docs/assurance/coverage-matrix.md):
-- `K-74` verifies that every cell's discharge mode is in the matrix's declared
-  vocabulary and that every `residual` cell cites a §17 entry (`R-17-001a`).
-- `K-95` computes each cell's standing (`authored`, `partial`, or `not authored`) from
-  the `CJ-` target rows in [docs/assurance/crown-jewels.md](../../../docs/assurance/crown-jewels.md)
-  reached via requirement `Trace:` lines, and rewrites stale cells under `--fix`.
-
-For [docs/hardware/absence-contract.md](../../../docs/hardware/absence-contract.md),
-`K-76` checks bidirectional coverage between the contract's `A-*` identifiers and
-[rtl/synthesis-provenance.md](../../../rtl/synthesis-provenance.md), and verifies every
-named synthesis setting against the RTL configuration package (`R-15-103`).
+The [coverage matrix](../../../docs/assurance/coverage-matrix.md) also
+records discharge modes and specification status. The [absence contract](../../../docs/hardware/absence-contract.md)
+requires matching [synthesis settings](../../../rtl/synthesis-provenance.md).
 """
 
 import re

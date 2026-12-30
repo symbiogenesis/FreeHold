@@ -1,22 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check rule registry alignment, landing declarations, quarantine isolation, and provisioner facts (`K-00`, `K-83`, `K-84`, `K-100`).
+"""Check the [rule registry](../../check-registry.json), landing declarations,
+quarantine isolation and [provisioning facts](../cli/provision.py#FACTS).
 
-- `K-00` checks [tools/check-registry.json](../../check-registry.json) against the
-  executed check groups and verifies that the generated sections of
-  [tools/check-rules.md](../../check-rules.md) match the registry (rewriting them under
-  `--fix`).
-- `K-84` checks that every bold rule citation (`**K-XX**`) in the Markdown corpus names
-  an active, quarantined, or (in [docs/implementation/completion-log.md](../../../docs/implementation/completion-log.md))
-  retired rule, and that every `Landed:` line in [PLAN.md](../../../PLAN.md) and
-  [docs/implementation/completion-log.md](../../../docs/implementation/completion-log.md)
-  declares `Tier A` or `Tier B` with a bold holder rule on `Tier B` landings.
-- `K-83` checks that no tracked Python file under `tools/` outside `tools/quarantine/`
-  imports `quarantine` or (except for `_Q_PATH_EXEMPT`: this module and
-  [vos/cli/selftest.py](../cli/selftest.py)) references the `quarantine` directory path.
-- `K-100` checks that every row in [`FACTS`](../cli/provision.py#FACTS) names a tracked
-  owner path, that any symbol named in `path's SYMBOL` form still exists in that file,
-  and that any `run.py <cmd>` reference names a command in
-  [`COMMANDS`](../commands.py#COMMANDS).
+Run K-00 last so it can check every other rule's verdict.
 """
 
 import re
@@ -125,12 +111,7 @@ def _registry(ctx: Context) -> None:
 
 
 def _lane(ctx: Context) -> None:
-    """K-100: every row of the [WSL provision fact table](../cli/provision.py#FACTS) names tracked paths, symbols, and commands.
-
-    Checks that `FACTS` is non-empty, each row names at least one tracked path,
-    every `path's SYMBOL` token still appears in that file, and every `run.py <cmd>`
-    reference names a registered command (with non-zero symbol and command count floors).
-    """
+    """Require at least one tracked path per fact and nonempty symbol and command checks."""
     reporter = ctx.reporter
     findings: list[str] = []
     facts = provision.FACTS
@@ -201,11 +182,7 @@ def _source(ctx: Context, rel: str) -> str:
 
 
 def _quarantined_rules(ctx: Context) -> set[str]:
-    """Return rule IDs listed in the quarantine registry (`tools/quarantine/README.md`).
-
-    Used by K-84 for holder citations, not by K-00 (which checks only rules
-    executed by the main checker).
-    """
+    """Read [quarantined IDs](../../quarantine/check-rules.md#the-rules) for K-84 holder citations."""
     doc = ctx.corpus.get(Q_RULES)
     if doc is None:
         return set()
@@ -297,7 +274,7 @@ def _reaches(path: str, text: str) -> list[str]:
 
 
 def _quarantine(ctx: Context) -> None:
-    """K-83: no Python file under `tools/` outside `tools/quarantine/` imports or references `tools/quarantine/`."""
+    """Reject quarantine imports and enforce the limited exceptions for path references."""
     reporter = ctx.reporter
     findings: list[str] = []
 

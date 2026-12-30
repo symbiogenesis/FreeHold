@@ -1,18 +1,16 @@
 # The Checker's Rule Registry
 
-*The enumerated reach of [check.py](check.py): one row per check the tool runs, stating what passing means and on what ground. [proofs](../proofs/) are gated separately by [run.py proofs](vos/cli/proofs.py), which checks that every shipped constant's assumption set matches the register's declared set (R-05-164). Two deferred-instrument rules live in [quarantine/check-rules.md](quarantine/check-rules.md) and run under that directory's gate; K-83 keeps the landing loop decoupled from them.*
+Each row states what a passing [corpus check](check.py) establishes and which requirement or convention it serves. The [proof gate](vos/cli/proofs.py) and [quarantined instruments](quarantine/check-rules.md) run separately.
 
 ## Why this document exists
 
-The checker is untrusted review tooling: a defect in it costs reviewer attention rather than soundness, so it is not formally verified. Instead, this registry records what the checker holds mechanically so reviewers can see what is checked and what remains a reading judgment without inspecting the Python implementation. Each rule's **Passing means** column states the claim its `ok` line makes; the **Ground** column names the requirement or convention it serves.
+Reviewers use the table to distinguish mechanical checks from judgments they still need to make. The checker itself is unverified. [Rule metadata](check-registry.json) supplies both tables. K-00 checks that the groups have implementations, each clean group reports its declared rules and both tables are current.
 
-[The authored registry](check-registry.json) owns each rule's metadata and reach class. The driver binds rule groups to executable callbacks, rejects missing definitions or implementations, and requires each clean group to report its declared rules. K-00 checks both generated tables below against that owner. Whether a claim or reach classification is accurate remains a review judgment.
-
-[run.py selftest](vos/cli/selftest.py) backs the registry with mutation testing: it seeds at least one defect per active rule into a sandbox copy of the working tree and fails if any rule does not report its seeded defect, or if an active rule lacks a test case. Passing the selftest shows that each registered rule is live and fires on its seeded defect, not that the rule is complete.
+The [mutation tests](vos/cli/selftest.py) require a case for each active rule. Detecting a seeded defect demonstrates that the rule catches that case. Other defects can still escape.
 
 ## The rules
 
-Struck IDs are never reused. Rows in the `retired` group identify former checks; K-84 accepts their citations only in historical completion-log evidence. Unallocated IDs cannot be cited as holders.
+Struck IDs stay reserved. Only historical completion records may cite retired rules as holders. K-84 rejects unallocated holder IDs.
 
 <!-- BEGIN GENERATED CHECK REGISTRY -->
 | Rule | Group | Passing means | Ground |
@@ -135,7 +133,7 @@ Struck IDs are never reused. Rows in the `retired` group identify former checks;
 
 ## What the registry is not
 
-This table does not specify the checks' implementation details, which live in `tools/vos/checks/`, and it does not guarantee semantic truth: a rule can pass while the prose it checks states the wrong requirement. If a row's description drifts from what its check actually decides, fix the row or the check rather than stretching the claim.
+The [implementation](vos/checks/) determines what each check actually tests. If a description overstates or understates that test, correct the description or the implementation. A passing check can still reflect an incorrect requirement.
 
 ## What a passing run does not decide
 
@@ -148,14 +146,11 @@ This table does not specify the checks' implementation details, which live in `t
 | total | K-00, K-39, K-41, K-52, K-53, K-83, K-88, K-91, K-100, K-101, K-107 |
 <!-- END GENERATED CHECK REACH -->
 
-Each active rule's reach class in [check-registry.json](check-registry.json) records how the check locates the population it tests, which determines how that population can go stale:
+The reach class describes how the checker finds the items to test.
 
-- **name**: The check resolves explicit identifiers, bookmarks, links, section numbers, paths or table keys against their declaring artifact (often in both directions). Missing or renamed targets fail directly.
-- **computed value**: The check recomputes a derived number, digest, status or generated artifact from its owners instead of trusting a transcribed value. When `--fix` is supported, it updates only deterministic arithmetic or generated views; judgment-bearing disagreements remain report-only.
-- **pattern**: The check locates candidates with a regular expression or lexical scan (such as judgment words, count phrases, bold rule citations, or banned syntax tokens). If prose is reworded outside the pattern, the matched set shrinks. K-46, K-47, K-55 and per-rule fail-closed guards catch patterns whose match count drops to zero, and unit or mutation cases exercise specific forms.
-- **total**: The check walks a closed enumeration owned by the repository or tool—such as the Git index, the rule registry, `provision.FACTS`, or a fixed table of constant pairs—so no candidate can drop out through rewording alone.
+- **name** resolves explicit identifiers, links, paths and table keys against their declarations. Missing or renamed targets fail.
+- **computed value** recomputes a number, digest, status or artifact from its inputs. Repair covers deterministic calculations and generated views.
+- **pattern** finds candidates with a regular expression or lexical scan. K-46, K-47, K-55 and rule-specific checks catch empty results where members are required.
+- **total** walks a complete source such as the Git index or a declared table. Rewording a document cannot shrink that source.
 
-Two blind spots remain outside mechanical checking and belong to human review:
-
-1. **Partial pattern narrowing:** If a pattern-class rule loses part of its match population without dropping to zero, and still catches its seeded selftest mutant, the checker stays green over a narrower set.
-2. **Semantic drift without text change, or misjudged co-reads:** K-12 verifies that a link resolves, not that the target supports the citing sentence. K-61 verifies that neither side of a register/prose pair has changed since they were last blessed together, not that the recorded blessing judgment was right.
+Two checks still require judgment. First, a pattern can miss some cases while it still finds others and detects its seeded defect. Second, a resolved link (K-12) or an unchanged requirement and prose pair (K-61) says nothing about whether the cited text supports the claim. Read both sides.

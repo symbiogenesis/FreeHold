@@ -1,12 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""extraction: check that every normative section of the specification is extracted in the register (K-62).
-
-Compares the top-level `## <n>.` sections of [docs/spec.md](../../../docs/spec.md)
-(excluding sections marked `non-normative` in their heading) against the `## §<n>`
-sections of [docs/requirements-register.md](../../../docs/requirements-register.md) in
-both directions, and verifies that each extracted section in the register contains at
-least one requirement entry.
-"""
+"""Match normative specification sections to nonempty register sections (K-62)."""
 
 import re
 from typing import TYPE_CHECKING

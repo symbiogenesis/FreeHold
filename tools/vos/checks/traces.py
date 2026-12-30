@@ -1,21 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""traces: check requirement traces, acceptance criteria, and prose bookmarks (K-01..K-09).
+"""Check requirement traces, acceptance lines and prose bookmarks (K-01 through K-09).
 
-Checks that:
-- **K-01**: Every requirement trace target resolves to an `<a id="...">` bookmark in
-  [docs/spec.md](../../../docs/spec.md) rather than a missing anchor or a section heading.
-- **K-02**: Traces that match the default `#r-<id>` bookmark without extra citations or
-  notes use the derived form rather than spelling `#r-<id>` out by hand.
-- **K-03**: Every `<a id="...">` bookmark in a document is unique.
-- **K-04**: No `<a id="...">` bookmark appears inside a fenced code or diagram block.
-- **K-05**: Every requirement has a `· Trace:` line naming a crown-jewel target.
-- **K-06**: Every requirement has at least one nonempty `· Accept:` line.
-- **K-07**: Every `· Accept:` line precedes any conferral (`· Fail-closed:`,
-  `· RoT-fresh:`) or `· Trace:` line in its entry.
-- **K-08**: Every `r-*` bookmark in [docs/spec.md](../../../docs/spec.md) names a live
-  requirement in [docs/requirements-register.md](../../../docs/requirements-register.md).
-- **K-09**: Every written-out `[§n.m](spec.md#...)` trace link displays the top-level
-  section where its target bookmark is located.
+The [entry format](../../../docs/requirements-register.md#how-to-read-this)
+defines line order and when to write out a citation.
 """
 
 import re
@@ -60,7 +47,6 @@ def run(ctx: Context) -> None:
                 bad_target.append(f"{ident} derives #{derived}, which is no bookmark in the prose")
             continue
 
-        # written out, so it departs from the derived form and must say how
         for shown_section, anchor in links:
             if anchor not in anchors:
                 reason = ("is a heading in the prose and not a bookmark"
@@ -72,9 +58,7 @@ def run(ctx: Context) -> None:
             if bool(actual) and shown != actual:
                 wrong_section.append(f"{ident} shows §{shown} for #{anchor}, which sits in §{actual}")
 
-        # a second citation, another requirement's bookmark, or a note after the link
-        # are the three departures; anything else written out is the derived citation,
-        # spelled by hand
+        # Explicit default links are useful only with another citation or a note.
         tail = _TRACE_LINK_RE.sub("", trace)
         if len(links) == 1 and links[0][1] == derived and ";" not in tail:
             restated.append(f"{ident} writes out #{derived}, which its id already derives")

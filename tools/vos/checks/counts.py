@@ -1,20 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check asserted document counts and derived numerical figures against their owning artifacts (`K-24`..`K-28` and the `counts_*.py` family rules).
+"""Check registered counts, their sources and the register's coverage totals.
 
-This module defines the `counts` group entry point ([`run`](#run)), the `CLAIMS` and
-`_quantities` tables, and `K-24`..`K-28`:
-- `K-24` checks registered count claims (`CLAIMS`) against `_quantities` (rewriting them
-  under `--fix` when the owner is non-zero).
-- `K-25` checks that every crown-jewel inventory row's status classifies into
-  `authored`, `partial`, or `unauthored`.
-- `K-26` checks `COUNT_SCOPES` for unregistered count restatements.
-- `K-27` and `K-28` check the `Coverage` table in
-  [docs/requirements-register.md](../../../docs/requirements-register.md) against its
-  per-section requirement counts (repairing `K-28` under `--fix`).
-
-[`run`](#run) then invokes the `counts_*.py` family checks in dependency order so later
-groups (such as [floors.py](floors.py) and [pins.py](pins.py)) can read the counts and
-windows stored on [`Context`](__init__.py#Context).
+Run the numerical checks in dependency order. Later groups use the counts
+and model inputs cached in [Context](__init__.py#Context).
 """
 
 import bisect

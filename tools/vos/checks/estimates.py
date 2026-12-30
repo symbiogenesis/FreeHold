@@ -1,23 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check [PLAN.md](../../../PLAN.md) item estimates, subtotals, summary tables, work order, and calibration (`K-34`..`K-37`, `K-86`, `K-96`).
+"""Validate estimates, work assignments and calibration under the
+[checklist conventions](../../../PLAN.md#checklist-conventions).
 
-In [PLAN.md](../../../PLAN.md):
-- `K-34` checks that every priced leaf item carries a well-formed estimate cell (open
-  range with authority class `I` or `X`, completed actual, or completed retained
-  estimate with `actual n/a`) and sits above a section subtotal. Cell-less parent items
-  are permitted only when nested children carry the estimates. Completed archives
-  supply their estimate and subtotal from [the completion log](../../../docs/implementation/completion-log.md).
-- `K-35` checks that every open item's midpoint equals the mean of its range endpoints.
-- `K-36` checks and repairs item midpoints, legacy item percentage shares, and section
-  subtotals under `--fix`.
-- `K-37` checks and repairs the `estimate-summary` table from the parsed items,
-  calibration ratios, and [docs/implementation/work-order.json](../../../docs/implementation/work-order.json) buckets.
-- `K-86` checks that every open class-`X` range spans at least a factor of two
-  (`hi >= 2 * lo`).
-- `K-96` checks [docs/implementation/work-order.json](../../../docs/implementation/work-order.json) and its generated
-  dispatch view ([vos/workorder.py](../workorder.py)), plus the two separate calibration
-  records (attended and `agent-parallel`, never pooled across clocks) and the generated
-  `calibration-results` table.
+Include archived estimates from the [completion log](../../../docs/implementation/completion-log.md).
+Keep attended and agent-parallel measurements in separate pools.
 """
 
 import math

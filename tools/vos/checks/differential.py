@@ -1,22 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check the differential corpus manifest, documentation, assembly programs, and RVFI schema (`K-50`, `K-51`, `K-71`, `K-72`, `K-85`).
+"""Compare the [manifest](../../../corpus/manifest.json) with the
+[corpus guide](../../../docs/assurance/differential-corpus.md),
+assembler and RVFI projection.
 
-- `K-50` checks bidirectional membership between
-  [corpus/manifest.json](../../../corpus/manifest.json) and
-  [docs/assurance/differential-corpus.md](../../../docs/assurance/differential-corpus.md).
-- `K-51` assembles every corpus program via [vos/asm.py](../asm.py), verifies its
-  recorded check count, and requires a non-empty commit-trace digest. (Actual digest
-  reproduction requires the emulator and runs under `run.py model corpus`.)
-- `K-71` checks that `trace_schema` in
-  [corpus/manifest.json](../../../corpus/manifest.json) matches the version stated in
-  §4's heading of [docs/assurance/differential-corpus.md](../../../docs/assurance/differential-corpus.md).
-- `K-72` checks that every `.word` directive in the corpus is enumerated in §3 of
-  [docs/assurance/differential-corpus.md](../../../docs/assurance/differential-corpus.md)
-  and that assembling the documented reading agrees with the stated ground (`cannot`,
-  `refuses`, or `reader`).
-- `K-85` checks that the commit-trace record kinds declared in §4 are partitioned by
-  §9's meeting and elision tables and match the kinds emitted by
-  [`records`](../rvfi.py#records) and dropped by [`packet_view`](../rvfi.py#packet_view).
+The host checks for recorded trace digests. Reproducing those digests
+requires the emulator and `run.py model corpus`.
 """
 
 import json

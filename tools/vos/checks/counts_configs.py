@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check shipped Sail configuration files, vectorless compositions, MMIO apertures, excluded-by-name extensions, and IO-memory executability (`K-65`, `K-78`, `K-87`, `K-94`, `K-101`)."""
+"""Check shipped Sail configurations against the core roster and device rules."""
 
 import re
 from typing import TYPE_CHECKING
@@ -9,10 +9,7 @@ from vos import config, coreclass
 if TYPE_CHECKING:
     from . import Context
 
-# Shipped configurations: `SHIPPED_PRIMARY` is the reference configuration, and
-# `CONFIG_DIVERGENCE` lists the exact leaf keys each non-primary configuration must
-# differ in (11 of the 12 RoT divergences are forced by `validate_config.sail` when
-# `extensions.V.support_level` is `Disabled`).
+# Each variant must differ from the primary on exactly its listed leaf keys.
 SHIPPED_PRIMARY = "model/config/verifiedos.json"
 
 CONFIG_DIVERGENCE: dict[str, tuple[str, ...]] = {
@@ -40,13 +37,7 @@ SHIPPED_CONFIGS = (SHIPPED_PRIMARY, *CONFIG_DIVERGENCE)
 
 
 def shipped_configurations(ctx: Context) -> None:
-    """K-65: every shipped configuration differs from the primary in its declared keys only and composes a distinct hart.
-
-    Checks that every file in `SHIPPED_CONFIGS` declares the exact same leaf key set as
-    `SHIPPED_PRIMARY`, differs from `SHIPPED_PRIMARY` on every key in its
-    `CONFIG_DIVERGENCE` tuple and on no other key, and selects a distinct
-    `platform.hartid` across the set (`R-15-005`).
-    """
+    """Require identical leaf keys, exactly the declared differences and distinct hart IDs."""
     reporter = ctx.reporter
     findings: list[str] = []
     tables = {rel: config.flat_of(ctx.root / rel) for rel in SHIPPED_CONFIGS}
@@ -91,16 +82,9 @@ def shipped_configurations(ctx: Context) -> None:
 
 
 def vectorless_configurations(ctx: Context) -> None:
-    """K-78: shipped configurations whose composed hart sits on a vectorless class enable no vector extension.
+    """Check vector support, extension flags and [Zvl thresholds](../coreclass.py#zvl_rungs).
 
-    For every shipped configuration whose `platform.hartid` indexes a core class with
-    `vlen_exp == 0` (`R-15-052b`, `R-15-113`), checks that `extensions.V.support_level`
-    is `"Disabled"`, `extensions.V.vlen_exp` sits below every `Zvl*b` rung threshold in
-    [`zvl_rungs`](../coreclass.py#zvl_rungs) (`core/vlen.sail` constrains
-    `3 <= vlen_exp <= 16`, so `Zvl*b` rungs are gated on `vlen_exp` alone), and every
-    config-gated vector extension in
-    [`config_gated_vector_extensions`](../coreclass.py#config_gated_vector_extensions)
-    is `False`.
+    The length exponent alone can advertise Zvl on a vectorless core.
     """
     reporter = ctx.reporter
     findings: list[str] = []
@@ -163,17 +147,10 @@ APERTURE_ROW_RE = re.compile(r"aps\s*=\s*\(\s*\"[^\"]*\"\s*,\s*(plat_\w+_base)\s
 
 
 def aperture_placements(ctx: Context) -> None:
-    """K-94: every enabled MMIO aperture in a shipped configuration is emitted in the devicetree, bounded in IO memory, and listed in whole-map disjointness.
+    """Trace each enabled aperture from its configuration base to the device tree.
 
-    For every `platform.<name>` object with `supported == True` and a `base` key in
-    `SHIPPED_CONFIGS`, checks across three Sail files (`R-15-002b`):
-    1. [platform_config.sail](../../../model/model/core/platform_config.sail) binds
-       `platform.<name>.base` to a `plat_*_base` identifier.
-    2. [device_tree.sail](../../../model/model/postlude/device_tree.sail) passes that
-       `plat_*_base` to `generate_dts_reg`.
-    3. [validate_config.sail](../../../model/model/postlude/validate_config.sail) bounds
-       it inside `Some(IOMemory)` via `within_configured_pma_memory` and includes it in
-       the `declared_apertures` disjointness list.
+    Check IO containment and inclusion in the disjointness list separately.
+    Either check can miss an aperture that the other covers.
     """
     reporter = ctx.reporter
     findings: list[str] = []
@@ -251,13 +228,7 @@ PROFILE = "docs/hardware/isa-profile.md"
 
 
 def excluded_by_name_keys(ctx: Context) -> None:
-    """K-87: extensions excluded by name in [isa-profile.md](../../../docs/hardware/isa-profile.md) that remain config-gated in Sail are `False` in all shipped configurations.
-
-    Complements `K-66` (which checks extensions removed from the Sail decode surface):
-    when an extension excluded by name (`R-15-048a`) still has a `supported` key in
-    [`config_gated_extensions`](../coreclass.py#config_gated_extensions), that key must
-    be present and `False` across `SHIPPED_CONFIGS`.
-    """
+    """Check named exclusions that still have a configuration switch (K-87)."""
     reporter = ctx.reporter
     findings: list[str] = []
     path = ctx.root / PROFILE
@@ -309,13 +280,7 @@ MEM_TYPES = ("IOMemory", "MainMemory")
 
 
 def device_region_executability(ctx: Context) -> None:
-    """K-101: no `IOMemory` region in `SHIPPED_CONFIGS` or `model/config/config.json.in` has `executable: true`.
-
-    Checks the forward implication (`IOMemory => not executable`) across every region in
-    `SHIPPED_CONFIGS` and `CONFIG_TEMPLATE`; the converse is not required because
-    non-executable `MainMemory` regions (such as data scratchpads under `R-15-167` /
-    `R-18-009`) are valid.
-    """
+    """Forbid executable IO regions. Main memory can also be nonexecutable (R-15-167)."""
     reporter = ctx.reporter
     findings: list[str] = []
     read: list[tuple[str, str, bool]] = []

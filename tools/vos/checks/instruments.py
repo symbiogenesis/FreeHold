@@ -1,21 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check that Gallina files compiled by pre-9.3.0 Rocq switches avoid Rocq 9.3 syntax (`K-104`).
+"""Check syntax compatibility for Gallina compiled outside the proof gate (K-117).
 
-Rocq 9.3.0 introduced four syntax forms rejected by earlier releases:
-- `if ... is` pattern-matching conditionals (`rocq#21609`)
-- record completion with `with` (`{| base with ... |}`, `rocq#22207`)
-- `&` and `of` binders (`rocq#21611`)
-
-While the proof gate uses Rocq 9.3, several secondary instruments (`INSTRUMENTS`, such
-as the CertiRocq Wasm oracle and Rupicola lowering) compile harnesses and proof sources
-under older opam switches. `K-104`:
-1. Verifies that every `tools/vos/` module calling [`prover`](../gallina.py#prover) is
-   represented in `INSTRUMENTS` with matching switch constants.
-2. Resolves the `Require` closure (via [vos/proofs.py](../proofs.py)) of every harness
-   and proof source compiled by an instrument whose Rocq release is older than `9.3.0`
-   (or unspecified).
-3. Scans those files (with comments and string literals blanked) and reports any use of
-   the four Rocq 9.3 forms.
+Resolve each [prover](../gallina.py#prover) call to its instrument and switch.
+For releases before Rocq 9.3 or instruments without a declared release, scan
+the harnesses and their Require dependencies for newer syntax.
 """
 
 import ast

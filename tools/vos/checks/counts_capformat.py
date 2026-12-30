@@ -1,10 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check frozen capability-format parameter restatements and bit-packing budgets (`K-79`).
-
-Reads the capability format parameters from Sail via [vos/capformat.py](../capformat.py)
-and checks every registered transcription site, `R-15-007`'s normative widths, both
-bit packings (Sail and SystemVerilog), and every written-out bit-width sum.
-"""
+"""Check capability widths, field packing and written bit budgets (K-79)."""
 
 import re
 from typing import TYPE_CHECKING
@@ -29,20 +24,10 @@ ENTRY_WIDTHS: tuple[tuple[str, str, str], ...] = (
 
 
 def cap_format(ctx: Context) -> None:
-    """K-79: capability-format parameters, bit packings, and written budgets match the Sail definition.
+    """Compare registered numeric sites with the Sail widths.
 
-    Checks:
-    1. Every registered transcription site and `R-15-007`'s normative entry state the
-       widths defined in `cap_format.sail`, `cap_common.sail`, and `core/xlen.sail` (or
-       their derived figures: capability bit width, stored top mantissa width, maximum
-       effective exponent, and permission codepoint count).
-    2. The six packed fields (`perms`, `otype`, `E`, `B`, `T`, `address`) abut in order
-       and spend the capability width exactly in both the Sail and RTL package packings.
-    3. Every budget sentence in [`BUDGETS`](../capformat.py#BUDGETS) states those six
-       field widths term by term and sums to the capability width.
-
-    Report-only: `model/` is `-text`, `R-15-007` is normative, and RTL/prose sites
-    couple the width to surrounding slice expressions and prose claims.
+    Check field order and adjacency too. Width sums alone can hide a
+    shifted field in either packing or a term error in a written budget.
     """
     reporter, requirements = ctx.reporter, ctx.requirements
     fmt = capformat.read(ctx.root, ctx.shared.get("bundle"))

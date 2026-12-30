@@ -1,17 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""ring: check the generated ring-contract Gallina artifact against its owners and profile (K-89, K-99).
-
-- **K-89**: Re-runs [vos/ring.py](../ring.py#emit) over
-  [interfaces/ring-reference.json](../../../interfaces/ring-reference.json) and the
-  governing register entries (`R-12-093`, `R-12-094`, etc.) and compares the result
-  against the tracked [proofs/RingContract.v](../../../proofs/RingContract.v). Report-only
-  (`run.py ring emit` regenerates the artifact).
-- **K-99**: Checks the wire-encoding definitions emitted by [vos/ring.py](../ring.py)
-  against [docs/languages/idl-profile.md](../../../docs/languages/idl-profile.md):
-  - `disc_width` against the byte-width ladder in `IDL-023`,
-  - `descriptor_bytes` terms against the member list and §4.2 `WF-*` rows in `IDL-053`
-    (in both directions), and
-  - `buffer_ref_bytes` terms against the members listed in §4.2's `WF-11` row.
+"""Compare the [ring contract](../../../proofs/RingContract.v) with the
+[emitter](../ring.py#emit) for K-89. Check the emitted definitions against
+the [wire format](../../../docs/languages/idl-profile.md#4-the-wire-format-mapping)
+separately for K-99 because the emitter does not parse that profile.
 """
 
 import re
@@ -33,9 +24,7 @@ LADDER_ENTRY = "IDL-023"
 DESCRIPTOR_ENTRY = "IDL-053"
 BUFFER_ROW = "WF-11"
 
-# The rungs, in the entry's own words, and the ceiling the criterion restates. Both are
-# anchored on the sentence rather than on a number: a reworded entry is a finding here
-# and never a reading that quietly stopped happening.
+# Match each sentence so a wording change forces review of the reader.
 _RUNGS_RE = re.compile(r"the smallest of ([a-z]+(?:, [a-z]+)*,? or [a-z]+) bytes")
 _CEILING_RE = re.compile(r"its ([a-z]+)-byte ceiling")
 
@@ -138,14 +127,10 @@ def run(ctx: Context) -> None:
 
 
 def _ladder(entry: str, emitted: str, findings: list[str]) -> None:
-    """K-99's first reading: the emitter's width rule is the ladder IDL-023 states.
+    """Derive the expected width tests from IDL-023.
 
-    The ladder is recomputed from the rungs rather than compared against a second copy
-    of it, which is what makes a rung added to the profile a finding at the edit that
-    adds it: a rung of `k` bytes holds every case count up to `2 ** (8 * k)`, the rungs
-    below the top take an arm apiece, and the top rung is the ceiling and takes the
-    `else`. The word-to-figure map is built from `figures.words`, so the spelling this
-    reads is the one every other count word in this repository is written in.
+    A k-byte rung holds up to 2 ** (8 * k) cases. The final rung supplies
+    the default width.
     """
     numeral = {figures.words(n): n for n in range(1, 17)}
     # Every statement of the ladder and not the first, because that entry states it
@@ -200,14 +185,7 @@ def _ladder(entry: str, emitted: str, findings: list[str]) -> None:
 
 
 def _members(profile: str, emitted: str, findings: list[str]) -> None:
-    """K-99's second and third readings: the encoded sizes against the rows placing them.
-
-    Two pairings and they are not symmetrical, because their owners are not. IDL-053
-    names its members *and* the row encoding each, so its row set is read in both
-    directions and a member added there is a finding. `WF-11`'s row is one sentence
-    naming what a data-plane resource reference carries, so what is held is that the
-    emitter spends a declared width on each thing that sentence names.
-    """
+    """Check IDL-053 members in both directions and validate each known WF-11 field width."""
     rows = dict(_WF_ROW_RE.findall(profile))
     if not rows:
         findings.append(f"{PROFILE}'s §4.2 yields no row table this rule can read, so "
@@ -264,13 +242,7 @@ def _members(profile: str, emitted: str, findings: list[str]) -> None:
 
 
 def _encoding(ctx: Context, emitted: str | None) -> None:
-    """K-99: what the emitter states about the wire encoding, against §4 that states it.
-
-    The emitted text is the run's own, so the artifact this reads is the one K-89 has
-    just held against its owners rather than a second emission or a file on disk. An
-    emitter that did not run is this rule's own fail-closed finding, named as such: K-89
-    says why, and a green line here would claim agreement with §4.2 over nothing.
-    """
+    """Check the same emission as K-89. A failed emission must also fail K-99."""
     reporter = ctx.reporter
     findings: list[str] = []
     profile = ctx.text(PROFILE)

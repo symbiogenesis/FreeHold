@@ -1,22 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check compounded performance figures and two-class memory placement (`K-30`..`K-33`, `K-56`, `K-111`, `K-112`).
+"""Check [performance estimates](../../../docs/performance/performance-estimates.md)
+and the memory placement partition.
 
-In [docs/performance/performance-estimates.md](../../../docs/performance/performance-estimates.md):
-- `K-30` checks that every figure cell in the main estimate table matches `SHAPE_RE`.
-- `K-31`..`K-33` verify that the dominant terms in `TERMS` resolve to rows (`K-31`),
-  that the general-scalar compounded product matches those rows (`K-32`, repairable via
-  `--fix`), and that the stated credit equals the gap between the archetype band and
-  the product (`K-33`, never auto-repaired because choosing between adjusting the credit
-  and moving the band is an editorial judgment).
-- `K-111` and `K-112` check the Wasm coverage and scalar performance models against
-  their marked input blocks and the native scalar band, repairing stale derived cells
-  under `--fix`.
-
-For two-class memory placement (`K-56`), each region class in `PLACEMENT` must appear in
-exactly one class list in `R-15-247s`, match its governing requirement (`GOVERNS`), not
-appear on the opposite side in [docs/spec.md](../../../docs/spec.md), and partition every
-physical byte class charged by `R-08-045` (either by name or via `R-15-247s`'s
-by-criterion clause).
+Repairs recompute compounded products and derived Wasm cells. A discrepancy
+between a product, credit and band requires review. The placement check must
+account for every charged byte, including classes assigned by criterion.
 """
 
 import math

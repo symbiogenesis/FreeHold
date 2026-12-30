@@ -1,15 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check non-emptiness floors for checker enumerations, view citations, and two-class memory figures (`K-46`..`K-48`, `K-55`).
+"""Catch empty or stale inputs that would let a check pass without testing anything.
 
-To prevent rules from passing vacuously when a document heading or pattern stops matching:
-- `K-46` checks every computed quantity in `ctx.quantities` against its owner policy in
-  [counts.py](counts.py).
-- `K-47` checks that every uncounted enumeration recorded in `floors` is non-empty.
-- `K-48` checks that every governing requirement ID, section number, and body pattern in
-  `VIEWS` ([views.py](views.py)) resolves against the register.
-- `K-55` checks that every per-class capacity figure in `CAPACITY` is still stated by
-  its owning requirement and that the per-class bank count remains booked as open in
-  `BOOKED_OPEN` until the freeze measurement lands.
+[Count policies](counts.py) distinguish required owners from optional buckets.
+Also verify view references, capacity figures and open bank-count decisions.
 """
 
 import re

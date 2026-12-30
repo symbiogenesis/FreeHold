@@ -1,18 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check [docs/assurance/field-bindings.md](../../../docs/assurance/field-bindings.md) against [proofs/ApexTheorem.v](../../../proofs/ApexTheorem.v) (`K-42`..`K-44`).
+"""Compare the [field bindings](../../../docs/assurance/field-bindings.md) with
+the [apex theorem](../../../proofs/ApexTheorem.v#Vocabulary) for K-42 through K-44.
 
-[proofs/ApexTheorem.v](../../../proofs/ApexTheorem.v) is `R-18-031(a)`'s coverage
-checklist: every side-property a seam consumes or concludes is a `Prop` field of the
-`Vocabulary` record, and [docs/assurance/field-bindings.md](../../../docs/assurance/field-bindings.md)
-carries one row per `Prop` field with its mechanical consumers, its semantic authoring
-artifact, and its instantiating proof development.
-
-- `K-42` checks that the parser in [vos/apex.py](../apex.py) left no unread declaration
-  residue and that the table rows in [docs/assurance/field-bindings.md](../../../docs/assurance/field-bindings.md)
-  match the record's `Prop` fields in declaration order.
-- `K-43` checks that every row's consumer cell matches the consumers parsed from the
-  statement in [proofs/ApexTheorem.v](../../../proofs/ApexTheorem.v).
-- `K-44` checks that every instantiation cell is either `none yet` or a Markdown link.
+Each Prop field of Vocabulary needs one row in declaration order. The
+[parser](../apex.py) must account for the whole record and identify each
+field's consumers. Pending instantiations use `none yet`.
 """
 
 import re
