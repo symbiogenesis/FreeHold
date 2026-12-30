@@ -45,6 +45,7 @@ record it in [THIRD-PARTY.md](../../../THIRD-PARTY.md).
 | [WAMR fast-interpreter design, 2021](https://www.intel.com/content/www/us/en/developer/articles/technical/webassembly-interpreter-design-wasm-micro-runtime.html) and [WasmKit register-machine design](https://github.com/swiftwasm/WasmKit/blob/main/Documentation/RegisterMachine.md) | Translating stack operands into slots removes provider dispatches; local overwrites and branch joins need preservation moves | Conditional post-MVP translation needs bounded preparation and explicit alias/join cases in the same interpreter's refinement. An upstream implementation's test results do not prove it. |
 | [Pulley accepted RFC](https://github.com/bytecodealliance/rfcs/blob/main/accepted/pulley.md) | Register bytecode, compact operands and superinstructions trade preparation cost for execution cost | Retain data-format principles as post-MVP candidates. Do not import Cranelift as a trusted translator, deserialize an unchecked executable artifact or claim its proposed startup time. Preparation and any selected reused launch remain separate measurements. |
 | [Titzer, A Fast In-Place Interpreter for WebAssembly, OOPSLA 2022](https://arxiv.org/abs/2205.01183) | Direct execution with side metadata can reduce preparation and representation space | Keep as a startup/space comparison. A second shipping interpreter would conflict with the single-engine scope and add proof work; no automatic tier or extra production engine is selected. |
+| [Kashiwa et al., Unute, 2026](https://arxiv.org/abs/2612.42643v1) | Relates a Wasm 1.0 instance to generated CompCert C across repeated calls and proves isolation separately | Use the [session comparison](#unute-session-comparison) and [proof obligations](../../assurance/proof-reuse/parsers.md#unute-session-refinement-and-isolation). The [native boundary](../../spec.md#r-05-085) excludes guest compilation on device. The paper's native timings supply no interpreter estimate. |
 | [Lowther, Jacob and Singer, CHERI Performance Enhancement for a Bytecode Interpreter, 2023](https://arxiv.org/abs/2308.05076) | Pointer-size assumptions can create large interpreter overhead on Morello | Audit numeric cells, metadata and capability traffic on the actual purecap lowering. Morello's measurements are not this ISA's forecast. Never compress authority into an integer to recover space. |
 | [Silverfir-nano source and feature matrix](https://github.com/mbbill/Silverfir-nano) | A current project offers separate interpreter and native-code engines with different feature coverage | Its native-code results cannot price pure interpretation; its interpreter excludes SIMD and GC. Retain fixed register-window/local-cache and fusion ideas for post-MVP selection, with no upstream runtime substitution or transferred JIT score. |
 | [weval, Partial Evaluation, Whole-Program Compilation, PLDI 2025](https://cfallin.org/pubs/pldi2025_weval.pdf) and [producer interface](https://github.com/bytecodealliance/weval) | Specialization removes an inner interpreter by producing Wasm from Wasm | Conditional Q34h candidate under the selection gate below: specialize guest-language interpreters into ordinary validated Wasm, still executed by the one pure platform engine. Its reported SpiderMonkey gains use a different outer engine and are not this target's forecast. No guest-to-native output or new verified specialization tool is admitted. |
@@ -476,6 +477,42 @@ before counting them in the manifest. Check stack types, scalar order and all
 128 vector bits across block parameters, branches, returns and typed `select`.
 Reject a branch with the wrong target signature. Contributor clearance alone
 provides no fixture result.
+
+### Unute session comparison
+
+Q34g-i uses one locally authored Wasm 1.0 module within the
+[shared corpus](#shared-upstream-corpus). It imports a fixed one-page memory
+and a synchronous integer callback. Run the same bytes under Node and
+Wasmtime. Check both against a prescribed trace, including the module digest,
+the ordered arguments and page contents at each callback, each result or
+trap, and the whole imported page after each operation. Carry the same
+instance from successful start through successive returns to a trapping
+call. A separate fresh instance must trap during start. Both traps retain
+earlier effects and skip the later store. Inspect the host's memory without
+calling the trapped guest again. The [binding rules](../../spec.md#r-14-013f)
+still forbid starting a replacement during preparation.
+
+Run the [dual-engine controls](../../../tools/wasm-oracle/README.md#wasmtime-trial)
+to exercise the [Wasmtime](../../../tools/vos/wasm_controls.py#_session_controls)
+and [Node](../../../tools/wasm-oracle/run_session.mjs) adapters. For offline
+replay, run `python -m vos.wasm_fixture --session` from `tools/` to obtain
+the [fixture](../../../tools/vos/wasm_fixture.py#SESSION_MODULE) manifest.
+Append `--wasm` to emit the binary on standard output or `--compare FILE`
+to check an observed JSON object in the shape of `fixture.expected`.
+Use `--manifest-sha256 SHA256` with either command to bind the saved settings.
+
+For each input, set byte zero of a fresh zero-filled page to `initial_i8`.
+Record instantiation first, then call `step` with each `step_i32` argument
+until a trap. Each event lists the ordered `h.record` pairs of signed
+argument and page SHA-256 at callback entry. Record the outcome (`ready`,
+signed result or `unreachable`) and the page SHA-256 after the operation.
+Include the SHA-256 of the actual module in the observation.
+
+A future Unute adapter must identify the [reviewed compiler and runtime](../../../THIRD-PARTY.md#candidates-whose-terms-decide-a-consumer),
+use explicit bounds checks and compare the same bytes and trace. Record
+unsupported cases as gaps. The [suspended import](#host-import-replay) needs
+GC and reference types beyond Wasm 1.0. Neither comparison qualifies the
+[Core 3.0 engine](../../spec.md#r-14-013b) or admits a guest.
 
 ### Host import replay
 

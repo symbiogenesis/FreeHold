@@ -1643,7 +1643,7 @@ This is the adopted form of the indexed-target insight: resolve once at composit
 
 **The objection it closes is that WebAssembly implies a just-in-time compiler.**
 Firefox shipped RLBox with the Graphite font shaper in Firefox 74, and Mozilla's production configuration moved to **wasm2c**: the library is compiled to WebAssembly, the WebAssembly is compiled to C, and the C is compiled ahead of time to native, with no run-time code generation anywhere in the path.
-That is precisely the configuration [§5](../spec.md#5-languages--verification)'s pinned guest semantics needs, running in a browser at scale, and it is the answer whenever the pinned-Wasm choice is read as smuggling in a JIT.
+FreeHold's [native boundary](../spec.md#r-05-085) also excludes ahead-of-time Wasm-to-native compilation on the device. Its [shared interpreter](../spec.md#r-14-013a) executes guest bytes as data. Wasm-to-C research informs the [host comparison](../implementation/contracts/wasm-execution.md#unute-session-comparison).
 The follow-on performance work (Segue, ASPLOS 2025) is instructive in the other direction, since what it recovers is bounds-masking cost by borrowing an x86-64 segment base, and it documents a ceiling of sixteen concurrent sandboxes for the memory-protection-key alternative: both are workarounds for the absence of hardware-enforced spatial bounds on every pointer, which CHERI supplies architecturally, so the isolation mechanism itself imports in no part, and Native Client's load-time validator over an instruction subset is declined outright as an alternative to capabilities that its own vendor withdrew.
 
 **The gap it opens is real and hardware bounds do not touch it.**
