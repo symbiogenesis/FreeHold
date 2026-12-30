@@ -14,6 +14,7 @@ import tarfile
 import tempfile
 import textwrap
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from ci import boot_target_plan as plan
@@ -23,10 +24,16 @@ from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from tests.test_instrument_route import _commit, _git
 from vos import boot_chain as bc
 from vos import boot_chain_target as target
+from vos.cli import boot_handoff
+
+
+def _ready(root: Path) -> bool:
+    with patch.object(boot_handoff.env, "load", return_value=SimpleNamespace(root=root)):
+        return boot_handoff.main(["chain-verify"]) == 0
 
 
 def _readiness() -> None:
-    maximum, verify = plan._campaign("boot-chain")
+    maximum = plan.maximum_timeout("boot-chain")
     for value in ("0", "12001", "1.5", "-1", "", "999999999999999999999", " 1"):
         try:
             plan.case_timeout(value, maximum)
@@ -43,12 +50,7 @@ def _readiness() -> None:
         with chain._staging(template, native):
             target.stage(template, native, Path("ccomp"), [])
             staged = target.verify(template)
-            ensure(bool(staged.streams) and bool(staged.images), "valid staging is ready")
-            output = base / "github-output"
-            with patch.object(plan, "TOOLS", template / "tools"):
-                ensure(plan.main(["boot-chain", "--timeout", "00008", "--github-output", str(output)]) == 0
-                       and output.read_text(encoding="utf-8") == "case_timeout=8\n",
-                       "dependent jobs receive normalized decimal seconds, never an octal literal")
+            ensure(bool(staged.streams) and bool(staged.images) and _ready(template), "valid staging is ready")
         for label in ("absent", "stale", "incomplete", "historical"):
             root = base / label
             shutil.copytree(template, root)
@@ -65,12 +67,7 @@ def _readiness() -> None:
                 data["compiler_provenance"].pop("toolchain")
                 manifest.write_text(json.dumps(data), encoding="utf-8")
             with chain._staging(root, base / f"native-{label}"):
-                try:
-                    verify(root)
-                except ValueError:
-                    pass
-                else:
-                    raise AssertionError(f"{label} staging allocated campaign runners")
+                ensure(not _ready(root), f"{label} staging allocated campaign runners")
 
 
 def _workflow_dependencies() -> None:
@@ -85,12 +82,12 @@ def _workflow_dependencies() -> None:
     ensure(f'run_path("{workflows.REVISION_HELPER}")["verify_candidate"]()' in jobs["plan"],
            "the plan uses the trusted checkout's exact commit guard")
     for name in ("cold-boot", "boot", "watchdog"):
-        ensure("    needs: plan\n" in jobs[name], f"{name} can allocate before readiness")
+        ensure("    needs: [plan, model]\n" in jobs[name], f"{name} can allocate before readiness")
     for name in ("cold-boot", "boot", "main-die", "watchdog"):
         ensure("CASE_TIMEOUT: ${{ needs.plan.outputs.case_timeout }}" in jobs[name],
                f"{name} does not consume the timeout the plan validated")
-    ensure("needs: [plan, cold-boot]" in jobs["main-die"]
-           and "needs: [plan, cold-boot, boot, main-die, watchdog]" in jobs["campaign"]
+    ensure("needs: [plan, model, cold-boot]" in jobs["main-die"]
+           and "needs: [plan, model, cold-boot, boot, main-die, watchdog]" in jobs["campaign"]
            and "needs.plan.result == 'success'" in jobs["campaign"],
            "no campaign job runs after a refused plan, including the diagnostic join")
     ensure("format('{0}', inputs.case_timeout)" in text,
@@ -207,7 +204,7 @@ def _older_revision_without_new_helper() -> None:
         ensure(checked.returncode == 0 and helper.is_file(), "guard keeps the trusted dispatcher")
         output = root / "timeout-output"
         with patch.object(target, "verify", side_effect=AssertionError):
-            ensure(plan.main(["boot-chain", "--timeout-only", "--timeout", "00008",
+            ensure(plan.main(["boot-chain", "--timeout", "00008",
                               "--github-output", str(output)]) == 0
                    and output.read_text(encoding="utf-8") == "case_timeout=8\n",
                    "trusted timeout validation checks no staged target before switching")

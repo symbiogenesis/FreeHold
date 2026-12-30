@@ -17,10 +17,9 @@ from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
-from ci import wasm_oracle_qualification as oracle
 from tests import compiler_fixture, test_simulator_build
 from tests.harness import Case, ensure
-from vos import compiler_provenance, env, receipts
+from vos import compiler_provenance, env, model_snapshot, receipts
 
 
 def _module() -> ModuleType:
@@ -306,7 +305,7 @@ def _hosted_snapshot() -> None:
             return recipe.model_receipt(root, binary, receipt, hosted_revision=revision)
 
         with (patch.object(receipts, "inputs", side_effect=test_simulator_build._inputs),
-              patch.object(oracle, "model_snapshot", create=True) as verify):
+              patch.object(model_snapshot, "model_snapshot") as verify):
             receipts.write(receipt, raw)
             ensure(read() == (raw, inputs), "HELLO refused a complete hosted snapshot")
             verify.assert_called_once_with(directory, revision, recipe.platform.machine(),

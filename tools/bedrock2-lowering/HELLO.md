@@ -99,7 +99,7 @@ This mode requires the [build 1 qualification](../../docs/implementation/retaine
 and [installed lock](../opam/contained-compiler.lock).
 It refuses the second build, the old Q39 compiler, local simulator overrides
 and `--export`. The
-[snapshot reader](../ci/wasm_oracle_qualification.py#model_snapshot) checks
+[snapshot reader](../vos/model_snapshot.py#model_snapshot) checks
 the complete unpacked file inventory, run URL, architecture and revision.
 The [model checks](hello.py#model_receipt) also require the normal full CTest
 receipt, matching build log, executable and current model sources. The hosted

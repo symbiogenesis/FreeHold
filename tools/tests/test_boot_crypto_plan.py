@@ -10,6 +10,7 @@ import sys
 import tempfile
 import textwrap
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from ci import boot_target_plan as plan
@@ -19,14 +20,20 @@ from tests import test_guest_report as guest
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from tests.test_instrument_route import _commit, _git
 from vos import boot_crypto_target as target
+from vos.cli import boot_crypto
 
 WORKFLOW = TOOLS.parent / ".github/workflows/boot-crypto-target.yml"
 SETUP = "./.target-ci/.github/actions/setup-target-sail"
 BUILD = ". .target-ci/.github/actions/setup-target-sail/build-model.sh"
 
 
+def _ready(root: Path) -> bool:
+    with patch.object(boot_crypto.env, "load", return_value=SimpleNamespace(root=root)):
+        return boot_crypto.main(["verify"]) == 0
+
+
 def _readiness() -> None:
-    maximum, verify = plan._campaign("boot-crypto")
+    maximum = plan.maximum_timeout("boot-crypto")
     for value in ("0", "9601", "1.5", "-1", "", "999999999999999999999", " 1", "\u0661"):
         try:
             plan.case_timeout(value, maximum)
@@ -40,12 +47,7 @@ def _readiness() -> None:
         base = Path(temporary)
         template = base / "template"
         crypto._staged_root(template)
-        ensure(verify(template) == f"{len(target.MODES)} streams", "strict staging is ready")
-        output = base / "github-output"
-        with patch.object(plan, "TOOLS", template / "tools"):
-            ensure(plan.main(["boot-crypto", "--timeout", "0008", "--github-output", str(output)]) == 0
-                   and output.read_text(encoding="utf-8") == "case_timeout=8\n",
-                   "dependent jobs receive normalized decimal seconds")
+        ensure(_ready(template), "strict staging is ready")
         for label in ("absent", "stale", "incomplete", "historical"):
             root = base / label
             shutil.copytree(template, root)
@@ -60,19 +62,14 @@ def _readiness() -> None:
                 data = json.loads(manifest.read_text(encoding="utf-8"))
                 data["compiler_provenance"].pop("toolchain")
                 manifest.write_text(json.dumps(data), encoding="utf-8")
-            try:
-                verify(root)
-            except (OSError, ValueError):
-                pass
-            else:
-                raise AssertionError(f"{label} staging allocated campaign runners")
+            ensure(not _ready(root), f"{label} staging allocated campaign runners")
         normalized = base / "timeout-only"
         with patch.object(target, "staged", side_effect=AssertionError("requested staging read")):
-            ensure(plan.main(["boot-crypto", "--timeout", "0008", "--timeout-only", "--github-output",
+            ensure(plan.main(["boot-crypto", "--timeout", "0008", "--github-output",
                               str(normalized)]) == 0
                    and normalized.read_text(encoding="utf-8") == "case_timeout=8\n",
                    "trusted timeout validation does not read another revision's staging")
-            ensure(plan.main(["boot-crypto", "--timeout", "0", "--timeout-only", "--github-output",
+            ensure(plan.main(["boot-crypto", "--timeout", "0", "--github-output",
                               str(base / "refused")]) == 1 and not (base / "refused").exists(),
                    "zero cannot publish an accepted timeout")
 
@@ -91,9 +88,9 @@ def _trusted_plan() -> None:
            < trusted.index("boot_target_plan.py boot-crypto") < trusted.index("Check out the planned revision")
            < trusted.index("run: python tools/run.py boot-crypto verify"),
            "the trusted checkout owns validation before requested code executes")
-    ensure("    needs: plan\n" in jobs["interface"]
+    ensure("    needs: [plan, model]\n" in jobs["interface"]
            and "CASE_TIMEOUT: ${{ needs.plan.outputs.case_timeout }}" in jobs["interface"]
-           and "needs: [plan, interface]" in jobs["campaign"]
+           and "needs: [plan, model, interface]" in jobs["campaign"]
            and "needs.plan.result == 'success'" in jobs["campaign"],
            "a refused plan allocates neither interface runners nor a diagnostic join")
     ensure("format('{0}', inputs.case_timeout)" in text and "inputs.case_timeout ||" not in text,
@@ -167,7 +164,8 @@ def _caller_faults(text: str, job: str, verifier: str) -> list[str]:
             "sparse-checkout: .github/actions/setup-target-sail",
             "persist-credentials: false", "submodules: false")):
         faults.append("the action must come only from the trusted dispatching commit")
-    if "timeout-minutes: 125" not in steps[index]:
+    if ("timeout-minutes: 125" not in steps[index]
+            or workflows._step_values(steps[index], "if") != ["${{ inputs.campaign != '' }}"]):
         faults.append("the setup caller needs its timeout backstop")
     build = [step for step in steps[index + 1:]
              if workflows._step_values(step, "name") == ["Build the model"]]
@@ -215,27 +213,48 @@ def _shared_setup() -> None:
             ensure(workflows._step_values(step, "uses") == [
                 "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"],
                 "the action runs only its pinned cache restores")
+    snapshot = WORKFLOW.with_name("model-snapshot.yml").read_text(encoding="utf-8")
+    setup_job = workflows._workflow_jobs(snapshot)["snapshot"]
+    ensure(snapshot.count(f"uses: {SETUP}\n") == 1
+           and setup_job.count(BUILD) == 1 and "tools/run.py model build" not in setup_job
+           and "if: ${{ inputs.campaign == '' }}" in setup_job
+           and "value: ${{ jobs.snapshot.outputs.archive_sha256 }}" in snapshot
+           and "archive_sha256: ${{ steps.package.outputs.archive_sha256 }}" in setup_job
+           and "archive_sha256=" in setup_job,
+           "the reusable workflow builds once, retains cold mode and publishes the digest")
     for path, jobs, verifier in (
             (WORKFLOW, ("interface",), "python3 tools/run.py boot-crypto verify"),
             (WORKFLOW.with_name("boot-chain-target.yml"),
              ("cold-boot", "boot", "main-die", "watchdog"),
              "python3 tools/run.py boot-handoff chain-verify")):
         text = path.read_text(encoding="utf-8")
-        ensure(text.count(f"uses: {SETUP}\n") == len(jobs), "every target runner shares its setup")
+        blocks = workflows._workflow_jobs(text)
+        ensure("    needs: plan\n" in blocks["model"]
+               and "uses: ./.github/workflows/model-snapshot.yml" in blocks["model"]
+               and "revision: ${{ inputs.revision || github.sha }}" in blocks["model"]
+               and f"campaign: {path.stem.removesuffix('-target')}" in blocks["model"]
+               and text.count("uses: ./.github/workflows/model-snapshot.yml") == 1
+               and "needs.model.result == 'success'" in blocks["campaign"]
+               and "boot_snapshot.py --reports" in blocks["campaign"] and BUILD not in text,
+               "only a ready campaign may allocate a single model producer and join its bound shards")
+        ensure(not _caller_faults(snapshot, "snapshot", verifier), "the producer lost its setup guard")
+        for old, new in (("ref: ${{ github.sha }}", "ref: ${{ inputs.revision }}"),
+                         (verifier, "echo skipped verifier"),
+                         (BUILD, BUILD.replace(".target-ci/", ""))):
+            changed = snapshot.replace(old, new, 1)
+            ensure(changed != snapshot and bool(_caller_faults(changed, "snapshot", verifier)),
+                   f"the producer accepted a changed prerequisite {old}")
         for job in jobs:
-            ensure("    shell: bash\n" in text,
-                   "the shared model command inherits the workflow Bash shell")
-            ensure(not _caller_faults(text, job, verifier), f"{path.name}/{job} lost its setup guard")
-            block = workflows._workflow_jobs(text)[job]
-            changed = block.replace("ref: ${{ github.sha }}", "ref: ${{ inputs.revision }}", 1)
-            ensure(changed != block and bool(_caller_faults(text.replace(block, changed, 1), job, verifier)),
-                   "a setup action from the requested revision is refused")
-            changed = block.replace(verifier, "echo skipped verifier", 1)
-            ensure(changed != block and bool(_caller_faults(text.replace(block, changed, 1), job, verifier)),
-                   "a setup action before strict staging is refused")
-            changed = block.replace(BUILD, BUILD.replace(".target-ci/", ""), 1)
-            ensure(changed != block and bool(_caller_faults(text.replace(block, changed, 1), job, verifier)),
-                   "model build preparation cannot execute from the requested workflow source")
+            block = blocks[job]
+            ensure(block.index("id: dispatch") < block.index(verifier)
+                   < block.index("Check out the trusted snapshot verifier")
+                   < block.index("ref: ${{ github.sha }}")
+                   < block.index("model-snapshot-${{ env.CAMPAIGN_REVISION }}-${{ runner.arch }}")
+                   < block.index("MODEL_SHA256: ${{ needs.model.outputs.archive_sha256 }}")
+                   < block.index("boot_snapshot.py --archive") < block.index("--staged")
+                   and '--simulator "$HOME/freehold-guest/model-snapshot/sail_riscv_sim"' in block
+                   and '--build-receipt "$HOME/freehold-guest/model-snapshot/model-build.json"' in block,
+                   f"{job} verifies staging and the same producer before target execution")
 
 
 def cases() -> list[Case]:

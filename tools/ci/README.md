@@ -11,7 +11,8 @@ and proof lanes, including scheduled cold checks. Bind each workflow's evidence
 to its own run and tested revision.
 
 Boot target campaigns own their staged-input triggers, cancellation groups,
-readiness checks and acceptance joins. They share Sail setup through the
+readiness checks and acceptance joins. Each ready campaign builds one
+[model snapshot](#hosted-model-snapshots) through the
 [target setup action](../../.github/actions/setup-target-sail/action.yml).
 
 After model evidence passes, Guest CI runs
@@ -67,6 +68,10 @@ receipt and requires byte equality among the proposed input, that architecture's
 real candidate export and the independent re-export. A different solver
 selection fails the campaign. The combined join repeats these checks on the
 downloaded evidence and on the packaged review.
+
+The Sail support build and import each download the pinned source archive
+once. Each job checks the archive digest again after installation before
+extracting separate baseline and candidate trees from its own copy.
 
 The [Sail support import](sail_support_route.py#install_support) starts in an
 empty switch and checks the installed patch metadata before adding the
@@ -124,8 +129,10 @@ The classifier also requires full validation for normative specifications,
 hardware documents, implementation contracts and language documents.
 Mixed changes select the union. Deletes and renames contribute their old paths.
 Pull requests compare the head with its merge base and test the merge commit.
-Pushes compare the event's before and after revisions. Both host aggregates
-require a passing plan and every selected job.
+Pushes compare the event's before and after revisions. The `host-gates` verdict
+requires a passing plan and every selected job on both platforms. Migrate
+any external checks that require the
+[old names](../README.md#one-entry-point-and-the-commands-under-it) before publication.
 
 The planner checks out only its Python inputs. It reads the full commit and
 tree history with a name-only diff and rename detection disabled, including
@@ -305,8 +312,9 @@ explicit Rocq executable paths. The proof lane exposes the Rocq root.
 
 Each installed cache uses an exact `guest-toolchains-v2` key with the
 toolchain name, runner OS and architecture, runner image component, and a
-recipe identity. Sail and Verilator bind the complete image version; the
-Rocq cache binds the release's `ImageOS` and the proof gate retains its
+recipe identity. Each lane computes that identity once per selected toolchain.
+Sail and Verilator bind the complete image version. The Rocq cache binds
+the release's `ImageOS` and the proof gate retains its
 loaded-library identity checks. Bootstrap hashes the selected system package
 names, relevant lock, installation recipe, and reviewed opam or Verilator
 source identities. The model, proofs and RTL lanes save their Sail, Rocq and
@@ -379,9 +387,9 @@ re-discharges every obligation. The reporter records `restored` if it restored
 either memo, or `cold` otherwise, in `results.json` and the summary. Sail
 reuses valid cached verdicts.
 
-The [boot signature target campaign](../../firmware/crypto/README.md#hosted-target-campaign)
-restores the Sail installation and paired Sail memo under these same keys and
-path lists. Its recipe identity selects `--toolchain sail`. A cache miss takes
+The boot campaigns' shared snapshot workflow restores the Sail installation
+and paired Sail memo read-only under these same keys and path lists. Its
+recipe identity selects `--toolchain sail`. A cache miss takes
 the same verified installation and emission route with fresh inputs.
 [The guest report tests](../tests/test_guest_report.py) keep the workflows'
 keys, fallbacks, paths and identity computations in agreement.
@@ -528,6 +536,20 @@ it on `main`, with a full `revision` already on `main` and the consuming machine
 `architecture` (`arm64` or `x64`). It performs a cold Sail bootstrap and the normal
 model build, including the full CTest suite, on GitHub Actions. It runs neither
 the contained compiler nor the complete Guest CI lanes.
+
+The [boot signature](../../firmware/crypto/README.md#hosted-target-campaign)
+and [boot chain](../../docs/implementation/contracts/boot-handoff.md#914-hosted-execution)
+workflows call the same build once after readiness. The producer verifies
+the requested checkout and its staged inputs, uses the warm target setup,
+runs full CTest and publishes the archive SHA-256 as a job output.
+Each execution runner checks its own staging and invokes the dispatching
+revision's [snapshot verifier](boot_snapshot.py#restore). It checks the archive
+against that output before unpacking, then checks the run, revision, architecture,
+file inventory, complete model inputs, simulator, build receipt, log and local
+shared library hashes. The [join](boot_snapshot.py#check_shard) checks every
+shard's archive identity and recorded simulator and receipt hashes before
+the requested checkout composes the campaign. Rerun all consumers when a
+replacement build changes the digest.
 
 Set `compare_bulk_dump` to [build a second full simulator](sail_runtime_model.py#compare)
 with the pinned bulk runtime in an isolated build directory. Both builds must

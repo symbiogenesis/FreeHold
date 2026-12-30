@@ -22,7 +22,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import patch
 
-from tests import compiler_fixture, test_fanout_ci, test_guest_report
+from tests import compiler_fixture, test_fanout_ci
 from tests.harness import TOOLS, Case, ensure
 from tests.test_boot_crypto import _STREAM
 from vos import boot_chain as bc
@@ -1194,7 +1194,7 @@ def _cli_takes_one_selection() -> None:
 def _workflow_runs_every_case() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
     jobs = test_fanout_ci._workflow_jobs(text)
-    ensure(list(jobs) == ["plan", "cold-boot", "boot", "main-die", "watchdog", "campaign"],
+    ensure(list(jobs) == ["plan", "model", "cold-boot", "boot", "main-die", "watchdog", "campaign"],
            f"jobs: {list(jobs)}")
     matrix = re.search(r"(?m)^        case: \[([^\]]*)\]", jobs["boot"])
     listed = [name.strip() for name in matrix[1].split(",")] if matrix else []
@@ -1202,24 +1202,19 @@ def _workflow_runs_every_case() -> None:
            f"the boot matrix is not the joined cases beside cold-boot: {listed}")
     ensure("--case cold-boot" in jobs["cold-boot"] and "--group main-die" in jobs["main-die"]
            and "--group watchdog" in jobs["watchdog"]
-           and "    needs: [plan, cold-boot]\n" in jobs["main-die"]
-           and "    needs: [plan, cold-boot, boot, main-die, watchdog]\n" in jobs["campaign"]
+           and "    needs: [plan, model, cold-boot]\n" in jobs["main-die"]
+           and "    needs: [plan, model, cold-boot, boot, main-die, watchdog]\n" in jobs["campaign"]
            and "--cold-boot \"$RUNNER_TEMP/cold-boot/build/boot-chain-target\"" in jobs["main-die"],
            "the jobs do not run every case group with cold-boot's outputs")
-    gates = test_guest_report.WORKFLOW.read_text(encoding="utf-8")
-    cache_faults = test_guest_report._campaign_restore_faults(
-        gates, test_guest_report.TARGET_SETUP.read_text(encoding="utf-8"),
-        test_guest_report.TARGET_SETUP_SCRIPT.read_text(encoding="utf-8"))
     for job in ("cold-boot", "boot", "main-die", "watchdog", "campaign"):
         found = test_fanout_ci._refused_dispatch_faults(text, job)
         ensure(not found, f"{job} runs checked-out code after a refused dispatch: {found}")
         if job != "campaign":
-            ensure(not cache_faults, f"{job} misses the model lane's caches: {cache_faults}")
             ensure("python3 tools/run.py boot-handoff chain-verify" in jobs[job],
                    f"{job} spends runner time before verifying the staged chain")
     pinned = set(re.findall(r"uses: (\S+@[0-9a-f]{40})", CRYPTO_WORKFLOW.read_text(encoding="utf-8")))
     ensure(set(re.findall(r"uses: (\S+)", text))
-           <= pinned | {"./.target-ci/.github/actions/setup-target-sail"},
+           <= pinned | {"./.github/workflows/model-snapshot.yml"},
            "the chain workflow runs an action the boot-crypto campaign does not pin")
     cap = re.search(r"CASE_TIMEOUT > (\d+)", text)
     steps = [int(value) for value in re.findall(

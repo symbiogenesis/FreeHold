@@ -175,11 +175,14 @@ the complete campaign from the staged streams on GitHub-hosted Linux. Pushes to
 accepts a revision already on `main` and a per-case timeout of at most 9,600 s,
 9,000 s by default, so that a positive and its refusals fit the execution step.
 One campaign runs at a time, and a newer run cancels an older one, queued or
-running, which then joins no receipt. Each interface runs on its own runner with
-`--mode` and `--jobs 4`, so its positive still gates its refusals. Each runner
-verifies the streams, restores Guest CI's model-lane toolchains and Sail memo
-read-only, and builds the model for its simulator and build receipt.
-`boot-crypto join` then composes the five receipts: every interface exactly once,
+running, which then joins no receipt. After readiness, one producer verifies
+the streams, restores Guest CI's Sail toolchain and memo read-only and builds
+a [full simulator](../../tools/ci/README.md#hosted-model-snapshots).
+Each interface runner verifies its streams, the campaign archive, model inputs,
+simulator, libraries, receipt and build log. It runs with `--mode` and `--jobs 4`,
+so its positive still gates its refusals. The join checks the shared simulator
+and receipt identities before `boot-crypto join` composes the five receipts.
+The campaign requires every interface exactly once,
 identical source, model, manifest, compiler and vector identities, the same
 recorded per-case timeout and instruction limit, verdicts that agree with their
 cases, and unexecuted cases listed. A failed case fails the
