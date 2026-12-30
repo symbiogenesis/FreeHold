@@ -1,9 +1,6 @@
 # The Microarchitectural Absence Contract
 
-R-15-100a requires this list of microarchitectural absences and the evidence
-needed to establish each one. R-15-021, R-15-100 and R-15-107 cite it. Each row
-links to its governing requirement, and R-05-152 places the audit on the
-requirements register. [Rules for derived views](../requirements-register.md#how-to-read-this)
+Use this checklist to identify forbidden hardware structures and the evidence each build must supply (R-15-021, R-15-100, R-15-100a). The [requirements register](../requirements-register.md#1514-the-microarchitectural-absence-contract) governs the audit (R-05-152).
 
 ## Why this document exists
 
@@ -11,32 +8,30 @@ R-18-003b(ii) requires this audit checklist during bring-up. Reviewers can
 check the declared absences before the project has release RTL. The checklist
 then guides the structural audit of each build. [Audit procedure](#8-running-it-on-day-one)
 
-## 1. What the contract is, and why it is a separate register
+## 1. What the structural audit establishes <a id="1-what-the-contract-is-and-why-it-is-a-separate-register"></a>
 
 The Sail refinement checks architectural behavior. The absence audit checks
 microarchitectural structure, including whether a build contains a dynamic
 branch predictor (R-15-098).
 
-The semantic content of the host microarchitectural removals in this document is **one hyperproperty** (R-15-101):
+The host exclusions support one timing property (R-15-101).
 
 > Cycle-level timing and memory traffic are a function of the instruction stream and architectural state alone, never of prior execution history.
 
-The contract does **not** prove that hyperproperty over a cycle-accurate model. It discharges a **sufficient structural condition** for it: that the enumerated structures and their state elements do not exist (R-15-101). That is what makes it cheap, and the cheapness is the whole argument for preferring removal to partitioning (R-18-012): every microarchitectural removal converts a correctness obligation into an absence obligation, moving work out of the least-built arrow. Deletion is preferred to partitioning **even where partitioning would suffice** (R-15-105).
+The audit checks a sufficient structural condition for this property by ruling out the listed structures and their state. A cycle-accurate proof of the property itself is outside its scope. Removing a structure avoids the separate proof that partitioning it would require (R-15-105, R-18-012).
 
-A-22 records a separate optional-device structural predicate under R-15-228k. It is no assertion that instruction-stream timing semantics cover a module with no instructions: its own circuit, state and interface contract supplies that statement, and its physical qualification is separate. No module RTL, netlist enumeration or physical candidate is authored or qualified here.
+A-22 applies separately to the optional inference module. Its [device contract](immutable-module-contract.md) defines the circuit, state and interface obligations (R-15-228k). Module RTL, the netlist inventory and physical qualification remain open.
 
-## 2. Scope: what owes this contract and what does not
+## 2. Scope of the audit <a id="2-scope-what-owes-this-contract-and-what-does-not"></a>
 
-| Class | Owes | Governing |
+| Class | Required check | Governing |
 | --- | --- | --- |
-| **ISA-visible removals**: MMU and its Sv39 walker, PMP, the S/U rings, `C`, `Zifencei`, `Zalrsc`/`Zacas`, scalar `F`/`D`, dynamic `frm` state, `vstart` element-restart state, the fault-only-first vector loads, asynchronous interrupt delivery | **Nothing further.** These are absences in the frozen Sail model; an RTL implementing any of them fails *ordinary* refinement | R-15-098, R-15-099, R-15-039a, R-15-039b |
-| **Microarchitectural removals**: the register in [§3](#3-the-register) | **This contract.** Invisible to a model of architectural state, so no rung of the RTL ⊑ Sail ladder discharges them | R-15-098, R-15-100 |
-
-One removal in each class is held against a mechanism the alternatives document defers rather than declines, and [§3](#3-the-register) names both against the trigger that would fire them: the `Zifencei` row of the first class, and A-16 of the second (R-15-100b).
+| [ISA-visible removals](../spec.md#r-15-099), including `vstart` and fault-only-first vector loads | RTL implementing any of these fails ordinary refinement against the frozen Sail model | R-15-098, R-15-099, R-15-039a, R-15-039b |
+| [Microarchitectural removals](#3-the-register) | Check structure directly. Architectural behavior alone cannot establish these absences | R-15-098, R-15-100 |
 
 ## 3. The register
 
-Each row is a structure whose **absence** is claimed, with the discharge form that closes it. Discharge form is fixed by who authored the block, not by the structure ([§4](#4-the-two-discharge-forms)). The numbered tests in the ground column are R-15-010's five admission tests: (1) deterministic architectural semantics, (2) data-independent timing, (3) no hidden microarchitectural state surviving a partition switch un-flushed by `fence.t`, (4) no authority path outside capabilities, (5) no autonomous behaviour. A row that stands on a decline under the defense-in-depth clause carries one recorded disposition per function the declined structure performs in the architecture it is taken from, and not only for the one the row is filed under (R-15-013a); A-16 is this section's instance, the initialization-tag plane being a hedge declined under R-15-013.
+For each absent structure, check the evidence below using the [method for that block](#4-the-two-discharge-forms). Numbers in the Ground column refer to the [five admission tests](../spec.md#r-15-010) in R-15-010. When declining a redundant protection, account for every function it served in the original architecture (R-15-013a).
 
 | # | Structure | Ground | Netlist evidence sought | Governing |
 | --- | --- | --- | --- | --- |
@@ -45,90 +40,78 @@ Each row is a structure whose **absence** is claimed, with the discharge form th
 | **A-03** | Reservation stations | out-of-order issue removed | no reservation-station array | R-15-100, R-15-103 |
 | **A-04** | Dynamic direction predictor (BHT / PHT) | fails test (3); prediction is static-only, a fixed function of encoding and displacement sign with **zero mutable predictor state** | no BHT or PHT array | R-15-012, R-15-019, R-15-021, R-15-100 |
 | **A-05** | Dynamic target predictor (BTB) | as A-04 | no BTB array | R-15-019, R-15-021, R-15-100 |
-| **A-06** | Return-address stack (RAS) | excluded **despite its IPC value**, being per-core mutable return history; the resulting call/return dispatch penalty is priced into WCET | no RAS or return-address prediction | R-15-019, R-15-023, R-15-100 |
+| **A-06** | Return-address stack (RAS) | mutable per-core return history. WCET includes the resulting call and return penalty | no RAS or return-address prediction | R-15-019, R-15-023, R-15-100 |
 | **A-07** | Prefetch engine | no prefetch request has a software origin; `Zicbop`/`Zihintntl` excluded | no prefetch request generator; every fetch-path state element passes the table-freeness test ([§5](#5-the-decision-rule-table-freeness)) | R-15-046, R-15-100, R-15-103, R-15-104 |
-| **A-08** | SMT / second hardware thread context | fails test (3) **by construction** | no duplicated architectural register file, no thread-ID field in pipeline state | R-15-012, R-15-100, R-15-103 |
-| **A-09** | Instruction cache | flat SRAM at fixed latency; no hierarchy | no cache data, tag, or valid arrays on the fetch path | R-15-100, R-15-103 |
-| **A-10** | Data cache | as A-09 | no cache data, tag, or valid arrays on the data path | R-15-100, R-15-103 |
-| **A-11** | Tag cache | CHERI tags ride the SRAM word; no separate tag hierarchy | no tag-cache array | R-15-100, R-15-103 |
-| **A-12** | Reactive frequency control (DVFS): any load-, activity- or temperature-driven control of a clock or rail | fails test (5); power states are schedule artifacts, never control loops: divider, rail and PLL state is a function of the composed schedule alone, an OPP change being the island's divider ratio and rail set-point reprogrammed at a partition boundary from the composed assignment (R-15-188), and the PLL hierarchy locking under the reset table alone (R-15-195) | no activity counter, load monitor, or temperature reading on any path to a divider, rail, or PLL control; no frequency-scaling state machine with an input other than the composed OPP assignment and the mode index; no PLL retune reachable from anything but the reset sequencer | R-15-100, R-15-103, R-15-188, R-15-195 |
-| **A-12a** | Activity-driven memory power gating (idle-timer / watermark bank shutdown, wake-on-access) | the saving is taken statically instead: the memory plan's per-mode occupancy map decides which macros and tiers are powered, so the detector has nothing left to detect | no per-domain idle counter, access counter, or watermark register; no access-history state in the power controller; no request path from an address decode to a rail enable; the rail-state inputs are the mode index and the attested power vector alone | R-15-189a, R-15-189d, R-15-189h |
-| **A-18** | Ensemble link retry buffer or acknowledgement state | a frame is launched once at its slot and a frame that fails its tag stops the link, so no copy outlives the slot it launched in (R-15-228d, R-15-228e) | no retransmit buffer, no acknowledgement tracker, no timeout counter in the endpoint | R-15-228c, R-15-228d, R-15-228e |
-| **A-19** | Ensemble link credit or flow-control counter | fails test (5), and would put a peer's readiness into this machine's timing: every launch and landing is a slot of the table | no credit register, no ready or stall input from the wire reaching the launch path, no back-pressure output | R-15-228c, R-15-228d |
-| **A-20** | Ensemble link arbiter or virtual-channel multiplexer | one point-to-point link per endpoint pair carries one frame per slot, so there is nothing to arbitrate | no arbiter, no virtual-channel state, no per-flow queue, no queue whose depth varies with a peer's activity | R-15-228b, R-15-228d |
-| **A-21** | Autonomous phase or latency tracker in the ensemble link endpoint | re-alignment is a core-issued leap of the follower's frame-origin register at a scheduled slot; the endpoint exposes a one-sided arrival-phase reading and holds no loop, and its clock-data recovery is analog line-interface matter reaching no launch instant | no phase accumulator or latency estimator; no write path from the endpoint to any origin or launch instant; no write path to the frame-origin register from anything but the boot core kernel's capability-checked store; no leap path from a landing the crypto core has not verified; no endpoint state a received frame updates except the landing and the arrival-phase reading | R-15-228c, R-15-196a |
-| **A-22** | Immutable inference module execution/update paths and host-mastership paths | the separate device category permits only fixed logic, fixed weights and declared private state; no host authority is delegated over the socket | search the complete module and board for instruction fetch, executable ROM, writable program or microcode, firmware controller, mutable weights/adapters, user-data NVM, debug overrides, undeclared state or host mastership; search the host endpoint for card-supplied addresses, interrupts, adaptive retry/credit or arbitration paths; bind each retained store to its owner and clearing/reset contract | R-04-010b, R-12-085k, R-15-228f, R-15-228g, R-15-228k |
+| **A-08** | SMT or a second hardware thread context | fails test (3) | no duplicate architectural register file or thread-ID field in pipeline state | R-15-012, R-15-100, R-15-103 |
+| **A-09** | Instruction cache | each [memory class](../spec.md#r-15-247) has fixed latency | no cache data, tag or valid arrays on the fetch path | R-15-100, R-15-103 |
+| **A-10** | Data cache | as A-09 | no cache data, tag or valid arrays on the data path | R-15-100, R-15-103 |
+| **A-11** | Tag cache | both classes store [validity tags](../spec.md#r-15-247a) alongside data | no tag-cache array | R-15-100, R-15-103, R-15-247a |
+| **A-12** | Reactive frequency or rail control (DVFS) | fails test (5). At partition boundaries the schedule selects the island's divider ratio and rail set-point. Only the reset sequencer may retune a PLL | no activity, load or temperature input to any divider, rail or PLL. Frequency control uses only the assigned operating point and mode index. Check every PLL retune path back to the reset sequencer | R-15-100, R-15-103, R-15-188, R-15-195 |
+| **A-12a** | Activity-driven bank shutdown or wake-on-access | the per-mode occupancy map fixes which macros and tiers receive power | no per-domain idle or access counter, watermark register, access history in the power controller or address-decode path to a rail enable. Rail state depends only on the mode index and attested power vector | R-15-189a, R-15-189d, R-15-189h |
+| **A-18** | Ensemble link retry buffer or acknowledgement state | each frame launches once in its slot. A failed tag stops the link | no retransmit buffer, acknowledgement tracker or timeout counter in the endpoint | R-15-228c, R-15-228d, R-15-228e |
+| **A-19** | Ensemble link credit or flow-control counter | fails test (5). A peer's readiness cannot change scheduled launch or arrival times | no credit register, ready or stall input from the wire to the launch path, or back-pressure output | R-15-228c, R-15-228d |
+| **A-20** | Ensemble link arbiter or virtual-channel multiplexer | one point-to-point link per endpoint pair carries one frame per slot | no arbiter, virtual-channel state, per-flow queue or queue whose depth varies with peer activity | R-15-228b, R-15-228d |
+| **A-21** | Autonomous phase or latency tracker in the ensemble link endpoint | the boot core kernel realigns the follower at a scheduled slot. Analog clock recovery cannot affect launch times | no phase accumulator, latency estimator or endpoint write to an origin or launch instant. Only a capability-checked kernel store can change the frame origin. A leap requires a crypto-core-verified landing. Received frames update only the landing and one-sided arrival-phase reading | R-15-228c, R-15-196a |
+| **A-22** | Inference module execution, update or host mastership | the socket permits fixed logic, fixed weights and declared private state without granting host authority | search the board and die for processors, instruction fetch, executable ROM, writable programs or microcode, firmware controllers, mutable weights or adapters, user-data NVM, debug/scan/test overrides, undeclared state or bus mastership. Check the host endpoint for card-selected addresses, interrupt authority, retry, credit or arbitration state. Bind retained state to owners and clearing/reset rules | R-04-010b, R-12-085k, R-15-228f, R-15-228g, R-15-228k |
 
-**Absences the audit confirms rather than assumes.** Each is discharged elsewhere, being already absent by an ISA-visible removal or covered by its own named mechanism. A-13 through A-15 are confirmed because the `fence.t` flush-set claim depends on them: they are the would-be members R-15-215 names beyond the [§3](#3-the-register) rows. A-16 is confirmed because its acceptance criterion is one the same netlist audit can check: one tag plane in the SRAM word, not two (R-15-035). A-17 is confirmed because the mechanism it would name exists and is elsewhere: second-class memory maintenance is [§12](../requirements-register.md#12-system-servers) matter under the RoT rather than an instruction, so what the audit looks for is a decoder that has grown a case rather than a structure that has grown an array (R-15-247h):
+Confirm these additional absences in the same audit. The [flush-set argument](#6-the-fencet-completeness-claim) depends on A-13 through A-15 (R-15-215). For A-16 inspect tag storage. For A-17 inspect the instruction decoder.
 
 | # | Structure | Discharged by | Governing |
 | --- | --- | --- | --- |
 | **A-13** | LR/SC reservation register | `Zalrsc` excluded: fails tests (3) and (1); ISA-visible, so refinement failure | R-15-012, R-15-025, R-15-215 |
 | **A-14** | TLB / walk cache / page-table-walker FSM | MMU excluded; ISA-visible, so refinement failure | R-15-038, R-15-215 |
 | **A-15** | Scalar-FP register file (`f0`–`f31`) and dynamic rounding-mode state | scalar `F`/`D` excluded; rounding is static, encoded per-instruction | R-15-039, R-15-083, R-15-215 |
-| **A-16** | Second tag plane (initialization-tag plane) | declined hedge under the *verify rather than hedge* clause; one tag bit per granule, not two | R-15-013, R-15-013a, R-15-035 |
-| **A-17** | Second-class memory maintenance opcodes (discharge, refresh, tag maintenance, class migration, tier promotion) and any decode path reaching them | no instruction exists to remove: maintenance is [§12](../requirements-register.md#12-system-servers) matter, discharge sequenced by the RoT while every requester that can address the domain is held in reset, refresh the same slave's fixed share of each bank's composition-time schedule, ECC scrub the existing `cbo.scrub`, and class assignment the static memory plan's composition-time act | R-15-247h, R-15-247, R-15-177a |
+| **A-16** | Second tag plane for initialization | one validity tag per granule protects pointers. Eager zeroization prevents prior-tenant disclosure. [Definite initialization](../spec.md#r-15-035), HAL and TCB proofs cover data reads | R-15-013, R-15-013a, R-15-035 |
+| **A-17** | Second-class maintenance opcodes or decode paths for discharge, refresh, tag maintenance, class migration or tier promotion | the RoT sequences discharge with all relevant requesters held in reset. A fixed-function controller refreshes banks on schedule. `cbo.scrub` checks ECC. Composition fixes class assignment | R-15-247h, R-15-247, R-15-177a |
 
-**Two removals are held against a deferred alternative, and this register says which** (R-15-100b). A removal whose ground is that no consumer exists holds only while no consumer exists, so where [Evaluated Architectural Alternatives](../background/architectural-alternatives.md) **defers** a mechanism rather than declining it, the removal it would retire is named against it here with the trigger that would fire it, instead of leaving an enumeration that states its members unconditionally. Naming admits nothing: each alternative stays deferred, and R-15-035, R-15-047 and R-13-010 stand as written until an amendment takes a trigger (R-18-034).
+**Deferred alternatives.** R-15-100b identifies two decisions that could change these exclusions. Each requires an amendment under R-18-034.
 
-- **A-16, the second tag plane**, would be retired by a **deterministic generation-tag plane**, the admissible form of identity-based temporal safety, should the R-08-005 load filter and the R-08-006 sweep ever prove too costly. The row's ground is *one tag plane in the SRAM word, not two* (R-15-035), and a second address-indexed plane is the second one whatever property it carries; the bit per granule, DECTED coverage, Sail invariant, RTL ⊑ Sail obligation and exploration parameter that exclusion recovers are spent again with it.
-- **The ISA-visible `Zifencei` removal of [§2](#2-scope-what-owes-this-contract-and-what-does-not)** would be retired by **static code overlays**, a statically scheduled instruction bank filled from the authenticated object store, should a measured composed roster exceed its executable SRAM budget after R-13-010a, R-13-010b, R-13-010c and R-15-036a. `Zifencei` is excluded for want of a runtime write-then-execute consumer (R-15-047); a loader filling an executable bank at every phase transition is that consumer, and is the on-device loader R-13-010 deletes rather than hardens.
+- If the R-08-005 load filter and revocation sweep prove too costly, a deterministic generation-tag plane would retire A-16. The extra address-indexed plane would again require storage, DECTED coverage, a Sail invariant, RTL refinement and a design-space parameter (R-15-035).
+- If the measured roster still exceeds its executable SRAM budget after R-13-010a, R-13-010b, R-13-010c and R-15-036a, [static code overlays](../background/architectural-alternatives.md#static-code-overlays-a-deterministic-instruction-scratchpad-deferred-until-a-measured-resident-image-fails-the-capacity-budget) would require a runtime loader and reopen the `Zifencei` exclusion (R-13-010, R-15-047). [Refilling cold code](../spec.md#r-15-190a) occurs while requesters are held in reset.
 
-**A-09 and A-10 are on neither list.** That disposition excludes a demand-filled cache, a miss path and application-directed code loading by name, and a statically scheduled bank carries no cache data, tag or valid array, so the evidence this section has an auditor search for on the fetch and data paths is unchanged (R-15-100b, R-15-103).
+A-09 and A-10 still apply in either case. Overlays use scheduled banks without cache tags, valid arrays, demand fills, misses or application-directed loading.
 
 ## 4. The two discharge forms
 
-The contract closes differently depending on who authored the block, and the difference **is** the residual (R-17-040).
+The block's origin determines the evidence required.
 
 | Block origin | Discharge | Strength | Governing |
 | --- | --- | --- | --- |
-| **Kôika / Kami-authored**, the net-new blocks with no legacy RTL: the capability- and tag-carrying DMA fabric, the TDM NoC, the fixed-function sequencers | A **structural predicate over the Coq term**, checked in the same prover as the refinement | In-prover. Adds **no semantic anchor**: the predicate is over an existing artifact, not a new semantics | R-15-092, R-15-102 |
-| **Imported SystemVerilog**: CHERI-CVA6 front end, Ara, Gemmini | A **state-enumeration and structural check over the elaborated netlist**, plus **synthesis-configuration provenance** | A structural **audit, not a theorem**, and stated honestly as such | R-15-090, R-15-103 |
-
-The imported-core check covers the complete state and control-path inventory named by R-15-103 in [the register](../requirements-register.md); [the specification](../spec.md#r-15-103) explains that audit boundary.
-
-**Honest ceiling.** The strongest microarchitectural claims about imported cores rest on the evidence tier, not the Coq close. The residual is not cost but *where it closes* (R-17-040, R-15-107).
+| Kôika or Kami blocks, including the DMA fabric, TDM NoC and fixed-function sequencers | check a structural predicate over the existing Coq term in the refinement prover | proof using the existing semantics | R-15-092, R-15-102 |
+| Imported SystemVerilog, including the CHERI-CVA6 front end, Ara and Gemmini | enumerate state and control paths in the elaborated netlist and record [synthesis settings](../../rtl/synthesis-provenance.md#2-the-absences-the-contract-enumerates) | structural audit, with the [imported-core limitation](../spec.md#r-15-103) | R-15-090, R-15-103 |
 
 ## 5. The decision rule: table-freeness
 
-Apply R-15-104's table-freeness rule in [the register](../requirements-register.md) to each fetch-path state element. [The specification's boundary explanation](../spec.md#r-15-104) distinguishes permitted static-path fetching from prefetching driven by execution history. The static-path fetch buffer passes this rule (R-15-022, R-15-104).
+Check the write inputs of every fetch-path state element. A dependence on prior execution fails R-15-104. A static-path buffer whose contents depend only on the fetched stream passes the [table-freeness test](../spec.md#r-15-104) (R-15-022).
 
-Its admitted range follows R-15-104a's [issue-time authority contract](../spec.md#r-15-104a), separately from the table-freeness test. This constrains the retained structure, with no claimed absence and no added row in [§3](#3-the-register).
+Separately, apply the [issue-time authority check](../spec.md#r-15-104a) to the full byte range of every run-ahead request (R-15-104a).
 
 ## 6. The `fence.t` completeness claim
 
-The contract also carries the flush-set **completeness** classification, because completeness is the claim that *no unenumerated state exists*, which the model cannot see, so the refinement cannot discharge it (R-15-106, R-17-040).
-
-Every stateful structure in the RTL maps to **exactly one of four classes**, and a structure outside the map is a refinement failure (R-15-217):
+The absence audit checks that the RTL inventory is complete (R-15-106, R-17-040). The mechanized refinement must assign each stateful structure in that inventory to exactly one class. An unmapped structure fails refinement (R-15-217).
 
 | Class | Contents | Governing |
 | --- | --- | --- |
-| Architectural / context-switched | register files, restored in total by the kernel's restore set: residue is impossible rather than cleared, and a register outside the restore set is a failure of the kernel proof | R-15-214, R-15-217 |
-| Partition-owned | SRAM banks/macros/tiers, TDM-NoC slots, per-partition interrupt-file state: flushing spatially-owned state would be a category error | R-15-216, R-15-217 |
-| `fence.t`-flushed | **a single structure: the store buffer**, drained rather than merely fenced, and holding **SRAM-space stores only**, which is what keeps the drain's bound a function of the class rather than of an endpoint's accept latency or a second-class refresh wait | R-15-213, R-15-217, R-15-015b, R-15-218 |
-| Stream-determined pipeline state | the static-path fetch buffer and the decode and execute latches, emptied by the fence's pipeline drain; **bounded by the same table-freeness test** as [§5](#5-the-decision-rule-table-freeness) | R-15-217, R-15-104 |
+| Architectural or context-switched | The kernel must restore the complete register file. Omitting a required register fails the kernel proof | R-15-214, R-15-217 |
+| Partition-owned | SRAM banks, macros and tiers, TDM NoC slots and per-partition interrupt-file state retain their owners across the switch | R-15-216, R-15-217 |
+| `fence.t`-flushed | The store buffer is the sole flush target. It drains SRAM stores within the padded per-class bound. Device acceptance and second-class refresh delays are accounted for separately | R-15-213, R-15-217, R-15-015b, R-15-218 |
+| Stream-determined pipeline state | The pipeline drain empties the static-path fetch buffer and decode and execute latches. Apply the [table-freeness test](#5-the-decision-rule-table-freeness) to this class | R-15-217, R-15-104 |
 
-*"Did we flush everything"* is discharged against the RTL state inventory rather than a hand-maintained list (R-15-217). Nothing else joins the flush set, each would-be member being already absent or covered elsewhere (R-15-215): the absent ones are the [§3](#3-the-register) predictor, prefetcher, and cache rows and A-13 through A-15 above; the covered ones are the register files, by the total restore, and the vector/matrix and scratchpad state, by the eager zeroize.
+The [register](#3-the-register) excludes the other potential flush targets. The switch eagerly zeroizes vector, matrix and scratchpad state (R-15-215). Device windows require separate teardown or reauthorization (R-15-216).
 
 ## 7. Disposition
 
-| Property | Value | Governing |
-| --- | --- | --- |
-| Relation to RTL ⊑ Sail | A **separate gate on** the workstream, not a stage of it: no rung of the ladder discharges it | R-15-089, R-15-098, R-18-012 |
-| Availability | **Buildable on day one and cheap**; the one part of the least-built layer that does not need the layer to exist first | R-18-012, R-18-003b |
-| [§18](../requirements-register.md#18-realization) status | a distinct bring-up gate | R-15-107 |
-| [§17](../requirements-register.md#17-residual-risks) status | a named residual, the one obligation class whose imported-core half closes on audit rather than proof | R-15-107, R-17-040 |
-| Why it inverts the difficulty | every removal converts a correctness obligation into an absence obligation, moving work out of the least-built arrow | R-15-105 |
+The audit is a separate bring-up gate alongside RTL refinement (R-15-089, R-15-098, R-15-107). Imported cores rely on structural evidence, leaving the residual risk in R-17-040.
 
 ## 8. Running it on day one
 
-The contract needs no RTL of record, no Sail model, and no proof toolchain: only an elaborator and the imported cores, which exist today (R-18-012). Concretely, for each of the CHERI-CVA6 front end, Ara, and Gemmini (R-15-090):
+An elaborator and the imported cores suffice to begin the audit before the final RTL, Sail model or proof toolchain is available (R-18-012). For each CHERI-CVA6 front end, Ara and Gemmini build (R-15-090), follow these steps.
 
 1. **Elaborate** the core at its intended synthesis configuration.
 2. **Enumerate** every state element in the elaborated netlist.
-3. **Search** that inventory for the A-01 – A-12a structures by the evidence column of [§3](#3-the-register); confirm A-13 – A-17.
-4. **Record synthesis-configuration provenance** (the parameters that disable each structure) so the absence is bound to a build, not to a reading. CVA6's branch-predictor and cache parameters are the live instance.
-5. **Classify** every remaining state element into one of [§6](#6-the-fencet-completeness-claim)'s four classes; anything unclassifiable is a finding, not a footnote.
-6. Apply **[§5](#5-the-decision-rule-table-freeness)'s table-freeness rule** to every fetch-path element, mechanically.
+3. **Search** for the forbidden structures in A-01 through A-12a and confirm A-13 through A-17 against the [evidence table](#3-the-register).
+4. **Record** the [synthesis settings](../../rtl/synthesis-provenance.md#1-how-to-read-this) that disable each structure. Where no setting applies, give the reason.
+5. **Classify** each remaining state element using the [completeness map](#6-the-fencet-completeness-claim). Report any unclassified element.
+6. **Apply** the [table-freeness test](#5-the-decision-rule-table-freeness) mechanically to every fetch-path element.
 
-Steps 1–3 and 5 are the state-enumeration check R-15-103 requires; step 4 is the provenance half of the same requirement; step 6 is R-15-104. For Kôika/Kami blocks the same six steps become one structural predicate over the Coq term (R-15-102), but those blocks do not exist yet, so day one is the imported-core half, which is exactly the half that closes on audit.
+R-15-103 requires steps 1–5 and R-15-104 requires step 6. For Kôika and Kami blocks, express the checks as a structural predicate over the Coq term (R-15-102). Check A-18 through A-21 at the ensemble endpoint and A-22 across the optional module, board and host endpoint. A scalar-core audit alone cannot establish those absences.
