@@ -118,13 +118,14 @@ def run(ctx: Context) -> None:
                 f"not carry it, so nothing this checker decides about it means anything")
         else:
             path = ctx.root / emitter.ARTIFACT
-            got = path.read_text(encoding="utf-8") if path.is_file() else None
+            got = path.read_bytes() if path.is_file() else None
             if got is None:
                 findings.append(f"{emitter.ARTIFACT} is in the index and not in the "
                                 f"working tree, so there is no artifact here to read")
-            elif got != wanted:
+            elif (difference := report.byte_difference(wanted.encode("utf-8"), got)) is not None:
+                _, line = difference
                 findings.append(
-                    f"{emitter.ARTIFACT}:{report.first_differing_line(wanted, got)} is not what "
+                    f"{emitter.ARTIFACT}:{line} is not what "
                     f"`{REPAIR}` writes from {emitter.DECLARATION} and the register; "
                     f"either an owner moved and the artifact was not regenerated, or "
                     f"the artifact was edited by hand")

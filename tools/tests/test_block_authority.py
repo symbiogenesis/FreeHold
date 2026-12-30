@@ -35,7 +35,12 @@ def _owner_drift() -> None:
                               encoding="utf-8", newline="\n")
         artifact = root / block_authority.ARTIFACT
         artifact.parent.mkdir(parents=True)
-        artifact.write_text(block_authority.emit(root), encoding="utf-8", newline="\n")
+        expected = block_authority.emit(root).encode("utf-8")
+        for altered in (expected.replace(b"\n", b"\r\n", 1), expected[:-1], b"\xff"):
+            artifact.write_bytes(altered)
+            ensure(bool(block_authority.check(root)), "byte drift in the authority member was accepted")
+        artifact.write_bytes(expected)
+        ensure(not block_authority.check(root), "restored authority member was refused")
         path = root / block_authority.CONFIG
         original = path.read_text(encoding="utf-8")
         # A changed fixture changes expected readback, not just an input receipt.

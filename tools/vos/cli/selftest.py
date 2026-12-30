@@ -1675,6 +1675,9 @@ CASES: list[Case] = [
               "if Nat.leb cases 256 then 1 else if Nat.leb cases 65536 then 2 else 4.",
               "if Nat.leb cases 255 then 1 else if Nat.leb cases 65536 then 2 else 4.")),
 
+    ("K-89", "a generated interface artifact with one line ending changed",
+     _literal(RING_ARTIFACT, "\n", "\r\n")),
+
     ("K-99", "a wire-format row that stopped carrying a member the emitter encodes",
      _literal(IDL_PROFILE,
               "plus offset, length, direction, and declared content type",

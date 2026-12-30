@@ -54,6 +54,17 @@ def abbreviate_revisions(ref: str, commit: str) -> tuple[str, str]:
     return ref[:prefix_length], commit[:prefix_length]
 
 
+def byte_difference(expected: bytes, actual: bytes | None) -> tuple[int, int] | None:
+    """Return the first differing byte offset and 1-based line in the expected output."""
+    if actual == expected:
+        return None
+    if actual is None:
+        return 0, 1
+    offset = next((i for i, (a, b) in enumerate(zip(expected, actual, strict=False)) if a != b),
+                  min(len(expected), len(actual)))
+    return offset, expected.count(b"\n", 0, offset) + 1
+
+
 def first_differing_line(expected: str, actual: str) -> int:
     """Return the 1-based line number where `expected` and `actual` first differ."""
     expected_lines, actual_lines = expected.splitlines(), actual.splitlines()

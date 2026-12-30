@@ -8,6 +8,7 @@ from pathlib import Path
 from vos import corpus as corpus_mod
 from vos.cli import Table, dispatch
 from vos.dma_stream_binding import dma_stream_header
+from vos.report import byte_difference
 from vos.ring import ARTIFACT, DECLARATION, RingError, emit
 
 
@@ -37,13 +38,10 @@ def _check(args: argparse.Namespace) -> int:
         print(f"FAIL: {ARTIFACT} is not in the working tree; `run.py ring emit` "
               f"writes it")
         return 1
-    on_disk = path.read_text(encoding="utf-8")
-    if on_disk != text:
-        want, got = text.splitlines(), on_disk.splitlines()
-        where = next((i for i, (a, b) in enumerate(zip(want, got, strict=False))
-                      if a != b), min(len(want), len(got)))
+    if (difference := byte_difference(text.encode("utf-8"), path.read_bytes())) is not None:
+        _, line = difference
         print(f"FAIL: {ARTIFACT} is not what `run.py ring emit` writes; the first "
-              f"difference is at line {where + 1}")
+              f"difference is at line {line}")
         return 1
     print(f"ok: {ARTIFACT} is byte-identical to what `run.py ring emit` writes from "
           f"{DECLARATION} and the register")
