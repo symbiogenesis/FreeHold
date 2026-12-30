@@ -221,6 +221,31 @@ events, never elapsed-time deadlines. Emitted instruction counts expose abstract
 unrolling growth while target code-size and instruction-selection costs stay
 explicitly unknown.
 
+## Intermediate storage comparison
+
+Isolate the cost of passing mapped bytes to the next operation. Use the same
+two map passes over the same frame in every arm. In each pass produce a whole
+chunk before consuming it, first for the checksum and then for XOR. Compare
+one frame-sized chunk with a bounded reusable tile and with direct consumption
+by the fused operations. The complete checksum precedes the first XOR even
+with fusion. Keep the one-pass map alternatives in the broader comparison.
+
+The `static-memory transform` receipt must identify each program and its
+placement, check the reference output and complete erasure, and reject unequal
+map or arithmetic work. Count actual reads and writes of the intermediate
+separately from other payload, control, ingress, egress, descriptor and scrub
+traffic. Reconcile their sum to executed bytes. Also price the same operations
+with only descriptor reads removed, keeping bindings and both scrubs. Report
+reserved span separately. A smaller tile can save capacity while moving every
+intermediate byte just as often.
+
+The [focused tests](../../../tools/tests/test_static_memory_transform.py)
+must independently predict the traffic for full, short and partial tiles,
+check the producer completes each chunk before consumption, and detect a
+wrong charge even with correct output. These are storage schedules in one
+interpreter arena. Registers, scratchpad placement, bank traffic and spill
+costs require evidence from the target.
+
 ## Finite prototype disposition
 
 The finite emitted-service comparison is complete at interpreter scope under the
