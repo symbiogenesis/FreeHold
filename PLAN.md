@@ -691,7 +691,13 @@ immediates, slot numbers and callee identifiers out of the spans.
 Exercise both assignments with `run.py test --only test_holdfast_native_ir`.
 Charge each suspended caller's saves and register overflow.
 Reconstruct statement bounds for both packet capacities and the staged
-copy loop. Bind the other service bounds to the reviewed certificate.
+copy loop. For every service function, count the statements in the
+checked projection before and after optimization. Include the work of
+each callee, both loop bounds and the more expensive arm of each branch.
+Require the reported visit bounds to match and exercise changed loop
+limits, call targets and optimized bounds in
+`run.py test --only test_holdfast_native_work`. Offline, bind the service
+bounds to the reviewed certificate.
 Measure target cycles and physical stack use separately.
 The [helper histories](tools/vos/holdfast_native_history.py#exercise)
 check writes visible before a bounds trap as well as successful returns.
