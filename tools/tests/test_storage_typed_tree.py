@@ -925,8 +925,8 @@ def typed_tree_mutants() -> None:
         ("route equality left", "compare(&node->keys[route], key) <= 0",
          "compare(&node->keys[route], key) < 0"),
         ("drop upper range", "(range->upper == NULL || compare(key, range->upper) < 0)", "1"),
-        ("skip unrelated subtrees", "return lookup(image, limits, root, key, 0, output);",
-         "return lookup(image, limits, root, key, 1, output);"),
+        ("skip unrelated subtrees", "return lookup(image, limits, root, key, 0, output, NULL);",
+         "return lookup(image, limits, root, key, 1, output, NULL);"),
         ("drop nonzero expected generation", "node.generation != expected_generation",
          "(expected_generation == 0u && node.generation != expected_generation)"),
         ("lose digest metadata", "walk->extent = node.extents[i];",
@@ -1048,8 +1048,10 @@ def typed_compact_mutants() -> None:
     source = (ROOT / "components/storage/src/typed_tree.c").read_text(encoding="utf-8")
     mutations = [
         ("skip prior off-route admission on compact",
-         "vos_typed_tree_lookup(&prior, limits, root, &zero_key, &checked)",
-         "vos_typed_tree_lookup_path(&prior, limits, root, &zero_key, &checked)"),
+         "lookup(&prior, limits, root, &zero_key, 0, &checked, &expected_count)",
+         "lookup(&prior, limits, root, &zero_key, 1, &checked, &expected_count)"),
+        ("count only selected leaves", "walk->live_count += node.count;",
+         "if (frame->selected) walk->live_count += node.count;"),
         ("emit empty leaf with nonzero height on compact",
          "if (!compact_append(&builder, &empty_leaf, &candidate.root)) return 0;\n        candidate.height = 0u;",
          "if (!compact_append(&builder, &empty_leaf, &candidate.root)) return 0;\n        candidate.height = 1u;"),
@@ -1081,6 +1083,12 @@ def typed_compact_mutants() -> None:
             except AssertionError:
                 caught = True
             ensure(caught, f"compiled and executed typed compact mutant survived: {label}")
+            if label == "skip leaf entry emission in compact":
+                # An empty candidate still passes structural admission. Both zero-key
+                # lookups miss, but their counts differ, so publication must refuse.
+                key: Key = (2, 0, 0, 0, 0, 1)
+                prior: Tree = ([_block(0, 3, [key], [_extent(1)], fan=2)], [3], 0, 0)
+                _update_refusal(_compact(binary, prior, fan=2, generation=7), staged=True)
 
 
 def cases() -> list[Case]:
