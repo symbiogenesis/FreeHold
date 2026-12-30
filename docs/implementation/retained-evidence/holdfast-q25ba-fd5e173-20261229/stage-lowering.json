@@ -1,0 +1,114 @@
+{
+  "erased_proof_sites": [],
+  "executable_signatures": [
+    {
+      "name": "StageInto",
+      "parameters": [
+        [
+          "dst",
+          "Span"
+        ],
+        [
+          "src",
+          "Span"
+        ],
+        [
+          "count",
+          "usize"
+        ]
+      ],
+      "result": "bool",
+      "span": [
+        63,
+        592
+      ]
+    }
+  ],
+  "gallina_sha256": "408f58d4ad38bcc46c446bc3d87c66a9357d766c3a7826a5b23b8f0da2c1216d",
+  "lowered_c_sha256": "b15552e7ab148c36998a1d5c8a69a469a135d76a85522601c839b3198ed0595b",
+  "module": "FreeHold.Stage",
+  "operation_receipts": [
+    {
+      "c_end_line": 3180,
+      "c_start_line": 3175,
+      "c_symbol": "&",
+      "declaration": "StageInto",
+      "holdfast_op": "PacketSpanLayout.represented_backing_byte",
+      "rocq_theorem": "PacketSpanLayout.represented_backing_byte",
+      "source_column": 27,
+      "source_line": 11,
+      "span": [
+        352,
+        355
+      ]
+    },
+    {
+      "c_end_line": 3180,
+      "c_start_line": 3175,
+      "c_symbol": "for",
+      "declaration": "StageInto",
+      "holdfast_op": "IBoundedIterable.Step",
+      "rocq_theorem": "RuntimeOwnership.bounded_iter_step_laws",
+      "source_column": 5,
+      "source_line": 11,
+      "span": [
+        330,
+        389
+      ]
+    },
+    {
+      "c_end_line": 3191,
+      "c_start_line": 3191,
+      "c_symbol": "holdfast_span_read",
+      "declaration": "StageInto",
+      "holdfast_op": "PacketSpanLayout.represented_backing_byte",
+      "rocq_theorem": "PacketSpanLayout.represented_backing_byte",
+      "source_column": 16,
+      "source_line": 25,
+      "span": [
+        560,
+        566
+      ]
+    },
+    {
+      "c_end_line": 3192,
+      "c_start_line": 3184,
+      "c_symbol": "&",
+      "declaration": "StageInto",
+      "holdfast_op": "PacketSpanLayout.represented_backing_byte",
+      "rocq_theorem": "PacketSpanLayout.represented_backing_byte",
+      "source_column": 33,
+      "source_line": 19,
+      "span": [
+        471,
+        474
+      ]
+    },
+    {
+      "c_end_line": 3192,
+      "c_start_line": 3184,
+      "c_symbol": "for",
+      "declaration": "StageInto",
+      "holdfast_op": "IBoundedIterable.Step",
+      "rocq_theorem": "RuntimeOwnership.bounded_iter_step_laws",
+      "source_column": 5,
+      "source_line": 19,
+      "span": [
+        443,
+        573
+      ]
+    }
+  ],
+  "pending_external_producers": {
+    "Q25am": "machine-logic operational/resource interpretation and adequacy on qualified canonical Sail",
+    "Q25an": "concrete CHERI-RISC-V byte, frame, initialization, and scoped-resource laws over canonical Sail",
+    "Q25ao": "retained source-to-target Clight/CompCert refinement through CHERI-CompCert to canonical Sail",
+    "Q25aq": "independently checked TAL and exact-image admission receipt (FreeHold Q35/Q39)"
+  },
+  "resolved_calls": [],
+  "schema": 1,
+  "source_map_sha256": "aa34e12fdbc158e5426b733ccf39b268715e4ff0ef68d2d84e9221f2e48ce4bd",
+  "source_sha256": "d62d320b831f588d67e56d0f7bcac2f03af44f6cb4c465098ac26c940d0f089c",
+  "syntax_sha256": "080d001f150456d7216c0f0c90e7a7ada852299734c0be730e57663ce5e70129",
+  "two_phase_calls": []
+}
