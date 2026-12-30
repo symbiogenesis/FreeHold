@@ -371,6 +371,33 @@ or bound and a missing or changed increment. The result bounds visits
 under this private stack convention. It supplies no WCET, concurrency
 or full-profile verdict.
 
+### Copy arguments across branches
+
+Extend the [payload trial](#payload-flow-through-installed-copy-calls) with
+an offline analysis of every public entry. Follow direct calls, returns,
+both outcomes of public tests and loops in the decoded words. Check the
+argument type and direction of each external access. Distinguish the ring
+header, metadata, payload, request array, result cells and device words.
+Preserve each capability's origin across moves and private spills. Reject
+scalar use of authority, forged or damaged reloads, external capability
+stores and a live frame pointer escaping its activation. Retain only facts
+justified on every incoming path before use.
+
+Treat bytes loaded from payloads as secret throughout the analysis. Permit
+their byte mask and staging and delivery stores. Refuse a secret branch,
+address, public result or metadata write, including on paths absent from
+the captured execution. Require the same relative coverage on both compiled
+placements and check the signed prefix in detached replay without the
+assembler. Exercise changed words under refreshed identities.
+
+Assume the reviewed argument layouts, disjoint grants, initialized external
+inputs, valid slot lengths and bounded staging from the
+[cost check](#private-loop-counters). The caller supplies live extents
+and tagged payload pointers in the request array. This trial covers uses
+of authority on normal instruction edges. It leaves faults, concurrent
+changes, exact object lifetimes, caller compliance and the full judgment
+and soundness proof to the executable profile.
+
 ## Offline CIC consumer
 
 Select **the bounded Gallina PCUIC checker evaluated at composition time**
