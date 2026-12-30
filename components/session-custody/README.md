@@ -40,6 +40,12 @@ The companion statements define the custody and attestation boundaries.
   teardown, retires active handles on generation or lifecycle changes, rejects
   cross-unit alias collisions, and retains spent context identities across
   reconnects so A-to-B-to-A reuse fails even with a fresh nonce.
+  Each native session uses the context history of its embedded connection.
+  It starts empty and checks the vault's separate spent set on open, begin
+  and reconnect, including when a session has been copied. The
+  [abstract opening rule](../../proofs/AttestedCustodyBridge.v#concrete_session_open)
+  initializes its session history from the vault. Native checks cover
+  the bounded cases and leave the representation correspondence open.
 - **Authenticated session flow (`vos_sc_session_open`, `vos_sc_session_begin`,
   `vos_sc_session_decide`, `vos_sc_session_fetch_one`, `vos_sc_session_close`)**:
   Binds the relying-party session to the expected configuration digest, active

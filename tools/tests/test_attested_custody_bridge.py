@@ -735,8 +735,8 @@ def _native_c_and_mutation_controls() -> None:
         mutants: list[tuple[str, str, str]] = [
             (
                 "accept-caller-supplied-exporter",
-                "    /* Keep derived_exporter strictly from protected traffic-key custody. */\n"
-                "    sc_copy_bytes(pctx.exporter, ctx_slot->derived_exporter, VOS_ATLS_EXPORTER_BYTES);",
+                "    sc_build_atls_context(ctx_slot, &pctx);",
+                "    sc_build_atls_context(ctx_slot, &pctx);\n"
                 "    /* Mutant: accept 32-byte caller payload as exporter. */\n"
                 "    sc_copy_bytes(pctx.exporter,\n"
                 "                  (request->request_len == VOS_ATLS_EXPORTER_BYTES)\n"

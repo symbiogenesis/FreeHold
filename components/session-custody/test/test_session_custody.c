@@ -438,10 +438,37 @@ static int test_end_to_end_software_and_unit_flows(int traces)
     CHECK(vos_sc_session_open(&sess_a, &vault, &h_a, cfg_digest) == VOS_SC_OK, "open sess A");
     uint8_t chal_wire[VOS_ATLS_MAX_CHALLENGE_WIRE_BYTES];
     size_t chal_len = 0u;
+    struct vos_sc_session clone = sess_a;
+    struct vos_sc_vault full = vault;
+    full.spent_context_count = VOS_SC_MAX_SPENT_CONTEXTS;
+    for (uint32_t i = 0u; i < full.spent_context_count; ++i) {
+        full.spent_contexts[i] = 100u + i;
+    }
+    memset(chal_wire, 0xA5, sizeof(chal_wire));
+    CHECK(vos_sc_session_begin(&clone, &full, &profile, &pol_sw,
+                               (const uint8_t *)"nonce-sw-a", 10u, 1u, 10u,
+                               chal_wire, 0u, &chal_len) == VOS_SC_ERR_ATLS &&
+          clone.conn.phase == VOS_ATLS_PHASE_CLOSED, "bad capacity precedes full vault");
+    clone = sess_a;
+    CHECK(vos_sc_session_begin(&clone, &full, &profile, &pol_sw,
+                               (const uint8_t *)"nonce-sw-a", 10u, 1u, 10u,
+                               chal_wire, sizeof(chal_wire), &chal_len) == VOS_SC_ERR_CAPACITY &&
+          clone.conn.phase == VOS_ATLS_PHASE_CLOSED && clone.conn.used_context_count == 0u &&
+          clone.conn.used_nonce_count == 0u && chal_wire[0] == 0xA5u && chal_len == 0u &&
+          full.contexts[h_a.slot].appraisal_pending == 0u, "full vault refuses before publication");
+    clone = sess_a;
     CHECK(vos_sc_session_begin(&sess_a, &vault, &profile, &pol_sw,
                                (const uint8_t *)"nonce-sw-a", 10u, 1u, 10u,
                                chal_wire, sizeof(chal_wire), &chal_len) == VOS_SC_OK,
           "begin sess A sw");
+    CHECK(sess_a.conn.used_context_count == 1u && sess_a.conn.used_contexts[0] == h_a.context_id &&
+          vault.spent_context_count == 1u && vault.spent_contexts[0] == h_a.context_id,
+          "spend in both the connection and the vault");
+    CHECK(vos_sc_session_begin(&clone, &vault, &profile, &pol_sw,
+                               (const uint8_t *)"nonce-copy", 10u, 1u, 10u,
+                               chal_wire, sizeof(chal_wire), &chal_len) == VOS_SC_ERR_SPENT_CONTEXT &&
+          clone.conn.used_context_count == 0u && vault.spent_context_count == 1u,
+          "fresh session copy cannot spend a second time");
 
     /* Unauthenticated fetch fallback before decide MUST fail. */
     const uint8_t obj_bytes[8] = { 'v', 'o', 's', '-', 'd', 'a', 't', 'a' };
@@ -541,6 +568,8 @@ static int test_end_to_end_software_and_unit_flows(int traces)
     /* 2. A2 -> B -> A2 cycle refused even with fresh nonce, and fresh open on spent A2 refused. */
     CHECK(vos_sc_session_reconnect(&sess_a, &vault, &h_b, cfg_digest) == VOS_SC_OK,
           "reconnect A2 -> B");
+    CHECK(sess_a.conn.used_context_count == 1u && sess_a.conn.used_contexts[0] == h_a2.context_id,
+          "new session starts empty and preserves its own history across reconnect");
     CHECK(vos_sc_session_reconnect(&sess_a, &vault, &h_a2, cfg_digest) ==
               VOS_SC_ERR_SPENT_CONTEXT,
           "A2 -> B -> A2 cycle refused");

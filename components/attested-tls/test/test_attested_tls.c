@@ -196,6 +196,29 @@ static int test_wire_codecs_and_canonical_refusals(void)
     CHECK(vos_atls_issue_local(&profile, &cp, &cred_a, &broker, &req_sw, &ctx_a, &chal,
                                &ev, ev_wire, sizeof(ev_wire), &ev_len) == VOS_ATLS_OK,
           "issue evidence for codec check");
+    uint8_t encoded[sizeof(ev_wire)];
+    size_t encoded_len = 0u;
+    CHECK(vos_atls_encode_evidence(&profile, &ev, encoded, ev_len, &encoded_len) == VOS_ATLS_OK &&
+          encoded_len == ev_len && memcmp(ev_wire, encoded, ev_len) == 0,
+          "issued evidence equals canonical body and seal");
+    const size_t body_len = ev_len - VOS_ATLS_DIGEST_BYTES;
+    memset(encoded, 0xA5, sizeof(encoded));
+    encoded_len = 0u;
+    CHECK(vos_atls_issue_local(&profile, &cp, &cred_a, &broker, &req_sw, &ctx_a, &chal,
+                               NULL, encoded, body_len - 1u, &encoded_len) == VOS_ATLS_ERR_BUFFER &&
+          encoded[0] == 0xA5u && encoded_len == 0u && broker.account_used[0] == 1u,
+          "short body buffer refuses before writing or charging");
+    CHECK(vos_atls_issue_local(&profile, &cp, &cred_a, &broker, &req_sw, &ctx_a, &chal,
+                               NULL, encoded, ev_len - 1u, &encoded_len) == VOS_ATLS_ERR_BUFFER &&
+          memcmp(encoded, ev_wire, body_len) == 0 && encoded[body_len] == 0xA5u &&
+          encoded_len == 0u && broker.account_used[0] == 1u,
+          "short seal buffer writes only the canonical body without charging");
+    struct vos_atls_evidence ev_only;
+    CHECK(vos_atls_issue_local(&profile, &cp, &cred_a, &broker, &req_sw, &ctx_a, &chal,
+                               &ev_only, NULL, 0u, NULL) == VOS_ATLS_OK &&
+          memcmp(ev.seal_mac, ev_only.seal_mac, VOS_ATLS_DIGEST_BYTES) == 0 &&
+          broker.account_used[0] == 2u, "issuing without wire charges once for the same seal");
+
     struct vos_atls_evidence ev_dec;
     CHECK(vos_atls_decode_evidence(&profile, ev_wire, ev_len, &ev_dec) == VOS_ATLS_OK,
           "decode evidence ok");

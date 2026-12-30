@@ -150,8 +150,6 @@ struct vos_sc_session {
     uint8_t expected_config_digest[VOS_SC_DIGEST_BYTES];
     struct vos_sc_context_handle bound_handle;
     struct vos_atls_connection conn;
-    uint32_t spent_count;
-    uint64_t spent_ids[VOS_SC_MAX_SPENT_CONTEXTS];
 };
 
 enum vos_sc_status vos_sc_vault_init(struct vos_sc_vault *vault,

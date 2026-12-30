@@ -581,6 +581,18 @@ enum vos_atls_status vos_atls_decode_challenge(const struct vos_atls_profile *pr
     return decode_challenge_slice(profile, wire, wire_len, 0, out, NULL);
 }
 
+static enum vos_atls_status append_evidence_seal(const struct vos_atls_evidence *ev,
+                                                uint8_t *out, size_t cap,
+                                                size_t body_len, size_t *out_len)
+{
+    if (body_len + VOS_ATLS_DIGEST_BYTES > cap) {
+        return VOS_ATLS_ERR_BUFFER;
+    }
+    copy_bytes(out + body_len, ev->seal_mac, VOS_ATLS_DIGEST_BYTES);
+    *out_len = body_len + VOS_ATLS_DIGEST_BYTES;
+    return VOS_ATLS_OK;
+}
+
 enum vos_atls_status vos_atls_encode_evidence(const struct vos_atls_profile *profile,
                                               const struct vos_atls_evidence *ev,
                                               uint8_t *out,
@@ -596,12 +608,7 @@ enum vos_atls_status vos_atls_encode_evidence(const struct vos_atls_profile *pro
     if (st != VOS_ATLS_OK) {
         return st;
     }
-    if (body_len + VOS_ATLS_DIGEST_BYTES > cap) {
-        return VOS_ATLS_ERR_BUFFER;
-    }
-    copy_bytes(out + body_len, ev->seal_mac, VOS_ATLS_DIGEST_BYTES);
-    *out_len = body_len + VOS_ATLS_DIGEST_BYTES;
-    return VOS_ATLS_OK;
+    return append_evidence_seal(ev, out, cap, body_len, out_len);
 }
 
 enum vos_atls_status vos_atls_decode_evidence(const struct vos_atls_profile *profile,
@@ -1090,8 +1097,12 @@ enum vos_atls_status vos_atls_issue_local(const struct vos_atls_profile *profile
         if (out_wire_len == NULL) {
             return VOS_ATLS_ERR_INVALID;
         }
+        if (body_len > out_wire_cap) {
+            return VOS_ATLS_ERR_BUFFER;
+        }
+        copy_bytes(out_wire, body_buf, body_len);
         const enum vos_atls_status est =
-            vos_atls_encode_evidence(profile, &ev, out_wire, out_wire_cap, out_wire_len);
+            append_evidence_seal(&ev, out_wire, out_wire_cap, body_len, out_wire_len);
         if (est != VOS_ATLS_OK) {
             return est;
         }
