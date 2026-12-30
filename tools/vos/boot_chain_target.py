@@ -58,11 +58,6 @@ CAPTURE_GRANULARITY = 8
 type Program = rot.Program | mmode.Program
 
 
-def _json(payload: object) -> bytes:
-    """The bytes receipts.write publishes."""
-    return (json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
-
-
 # --- staging ----------------------------------------------------------------------------
 
 
@@ -96,13 +91,6 @@ def portable(argv: Sequence[str], root: Path) -> list[str]:
         else:
             result.append(argument)
     return result
-
-
-def _named(files: Mapping[str, str]) -> dict[str, str]:
-    named = {Path(path).name: digest for path, digest in files.items()}
-    if len(named) != len(files):
-        raise ValueError("compiler inputs and receipts need distinct file names")
-    return dict(sorted(named.items()))
 
 
 @dataclass(frozen=True)
@@ -408,9 +396,8 @@ def stage(root: Path, out: Path, ccomp: Path, compiler_args: list[str], *,
         raise ValueError("staging inputs changed during compilation")
     crypto = json.loads((root / boot_crypto_target.MANIFEST).read_text(encoding="utf-8"))
     files: dict[str, bytes] = {f"{name}.s": bc.HEADER.encode("utf-8") + raws[name] for name in bc.UNITS}
-    files["images.json"] = (retained["images.json"] if preserve_images else
-                            _json({"schema": 1, "images": {name: data.hex()
-                                                          for name, data in images.items()}}))
+    files["images.json"] = (retained["images.json"] if preserve_images else boot_target.staging_bytes(
+        {"schema": 1, "images": {name: data.hex() for name, data in images.items()}}))
     headers = {name: {"sha256": hashlib.sha256(data).hexdigest(),
                       **{key: int.from_bytes(data[f[at]:f[at] + 8], "little") for key, at in (
                           ("stage", "BOOT_HDR_STAGE"),
@@ -422,11 +409,13 @@ def stage(root: Path, out: Path, ccomp: Path, compiler_args: list[str], *,
             raise ValueError("provenance refresh has no validated retained images")
         if headers != previous.manifest["images"]:
             raise ValueError("provenance refresh would change retained image header bindings")
+    receipt_digests = boot_target.digests_by_name(provenance_files)
+    compiler_digests = boot_target.digests_by_name(compiler_files)
     manifest = {
         "schema": 1, "generator": bc.GENERATOR, "contract": bh.CONTRACT, "floor": f.floor,
         "compiler_provenance": provenance,
-        "compiler_receipts_sha256": _named(provenance_files),
-        "compiler_inputs_sha256": _named(compiler_files),
+        "compiler_receipts_sha256": receipt_digests,
+        "compiler_inputs_sha256": compiler_digests,
         "sources_sha256": dict(sorted(sources.items())),
         "search_directories": {name: bc.listing(root, name) for name in sorted(directories)},
         "units": entries, "images": headers,
@@ -435,7 +424,7 @@ def stage(root: Path, out: Path, ccomp: Path, compiler_args: list[str], *,
         "freeze": {"manifest": boot_crypto_target.MANIFEST,
                    "sources_sha256": {path: sources.get(path) for path in bc.FROZEN},
                    "compiler": {key: provenance.get(key) for key in ("revision", "compiler_sha256")},
-                   "compcert_ini_sha256": _named(compiler_files).get("compcert.ini"),
+                   "compcert_ini_sha256": compiler_digests.get("compcert.ini"),
                    "required_arguments": list(bc.REQUIRED_ARGUMENTS),
                    "crypto_sources_sha256": {path: crypto.get("sources_sha256", {}).get(path)
                                              for path in bc.FROZEN}},
@@ -458,7 +447,7 @@ def stage(root: Path, out: Path, ccomp: Path, compiler_args: list[str], *,
             raise ValueError("the signing tool identity changed during signature verification")
     if boot_crypto.openssl_identity(verification) != verifier:
         raise ValueError("the OpenSSL verifier identity changed during signature verification")
-    files["manifest.json"] = _json(manifest)
+    files["manifest.json"] = boot_target.staging_bytes(manifest)
     for name, data in files.items():
         with receipts.atomic_path(directory / name) as pending:
             pending.write_bytes(data)

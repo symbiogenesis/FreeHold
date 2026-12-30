@@ -143,18 +143,6 @@ def portable(argv: tuple[str, ...], root: Path) -> list[str]:
     return result
 
 
-def _named(files: dict[str, str]) -> dict[str, str]:
-    named = {Path(path).name: digest for path, digest in files.items()}
-    if len(named) != len(files):
-        raise ValueError("compiler inputs and receipts need distinct file names")
-    return dict(sorted(named.items()))
-
-
-def _json(payload: object) -> bytes:
-    """The bytes receipts.write publishes, so a comparison sees what a write stores."""
-    return (json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
-
-
 def stage(root: Path, out: Path, ccomp: Path, compiler_args: list[str],
           check: bool = False) -> dict[str, Any]:
     """Compile every interface and write STAGED, or with `check` compare it.
@@ -198,12 +186,12 @@ def stage(root: Path, out: Path, ccomp: Path, compiler_args: list[str],
         raise ValueError("staging inputs changed during compilation")
     manifest = {"schema": 1, "generator": "run.py boot-crypto stage", "source": SOURCE,
                 "stack_bytes": STACK_BYTES, "compiler_provenance": provenance,
-                "compiler_receipts_sha256": _named(provenance_files),
-                "compiler_inputs_sha256": _named(compiler_files),
+                "compiler_receipts_sha256": boot_target.digests_by_name(provenance_files),
+                "compiler_inputs_sha256": boot_target.digests_by_name(compiler_files),
                 "sources_sha256": dict(sorted(sources.items())),
                 "search_directories": {name: listing(root, name) for name in sorted(directories)},
                 "modes": modes}
-    files["manifest.json"] = _json(manifest)
+    files["manifest.json"] = boot_target.staging_bytes(manifest)
     differences = sorted(name for name in files.keys() | tracked.keys()
                          if files.get(name) != tracked.get(name))
     if not check:

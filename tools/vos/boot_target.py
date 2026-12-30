@@ -6,9 +6,11 @@ capabilities. This is signature target execution, not the RoT release driver.
 Compiler products remain in the native output lane and are never published.
 """
 
+import json
 import re
 import subprocess
 import time
+from collections.abc import Mapping
 from itertools import batched
 from pathlib import Path
 
@@ -47,6 +49,19 @@ def compiler_inputs(arguments: list[str]) -> dict[str, str]:
             raise ValueError(f"compiler input does not exist: {path}")
         paths.extend([path] if path.is_file() else sorted(p for p in path.rglob("*") if p.is_file()))
     return {str(path): receipts.digest(path) for path in paths}
+
+
+def digests_by_name(files: Mapping[str, str]) -> dict[str, str]:
+    """Remove machine paths from compiler inputs and receipts without losing a binding."""
+    named = {Path(path).name: digest for path, digest in files.items()}
+    if len(named) != len(files):
+        raise ValueError("compiler inputs and receipts need distinct file names")
+    return dict(sorted(named.items()))
+
+
+def staging_bytes(payload: object) -> bytes:
+    """Encode staged JSON before comparing it with the tracked bytes or publishing it."""
+    return (json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
 
 
 def target_identities(ccomp: Path, simulator: Path, build_receipt: Path, image_path: Path,

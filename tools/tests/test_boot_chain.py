@@ -27,7 +27,7 @@ from tests.harness import TOOLS, Case, ensure
 from tests.test_boot_crypto import _STREAM
 from vos import boot_chain as bc
 from vos import boot_chain_target as target
-from vos import boot_crypto_target, compiler_provenance, python_dependencies, receipts
+from vos import boot_crypto_target, boot_target, compiler_provenance, python_dependencies, receipts
 from vos import boot_handoff as bh
 from vos import compiler_diff as cd
 from vos.checks import generated
@@ -718,7 +718,7 @@ def _staging(root: Path, out: Path) -> contextlib.ExitStack:
     for owner, attribute, value in (
             (boot_crypto_target, "compiler_provenance", lambda _: provenance),
             (boot_crypto_target, "staged", lambda _: ({}, {})),
-            (target.boot_target, "compiler_inputs", lambda _: {"/native/compcert.ini": "ini"}),
+            (boot_target, "compiler_inputs", lambda _: {"/native/compcert.ini": "ini"}),
             (target, "rot", rot), (target, "mmode", mmode),
             (cd, "compile_c", _compile_c(root)), (target.boot_signing, "SlhSigner", _Slh),
             (target, "MlDsaSigner", _MlDsa),
@@ -1091,7 +1091,7 @@ def _preserving_stage_refuses_changed_inputs() -> None:
             original = bytes.fromhex(data["images"]["stage0"])
             changed = bc.flip(original, f["BOOT_HDR_SIGNATURE"] + bc.SIGNATURE_FLIP_AT)
             data["images"]["stage0"] = changed.hex()
-            path.write_bytes(target._json(data))
+            path.write_bytes(boot_target.staging_bytes(data))
 
             def bind_changed_signature(manifest: dict[str, Any]) -> None:
                 manifest["files_sha256"].update({"images.json": receipts.digest(path)})
