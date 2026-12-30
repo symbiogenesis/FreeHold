@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Validate boot campaign readiness and the decimal case timeout."""
+"""Normalize the decimal timeout before the requested checkout verifies staging."""
 
 import argparse
 import re
 import sys
-from collections.abc import Callable
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[1]
@@ -20,24 +19,13 @@ def case_timeout(value: str, maximum: int) -> int:
     return int(value)
 
 
-def _campaign(name: str) -> tuple[int, Callable[[Path], str]]:
+def maximum_timeout(name: str) -> int:
     if name == "boot-chain":
         from vos import boot_chain_target
 
-        def chain(root: Path) -> str:
-            staged = boot_chain_target.verify(root)
-            return f"{len(staged.streams)} streams and {len(staged.images)} images"
-
-        return boot_chain_target.TIMEOUTS["boot"], chain
-
-    from vos import boot_crypto_target
-
-    def crypto(root: Path) -> str:
-        _, streams = boot_crypto_target.staged(root)
-        return f"{len(streams)} streams"
-
+        return boot_chain_target.TIMEOUTS["boot"]
     # Two phases of at most one case timeout each fit the 320-minute step.
-    return 9600, crypto
+    return 9600
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -46,23 +34,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", required=True)
     parser.add_argument("--github-output", type=Path,
                         help="append the validated decimal timeout for dependent jobs")
-    parser.add_argument("--timeout-only", action="store_true",
-                        help="validate in the dispatching checkout before switching revision")
     args = parser.parse_args(argv)
     try:
-        maximum, verify = _campaign(args.campaign)
-        seconds = case_timeout(args.timeout, maximum)
-        staged = None if args.timeout_only else verify(TOOLS.parent)
+        seconds = case_timeout(args.timeout, maximum_timeout(args.campaign))
         if args.github_output is not None:
             with args.github_output.open("a", encoding="utf-8", newline="\n") as output:
                 output.write(f"case_timeout={seconds}\n")
     except (OSError, ValueError, TypeError, KeyError, ImportError, RuntimeError) as error:
         print(f"FAIL {args.campaign} plan: {error}")
         return 1
-    if staged is None:
-        print(f"ok {args.campaign} timeout: {seconds} seconds; staging readiness remains unchecked")
-    else:
-        print(f"ok {args.campaign} plan: {staged} are ready; case timeout {seconds} seconds")
+    print(f"ok {args.campaign} timeout {seconds} seconds")
     return 0
 
 

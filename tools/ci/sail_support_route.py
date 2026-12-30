@@ -20,7 +20,6 @@ import sys
 import tarfile
 import threading
 import time
-import urllib.request
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
@@ -351,17 +350,17 @@ def extract(archive: Path, destination: Path) -> Path:
     return destination / roots.pop()
 
 
-def download(entry: dict[str, Any], target: Path) -> None:
+def source_archive(entry: dict[str, Any], root: Path, *, reuse: bool = False) -> Path:
+    """Fetch once in this job's private root. Recheck the pin before each fresh extraction."""
     url, expected = entry.get("url"), entry.get("sha256")
     if (not isinstance(url, str) or not url.startswith("https://")
             or not isinstance(expected, str) or SHA256.fullmatch(expected) is None):
         raise ValueError("source requires HTTPS and exact checksum")
-    # The reviewed recipe and this guard admit HTTPS only; archive bytes are
-    # independently authenticated before extraction or package execution.
-    with urllib.request.urlopen(url, timeout=120) as response, target.open("wb") as stream:  # noqa: S310
-        shutil.copyfileobj(response, stream)
-    if receipts.digest(target) != expected:
-        raise ValueError("source archive checksum differs")
+    target = root / "support.tar.gz"
+    if reuse and not target.is_file():
+        raise ValueError("missing verified support archive")
+    receipts.download(url, target, expected)
+    return target
 
 
 def same_closure(actual: list[dict[str, str]], expected: dict[str, str]) -> None:
@@ -1436,9 +1435,7 @@ def qualify(campaign: Campaign, found: dict[str, Any], imported: Path | None) ->
     campaign.opam("create", ["switch", "create", SWITCH, "--empty", "--no-switch",
                             "--repos=rocq-released,default", "-y"])
     patch_files = {Path(entry["path"]).name: asset(side, entry).read_bytes() for entry in found["patches"]}
-    original_archive = root / "metadata-source.tar.gz"
-    download(found["source"], original_archive)
-    metadata_source = extract(original_archive, root / "metadata-source")
+    metadata_source = extract(source_archive(found["source"], root), root / "metadata-source")
     license_path = metadata_source / "LICENSE"
     if receipts.digest(license_path) != found["source_license_sha256"]:
         raise ValueError("original source license differs")
@@ -1453,8 +1450,7 @@ def qualify(campaign: Campaign, found: dict[str, Any], imported: Path | None) ->
     closure = bootstrap_instrument.parse_closure(listed.stdout)
     same_closure(closure, expected_closure(side, found))
     campaign.report["installed_closure"] = closure
-    archive = root / "support.tar.gz"
-    download(found["source"], archive)
+    archive = source_archive(found["source"], root, reuse=True)
     pristine = extract(archive, root / "baseline-source")
     candidate = extract(archive, root / "candidate-source")
     for index, entry in enumerate(found["patches"]):

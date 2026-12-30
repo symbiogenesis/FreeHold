@@ -14,7 +14,6 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
@@ -33,6 +32,7 @@ from vos import (  # noqa: E402
     proofaudit,
     receipts,
 )
+from vos.model_snapshot import model_snapshot, read  # noqa: E402
 
 ORACLE = TOOLS / "wasm-oracle"
 STAGES = {"qualified": (), "candidate": ("--candidate",), "replay": ("--projected-replay",)}
@@ -43,13 +43,6 @@ PAIRS = 7
 VECTOR_FILES = ("result.json", "population.json", "steps.json", "producer/identity.json", "wasmtime-controls.stdout",
                 *(f"{arm}/{engine}.json" for arm in ("positive", "mask-mutant")
                   for engine in ("host", "wasmtime")))
-
-
-def read(path: Path) -> dict[str, Any]:
-    value = json.loads(path.read_bytes(), object_pairs_hook=jsonutil.unique_object)
-    if not isinstance(value, dict):
-        raise TypeError(f"expected a JSON object in {path}")
-    return value
 
 
 def require(condition: bool, message: str) -> None:
@@ -368,22 +361,6 @@ def join(incoming: Path, revision: str, run_url: str, *, run_attempt: int | None
             if stage == "replay":
                 _compare_replay(candidate, folder, machine)
     return stages
-
-
-def model_snapshot(folder: Path, revision: str, machine: str, repository: str) -> dict[str, Any]:
-    """Check the entire unpacked snapshot before invoking its executable."""
-    record = read(folder / "snapshot.json")
-    require(record["architecture"] == machine and record["revision"] == revision
-            and re.fullmatch(re.escape(repository) + r"/actions/runs/[1-9]\d*", record["run_url"]) is not None,
-            "expected a hosted model snapshot for this repository, revision and architecture")
-    files = {}
-    for path in folder.rglob("*"):
-        require(not path.is_symlink(), "indirect model snapshot entry")
-        if path.is_file() and path != folder / "snapshot.json":
-            files[path.relative_to(folder).as_posix()] = receipts.digest(path)
-    require({"model-build.json", "model-build.log", "sail_riscv_sim", "system-libraries.json"} <= files.keys()
-            and files == record["files"], "model snapshot file inventory differs")
-    return record
 
 
 def compare_target(hosted: Path, local: Path, snapshot: Path, machine: str, compiler: Path,

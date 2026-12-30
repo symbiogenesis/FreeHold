@@ -12,6 +12,7 @@ import textwrap
 from pathlib import Path
 from unittest.mock import patch
 
+from ci import bootstrap_guest
 from ci import opam_candidate as trial
 from ci.report_guest import report
 from tests import test_fanout_ci as workflows
@@ -87,6 +88,22 @@ def _wiring() -> None:
         ensure(workflows._step_values(savers[0], "if") == [expected_if],
                f"toolchain layer {layer} must save only on {saver}: "
                f"{workflows._step_values(savers[0], 'if')!r}")
+
+
+def _recipe_layers() -> None:
+    contents = WORKFLOW.read_text(encoding="utf-8")
+    job = workflows._workflow_jobs(contents)["guest-gates"]
+    recipe, = (step for step in workflows._step_texts(job) if workflows._step_values(step, "id") == ["recipe"])
+    script = textwrap.dedent(recipe.split("        run: |\n", 1)[1])
+    with tempfile.TemporaryDirectory() as directory:
+        for lane, options in TOOLCHAINS.items():
+            output = Path(directory) / lane
+            subprocess.run(["bash", "-eo", "pipefail", "-c", script], check=True,
+                           cwd=TOOLS.parent, timeout=60,
+                           env=os.environ | {"GITHUB_OUTPUT": str(output), "GUEST_TOOLCHAIN_OPTIONS": options})
+            expected = [f"{layer}={bootstrap_guest.recipe_identity((layer,))}" for layer in options.split()[1::2]]
+            ensure(output.read_text(encoding="utf-8").splitlines() == expected,
+                   f"{lane} must compute exactly its selected layer identities")
 
 
 def _candidate_is_separate() -> None:
@@ -352,6 +369,7 @@ def _full_overrides() -> None:
 
 def cases() -> list[Case]:
     return [Case("guest selection precedes toolchain runner allocation", _wiring),
+            Case("only selected layers own guest recipe hashes", _recipe_layers, lane="guest"),
             Case("candidate runs cannot supply production evidence", _candidate_is_separate),
             Case("candidate snapshots must match the re-export", _candidate_exports),
             Case("scheduled cold proof checks preserve the staging boundary", _cold_verification),

@@ -6,7 +6,7 @@
 # and the manifest binding them. A plan checks the requested main revision, timeout and
 # strict staging before allocating campaign runners; each runner still holds its own
 # checkout through `run.py boot-handoff chain-verify`. Each boot case runs on its own runner, which
-# builds the model and runs the case's R1, R2 and R3 in turn; cold-boot has a job of its
+# verifies the shared simulator and runs the case's R1, R2 and R3 in turn; cold-boot has a job of its
 # own because the main-die job depends on it alone and takes its R1 capture and R2
 # response as an artifact whose SHA-256 both receipts record; the watchdog group runs on
 # one more runner; the campaign job joins the eleven shards. Pushes to main that
@@ -23,7 +23,7 @@
 # runtime-only run have 2,400 s and a main-die run, one ML-DSA-87 verification at up to
 # 600 s, 1,800 s. The execution step of a boot case allows 280 minutes, the cap's R1
 # plus R2 plus R3 with ten to spare, inside a 355-minute job that leaves 75 minutes for
-# checkout, the restored or bootstrapped toolchain and the model build, under the
+# checkout and simulator validation, under the
 # six-hour job cap. The main-die and watchdog groups run their three cases at once.
 
 name: boot-chain-target
@@ -118,7 +118,7 @@ jobs:
         # need only the chain verifier they already own, not this new helper.
         run: |
           uv run --project tools --locked --exact --no-python-downloads \
-            python tools/ci/boot_target_plan.py boot-chain --timeout-only \
+            python tools/ci/boot_target_plan.py boot-chain \
             --timeout "$CASE_TIMEOUT" --github-output "$GITHUB_OUTPUT"
 
       - name: Check out the planned revision
@@ -147,13 +147,21 @@ jobs:
         # The requested revision's strict acceptance command owns its staged inputs.
         run: python tools/run.py boot-handoff chain-verify
 
+  model: # zizmor: ignore[self-repository]
+    needs: plan
+    uses: ./.github/workflows/model-snapshot.yml
+    with:
+      revision: ${{ inputs.revision || github.sha }}
+      architecture: x64
+      campaign: boot-chain
+
   cold-boot:
     name: boot-chain-target (cold-boot)
-    needs: plan
+    needs: [plan, model]
     env:
       CASE_TIMEOUT: ${{ needs.plan.outputs.case_timeout }}
     runs-on: ubuntu-26.04
-    # R1, R2 and R3 of at most their timeouts each, after bootstrap and the model build.
+    # R1, R2 and R3 of at most their timeouts each, after simulator validation.
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -212,35 +220,37 @@ jobs:
           fi
           python3 tools/run.py boot-handoff chain-verify
 
-      - name: Check out the trusted target setup action
+      - name: Check out the trusted snapshot verifier
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .target-ci
-          sparse-checkout: .github/actions/setup-target-sail
+          sparse-checkout: |
+            tools/ci
+            tools/vos
           persist-credentials: false
           submodules: false
 
-      # The reviewed actionlint cannot parse $/; K-118 verifies this dispatch checkout.
-      - name: Set up the target Sail toolchain # zizmor: ignore[self-repository]
-        # The dispatching commit owns the action, including for older pinned revisions.
-        # Its commands use this runner's verified requested checkout.
-        uses: ./.target-ci/.github/actions/setup-target-sail
-        timeout-minutes: 125
+      - name: Collect this campaign's simulator
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: model-snapshot-${{ env.CAMPAIGN_REVISION }}-${{ runner.arch }}
+          path: ${{ runner.temp }}/incoming
 
-      - name: Build the model
-        timeout-minutes: 60
-        run: . .target-ci/.github/actions/setup-target-sail/build-model.sh
+      - name: Verify the campaign simulator
+        env:
+          MODEL_SHA256: ${{ needs.model.outputs.archive_sha256 }}
+        run: python3 .target-ci/tools/ci/boot_snapshot.py --archive "$RUNNER_TEMP/incoming/model-snapshot.tar.gz"
 
       - name: Execute the case
         timeout-minutes: 280
         run: |
           /usr/bin/time -f "$GUEST_TIME" python3 tools/run.py boot-handoff chain-target --staged \
             --case cold-boot --timeout "$CASE_TIMEOUT" \
-            --simulator "$VOS_BUILD_DIR/c_emulator/sail_riscv_sim" \
-            --build-receipt "$VOS_LOG_DIR/model-build.json" \
-            --out "$VOS_BUILD_ROOT/boot-chain-target" \
-            2>&1 | tee "$VOS_LOG_DIR/boot-chain-target.log"
+            --simulator "$HOME/freehold-guest/model-snapshot/sail_riscv_sim" \
+            --build-receipt "$HOME/freehold-guest/model-snapshot/model-build.json" \
+            --out "$HOME/freehold-guest/build/boot-chain-target" \
+            2>&1 | tee "$HOME/freehold-guest/logs/boot-chain-target.log"
 
       - name: Preserve the case receipt, its R1 capture and R2 response, and logs
         # always(): a job that reaches its time limit still keeps its progress and logs.
@@ -259,18 +269,18 @@ jobs:
             ~/freehold-guest/build/boot-chain-target/cold-boot/r1-capture.bin
             ~/freehold-guest/build/boot-chain-target/cold-boot/r2-response.bin
             ~/freehold-guest/logs/
-          # A shard refused before bootstrap has nothing to keep; the join names it.
+          # A shard refused before model validation has nothing to keep; the join names it.
           if-no-files-found: warn
           overwrite: true
           retention-days: 30
 
   boot:
     name: boot-chain-target (${{ matrix.case }})
-    needs: plan
+    needs: [plan, model]
     env:
       CASE_TIMEOUT: ${{ needs.plan.outputs.case_timeout }}
     runs-on: ubuntu-26.04
-    # One boot case: R1, and on a release R2 and R3, after bootstrap and the model build.
+    # One boot case: R1, and on a release R2 and R3, after simulator validation.
     timeout-minutes: 355
     strategy:
       # Every case keeps its own verdict when another fails.
@@ -331,25 +341,27 @@ jobs:
           fi
           python3 tools/run.py boot-handoff chain-verify
 
-      - name: Check out the trusted target setup action
+      - name: Check out the trusted snapshot verifier
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .target-ci
-          sparse-checkout: .github/actions/setup-target-sail
+          sparse-checkout: |
+            tools/ci
+            tools/vos
           persist-credentials: false
           submodules: false
 
-      # The reviewed actionlint cannot parse $/; K-118 verifies this dispatch checkout.
-      - name: Set up the target Sail toolchain # zizmor: ignore[self-repository]
-        # The dispatching commit owns the action, including for older pinned revisions.
-        # Its commands use this runner's verified requested checkout.
-        uses: ./.target-ci/.github/actions/setup-target-sail
-        timeout-minutes: 125
+      - name: Collect this campaign's simulator
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: model-snapshot-${{ env.CAMPAIGN_REVISION }}-${{ runner.arch }}
+          path: ${{ runner.temp }}/incoming
 
-      - name: Build the model
-        timeout-minutes: 60
-        run: . .target-ci/.github/actions/setup-target-sail/build-model.sh
+      - name: Verify the campaign simulator
+        env:
+          MODEL_SHA256: ${{ needs.model.outputs.archive_sha256 }}
+        run: python3 .target-ci/tools/ci/boot_snapshot.py --archive "$RUNNER_TEMP/incoming/model-snapshot.tar.gz"
 
       - name: Execute the case
         timeout-minutes: 280
@@ -358,10 +370,10 @@ jobs:
         run: |
           /usr/bin/time -f "$GUEST_TIME" python3 tools/run.py boot-handoff chain-target --staged \
             --case "$CASE" --timeout "$CASE_TIMEOUT" \
-            --simulator "$VOS_BUILD_DIR/c_emulator/sail_riscv_sim" \
-            --build-receipt "$VOS_LOG_DIR/model-build.json" \
-            --out "$VOS_BUILD_ROOT/boot-chain-target" \
-            2>&1 | tee "$VOS_LOG_DIR/boot-chain-target.log"
+            --simulator "$HOME/freehold-guest/model-snapshot/sail_riscv_sim" \
+            --build-receipt "$HOME/freehold-guest/model-snapshot/model-build.json" \
+            --out "$HOME/freehold-guest/build/boot-chain-target" \
+            2>&1 | tee "$HOME/freehold-guest/logs/boot-chain-target.log"
 
       - name: Preserve the case receipt and logs
         # always(): a job that reaches its time limit still keeps its progress and logs.
@@ -385,12 +397,11 @@ jobs:
     name: boot-chain-target (main-die)
     # cold-boot's R1 capture and R2 response are this job's inputs: a cold-boot that
     # did not pass skips it, and the join lists its three cases unexecuted.
-    needs: [plan, cold-boot]
+    needs: [plan, model, cold-boot]
     env:
       CASE_TIMEOUT: ${{ needs.plan.outputs.case_timeout }}
     runs-on: ubuntu-26.04
-    # Three main-die runs at once, one ML-DSA-87 verification each, after bootstrap and
-    # the model build.
+    # Three main-die runs at once, one ML-DSA-87 verification each, after simulator validation.
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -444,25 +455,27 @@ jobs:
           fi
           python3 tools/run.py boot-handoff chain-verify
 
-      - name: Check out the trusted target setup action
+      - name: Check out the trusted snapshot verifier
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .target-ci
-          sparse-checkout: .github/actions/setup-target-sail
+          sparse-checkout: |
+            tools/ci
+            tools/vos
           persist-credentials: false
           submodules: false
 
-      # The reviewed actionlint cannot parse $/; K-118 verifies this dispatch checkout.
-      - name: Set up the target Sail toolchain # zizmor: ignore[self-repository]
-        # The dispatching commit owns the action, including for older pinned revisions.
-        # Its commands use this runner's verified requested checkout.
-        uses: ./.target-ci/.github/actions/setup-target-sail
-        timeout-minutes: 125
+      - name: Collect this campaign's simulator
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: model-snapshot-${{ env.CAMPAIGN_REVISION }}-${{ runner.arch }}
+          path: ${{ runner.temp }}/incoming
 
-      - name: Build the model
-        timeout-minutes: 60
-        run: . .target-ci/.github/actions/setup-target-sail/build-model.sh
+      - name: Verify the campaign simulator
+        env:
+          MODEL_SHA256: ${{ needs.model.outputs.archive_sha256 }}
+        run: python3 .target-ci/tools/ci/boot_snapshot.py --archive "$RUNNER_TEMP/incoming/model-snapshot.tar.gz"
 
       - name: Collect cold-boot's outputs
         # The receipt, R1 capture and R2 response the cold-boot job uploaded; the run
@@ -478,10 +491,10 @@ jobs:
           /usr/bin/time -f "$GUEST_TIME" python3 tools/run.py boot-handoff chain-target --staged \
             --group main-die --jobs 3 --timeout "$CASE_TIMEOUT" \
             --cold-boot "$RUNNER_TEMP/cold-boot/build/boot-chain-target" \
-            --simulator "$VOS_BUILD_DIR/c_emulator/sail_riscv_sim" \
-            --build-receipt "$VOS_LOG_DIR/model-build.json" \
-            --out "$VOS_BUILD_ROOT/boot-chain-target" \
-            2>&1 | tee "$VOS_LOG_DIR/boot-chain-target.log"
+            --simulator "$HOME/freehold-guest/model-snapshot/sail_riscv_sim" \
+            --build-receipt "$HOME/freehold-guest/model-snapshot/model-build.json" \
+            --out "$HOME/freehold-guest/build/boot-chain-target" \
+            2>&1 | tee "$HOME/freehold-guest/logs/boot-chain-target.log"
 
       - name: Preserve the group receipt and logs
         # always(): a job that reaches its time limit still keeps its progress and logs.
@@ -501,12 +514,12 @@ jobs:
           retention-days: 30
 
   watchdog:
-    needs: plan
+    needs: [plan, model]
     env:
       CASE_TIMEOUT: ${{ needs.plan.outputs.case_timeout }}
     name: boot-chain-target (watchdog)
     runs-on: ubuntu-26.04
-    # Three runtime-only runs at once, after bootstrap and the model build.
+    # Three runtime-only runs at once, after simulator validation.
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -560,35 +573,37 @@ jobs:
           fi
           python3 tools/run.py boot-handoff chain-verify
 
-      - name: Check out the trusted target setup action
+      - name: Check out the trusted snapshot verifier
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .target-ci
-          sparse-checkout: .github/actions/setup-target-sail
+          sparse-checkout: |
+            tools/ci
+            tools/vos
           persist-credentials: false
           submodules: false
 
-      # The reviewed actionlint cannot parse $/; K-118 verifies this dispatch checkout.
-      - name: Set up the target Sail toolchain # zizmor: ignore[self-repository]
-        # The dispatching commit owns the action, including for older pinned revisions.
-        # Its commands use this runner's verified requested checkout.
-        uses: ./.target-ci/.github/actions/setup-target-sail
-        timeout-minutes: 125
+      - name: Collect this campaign's simulator
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: model-snapshot-${{ env.CAMPAIGN_REVISION }}-${{ runner.arch }}
+          path: ${{ runner.temp }}/incoming
 
-      - name: Build the model
-        timeout-minutes: 60
-        run: . .target-ci/.github/actions/setup-target-sail/build-model.sh
+      - name: Verify the campaign simulator
+        env:
+          MODEL_SHA256: ${{ needs.model.outputs.archive_sha256 }}
+        run: python3 .target-ci/tools/ci/boot_snapshot.py --archive "$RUNNER_TEMP/incoming/model-snapshot.tar.gz"
 
       - name: Execute the watchdog group
         timeout-minutes: 50
         run: |
           /usr/bin/time -f "$GUEST_TIME" python3 tools/run.py boot-handoff chain-target --staged \
             --group watchdog --jobs 3 --timeout "$CASE_TIMEOUT" \
-            --simulator "$VOS_BUILD_DIR/c_emulator/sail_riscv_sim" \
-            --build-receipt "$VOS_LOG_DIR/model-build.json" \
-            --out "$VOS_BUILD_ROOT/boot-chain-target" \
-            2>&1 | tee "$VOS_LOG_DIR/boot-chain-target.log"
+            --simulator "$HOME/freehold-guest/model-snapshot/sail_riscv_sim" \
+            --build-receipt "$HOME/freehold-guest/model-snapshot/model-build.json" \
+            --out "$HOME/freehold-guest/build/boot-chain-target" \
+            2>&1 | tee "$HOME/freehold-guest/logs/boot-chain-target.log"
 
       - name: Preserve the group receipt and logs
         # always(): a job that reaches its time limit still keeps its progress and logs.
@@ -609,9 +624,9 @@ jobs:
 
   campaign:
     name: boot-chain-target
-    needs: [plan, cold-boot, boot, main-die, watchdog]
+    needs: [plan, model, cold-boot, boot, main-die, watchdog]
     # A shard that failed or was skipped still leaves the join to record or refuse it.
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.model.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -665,10 +680,24 @@ jobs:
           pattern: boot-chain-shard-*-${{ env.CAMPAIGN_REVISION }}
           path: ${{ runner.temp }}/shards
 
+      - name: Check out the trusted snapshot verifier
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .target-ci
+          sparse-checkout: |
+            tools/ci
+            tools/vos
+          persist-credentials: false
+          submodules: false
+
       - name: Join the campaign
+        env:
+          MODEL_SHA256: ${{ needs.model.outputs.archive_sha256 }}
         run: |
           shopt -s nullglob
           reports=("$RUNNER_TEMP"/shards/*/build/boot-chain-target/report.json)
+          python3 .target-ci/tools/ci/boot_snapshot.py --reports "${reports[@]}"
           python3 tools/run.py boot-handoff chain-join --out "$RUNNER_TEMP/campaign" "${reports[@]}"
 
       - name: Report the campaign

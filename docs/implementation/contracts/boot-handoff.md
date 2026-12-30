@@ -1366,8 +1366,9 @@ the contained compiler, whose license keeps it on the machine that holds it,
 compiles the ROM, runtime, M-mode and kernel-stage units locally and a staging
 command writes their streams, the signed images, the disposable public keys and
 a manifest binding every input identity into a tracked directory; a workflow on
-GitHub-hosted Linux verifies the staged inputs against the checkout, builds the
-model, and runs one job per boot case and one job each for the main-die and the
+GitHub-hosted Linux verifies the staged inputs against the checkout, builds one
+[full simulator](../../../tools/ci/README.md#hosted-model-snapshots) for that
+campaign, and runs one job per boot case and one job each for the main-die and the
 watchdog groups, the main-die job depending on `cold-boot`'s job and taking its
 R1 capture and R2 response as artifacts whose SHA-256 both receipts record; a
 join composes the shard receipts into one, refusing a shard whose source,
@@ -1375,9 +1376,9 @@ model, manifest, compiler, period, instruction-limit or timeout identities
 differ from the others' (F-718), listing unexecuted cases, and failing on any
 failed case. Each job's per-case timeout and the execution step's limit are set
 so that two SLH-DSA verifications at 5,000 s each, above the slowest
-hosted case F-719 records, and one ML-DSA-87 verification at 600 s fit under the runner's six-hour cap with the model build;
-a case that reaches its timeout supplies no verdict. Guest CI does not run the
-campaign.
+hosted case F-719 records, and one ML-DSA-87 verification at 600 s fit under
+the runner's six-hour cap. A case that reaches its timeout supplies no verdict.
+Guest CI does not run the campaign.
 
 The workflow's readiness plan validates the requested revision's membership in
 `main` and normalizes its bounded timeout in the trusted dispatching checkout,
@@ -1385,8 +1386,10 @@ using [the timeout helper](../../../tools/ci/boot_target_plan.py). It then check
 out the pinned revision and runs that revision's existing strict `chain-verify`
 command before allocating campaign runners. This also supports earlier pinned
 revisions that carry no new helper. A refused plan starts no campaign or diagnostic
-join; every allocated runner still checks its own revision and staging. Readiness
-does not establish target execution or supply missing compiler provenance.
+join. Every execution runner still checks its revision and staging and verifies
+the campaign's simulator, libraries, build receipt and log against the archive
+and its own model inputs. The join refuses mismatched model artifacts.
+Readiness does not establish target execution or supply missing compiler provenance.
 
 Fresh staging, `chain-verify` and target execution require complete contained
 compiler provenance for both the chain and the signature streams, including

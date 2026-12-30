@@ -4,7 +4,7 @@
 # here: firmware/crypto/target/ holds its staged streams, bound by their manifest
 # to the compiler build and the source bytes. A trusted plan checks revision, timeout
 # and strict staging before allocating interface runners. Each interface has its runner,
-# which builds the model and executes that interface's positive and refusals; the
+# which validates the shared simulator and executes that interface's positive and refusals; the
 # campaign job joins the five shard receipts. Pushes to main that change the staged
 # streams or this workflow start it; manual dispatch runs from main, and its optional
 # revision input pins checkout to a commit already on main, verified before any
@@ -105,7 +105,7 @@ jobs:
         # need only the stream verifier they already own, not this new helper.
         run: |
           uv run --project tools --locked --exact --no-python-downloads \
-            python tools/ci/boot_target_plan.py boot-crypto --timeout-only \
+            python tools/ci/boot_target_plan.py boot-crypto \
             --timeout "$CASE_TIMEOUT" --github-output "$GITHUB_OUTPUT"
 
       - name: Check out the planned revision
@@ -134,13 +134,21 @@ jobs:
         # The requested revision's strict acceptance command owns its staged inputs.
         run: python tools/run.py boot-crypto verify
 
+  model: # zizmor: ignore[self-repository]
+    needs: plan
+    uses: ./.github/workflows/model-snapshot.yml
+    with:
+      revision: ${{ inputs.revision || github.sha }}
+      architecture: x64
+      campaign: boot-crypto
+
   interface:
     name: boot-crypto-target (${{ matrix.mode }})
-    needs: plan
+    needs: [plan, model]
     env:
       CASE_TIMEOUT: ${{ needs.plan.outputs.case_timeout }}
     runs-on: ubuntu-26.04
-    # Two phases of at most one case timeout each, after bootstrap and the model build.
+    # Two phases of at most one case timeout each, after simulator validation.
     timeout-minutes: 355
     strategy:
       # Every interface keeps its own verdict when another fails.
@@ -203,25 +211,27 @@ jobs:
           fi
           python3 tools/run.py boot-crypto verify
 
-      - name: Check out the trusted target setup action
+      - name: Check out the trusted snapshot verifier
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .target-ci
-          sparse-checkout: .github/actions/setup-target-sail
+          sparse-checkout: |
+            tools/ci
+            tools/vos
           persist-credentials: false
           submodules: false
 
-      # The reviewed actionlint cannot parse $/; K-118 verifies this dispatch checkout.
-      - name: Set up the target Sail toolchain # zizmor: ignore[self-repository]
-        # The dispatching commit owns the action, including for older pinned revisions.
-        # Its commands use this runner's verified requested checkout.
-        uses: ./.target-ci/.github/actions/setup-target-sail
-        timeout-minutes: 125
+      - name: Collect this campaign's simulator
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: model-snapshot-${{ env.CAMPAIGN_REVISION }}-${{ runner.arch }}
+          path: ${{ runner.temp }}/incoming
 
-      - name: Build the model
-        timeout-minutes: 60
-        run: . .target-ci/.github/actions/setup-target-sail/build-model.sh
+      - name: Verify the campaign simulator
+        env:
+          MODEL_SHA256: ${{ needs.model.outputs.archive_sha256 }}
+        run: python3 .target-ci/tools/ci/boot_snapshot.py --archive "$RUNNER_TEMP/incoming/model-snapshot.tar.gz"
 
       - name: Execute the interface
         timeout-minutes: 320
@@ -230,10 +240,10 @@ jobs:
         run: |
           /usr/bin/time -f "$GUEST_TIME" python3 tools/run.py boot-crypto target --staged \
             --mode "$MODE" --jobs 4 --timeout "$CASE_TIMEOUT" \
-            --simulator "$VOS_BUILD_DIR/c_emulator/sail_riscv_sim" \
-            --build-receipt "$VOS_LOG_DIR/model-build.json" \
-            --out "$VOS_BUILD_ROOT/boot-crypto-target" \
-            2>&1 | tee "$VOS_LOG_DIR/boot-crypto-target.log"
+            --simulator "$HOME/freehold-guest/model-snapshot/sail_riscv_sim" \
+            --build-receipt "$HOME/freehold-guest/model-snapshot/model-build.json" \
+            --out "$HOME/freehold-guest/build/boot-crypto-target" \
+            2>&1 | tee "$HOME/freehold-guest/logs/boot-crypto-target.log"
 
       - name: Preserve the interface receipt and logs
         # always(): a job that reaches its time limit still keeps its progress and logs.
@@ -249,16 +259,16 @@ jobs:
             ~/freehold-guest/build/boot-crypto-target/progress.json
             ~/freehold-guest/build/boot-crypto-target/*/target.log
             ~/freehold-guest/logs/
-          # A shard refused before bootstrap has nothing to keep; the join names it.
+          # A shard refused before model validation has nothing to keep; the join names it.
           if-no-files-found: warn
           overwrite: true
           retention-days: 30
 
   campaign:
     name: boot-crypto-target
-    needs: [plan, interface]
+    needs: [plan, model, interface]
     # A shard that failed still leaves its receipt; the join records or refuses it.
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.model.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -312,10 +322,24 @@ jobs:
           pattern: boot-crypto-shard-*-${{ env.CAMPAIGN_REVISION }}
           path: ${{ runner.temp }}/shards
 
+      - name: Check out the trusted snapshot verifier
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .target-ci
+          sparse-checkout: |
+            tools/ci
+            tools/vos
+          persist-credentials: false
+          submodules: false
+
       - name: Join the campaign
+        env:
+          MODEL_SHA256: ${{ needs.model.outputs.archive_sha256 }}
         run: |
           shopt -s nullglob
           reports=("$RUNNER_TEMP"/shards/*/build/boot-crypto-target/report.json)
+          python3 .target-ci/tools/ci/boot_snapshot.py --reports "${reports[@]}"
           python3 tools/run.py boot-crypto join --out "$RUNNER_TEMP/campaign" "${reports[@]}"
 
       - name: Report the campaign

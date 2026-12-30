@@ -219,21 +219,14 @@ def _job_text(contents: str, job: str) -> str:
 
 
 def _workflow_host_job_names() -> None:
-    # The aggregate names remain stable for retained historical evidence and hosted
-    # workflow consumers, including when runner images change.
     contents = (ROOT / ".github/workflows" / ci.HOST).read_text(encoding="utf-8")
     shards, aggregate = _job_text(contents, "host-gates-shard"), _job_text(contents, "host-gates")
-    platform_list = re.compile(r"(?m)^        platform: \[([^\]\n]*)\]$")
-    named = platform_list.search(aggregate)
-    ensure(aggregate.startswith("    name: host-gates (${{ matrix.platform }})\n")
-           and named is not None,
-           f"{ci.HOST}'s aggregate job is named for its platform matrix")
-    platforms = [platform.strip() for platform in named[1].split(",")] if named else []
-    ensure({f"host-gates ({platform})" for platform in platforms} == ci.HOST_JOBS,
-           f"{ci.HOST}'s aggregate names are fanout_ci.HOST_JOBS: {platforms!r}")
-    sharded = platform_list.search(shards)
-    ensure(named is not None and sharded is not None and sharded[1] == named[1],
-           "every aggregate platform runs the shards it requires")
+    ensure(aggregate.startswith("    name: host-gates\n") and "\n    strategy:" not in aggregate,
+           "one host job combines all selected checks")
+    ensure(re.findall(r"(?m)^        platform: \[([^\]\n]*)\]$", shards) == ["Ubuntu, Windows"],
+           "the single verdict retains both real operating systems")
+    ensure({"host-gates (Ubuntu)", "host-gates (Windows)"} == ci.HOST_JOBS,
+           "historical journals must still require both named verdicts")
     faults = _runner_faults(contents)
     ensure(not faults, f"{ci.HOST} names an explicit runner image per platform: {faults!r}")
     # A platform's shards and unpartitioned job each state its label, so an image move
@@ -412,11 +405,11 @@ def _aggregate_outcome_faults(contents: str) -> list[str]:
 
 
 def _workflow_host_aggregate_needs() -> None:
-    # The aggregates are the platforms' verdicts: one that passed beside a failed shard or
+    # An aggregate that passed beside a failed shard or
     # a failed model-hooks job would report a run green that one of its jobs refused.
     contents = (ROOT / ".github/workflows" / ci.HOST).read_text(encoding="utf-8")
     found = _aggregate_faults(contents)
-    ensure(not found, f"{ci.HOST}'s aggregates require every other job: {found!r}")
+    ensure(not found, f"{ci.HOST}'s aggregate requires every other job: {found!r}")
     ensure(not _aggregate_outcome_faults(contents),
            "the actual aggregate script accepts only successful scope and every selected gate")
     bindings = "        env:\n          SCOPE_RESULT:"
@@ -1018,8 +1011,8 @@ REVISION_HELPER = "tools/ci/dispatch_revision.py"
 def _workflow_jobs(contents: str) -> dict[str, str]:
     """Each job's block of a workflow, by its key."""
     body = contents.split("\njobs:\n", 1)[1]
-    names = re.findall(r"(?m)^  ([a-z][\w-]*):\n", body)
-    blocks = re.split(r"(?m)^  [a-z][\w-]*:\n", body)[1:]
+    names = re.findall(r"(?m)^  ([a-z][\w-]*):(?: #.*)?\n", body)
+    blocks = re.split(r"(?m)^  [a-z][\w-]*:(?: #.*)?\n", body)[1:]
     return dict(zip(names, blocks, strict=True))
 
 

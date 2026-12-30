@@ -102,14 +102,14 @@ No refused plan executes campaign code. Acceptance covers absent,
 stale and incomplete staging, valid readiness, timeout boundaries and dependency
 wiring; no readiness result substitutes for campaign execution.
 
-Target runners share one Sail setup action for runner and recipe identity,
-read-only restoration of Guest CI's model toolchain and solver-bound Sail memo,
-and bootstrap. Each caller verifies its revision and staging before executing
-the local action. The action preserves the existing cache keys, bootstrap logs
-and failure behavior. A separate timed model build step sources its command
-from the same trusted sparse checkout and retains its own deadline and log.
-Acceptance checks each caller's guard order, cache identities and build step
-binding. Hosted workflow analysis retains syntax and security checks.
+Each ready campaign builds one [full simulator](README.md#hosted-model-snapshots).
+The producer verifies the requested revision and staging before the trusted
+Sail setup action restores Guest CI's model toolchain and solver-bound Sail
+memo read-only. It runs the timed build from that same dispatch checkout.
+Each consumer still verifies its revision and staged inputs before accepting
+the authenticated simulator. Acceptance checks guard order, cache identities,
+build command, snapshot integrity and agreement between shards and the producer.
+Hosted workflow analysis retains syntax and security checks.
 
 The dependency audit resolves a job's local workflow call to a tracked file in
 the same revision with a declared `workflow_call` trigger. It refuses cycles,

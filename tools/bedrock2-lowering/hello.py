@@ -109,12 +109,12 @@ def model_receipt(root: Path, simulator: Path, path: Path, *,
     if selected != receipts.inputs(root, "model"):
         raise ValueError("complete current model source population differs from built source")
     if hosted_revision is not None:
-        from ci import wasm_oracle_qualification as oracle
+        from vos.model_snapshot import model_snapshot
         snapshot = path.parent
         if (simulator != snapshot / "sail_riscv_sim" or path.name != "model-build.json"
                 or raw.get("extra_options") != [] or raw.get("log_sha256") != sha(snapshot / "model-build.log")):
             raise ValueError("expected a production model snapshot with its matching build log")
-        oracle.model_snapshot(snapshot, hosted_revision, platform.machine(), "https://github.com/symbiogenesis/FreeHold")
+        model_snapshot(snapshot, hosted_revision, platform.machine(), "https://github.com/symbiogenesis/FreeHold")
         return cast("dict[str, object]", raw), cast("dict[str, str]", selected)
     for executable, digest in raw["identity"]["tools"].items():
         if sha(Path(executable)) != digest:
@@ -304,8 +304,7 @@ def native(args: argparse.Namespace) -> int:
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         snapshot = Path(args.model_snapshot).resolve(strict=True)
         simulator, model_path = snapshot / "sail_riscv_sim", snapshot / "model-build.json"
-        paths = (*INPUTS, BASELINE, "tools/ci/wasm_oracle_qualification.py",
-                 "tools/ci/paired_benchmark.py", f"corpus/{MEMBER}.s")
+        paths = (*INPUTS, BASELINE, "tools/ci/paired_benchmark.py", f"corpus/{MEMBER}.s")
     else:
         simulator, model_path = Path(args.simulator).resolve(), Path(args.model_receipt)
     stage.mkdir(parents=True, exist_ok=not args.q45_candidate)

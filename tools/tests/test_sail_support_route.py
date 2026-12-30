@@ -163,6 +163,25 @@ def independent_package_reinstall() -> None:
                "the import must retain the patches, license and repository commands")
 
 
+def archive_reuse() -> None:
+    source = b"verified release"
+    entry = {"url": "https://example.org/archive", "sha256": hashlib.sha256(source).hexdigest()}
+    with tempfile.TemporaryDirectory() as temporary:
+        for phase in ("build", "import"):
+            root = Path(temporary) / phase
+            with patch("urllib.request.urlopen", return_value=io.BytesIO(source)) as fetch:
+                archive = route.source_archive(entry, root)
+                reuse = partial(route.source_archive, entry, root, reuse=True)
+                ensure(archive == reuse() and archive.read_bytes() == source,
+                       "metadata and comparison trees must use the same authenticated archive")
+                archive.write_bytes(b"changed during package execution")
+                refuses(reuse)
+                archive.unlink()
+                refuses(reuse)
+                fetch.assert_called_once_with(entry["url"], timeout=120)
+                refuses(partial(route.source_archive, entry | {"url": "http://example.org/archive"}, root))
+
+
 def archive_guards() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-sail-archive-") as directory:
         root = Path(directory)
@@ -1329,6 +1348,7 @@ def cases() -> list[Case]:
             Case("opam-candidate-selection", opam_candidate_selection),
             Case("independent-package-reinstall", independent_package_reinstall),
             Case("main-revision-guards", revision_guards), Case("immutable-assets", asset_guards),
+            Case("separate-jobs-reuse-authenticated-source", archive_reuse),
             Case("contained-source-symlinks", archive_guards), Case("closure-and-portability", closure_and_portability),
             Case("exact-kernel-context", exact_kernel_context), Case("cold-and-snapshot", cold_and_snapshot_guards),
             Case("failed-skipped-join", failed_and_skipped_join),

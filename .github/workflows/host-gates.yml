@@ -501,22 +501,13 @@ jobs:
           uv run --project tools --locked --exact --only-group model --no-python-downloads \
             python tools/ci/model_hooks.py --all-files
 
-  # Historical evidence uses the names in
-  # [HOST_JOBS](../../tools/vos/fanout_ci.py#HOST_JOBS).
-  # Both aggregates require the scope job and every selected job to pass.
-  # An unselected job must be skipped. Disable fail-fast so both jobs report.
-  # These jobs only read other jobs' results. The ubuntu-24.04 runner avoids the
-  # 38-71 s queue delay seen on ubuntu-26.04 in the 2026-09-30 and 2026-10-01 runs.
+  # One verdict consumes all selected jobs, including both operating systems.
   host-gates:
-    name: host-gates (${{ matrix.platform }})
+    name: host-gates
     needs: [scope, host-gates-shard, docs-checks, model-hooks]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [Ubuntu, Windows]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
