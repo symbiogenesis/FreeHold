@@ -107,6 +107,14 @@ def _source_identity_row(ctx: Context, row: Row, staged: bytes | None) -> Readin
     return out
 
 
+def _boot_inspection(ctx: Context) -> boot_chain.HistoricalInspection:
+    inspection = ctx.shared.get("boot_inspection")
+    if not isinstance(inspection, boot_chain.HistoricalInspection) or inspection.root != ctx.root:
+        inspection = boot_chain.HistoricalInspection(ctx.root)
+        ctx.shared["boot_inspection"] = inspection
+    return inspection
+
+
 def _signature_row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
     """Hold one staged signature stream member to its index, and the set to its manifest.
 
@@ -125,7 +133,7 @@ def _signature_row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
         out.findings.append(f"{row.path} cannot be read: {exc}")
     if "signature_staging" not in ctx.shared:
         try:
-            manifest, _ = boot_crypto_target.staged(ctx.root, historical=True)
+            manifest = _boot_inspection(ctx).signature()
             ctx.shared["signature_provenance"] = boot_crypto_target.inspect_provenance(
                 manifest["compiler_provenance"], ctx.root / boot_crypto_target.LOCK)
             ctx.shared["signature_staging"] = ""
@@ -163,7 +171,7 @@ def _chain_row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
                                     f"`{row.generator}` where the contained compiler is")
             return out
         try:
-            found = boot_chain.staged(ctx.root, historical=True)
+            found = _boot_inspection(ctx).chain()
             ctx.shared["chain_provenance"] = boot_crypto_target.inspect_provenance(
                 found.manifest["compiler_provenance"], ctx.root / boot_crypto_target.LOCK)
             ctx.shared["chain_staging"] = ""

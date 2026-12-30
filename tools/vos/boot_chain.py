@@ -1063,6 +1063,16 @@ def listing(root: Path, directory: str) -> list[str]:
 def freeze_findings(root: Path, manifest: Mapping[str, Any], *, historical: bool = False) -> list[str]:
     """Section 9.13: the chain's verifier identities against M7.1f's staged manifest."""
     crypto = json.loads((root / boot_crypto_target.MANIFEST).read_text(encoding="utf-8"))
+    for record in (manifest, crypto):
+        if historical:
+            boot_crypto_target.inspect_provenance(record.get("compiler_provenance"), root / boot_crypto_target.LOCK)
+        else:
+            boot_crypto_target.portable_provenance(record.get("compiler_provenance"), root / boot_crypto_target.LOCK)
+    return _compare_freeze(manifest, crypto, historical=historical)
+
+
+def _compare_freeze(manifest: Mapping[str, Any], crypto: Mapping[str, Any], *, historical: bool) -> list[str]:
+    """Compare two manifests whose compiler records have already passed their respective checks."""
     found: list[str] = []
     sources = manifest.get("sources_sha256", {})
     crypto_sources = crypto.get("sources_sha256", {})
@@ -1071,17 +1081,10 @@ def freeze_findings(root: Path, manifest: Mapping[str, Any], *, historical: bool
             found.append(f"no chain unit compiled {path}")
         elif sources[path] != crypto_sources.get(path):
             found.append(f"{path} as the chain compiled it is not {boot_crypto_target.MANIFEST}'s")
-    chain_raw, crypto_raw = manifest.get("compiler_provenance"), crypto.get("compiler_provenance")
-    if historical:
-        for raw in (chain_raw, crypto_raw):
-            boot_crypto_target.inspect_provenance(raw, root / boot_crypto_target.LOCK)
-        chain_compiler, crypto_compiler = cast("dict[str, Any]", chain_raw), cast("dict[str, Any]", crypto_raw)
-    else:
-        chain_compiler = boot_crypto_target.portable_provenance(chain_raw, root / boot_crypto_target.LOCK)
-        crypto_compiler = boot_crypto_target.portable_provenance(crypto_raw, root / boot_crypto_target.LOCK)
+    chain_compiler, crypto_compiler = manifest["compiler_provenance"], crypto["compiler_provenance"]
     keys = (("revision", "compiler_sha256", "kind", "source_count")
             if historical and all(compiler_provenance.historical(raw)
-                                  for raw in (chain_raw, crypto_raw))
+                                  for raw in (chain_compiler, crypto_compiler))
             else ("revision", "compiler_sha256", "toolchain"))
     found += [f"the chain's compiler {key} is not {boot_crypto_target.MANIFEST}'s"
               for key in keys
@@ -1143,10 +1146,30 @@ def present(root: Path) -> bool:
     return directory.is_dir() and any(directory.iterdir())
 
 
+@dataclass
+class HistoricalInspection:
+    """One K-88 run over a checkout. Keep the manifest only after every signature stream passed."""
+
+    root: Path
+    _signature: dict[str, Any] | None = field(default=None, init=False, repr=False)
+
+    def signature(self) -> dict[str, Any]:
+        if self._signature is None:
+            self._signature, _ = boot_crypto_target.staged(self.root, historical=True)
+        return self._signature
+
+    def chain(self) -> Staged:
+        return _staged(self.root, historical=True, checked_signature=self._signature)
+
+
 def staged(root: Path, *, historical: bool = False) -> Staged:
     """The staged directory against its manifest, this checkout's sources, section 9.13's
     freeze and `boot-crypto verify`. No composer runs here; `boot_chain_target.layouts`
     re-derives the payloads where the composers are."""
+    return _staged(root, historical=historical)
+
+
+def _staged(root: Path, *, historical: bool, checked_signature: Mapping[str, Any] | None = None) -> Staged:
     root = root.resolve()
     directory = root / STAGED
     if not directory.is_dir():
@@ -1252,13 +1275,16 @@ def staged(root: Path, *, historical: bool = False) -> Staged:
                 problems.append(f"OpenSSL did not accept {name} under its root")
     except ValueError as exc:
         problems.append(str(exc))
-    problems += freeze_findings(root, manifest, historical=historical)
+    if historical and checked_signature is not None:
+        problems += _compare_freeze(manifest, checked_signature, historical=True)
+    else:
+        problems += freeze_findings(root, manifest, historical=historical)
     if problems:
         raise ValueError("; ".join(problems))
-    if historical:
-        boot_crypto_target.staged(root, historical=True)
-    else:
+    if not historical:
         boot_crypto_target.staged(root)
+    elif checked_signature is None:
+        boot_crypto_target.staged(root, historical=True)
     return Staged(manifest, streams, images, roots, kernel_root)
 
 

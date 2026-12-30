@@ -852,13 +852,36 @@ def _historical_staging_has_integrity_but_no_target_acceptance() -> None:
         with patch.object(boot_crypto_target, "staged", return_value=({}, {})) as signature:
             found = bc.staged(root, historical=True)
             signature.assert_called_once_with(root.resolve(), historical=True)
+            signature.reset_mock()
             row = next(row for row in generated.GENERATED if row.path == bc.MANIFEST)
+            signature_path = root / boot_crypto_target.MANIFEST
+            signature_row = next(row for row in generated.GENERATED if row.path == boot_crypto_target.MANIFEST)
+            signature.return_value = (json.loads(signature_path.read_bytes()), {})
             ctx = cast("Any", SimpleNamespace(root=root, shared={},
                                               corpus=SimpleNamespace(indexed=set(generated.CHAIN_PATHS))))
+            streams = generated._signature_row(ctx, signature_row, signature_path.read_bytes())
+            ensure(not streams.findings, f"failed to inspect historical streams: {streams.findings}")
             checked = generated._chain_row(ctx, row, (root / bc.MANIFEST).read_bytes())
-        ensure(not checked.findings and ctx.shared["chain_provenance"] ==
-               "historical incomplete compiler provenance; target acceptance unavailable",
-               f"K-88 concealed historical chain limits: {checked.findings}, {ctx.shared}")
+            signature.assert_called_once_with(root, historical=True)
+            ensure(not checked.findings and ctx.shared["chain_provenance"] ==
+                   "historical incomplete compiler provenance; target acceptance unavailable",
+                   f"K-88 concealed historical chain limits: {checked.findings}, {ctx.shared}")
+            drift = generated._signature_row(ctx, signature_row, b"different index")
+            ensure(any("indexed staging" in message for message in drift.findings),
+                   f"reuse skipped the per-file index comparison: {drift.findings}")
+            ctx.shared = {}
+            signature.return_value[0]["compiler_inputs_sha256"]["compcert.ini"] = "different"
+            streams = generated._signature_row(ctx, signature_row, signature_path.read_bytes())
+            mismatch = generated._chain_row(ctx, row, (root / bc.MANIFEST).read_bytes())
+            ensure(signature.call_count == 2 and not streams.findings and
+                   any("compcert.ini" in message for message in mismatch.findings),
+                   f"new run bypassed the verifier freeze: {mismatch.findings}")
+            ctx.shared = {}
+            signature.side_effect = ValueError("stale signature stream")
+            streams = generated._signature_row(ctx, signature_row, signature_path.read_bytes())
+            mismatch = generated._chain_row(ctx, row, (root / bc.MANIFEST).read_bytes())
+            ensure(all(any("stale signature stream" in message for message in result.findings)
+                       for result in (streams, mismatch)), "failed inspection was reused as a valid manifest")
         ensure(found.manifest["compiler_provenance"] == old, "inspection fabricated provenance")
         try:
             target.verify(root)
