@@ -7,11 +7,8 @@
 
 #include "vos_crypto_core.h"
 
-/*
- * Bounded, GC-free C17 same-session Wasm application host lifecycle engine
- * for Q34f-i. Mirrors [WasmAppHost.v](../../../proofs/WasmAppHost.v) and
- * [application-host.md](../../../docs/implementation/contracts/application-host.md).
- */
+/* [Wasm lifecycle model](../../../proofs/WasmAppHost.v) for the
+ * [same-session host](../../../docs/implementation/contracts/application-host.md). */
 
 enum {
     VOS_WHOST_DIGEST_BYTES = VOS_CRYPTO_DIGEST_BYTES,

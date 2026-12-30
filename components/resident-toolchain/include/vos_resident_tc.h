@@ -7,11 +7,7 @@
 
 #include "vos_crypto_core.h"
 
-/*
- * Bounded, GC-free C17 resident toolchain admissibility, pass-activation,
- * and bootstrap-reproduction coordinator for M1.10-i.
- * Reference specification: [ResidentToolchain.v](../../../proofs/ResidentToolchain.v).
- */
+/* [Toolchain admission, pass budgets and bootstrap checks](../../../proofs/ResidentToolchain.v). */
 
 enum {
     VOS_RTC_DIGEST_BYTES = VOS_CRYPTO_DIGEST_BYTES,

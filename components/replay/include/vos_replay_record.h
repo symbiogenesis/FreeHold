@@ -7,11 +7,8 @@
 
 #include "vos_crypto_core.h"
 
-/*
- * Bounded, GC-free C17 deterministic-replay nondeterminism recorder,
- * HMAC-SHA256 commitment sealer seam, canonical wire + replay-record-v1 JSON
- * structural validators, and strict demand-cursor verifier for S6.
- */
+/* Capture and validate [replay events](../../../docs/implementation/contracts/replay-record.md#logical-body-and-bindings)
+ * and match them to requests in order. */
 
 enum {
     VOS_RR_DIGEST_BYTES = VOS_CRYPTO_DIGEST_BYTES,

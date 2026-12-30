@@ -7,11 +7,8 @@
 
 #include "vos_crypto_core.h"
 
-/*
- * Bounded, GC-free C17 compatibility workflow service for Q9-i.
- * Reference specification: [CompatibilityWorkflow.v](../../../proofs/CompatibilityWorkflow.v)
- * and [compatibility.md](../../../docs/implementation/contracts/compatibility.md).
- */
+/* [Editor operations](../../../docs/implementation/contracts/compatibility.md#smallest-interface)
+ * for the [native build workflow](../../../proofs/CompatibilityWorkflow.v). */
 
 enum {
     VOS_COMPAT_DIGEST_BYTES = VOS_CRYPTO_DIGEST_BYTES,

@@ -7,12 +7,8 @@
 
 #include "vos_crypto_core.h"
 
-/*
- * Bounded, GC-free C17 local witness-evidence validator for M6.2c.
- * Reference specification: [WitnessContinuity.v](../../../proofs/WitnessContinuity.v),
- * [witness-policy-qualification.md](../../../docs/assurance/witness-policy-qualification.md),
- * and [witness.py](../../../tools/vos/witness.py).
- */
+/* Check [local admission evidence](../../../docs/assurance/witness-policy-qualification.md#local-admission-boundary)
+ * under the [continuity model](../../../proofs/WitnessContinuity.v). */
 
 enum {
     VOS_WV_DIGEST_BYTES = VOS_CRYPTO_DIGEST_BYTES,

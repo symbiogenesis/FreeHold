@@ -4,12 +4,8 @@
 
 #include <stdint.h>
 
-/*
- * Bounded, GC-free C17 environmental fault sensor validator and fail-stop
- * boundary controller for Q41a-i.
- * Reference specification: [EnvironmentalSensors.v](../../../proofs/EnvironmentalSensors.v)
- * and [environmental-fault-sensors.md](../../../docs/hardware/environmental-fault-sensors.md).
- */
+/* Validate the [sensor inventory](../../../docs/hardware/environmental-fault-sensors.md#2-inventory-generated-from-the-composed-topology)
+ * and model the [fault response](../../../proofs/EnvironmentalSensors.v). */
 
 enum {
     VOS_ES_MAX_SENSORS = 64u,

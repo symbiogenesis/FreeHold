@@ -5,10 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Contained object router and sealed credential handle boundary.
- * Mirrors `proofs/ObjectRouter.v` and `proofs/CredentialHandles.v`:
- * - GC-free ISO C17 with explicit caller-owned bounded buffers.
- * - Logical capability/namespace records only; not a hardware CHERI sentry. */
+/* The [router and credential API](../../../docs/implementation/contracts/service-authoring.md#1-object-router-and-credential-handles)
+ * uses caller-owned buffers and models capabilities as logical records. */
 
 typedef enum {
     VOS_ROUTER_OK = 0,
