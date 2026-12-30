@@ -7,6 +7,7 @@ from collections.abc import Callable
 from copy import copy, deepcopy
 from dataclasses import replace
 from typing import Any
+from unittest.mock import patch
 
 from tests.harness import Case, ensure
 from vos import (
@@ -21,6 +22,7 @@ from vos import (
 from vos import holdfast_packet_caller as caller
 from vos import holdfast_packet_execution as execution
 from vos import holdfast_packet_history as history
+from vos import holdfast_packet_loans as loans
 from vos.corpus import find_root
 from vos.jsonutil import unique_object
 from vos.receipts import digest_bytes
@@ -274,6 +276,34 @@ def _linked() -> None:
             ensure("projection inventory" in str(error), f"unexpected startup proof failure: {error}")
         else:
             raise AssertionError("accepted altered packet startup or validator return proof")
+    linked.handoff = True
+    sources = holdfast_handoff_census.HANDOFF_SOURCES
+    proof = linked.proof(sources, core["rocq"]["unit_sha256"], history._review_source(declarations, linked=True))
+    ensure(digest_bytes(history._canonical(proof)) == "1e6f793935d6937a98b671042b893a98047cc95382f33ebcc08a0fab86640e45",
+           "resumed caller and callback order proofs differ from the reviewed history")
+    changes = [
+        lambda p: p["unit_sha256"].pop("packet_callback_context.v"),
+        lambda p: p["unit_sha256"].update({"packet_abi.v": p["unit_sha256"]["packet_handoff.v"]}),
+        lambda p: p["unit_sha256"].update({"ExecutedPacket.v": execution._ROUNDTRIP_GENERATED["ExecutedPacket.v"]}),
+        lambda p: p["theorems"].remove("PacketCallbackPrivacy.save_private"),
+        lambda p: p["theorems"].remove("PacketCallbackOrder.serialize"),
+        lambda p: p["theorems"].remove("PacketSession.retired_across_returns"),
+        lambda p: p["theorems"].remove("PacketRestart.after_drain"),
+        lambda p: p["theorems"].remove("PacketHandoff.through_close"),
+        lambda p: p["theorems"].remove("ExecutedPacket.order_truncated"),
+        lambda p: p["theorems"].remove("ExecutedPacket.footprint_empty"),
+        lambda p: p["theorems"].remove("ExecutedPacket.handoff_full"),
+        lambda p: p["theorems"].append("ExecutedPacket.handoff_truncated"),
+    ]
+    for change in changes:
+        altered = deepcopy(proof)
+        change(altered)
+        try:
+            history._proof({"rocq": altered}, sources, core, declarations, None, linked)
+        except ValueError as error:
+            ensure("projection inventory" in str(error), f"unexpected handoff proof failure: {error}")
+        else:
+            raise AssertionError("accepted altered packet handoff or callback order proof")
     changes = [
         lambda c: c.update(observed_peak_frame_bytes=240),
         lambda c: c["guard_data_authority"]["registers"].pop("c4"),
@@ -297,6 +327,7 @@ def _sentry() -> None:
     report, _, _, receipt, logs, _ = _fixture()
     scenarios = {item["case"]: item for item in receipt["target_entry_observations"]["first_slice"]["calls"]}
     layout = json.loads((find_root() / composition_packet.CALL_LAYOUT_REL).read_bytes(), object_pairs_hook=unique_object)
+    routines = loans.Routines.from_layout(layout)
     entries = {}
     for name in history.ALL_CASES:
         row = report["cases"][name]
@@ -304,7 +335,8 @@ def _sentry() -> None:
         call = caller.invocation(records, name, row["symbols"], row["result_address"], layout)
         entry = history._Entry(call, row["symbols"][composition_packet.RAW_ENTRY_SYMBOL])
         truncated = name == "truncated"
-        entry.roundtrip = history._Roundtrip(call, entry.raw, scenarios["short" if truncated else name], truncated)
+        entry.roundtrip = history._Roundtrip(call, entry.raw, scenarios["short" if truncated else name], truncated,
+                                            routines)
         history._replay(records, call, entry=entry)
         ensure(entry.roundtrip.phase == "returned" and entry.roundtrip.local_transfers > 0,
                f"missing startup or return check for {name}")
@@ -399,6 +431,86 @@ def _roundtrip() -> None:
     machine.data[base + 68] ^= 1
     trip.observe(machine, [])
     ensure(trip.phase == "returned", "did not check the published view")
+    for role, reg, size, _ in composition_packet._GUARD_SPECS:
+        lo = call.bases[role]
+        machine.bounds[call.registers[reg][1] // caller._ADDRESS_LIMIT] = lo, lo + size
+    _loan_controls(machine, call, expected, loans.Routines.from_layout(layout))
+
+
+def _loan_controls(machine: history._Execution, call: caller.Invocation, expected: Data,
+                   routines: loans.Routines) -> None:
+    """Keep the published success intact while changing the trusted caller or resumed bytes."""
+    before = deepcopy(vars(machine))
+    loans.exercise(routines, machine, call, expected)
+    ensure(vars(machine) == before, "loan probes changed the resumed caller")
+
+    def reject(reason: str, code: loans.Routines = routines) -> None:
+        try:
+            loans.exercise(code, machine, call, expected)
+        except ValueError as error:
+            ensure(reason in str(error), f"unexpected loan failure: {error}")
+        else:
+            raise AssertionError(f"accepted changed packet loan {reason}")
+
+    # A read of the cursor in place of its identical logical base leaves the grant unchanged.
+    for role, index, changed, failure in (
+        ("reader", 1, ("addi", [15, 0, 0]), "status latch"),
+        ("reader", 8, ("ld", [6, 16, 11]), "metadata reads"),
+        ("reader", 24, ("cmove", [14, 14]), "read-only permission"),
+        ("owner", 0, ("bne", [15, 0, 4]), "metadata reads"),
+        ("owner", 5, ("cmove", [14, 14]), "restored packet destination"),
+    ):
+        altered = deepcopy(routines)
+        (altered.reader if role == "reader" else altered.owner)[index] = changed
+        reject(failure, altered)
+    result = call.bases["result"]
+    for offset in (4, 8, 16, 24, 32, 40, 44, 48):
+        machine.data[result + offset] ^= 1
+        reject("step bound")
+        machine.data[result + offset] ^= 1
+    # Return the expected instruction effects, but leave stale authority in a register or tag.
+    original = history._Execution.step
+
+    def stale_register(state: history._Execution, op: str, args: list[int]) -> list[str]:
+        if op == "addi" and args == [31, 0, 0]:
+            return [caller._write(31, 0)]
+        return original(state, op, args)
+
+    def stale_tag(state: history._Execution, op: str, args: list[int]) -> list[str]:
+        effects = original(state, op, args)
+        if op == "sb":
+            state.tags.add(int(effects[0].split()[1], 16) & ~7)
+        return effects
+
+    with patch.object(history._Execution, "step", stale_register):
+        reject("retained authority")
+    with patch.object(history._Execution, "step", stale_tag):
+        reject("bytes or tags")
+    machine.data[call.bases["arena"] + 68] ^= 1
+    reject("wrong payload")
+
+
+def _loan_words() -> None:
+    layout = json.loads((find_root() / composition_packet.CALL_LAYOUT_REL).read_bytes(), object_pairs_hook=unique_object)
+    routines = loans.Routines.from_layout(layout)
+    linked = execution.Linked(None, [], sentry=True, roundtrip=True, handoff=True)
+    instructions = {role: routines.words(role) for role in ("reader", "owner")}
+    ensure(digest_bytes(history._canonical(instructions)) == "5a0a8577a09431e1f9f7229b2351510833bf8cc1dc3ac463d665140d471a2a87",
+           "trusted reader and owner differ from the reviewed proof vectors")
+    source = "".join(f"Definition {role} : list N := {execution._rows([f'0x{word:08x}' for word in words], 8)}.\n"
+                     for role, words in instructions.items()).encode("ascii")
+    linked.units["ExecutedPacket.v"] = source
+    linked.check_routines(routines)
+    for role, words in instructions.items():
+        # Mutate even the reader's final self-loop. Valid returns never visit it.
+        word = f"0x{words[-1]:08x}".encode("ascii")
+        linked.units["ExecutedPacket.v"] = source.replace(word, b"0x00000000")
+        try:
+            linked.check_routines(routines)
+        except ValueError as error:
+            ensure(f"{role} instructions" in str(error), f"unexpected loan projection failure: {error}")
+        else:
+            raise AssertionError(f"accepted changed {role} words")
 
 
 def cases() -> list[Case]:
@@ -411,4 +523,5 @@ def cases() -> list[Case]:
         Case("linked packet guard authority, stack, execution and successive reader proofs", _linked),
         Case("packet sentry and guard refusal edges from the observed caller grants", _sentry),
         Case("packet setup writes, first validator state and complete result at return", _roundtrip),
+        Case("packet reader and owner proof words from the checked call layout", _loan_words),
     ]

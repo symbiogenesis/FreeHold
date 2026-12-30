@@ -16,6 +16,7 @@ from vos import (
     holdfast_handoff_census,
     holdfast_native_execution,
     holdfast_packet_entry,
+    holdfast_packet_loans,
     image,
     package_artifacts,
     trace,
@@ -241,7 +242,7 @@ class _Execution:
             lo, hi = cursor, cursor + length
             derived = caller._data_capability(cursor, length, rights)
         elif op == "candperm":
-            narrowed = {(_ROOT, 0xFFE): caller._STACK, (caller._STACK, 6): 2, (caller._STACK, 2): 1}
+            narrowed = {(_ROOT, 0xFFE): caller._STACK, (caller._STACK, 6): 2, (caller._STACK, 2): 1, (2, 2): 1}
             derived = (narrowed[rights, self._number(arg)] << 59) | (bits % (1 << 59))
         else:
             raise ValueError(f"unsupported packet capability instruction {op}")
@@ -346,6 +347,7 @@ class _Roundtrip:
     raw: int
     expected: Record
     truncated: bool
+    routines: holdfast_packet_loans.Routines | None = None
     phase: str = field(default="setup", init=False)
     local_transfers: int = field(default=0, init=False)
 
@@ -395,6 +397,8 @@ class _Roundtrip:
                 if self.phase != "validator":
                     raise ValueError("packet returned without entering the validator")
                 self._objects(machine, returned=True)
+                if self.routines is not None:
+                    holdfast_packet_loans.exercise(self.routines, machine, self.call, self.expected)
             self.phase = "returned"
             return
         for event in effects:
@@ -782,7 +786,8 @@ def _readback(steps: list[caller._Step], error: int, result: int, *, truncated: 
 def _case(name: str, report: Record, call: Record, protected: Record, logs: Mapping[str, bytes],
           layout: dict[str, Any], component: bytes, directory: Path | None,
           accesses: list[memory.Access], linked: execution.Linked | None, *,
-          entries: dict[str, _Entry] | None = None) -> tuple[str, int, int]:
+          entries: dict[str, _Entry] | None = None,
+          routines: holdfast_packet_loans.Routines | None = None) -> tuple[str, int, int]:
     case = report["cases"][name]
     executable = _image(directory, name, case, component) if directory is not None else None
     records = _records(report, name, case, logs[name], executable)
@@ -796,7 +801,7 @@ def _case(name: str, report: Record, call: Record, protected: Record, logs: Mapp
     if entries is not None:
         entry = entries[name] = _Entry(invocation, raw)
         if linked is not None and linked.roundtrip:
-            entry.roundtrip = _Roundtrip(invocation, raw, call, truncated)
+            entry.roundtrip = _Roundtrip(invocation, raw, call, truncated, routines)
     counts, authority = _replay(records, invocation if linked is not None else None, entry=entry)
     words = (raw - asm.TEXT_BASE) // 4 + 12
     observation = {
@@ -840,7 +845,9 @@ def _identity(report: Record, handoff: Record, protected: Record, receipt: Recor
     ]), "report fields")
     closure = handoff["source_closure"]
     linked = holdfast_handoff_census.requires_packet_execution(handoff["git_revision"])
-    if holdfast_handoff_census.requires_packet_roundtrip(handoff["git_revision"]):
+    if holdfast_handoff_census.requires_packet_handoff(handoff["git_revision"]):
+        sources = holdfast_handoff_census.HANDOFF_SOURCES
+    elif holdfast_handoff_census.requires_packet_roundtrip(handoff["git_revision"]):
         sources = holdfast_handoff_census.ROUNDTRIP_SOURCES
     elif holdfast_handoff_census.requires_packet_sentry(handoff["git_revision"]):
         sources = holdfast_handoff_census.SENTRY_SOURCES
@@ -910,15 +917,19 @@ def verify(report: Record, handoff: Record, protected: Record, receipt: Record, 
         declarations = []
         sentry = holdfast_handoff_census.requires_packet_sentry(handoff["git_revision"])
         roundtrip = holdfast_handoff_census.requires_packet_roundtrip(handoff["git_revision"])
+        through_close = holdfast_handoff_census.requires_packet_handoff(handoff["git_revision"])
         entries: dict[str, _Entry] | None = {} if sentry else None
-        linked = (execution.Linked(directory, calls, sentry=sentry, roundtrip=roundtrip)
+        linked = (execution.Linked(directory, calls, sentry=sentry, roundtrip=roundtrip, handoff=through_close)
                   if holdfast_handoff_census.requires_packet_execution(handoff["git_revision"]) else None)
+        routines = holdfast_packet_loans.Routines.from_layout(layout) if through_close else None
+        if linked is not None and directory is not None and routines is not None:
+            linked.check_routines(routines)
         retired = peak = 0
         for name in ALL_CASES:
             case = report["cases"][name]
             scenario = scenarios["short" if name == "truncated" else name]
             review, count, depth = _case(name, report, scenario, protected, logs, layout, component, directory,
-                                         accesses.get(name, []), linked, entries=entries)
+                                         accesses.get(name, []), linked, entries=entries, routines=routines)
             declarations.append(review)
             retired += count
             peak = max(peak, depth)
