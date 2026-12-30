@@ -321,6 +321,16 @@ enum vos_atls_status vos_atls_issue_local(const struct vos_atls_profile *profile
 void vos_atls_connection_init(struct vos_atls_connection *conn,
                               const struct vos_atls_protected_context *initial_ctx);
 
+/* Check protocol and wire capacity without publishing or reserving an attempt.
+ * The output pointers are tested only for presence. */
+enum vos_atls_status vos_atls_check_begin(const struct vos_atls_profile *profile,
+                                          const struct vos_atls_appraisal_policy *policy,
+                                          const struct vos_atls_connection *conn,
+                                          const uint8_t *nonce, uint32_t nonce_len,
+                                          uint64_t now, uint64_t deadline,
+                                          const uint8_t *out_challenge_wire, size_t cap,
+                                          const size_t *out_len);
+
 enum vos_atls_status vos_atls_begin_appraisal(const struct vos_atls_profile *profile,
                                               const struct vos_atls_appraisal_policy *policy,
                                               struct vos_atls_connection *conn,

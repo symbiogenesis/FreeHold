@@ -218,9 +218,10 @@ full-capacity arena, expected-generation array, nonempty allocated prefix
 `used`, and stable caller-authenticated retained blocks and generations, with
 disjoint backing arrays and result.
 
-Before any suffix write, admission validates the arena, limits, and full
-prior-tree admission via `vos_typed_tree_lookup` with a zero key within
-`limits->visit_limit`, together with bounded prior entry counting. Structurally
+Before any suffix write, the full lookup walk validates the arena, limits
+and prior tree with a zero key within `limits->visit_limit`. It counts all
+reachable leaf entries during admission, including those outside the selected
+path. A missing zero key still yields the count. Structurally
 malformed trees and off-route suffix references refuse (`0`) with zero suffix
 writes and unchanged `output`.
 
@@ -233,8 +234,8 @@ branches collapse so any two valid trees with the same `(key, extent)` map and
 geometry compact to byte-identical node layouts regardless of prior insertion
 or deletion order.
 
-Success requires full candidate admission via `vos_typed_tree_lookup`
-returning `!= VOS_TREE_REFUSED` within `limits->visit_limit` and an exact live
-entry-count match against the prior tree before updating `output`. Retained byte
+A separate full lookup walk admits the candidate within `limits->visit_limit`
+and counts its reachable leaf entries. Only an exact match with the prior count
+allows publication to `output`. Retained byte
 and generation prefixes remain unchanged on every result; arena capacity or
 depth exhaustion refuses while preserving retained prefixes and `output`.

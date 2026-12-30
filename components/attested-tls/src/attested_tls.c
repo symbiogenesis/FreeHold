@@ -165,28 +165,20 @@ static int challenges_equal(const struct vos_atls_challenge *a,
                              VOS_ATLS_MAX_DOMAIN_BYTES);
 }
 
-static enum vos_atls_status encode_challenge_into(const struct vos_atls_profile *profile,
-                                                  const struct vos_atls_challenge *chal,
-                                                  uint8_t *out,
-                                                  size_t cap,
-                                                  size_t *out_len)
+static enum vos_atls_status challenge_capacity(const struct vos_atls_profile *profile,
+                                               uint32_t nonce_len, uint32_t origin_len,
+                                               uint32_t domain_len, size_t cap)
 {
-    if (!vos_atls_profile_bounded(profile)) {
-        return VOS_ATLS_ERR_BOUNDS;
-    }
-    if (!challenge_fields_valid(chal) || out == NULL || out_len == NULL) {
-        return VOS_ATLS_ERR_INVALID;
-    }
-    const size_t needed = VOS_ATLS_CHAL_HDR_BYTES + (size_t)chal->nonce_len +
-                          (size_t)chal->origin_len + (size_t)chal->domain_len;
+    const size_t needed = VOS_ATLS_CHAL_HDR_BYTES + (size_t)nonce_len + origin_len + domain_len;
     if (needed > (size_t)profile->challenge_bound ||
         needed > VOS_ATLS_MAX_CHALLENGE_WIRE_BYTES) {
         return VOS_ATLS_ERR_BOUNDS;
     }
-    if (needed > cap) {
-        return VOS_ATLS_ERR_BUFFER;
-    }
+    return needed > cap ? VOS_ATLS_ERR_BUFFER : VOS_ATLS_OK;
+}
 
+static void write_challenge(const struct vos_atls_challenge *chal, uint8_t *out, size_t *out_len)
+{
     write_magic(out, "VOSATLC1");
     out[8] = chal->unit_scope;
     put_le16(out + 9u, (uint16_t)chal->nonce_len);
@@ -200,7 +192,26 @@ static enum vos_atls_status encode_challenge_into(const struct vos_atls_profile 
     copy_bytes(out + off, chal->domain, chal->domain_len);
     off += chal->domain_len;
     *out_len = off;
-    return VOS_ATLS_OK;
+}
+
+static enum vos_atls_status encode_challenge_into(const struct vos_atls_profile *profile,
+                                                  const struct vos_atls_challenge *chal,
+                                                  uint8_t *out,
+                                                  size_t cap,
+                                                  size_t *out_len)
+{
+    if (!vos_atls_profile_bounded(profile)) {
+        return VOS_ATLS_ERR_BOUNDS;
+    }
+    if (!challenge_fields_valid(chal) || out == NULL || out_len == NULL) {
+        return VOS_ATLS_ERR_INVALID;
+    }
+    const enum vos_atls_status st = challenge_capacity(
+        profile, chal->nonce_len, chal->origin_len, chal->domain_len, cap);
+    if (st == VOS_ATLS_OK) {
+        write_challenge(chal, out, out_len);
+    }
+    return st;
 }
 
 static enum vos_atls_status decode_challenge_slice(const struct vos_atls_profile *profile,
@@ -581,6 +592,18 @@ enum vos_atls_status vos_atls_decode_challenge(const struct vos_atls_profile *pr
     return decode_challenge_slice(profile, wire, wire_len, 0, out, NULL);
 }
 
+static enum vos_atls_status append_evidence_seal(const struct vos_atls_evidence *ev,
+                                                uint8_t *out, size_t cap,
+                                                size_t body_len, size_t *out_len)
+{
+    if (body_len + VOS_ATLS_DIGEST_BYTES > cap) {
+        return VOS_ATLS_ERR_BUFFER;
+    }
+    copy_bytes(out + body_len, ev->seal_mac, VOS_ATLS_DIGEST_BYTES);
+    *out_len = body_len + VOS_ATLS_DIGEST_BYTES;
+    return VOS_ATLS_OK;
+}
+
 enum vos_atls_status vos_atls_encode_evidence(const struct vos_atls_profile *profile,
                                               const struct vos_atls_evidence *ev,
                                               uint8_t *out,
@@ -596,12 +619,7 @@ enum vos_atls_status vos_atls_encode_evidence(const struct vos_atls_profile *pro
     if (st != VOS_ATLS_OK) {
         return st;
     }
-    if (body_len + VOS_ATLS_DIGEST_BYTES > cap) {
-        return VOS_ATLS_ERR_BUFFER;
-    }
-    copy_bytes(out + body_len, ev->seal_mac, VOS_ATLS_DIGEST_BYTES);
-    *out_len = body_len + VOS_ATLS_DIGEST_BYTES;
-    return VOS_ATLS_OK;
+    return append_evidence_seal(ev, out, cap, body_len, out_len);
 }
 
 enum vos_atls_status vos_atls_decode_evidence(const struct vos_atls_profile *profile,
@@ -1090,8 +1108,12 @@ enum vos_atls_status vos_atls_issue_local(const struct vos_atls_profile *profile
         if (out_wire_len == NULL) {
             return VOS_ATLS_ERR_INVALID;
         }
+        if (body_len > out_wire_cap) {
+            return VOS_ATLS_ERR_BUFFER;
+        }
+        copy_bytes(out_wire, body_buf, body_len);
         const enum vos_atls_status est =
-            vos_atls_encode_evidence(profile, &ev, out_wire, out_wire_cap, out_wire_len);
+            append_evidence_seal(&ev, out_wire, out_wire_cap, body_len, out_wire_len);
         if (est != VOS_ATLS_OK) {
             return est;
         }
@@ -1117,6 +1139,52 @@ void vos_atls_connection_init(struct vos_atls_connection *conn,
     }
 }
 
+enum vos_atls_status vos_atls_check_begin(const struct vos_atls_profile *profile,
+                                          const struct vos_atls_appraisal_policy *policy,
+                                          const struct vos_atls_connection *conn,
+                                          const uint8_t *nonce, uint32_t nonce_len,
+                                          uint64_t now, uint64_t deadline,
+                                          const uint8_t *out_challenge_wire, size_t cap,
+                                          const size_t *out_len)
+{
+    if (conn == NULL) {
+        return VOS_ATLS_ERR_INVALID;
+    }
+    if (conn->phase != VOS_ATLS_PHASE_FRESH) {
+        return VOS_ATLS_ERR_PHASE;
+    }
+    if (!vos_atls_profile_bounded(profile)) {
+        return VOS_ATLS_ERR_BOUNDS;
+    }
+    if (!vos_atls_policy_valid(policy)) {
+        return VOS_ATLS_ERR_POLICY;
+    }
+    if (!vos_atls_context_usable(&conn->ctx)) {
+        return VOS_ATLS_ERR_INELIGIBLE_CONTEXT;
+    }
+    if (nonce == NULL || nonce_len == 0u || nonce_len > VOS_ATLS_MAX_NONCE_BYTES) {
+        return VOS_ATLS_ERR_INVALID;
+    }
+    if (now >= deadline) {
+        return VOS_ATLS_ERR_DEADLINE;
+    }
+    if (nonce_in_history(conn, nonce, nonce_len)) {
+        return VOS_ATLS_ERR_NONCE_REPLAY;
+    }
+    if (context_in_history(conn, conn->ctx.context_id)) {
+        return VOS_ATLS_ERR_SPENT_CONTEXT;
+    }
+    if (conn->used_nonce_count >= VOS_ATLS_MAX_USED_NONCES ||
+        conn->used_context_count >= VOS_ATLS_MAX_USED_CONTEXTS) {
+        return VOS_ATLS_ERR_HISTORY_FULL;
+    }
+    if (out_challenge_wire != NULL && out_len == NULL) {
+        return VOS_ATLS_ERR_INVALID;
+    }
+    return challenge_capacity(profile, nonce_len, conn->ctx.origin_len, profile->domain_len,
+                              out_challenge_wire == NULL ? VOS_ATLS_MAX_CHALLENGE_WIRE_BYTES : cap);
+}
+
 enum vos_atls_status vos_atls_begin_appraisal(const struct vos_atls_profile *profile,
                                               const struct vos_atls_appraisal_policy *policy,
                                               struct vos_atls_connection *conn,
@@ -1128,44 +1196,13 @@ enum vos_atls_status vos_atls_begin_appraisal(const struct vos_atls_profile *pro
                                               size_t cap,
                                               size_t *out_len)
 {
-    if (conn == NULL) {
-        return VOS_ATLS_ERR_INVALID;
-    }
-    if (conn->phase != VOS_ATLS_PHASE_FRESH) {
-        return VOS_ATLS_ERR_PHASE;
-    }
-    if (!vos_atls_profile_bounded(profile)) {
-        conn->phase = VOS_ATLS_PHASE_CLOSED;
-        return VOS_ATLS_ERR_BOUNDS;
-    }
-    if (!vos_atls_policy_valid(policy)) {
-        conn->phase = VOS_ATLS_PHASE_CLOSED;
-        return VOS_ATLS_ERR_POLICY;
-    }
-    if (!vos_atls_context_usable(&conn->ctx)) {
-        conn->phase = VOS_ATLS_PHASE_CLOSED;
-        return VOS_ATLS_ERR_INELIGIBLE_CONTEXT;
-    }
-    if (nonce == NULL || nonce_len == 0u || nonce_len > VOS_ATLS_MAX_NONCE_BYTES) {
-        conn->phase = VOS_ATLS_PHASE_CLOSED;
-        return VOS_ATLS_ERR_INVALID;
-    }
-    if (now >= deadline) {
-        conn->phase = VOS_ATLS_PHASE_CLOSED;
-        return VOS_ATLS_ERR_DEADLINE;
-    }
-    if (nonce_in_history(conn, nonce, nonce_len)) {
-        conn->phase = VOS_ATLS_PHASE_CLOSED;
-        return VOS_ATLS_ERR_NONCE_REPLAY;
-    }
-    if (context_in_history(conn, conn->ctx.context_id)) {
-        conn->phase = VOS_ATLS_PHASE_CLOSED;
-        return VOS_ATLS_ERR_SPENT_CONTEXT;
-    }
-    if (conn->used_nonce_count >= VOS_ATLS_MAX_USED_NONCES ||
-        conn->used_context_count >= VOS_ATLS_MAX_USED_CONTEXTS) {
-        conn->phase = VOS_ATLS_PHASE_CLOSED;
-        return VOS_ATLS_ERR_HISTORY_FULL;
+    const enum vos_atls_status status = vos_atls_check_begin(
+        profile, policy, conn, nonce, nonce_len, now, deadline, out_challenge_wire, cap, out_len);
+    if (status != VOS_ATLS_OK) {
+        if (status != VOS_ATLS_ERR_PHASE) {
+            vos_atls_close(conn);
+        }
+        return status;
     }
 
     struct vos_atls_challenge pending;
@@ -1179,23 +1216,7 @@ enum vos_atls_status vos_atls_begin_appraisal(const struct vos_atls_profile *pro
     copy_bytes(pending.domain, profile->domain, profile->domain_len);
 
     if (out_challenge_wire != NULL) {
-        if (out_len == NULL) {
-            conn->phase = VOS_ATLS_PHASE_CLOSED;
-            return VOS_ATLS_ERR_INVALID;
-        }
-        const enum vos_atls_status cst =
-            encode_challenge_into(profile, &pending, out_challenge_wire, cap, out_len);
-        if (cst != VOS_ATLS_OK) {
-            conn->phase = VOS_ATLS_PHASE_CLOSED;
-            return cst;
-        }
-    } else {
-        const size_t needed = VOS_ATLS_CHAL_HDR_BYTES + (size_t)pending.nonce_len +
-                              (size_t)pending.origin_len + (size_t)pending.domain_len;
-        if (needed > (size_t)profile->challenge_bound) {
-            conn->phase = VOS_ATLS_PHASE_CLOSED;
-            return VOS_ATLS_ERR_BOUNDS;
-        }
+        write_challenge(&pending, out_challenge_wire, out_len);
     }
 
     conn->used_nonces[conn->used_nonce_count].len = nonce_len;

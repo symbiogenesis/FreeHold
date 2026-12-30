@@ -38,6 +38,9 @@ HMAC-SHA-256.
   (`epoch + 1`, both policies safe), anchor extension from `client->pinned`,
   old-policy `VOS_WV_STMT_TERMINAL` seal quorum bound to the exact transition,
   and new-policy anchor quorum before updating policy and pin together.
+  Stable policy and checkpoint inputs let both certificate checks use the
+  canonical digests computed for the same change. Each quorum has its own
+  signer checks. No digest survives as a cached verdict across calls.
 - **`VOSWTR01` (`vos_wv_parse_rebootstrap`, `vos_wv_rebootstrap`)**: Verifies
   bootstrap-authority HMAC-SHA-256 over the full replacement decision, non-empty
   non-whitespace assumptions, safe replacement policy, fresh unused

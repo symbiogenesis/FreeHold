@@ -750,12 +750,12 @@ exercise ordinary calls, tail calls after frame restoration, unresolved and indi
 edges, and a branch that bypasses restoration.
 [Typed tree static stack audit](../../docs/implementation/retained-evidence/m53d-typed-stack-20261129/manifest.json), SHA256 `45cda94bd6c27902657a27024ec93cb9a783be850cef75da110de473d9e185f3`.
 
-The current closed typed tree and entry codec also compile together under the
-receipt-validated Q39 compiler with `VOS_STORAGE_TARGET`. The repository
+At `d3b41ecf`, the closed typed tree and entry codec compiled together under
+the receipt-validated Q39 compiler with `VOS_STORAGE_TARGET`. The repository
 assembler accepts all 13 implemented public entries (78,532 text bytes).
 The independent retained stack reader audits all 50 emitted functions and
 93 direct-call edges, with no tail-call edges. It records each entry's direct
-frame, maximum displacement and maximizing path. The largest current bound
+frame, maximum displacement and maximizing path. The largest recorded bound
 is 53,536 bytes from `vos_typed_tree_insert_batch`. The retained development
 result above used different source and tool identities; this is not a
 same-input optimization measurement. The positive ordinary-call and restored
@@ -763,9 +763,10 @@ tail-call control and all nine stack refusal controls pass. The focused guest
 `run.py test --only storage_typed_tree` and `run.py test --only storage_typed_entry`
 checks pass (six and one cases, respectively). The bound excludes installed
 callers, protected crypto and persistence paths, the switcher, interrupts,
-and stack capability placement; it supplies the index-only input for the
-remaining installed two-instance join.
-[Qualified current typed-index lowering and static stack audit](../../docs/implementation/retained-evidence/m53d-qualified-typed-index-20261206/manifest.json), SHA256 `1b7cde8185569da9d5ff21e9f669278359a9fecad7bf7879842a173a70502891`.
+and stack capability placement. The reader that counts entries during
+compaction admission needs fresh target lowering and stack evidence before
+the installed two-instance join.
+[Qualified typed-index lowering and static stack audit](../../docs/implementation/retained-evidence/m53d-qualified-typed-index-20261206/manifest.json), SHA256 `1b7cde8185569da9d5ff21e9f669278359a9fecad7bf7879842a173a70502891`.
 
 The typed device codec and PIO writer pass span records by pointer. The codec
 represents its three wire tags as little-endian words, and the two-volume

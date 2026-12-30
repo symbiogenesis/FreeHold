@@ -187,6 +187,7 @@ struct typed_walk {
     const struct vos_storage_typed_key *key;
     struct vos_storage_extent extent;
     uint32_t remaining;
+    uint64_t live_count;
     int path_only, found;
 };
 
@@ -238,6 +239,7 @@ static int admit_typed_node(struct typed_walk *walk, struct typed_walk_frame *fr
                 walk->extent = node.extents[i];
             }
         }
+        walk->live_count += node.count;
         frame->branch.count = 0u;
         return 1;
     }
@@ -287,7 +289,7 @@ static int walk_typed_tree(struct typed_walk *walk, uint64_t root, uint32_t heig
 
 static int lookup(const struct vos_tree_image *image, const struct vos_tree_limits *limits,
                     uint64_t root, const struct vos_storage_typed_key *key, int path_only,
-                    struct vos_storage_extent *output)
+                    struct vos_storage_extent *output, uint64_t *live_count)
 {
     if (image == NULL || limits == NULL || key == NULL || output == NULL ||
         image->bytes == NULL || image->generations == NULL ||
@@ -302,6 +304,7 @@ static int lookup(const struct vos_tree_image *image, const struct vos_tree_limi
         .image = image, .key = key, .remaining = limits->visit_limit, .path_only = path_only
     };
     if (!walk_typed_tree(&walk, root, limits->height)) return VOS_TREE_REFUSED;
+    if (live_count != NULL) *live_count = walk.live_count;
     if (!walk.found) return VOS_TREE_MISSING;
     *output = walk.extent;
     return VOS_TREE_FOUND;
@@ -312,7 +315,7 @@ int vos_typed_tree_lookup(const struct vos_tree_image *image,
                            uint64_t root, const struct vos_storage_typed_key *key,
                            struct vos_storage_extent *output)
 {
-    return lookup(image, limits, root, key, 0, output);
+    return lookup(image, limits, root, key, 0, output, NULL);
 }
 
 int vos_typed_tree_lookup_path(const struct vos_tree_image *image,
@@ -320,7 +323,7 @@ int vos_typed_tree_lookup_path(const struct vos_tree_image *image,
                                 uint64_t root, const struct vos_storage_typed_key *key,
                                 struct vos_storage_extent *output)
 {
-    return lookup(image, limits, root, key, 1, output);
+    return lookup(image, limits, root, key, 1, output, NULL);
 }
 
 struct typed_update {
@@ -1026,8 +1029,7 @@ struct typed_compact_frame {
 };
 
 static int compact_walk(const struct vos_tree_image *input, uint64_t root, uint32_t height,
-                        uint32_t remaining, struct typed_compact_builder *builder,
-                        uint64_t *total)
+                        uint32_t remaining, struct typed_compact_builder *builder)
 {
     struct typed_compact_frame frames[VOS_TREE_MAX_DEPTH + 1u];
     frames[0].id = root;
@@ -1042,12 +1044,8 @@ static int compact_walk(const struct vos_tree_image *input, uint64_t root, uint3
             --remaining;
             frame->count = 0u;
             if (node.kind == VOS_NODE_LEAF) {
-                if (builder == NULL) {
-                    *total += node.count;
-                } else {
-                    for (uint32_t i = 0u; i < node.count; ++i) {
-                        if (!compact_emit_entry(builder, &node.keys[i], &node.extents[i])) return 0;
-                    }
+                for (uint32_t i = 0u; i < node.count; ++i) {
+                    if (!compact_emit_entry(builder, &node.keys[i], &node.extents[i])) return 0;
                 }
             } else {
                 frame->count = node.count;
@@ -1077,10 +1075,8 @@ int vos_typed_tree_compact(const struct vos_tree_arena *arena,
     typed_prefix_image(arena, arena->used, &prior);
     const struct vos_storage_typed_key zero_key = {0};
     struct vos_storage_extent checked = {0};
-    if (vos_typed_tree_lookup(&prior, limits, root, &zero_key, &checked) == VOS_TREE_REFUSED)
-        return 0;
     uint64_t expected_count = 0u;
-    if (!compact_walk(&prior, root, limits->height, limits->visit_limit, NULL, &expected_count))
+    if (lookup(&prior, limits, root, &zero_key, 0, &checked, &expected_count) == VOS_TREE_REFUSED)
         return 0;
 
     struct typed_compact_builder builder;
@@ -1093,7 +1089,7 @@ int vos_typed_tree_compact(const struct vos_tree_arena *arena,
     builder.leaf.count = 0u;
     for (uint32_t level = 1u; level <= builder.max_depth; ++level)
         builder.branches[level - 1u].count = 0u;
-    if (!compact_walk(&prior, root, limits->height, limits->visit_limit, &builder, NULL)) return 0;
+    if (!compact_walk(&prior, root, limits->height, limits->visit_limit, &builder)) return 0;
 
     struct vos_tree_update_result candidate = {0};
     if (builder.top_level == 0u && builder.leaf.count == 0u) {
@@ -1142,12 +1138,9 @@ int vos_typed_tree_compact(const struct vos_tree_arena *arena,
     typed_prefix_image(arena, candidate.used, &compacted);
     struct vos_tree_limits compacted_limits = *limits;
     compacted_limits.height = candidate.height;
-    if (vos_typed_tree_lookup(&compacted, &compacted_limits, candidate.root, &zero_key, &checked) ==
-        VOS_TREE_REFUSED)
-        return 0;
     uint64_t actual_count = 0u;
-    if (!compact_walk(&compacted, candidate.root, candidate.height, limits->visit_limit, NULL, &actual_count) ||
-        actual_count != expected_count)
+    if (lookup(&compacted, &compacted_limits, candidate.root, &zero_key, 0, &checked,
+               &actual_count) == VOS_TREE_REFUSED || actual_count != expected_count)
         return 0;
     *output = candidate;
     return 1;

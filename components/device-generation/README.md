@@ -31,6 +31,11 @@ authenticated installation and boot.
   Every request needs fresh concrete-layout TAL, wiring and global-resource
   verdicts. Success stages the modeled successor in the inactive slot, makes
   it live and replaces the checked set.
+  The bounded call requires stable request and context records with request,
+  consent and device storage disjoint. It builds the ordered roster from
+  this call's privately staged identifiers and freshly checked artifact digests.
+  The live [checker boundaries](../../docs/implementation/contracts/production-admission.md#fixed-artifacts-and-authenticated-checking-reuse)
+  still require rechecking bindings across calls to external consumers.
 - **Health and rollback.** `vos_dgen_health_check` accepts a supplied health
   verdict or reverts to a retained slot whose version meets the floor.
 

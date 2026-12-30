@@ -316,28 +316,51 @@ enum vos_wv_status vos_wv_checkpoint_digest(const struct vos_wv_checkpoint *cp,
     return VOS_WV_OK;
 }
 
+struct change_digests {
+    struct vos_wv_hash old_policy;
+    struct vos_wv_hash new_policy;
+    struct vos_wv_hash anchor;
+};
+
 static enum vos_wv_status write_change_prefix(
     uint8_t buf[VOS_WV_CHANGE_PREFIX_BYTES], const char magic[VOS_WV_MAGIC_BYTES],
     const struct vos_wv_policy *old_policy, const struct vos_wv_policy *new_policy,
-    const struct vos_wv_checkpoint *anchor)
+    const struct vos_wv_checkpoint *anchor, struct change_digests *digests)
 {
-    struct vos_wv_hash digest;
-    enum vos_wv_status st = vos_wv_policy_digest(old_policy, &digest);
+    enum vos_wv_status st = vos_wv_policy_digest(old_policy, &digests->old_policy);
     if (st != VOS_WV_OK) {
         return st;
     }
     write_magic(buf, magic);
-    copy_bytes(buf + VOS_WV_MAGIC_BYTES, digest.bytes, VOS_WV_DIGEST_BYTES);
-    st = vos_wv_policy_digest(new_policy, &digest);
+    copy_bytes(buf + VOS_WV_MAGIC_BYTES, digests->old_policy.bytes, VOS_WV_DIGEST_BYTES);
+    st = vos_wv_policy_digest(new_policy, &digests->new_policy);
     if (st != VOS_WV_OK) {
         return st;
     }
-    copy_bytes(buf + VOS_WV_MAGIC_BYTES + VOS_WV_DIGEST_BYTES, digest.bytes, VOS_WV_DIGEST_BYTES);
-    st = vos_wv_checkpoint_digest(anchor, &digest);
+    copy_bytes(buf + VOS_WV_MAGIC_BYTES + VOS_WV_DIGEST_BYTES,
+               digests->new_policy.bytes, VOS_WV_DIGEST_BYTES);
+    st = vos_wv_checkpoint_digest(anchor, &digests->anchor);
     if (st != VOS_WV_OK) {
         return st;
     }
-    copy_bytes(buf + VOS_WV_MAGIC_BYTES + 2u * VOS_WV_DIGEST_BYTES, digest.bytes, VOS_WV_DIGEST_BYTES);
+    copy_bytes(buf + VOS_WV_MAGIC_BYTES + 2u * VOS_WV_DIGEST_BYTES,
+               digests->anchor.bytes, VOS_WV_DIGEST_BYTES);
+    return VOS_WV_OK;
+}
+
+static enum vos_wv_status transition_digest(const struct vos_wv_transition *tr,
+                                            struct change_digests *digests,
+                                            struct vos_wv_hash *out_digest)
+{
+    uint8_t buf[VOS_WV_CHANGE_PREFIX_BYTES];
+    const enum vos_wv_status st =
+        write_change_prefix(buf, "VOSWTT01", &tr->old_policy, &tr->new_policy, &tr->anchor, digests);
+    if (st != VOS_WV_OK) {
+        return st;
+    }
+    if (vos_sha256(buf, sizeof(buf), out_digest->bytes) != 1) {
+        return VOS_WV_ERR_CRYPTO;
+    }
     return VOS_WV_OK;
 }
 
@@ -347,17 +370,8 @@ enum vos_wv_status vos_wv_transition_digest(const struct vos_wv_transition *tr,
     if (tr == NULL || out_digest == NULL) {
         return VOS_WV_ERR_INVALID_ARG;
     }
-
-    uint8_t buf[VOS_WV_CHANGE_PREFIX_BYTES];
-    const enum vos_wv_status st =
-        write_change_prefix(buf, "VOSWTT01", &tr->old_policy, &tr->new_policy, &tr->anchor);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-    if (vos_sha256(buf, sizeof(buf), out_digest->bytes) != 1) {
-        return VOS_WV_ERR_CRYPTO;
-    }
-    return VOS_WV_OK;
+    struct change_digests digests;
+    return transition_digest(tr, &digests, out_digest);
 }
 
 enum vos_wv_status vos_wv_parse_policy(const uint8_t *buf,
@@ -723,68 +737,19 @@ static void encode_sig_mac_message(const struct vos_wv_signature *sig,
     copy_bytes(msg + 132u, sig->signer_key, VOS_WV_KEY_BYTES);
 }
 
-enum vos_wv_status vos_wv_verify_certificate(const struct vos_wv_policy *policy,
-                                             enum vos_wv_stmt_kind stmt_kind,
-                                             const struct vos_wv_checkpoint *checkpoint,
-                                             const struct vos_wv_transition *terminal,
-                                             const struct vos_wv_signature *sigs,
-                                             size_t sig_count)
+/* Callers bind the policy, checkpoint and statement to this invocation. */
+static enum vos_wv_status verify_signatures(const struct vos_wv_policy *policy,
+                                            enum vos_wv_stmt_kind stmt_kind,
+                                            const struct vos_wv_hash *expected_policy_dig,
+                                            const struct vos_wv_hash *expected_cp_dig,
+                                            const struct vos_wv_hash *expected_tr_dig,
+                                            const struct vos_wv_signature *sigs, size_t sig_count)
 {
-    struct vos_wv_hash expected_policy_dig;
-    struct vos_wv_hash expected_cp_dig;
-    struct vos_wv_hash expected_tr_dig;
-    uint8_t seen_signers[VOS_WV_MAX_WITNESSES];
-    uint32_t valid_count = 0u;
-    enum vos_wv_status st;
-
-    if (policy == NULL || checkpoint == NULL) {
-        return VOS_WV_ERR_INVALID_ARG;
-    }
-    if (sig_count > 0u && sigs == NULL) {
-        return VOS_WV_ERR_INVALID_ARG;
-    }
     if (sig_count > VOS_WV_MAX_SIGNATURES) {
         return VOS_WV_ERR_OVER_LIMIT;
     }
-    st = check_policy_and_checkpoint(policy, checkpoint);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-
-    zero_bytes(expected_tr_dig.bytes, VOS_WV_DIGEST_BYTES);
-    if (stmt_kind == VOS_WV_STMT_PLAIN) {
-        if (terminal != NULL) {
-            return VOS_WV_ERR_INVALID_ARG;
-        }
-    } else if (stmt_kind == VOS_WV_STMT_TERMINAL) {
-        if (terminal == NULL) {
-            return VOS_WV_ERR_INVALID_ARG;
-        }
-        if (!policies_equal(&terminal->old_policy, policy) ||
-            !vos_wv_transition_is_continuous(terminal)) {
-            return VOS_WV_ERR_DISCONTINUOUS;
-        }
-        if (terminal->anchor.entry_count != checkpoint->entry_count ||
-            !vos_wv_checkpoint_extends(&terminal->anchor, checkpoint)) {
-            return VOS_WV_ERR_BAD_BINDING;
-        }
-        st = vos_wv_transition_digest(terminal, &expected_tr_dig);
-        if (st != VOS_WV_OK) {
-            return st;
-        }
-    } else {
-        return VOS_WV_ERR_INVALID_ARG;
-    }
-
-    st = vos_wv_policy_digest(policy, &expected_policy_dig);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-    st = vos_wv_checkpoint_digest(checkpoint, &expected_cp_dig);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-
+    uint8_t seen_signers[VOS_WV_MAX_WITNESSES];
+    uint32_t valid_count = 0u;
     zero_bytes(seen_signers, sizeof(seen_signers));
 
     for (size_t s = 0u; s < sig_count; ++s) {
@@ -796,9 +761,9 @@ enum vos_wv_status vos_wv_verify_certificate(const struct vos_wv_policy *policy,
         if (sig->stmt_kind != (uint32_t)stmt_kind ||
             sig->trust_scope != policy->trust_scope ||
             sig->epoch != policy->epoch ||
-            !equal_hashes(&sig->policy_digest, &expected_policy_dig) ||
-            !equal_hashes(&sig->checkpoint_digest, &expected_cp_dig) ||
-            !equal_hashes(&sig->transition_digest, &expected_tr_dig)) {
+            !equal_hashes(&sig->policy_digest, expected_policy_dig) ||
+            !equal_hashes(&sig->checkpoint_digest, expected_cp_dig) ||
+            !equal_hashes(&sig->transition_digest, expected_tr_dig)) {
             return VOS_WV_ERR_BAD_BINDING;
         }
 
@@ -842,6 +807,83 @@ enum vos_wv_status vos_wv_verify_certificate(const struct vos_wv_policy *policy,
         return VOS_WV_ERR_QUORUM_UNMET;
     }
     return VOS_WV_OK;
+}
+
+static enum vos_wv_status verify_plain(const struct vos_wv_policy *policy,
+                                       const struct vos_wv_hash *policy_digest,
+                                       const struct vos_wv_hash *anchor_digest,
+                                       const struct vos_wv_signature *sigs, size_t count)
+{
+    const struct vos_wv_hash no_transition = {0};
+    return verify_signatures(policy, VOS_WV_STMT_PLAIN, policy_digest, anchor_digest,
+                             &no_transition, sigs, count);
+}
+
+static enum vos_wv_status verify_terminal(const struct vos_wv_transition *tr,
+                                          const struct vos_wv_signature *seals, size_t count,
+                                          struct change_digests *digests)
+{
+    struct vos_wv_hash terminal;
+    const enum vos_wv_status st = transition_digest(tr, digests, &terminal);
+    if (st != VOS_WV_OK) {
+        return st;
+    }
+    return verify_signatures(&tr->old_policy, VOS_WV_STMT_TERMINAL, &digests->old_policy,
+                             &digests->anchor, &terminal, seals, count);
+}
+
+enum vos_wv_status vos_wv_verify_certificate(const struct vos_wv_policy *policy,
+                                             enum vos_wv_stmt_kind stmt_kind,
+                                             const struct vos_wv_checkpoint *checkpoint,
+                                             const struct vos_wv_transition *terminal,
+                                             const struct vos_wv_signature *sigs,
+                                             size_t sig_count)
+{
+    if (policy == NULL || checkpoint == NULL) {
+        return VOS_WV_ERR_INVALID_ARG;
+    }
+    if (sig_count > 0u && sigs == NULL) {
+        return VOS_WV_ERR_INVALID_ARG;
+    }
+    if (sig_count > VOS_WV_MAX_SIGNATURES) {
+        return VOS_WV_ERR_OVER_LIMIT;
+    }
+    enum vos_wv_status st = check_policy_and_checkpoint(policy, checkpoint);
+    if (st != VOS_WV_OK) {
+        return st;
+    }
+
+    if (stmt_kind == VOS_WV_STMT_TERMINAL) {
+        if (terminal == NULL) {
+            return VOS_WV_ERR_INVALID_ARG;
+        }
+        if (!policies_equal(&terminal->old_policy, policy) ||
+            !vos_wv_transition_is_continuous(terminal)) {
+            return VOS_WV_ERR_DISCONTINUOUS;
+        }
+        if (terminal->anchor.entry_count != checkpoint->entry_count ||
+            !vos_wv_checkpoint_extends(&terminal->anchor, checkpoint)) {
+            return VOS_WV_ERR_BAD_BINDING;
+        }
+        struct change_digests digests;
+        return verify_terminal(terminal, sigs, sig_count, &digests);
+    }
+    if (stmt_kind != VOS_WV_STMT_PLAIN || terminal != NULL) {
+        return VOS_WV_ERR_INVALID_ARG;
+    }
+
+    struct vos_wv_hash expected_policy_dig;
+    struct vos_wv_hash expected_cp_dig;
+    st = vos_wv_policy_digest(policy, &expected_policy_dig);
+    if (st != VOS_WV_OK) {
+        return st;
+    }
+    st = vos_wv_checkpoint_digest(checkpoint, &expected_cp_dig);
+    if (st != VOS_WV_OK) {
+        return st;
+    }
+
+    return verify_plain(policy, &expected_policy_dig, &expected_cp_dig, sigs, sig_count);
 }
 
 enum vos_wv_status vos_wv_admit(struct vos_wv_client *client,
@@ -931,22 +973,13 @@ enum vos_wv_status vos_wv_transition(struct vos_wv_client *client,
         return VOS_WV_ERR_CHECKPOINT_STALE;
     }
 
-    st = vos_wv_verify_certificate(&tr->old_policy,
-                                   VOS_WV_STMT_TERMINAL,
-                                   &tr->anchor,
-                                   tr,
-                                   old_seals,
-                                   old_seal_count);
+    struct change_digests digests;
+    st = verify_terminal(tr, old_seals, old_seal_count, &digests);
     if (st != VOS_WV_OK) {
         return st;
     }
-
-    st = vos_wv_verify_certificate(&tr->new_policy,
-                                   VOS_WV_STMT_PLAIN,
-                                   &tr->anchor,
-                                   NULL,
-                                   new_sigs,
-                                   new_sig_count);
+    st = verify_plain(&tr->new_policy, &digests.new_policy, &digests.anchor,
+                      new_sigs, new_sig_count);
     if (st != VOS_WV_OK) {
         return st;
     }
@@ -991,7 +1024,9 @@ enum vos_wv_status vos_wv_rebootstrap(struct vos_wv_client *client,
         return st;
     }
 
-    st = write_change_prefix(mac_msg, "VOSWTR01", &rb->old_policy, &rb->new_policy, &rb->anchor);
+    struct change_digests digests;
+    st = write_change_prefix(mac_msg, "VOSWTR01", &rb->old_policy, &rb->new_policy,
+                             &rb->anchor, &digests);
     if (st != VOS_WV_OK) {
         return st;
     }
@@ -1017,12 +1052,8 @@ enum vos_wv_status vos_wv_rebootstrap(struct vos_wv_client *client,
         return VOS_WV_ERR_OVER_LIMIT;
     }
 
-    st = vos_wv_verify_certificate(&rb->new_policy,
-                                   VOS_WV_STMT_PLAIN,
-                                   &rb->anchor,
-                                   NULL,
-                                   new_sigs,
-                                   new_sig_count);
+    st = verify_plain(&rb->new_policy, &digests.new_policy, &digests.anchor,
+                      new_sigs, new_sig_count);
     if (st != VOS_WV_OK) {
         return st;
     }
