@@ -415,6 +415,24 @@ trial concerns the argument component of
 [TAL-051](../../languages/typed-assembly-language.md#85-attributes-transfer-and-joins).
 The independent stack alias analysis and the full judgment remain separate.
 
+### Detached stack argument states
+
+M7.1p extends the offline [copy certificate](../../../tools/admission/README.md#signed-copy-certificate-replay)
+with the independent [stack argument analysis](../../../tools/admission/README.md#copy-stack-arguments).
+The producer may search for initialized bytes, known integers and frame aliases.
+The detached reader must check each reachable block once per direct call
+context, including private routines, and check every incoming edge against
+the claimed entry state. Preserve the checked entry jump, direct return
+rights, protected loop counters, frame lifetime and disjoint external grant
+assumption. Keep argument origins separate.
+
+Require the same relative records and coverage on both translated bodies.
+Replay the signed installation within the existing certificate size limit
+with assembly and both fixed-point searches disabled. Refuse a lost possible
+stack alias, a fabricated initialized byte, a pointer into a released frame,
+a write to a live parent counter, an unsupported back edge, stale bindings
+and malformed or incomplete records. Keep production admission closed.
+
 ## Offline CIC consumer
 
 Select **the bounded Gallina PCUIC checker evaluated at composition time**
