@@ -162,8 +162,9 @@ def _cold_cache(root: Path, source: Path, revision: str) -> None:
         os.environ["MARKGUARD_CACHE"] = str(root.parent / "remote")
         markguard_pin.prepare(root)
         commands = [call.args[0] for call in run.call_args_list]
-        ensure(any("fetch" in cmd and cmd[-2:] == [markguard_pin.REPOSITORY, revision]
-                   for cmd in commands) and all(str(sibling) not in cmd for cmd in commands),
+        clones = [cmd[-4:-1] for cmd in commands if "clone" in cmd]
+        ensure(clones == [[f"--revision={revision}", "--", markguard_pin.REPOSITORY]]
+               and all(str(sibling) not in cmd for cmd in commands),
                "a sibling clone must not take precedence over the pinned GitHub commit")
 
         run.reset_mock()
@@ -177,7 +178,7 @@ def _cold_cache(root: Path, source: Path, revision: str) -> None:
             raise AssertionError("an empty cache needs an explicit checkout offline")
         os.environ["MARKGUARD_REPO"] = str(sibling)
         markguard_pin.prepare(root)
-        ensure(all(str(sibling) in call.args[0] and "fetch" not in call.args[0]
+        ensure(all(str(sibling) in call.args[0] and not {"clone", "fetch"}.intersection(call.args[0])
                    for call in run.call_args_list), "the explicit checkout must work offline")
 
 
