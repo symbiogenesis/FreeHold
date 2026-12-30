@@ -258,10 +258,10 @@ executable/source/proof/store bytes and complete producer/admission identity.
 
 When evaluating [intermediate placement](../../performance/intermediate-placement.md#matched-schedules),
 apply the same eligible lowering to the direct and adapter routes. Keep
-placement changes in separate matched runs. Within a kernel, retaining the
-GEMM dot result through its epilogue must still preserve the separately
-rounded product and explicit FMA. Reject fusion that elides a required
-barrier, extends group-local storage into another group, changes an
+placement changes in separate matched runs. For a nonempty source GEMM
+with k > 0, retaining the dot result through its epilogue must still preserve
+the separately rounded `beta*C` and explicit FMA. Reject fusion that elides
+a required barrier, extends group-local storage into another group, changes an
 observable command, event or borrow, or narrows general FP32 inputs.
 An adapter comparison earns no matrix or placement credit by itself.
 

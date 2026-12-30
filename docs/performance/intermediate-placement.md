@@ -47,9 +47,10 @@ join later. Split a chain at a dependency or lifetime boundary. A useful
 mixed schedule might retain a reused input tile in scratch, accumulate in
 registers and write the final result directly into its destination.
 
-- For multiple consumers, compare retention through the last use with recomputation
-  of a pure producer. Permit in-place overwrite only after the last read
-  and the end of competing borrows. Price changed work in a separate row.
+- For multiple consumers of a pure computation, compare retaining its result
+  through the last use with recomputing it. Overwrite in place only after
+  the last read and the end of competing borrows. Price changed work in a
+  separate row.
   Preserve capability bounds, initialization, alignment, revocation, tag
   effects and required erasure. Include simultaneous inputs, outputs, halos,
   reduction state, descriptors, padding, masks, wide accumulators and spills
@@ -60,14 +61,15 @@ registers and write the final result directly into its destination.
   cost until the actual in-order issue and dependency schedule shows overlap.
 - Test the last fitting and first overflowing register and scratch shapes,
   a short tail, a second consumer and a planned yield with live data.
-  Respect [masked access timing](../spec.md#r-15-115b). A value needed
-  after a switch must be reconstructed from surviving inputs or explicitly
-  [saved to owned memory before yielding](../spec.md#r-07-014b) and
-  reloaded. Charge those operations as well as the entire
-  [switch and clear](../spec.md#r-15-220) once. Reject a schedule that
-  reads cleared state or treats an [overrun](../spec.md#r-07-014a) as a
-  resumable yield. Keep the same ownership, isolation and applicable
-  constant-time obligations on final code.
+  Respect [masked access timing](../spec.md#r-15-115b). Keep the same
+  ownership, isolation and applicable constant-time obligations on final code.
+- [Save live vector and matrix state to task-owned memory](../spec.md#r-07-014b)
+  before yielding. Charge the stores and reloads. Recomputation requires
+  ending the old live range, retaining every input and charging the repeated
+  pure computation. At each crossing count the [padded boundary](../spec.md#r-07-040)
+  once, including the [platform and clear costs](../spec.md#r-15-220) and
+  [context term](../spec.md#r-15-220a). Reject a schedule that reads cleared
+  state or treats an [overrun](../spec.md#r-07-014a) as a resumable yield.
 
 ## Evidence and decision
 
@@ -79,8 +81,8 @@ including regressions and refusals.
    stores and physical bank transactions. Eliminating one complete write
    and one complete read of a `B`-byte intermediate removes `2 × B` logical
    bytes at that boundary, before replacement traffic. Explain splits,
-   coalescing, metadata, ECC,
-   padded cycles, re-reads, format conversions, clear traffic and new spills.
+   coalescing, metadata, ECC, padded cycles, re-reads, format conversions,
+   clear traffic and new spills.
    Report first-class SRAM, second-class bulk and local scratch separately.
    Never add logical bytes to the physical transfers that implement them.
 2. Record reserved space and peak live bytes per class, register demand,
