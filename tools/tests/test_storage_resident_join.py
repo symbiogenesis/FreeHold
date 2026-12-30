@@ -431,6 +431,25 @@ def _sweep() -> None:
     _refuses(lambda: scan(group, 0), "surviving tags")
 
 
+def _compare_reuse() -> None:
+    held = {"scanned_bytes": 1000, "cleared_tags": 8, "zeroed_bytes": 0, "reused_services": []}
+    skipped, = (size for offset, size, _, _ in resident._grants(True) if offset == 0)
+    fresh = {"scanned_bytes": 1000 + skipped, "cleared_tags": 10, "zeroed_bytes": 16384,
+             "reused_services": [resident._service(i) for i in range(2)]}
+    shared = {"owner_source_sha256": "a", "device_profile_sha256": "b", "windows": [{"slot": i} for i in range(2)],
+              "device_blocks": [2, 3], "live_digests": 2}
+    delayed = {**shared, "case": "delayed", "htif_exit": 92, "sweep": held}
+    complete = {**shared, "case": "clean", "htif_exit": 0, "sweep": fresh}
+    compare = storage_resident_controls._compare_reuse
+    compare([delayed, complete])
+    for key, value in (("windows", []), ("device_blocks", [3, 2]), ("device_profile_sha256", "c"),
+                       ("owner_source_sha256", "b"), ("live_digests", 1), ("htif_exit", 0)):
+        _refuses(lambda k=key, v=value: compare([{**delayed, k: v}, complete]), "before reclamation")
+    for key, value in (("zeroed_bytes", 8), ("reused_services", [resident._service(0)]),
+                       ("scanned_bytes", 1064), ("cleared_tags", 9)):
+        _refuses(lambda k=key, v=value: compare([{**delayed, "sweep": {**held, k: v}}, complete]), "sweep difference")
+
+
 def cases() -> list[Case]:
     return [Case("resident_import_linkage", _imports), Case("resident_window_attribution", _windows),
             Case("resident_extent_open", _extent_open),
@@ -439,4 +458,4 @@ def cases() -> list[Case]:
             Case("resident_checkpoint_selection", _checkpoint_selection),
             Case("resident_retired_store_coverage", _writers), Case("resident_paired_sources", _paired_sources),
             Case("resident_native_successor", _native_successor, lane="guest"),
-            Case("resident_reclamation_coverage", _sweep)]
+            Case("resident_reclamation_coverage", _sweep), Case("paired_authenticated_retirement", _compare_reuse)]

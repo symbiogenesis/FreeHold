@@ -159,6 +159,27 @@ def _recovery_cases(product: resident.Product, profile: Path) -> list[tuple[str,
     return result
 
 
+def _compare_reuse(cases: list[dict[str, Any]]) -> None:
+    """Check the
+    [paired retirement difference](../../docs/implementation/contracts/resident-object-reads.md#authenticated-reads-through-physical-reuse).
+    """
+    delayed, complete = cases
+    if ((delayed["case"], complete["case"]) != ("delayed", "clean") or
+            (delayed["htif_exit"], complete["htif_exit"]) != (92, 0) or
+            len(complete["windows"]) != 2 or not complete["device_blocks"] or
+            any(delayed[name] != complete[name] for name in (
+                "owner_source_sha256", "device_profile_sha256", "device_blocks", "windows", "live_digests"))):
+        raise ValueError("authenticated read windows or device differ before reclamation")
+    held, fresh = delayed["sweep"], complete["sweep"]
+    omitted, = (length for offset, length, _, _ in resident._grants(True) if offset == 0)
+    expected = [resident._service(i) for i in range(2)]
+    if (fresh["scanned_bytes"] - held["scanned_bytes"] != omitted or
+            fresh["cleared_tags"] - held["cleared_tags"] != 2 or
+            held["zeroed_bytes"] != 0 or held["reused_services"] != [] or
+            fresh["zeroed_bytes"] != 2 * (expected[1] - expected[0]) or fresh["reused_services"] != expected):
+        raise ValueError("resident sweep difference does not match the delayed holder")
+
+
 def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
         build_source: Path | None = None, *, traffic: bool = False, reclaim: bool = False,
         authenticated: bool = False, recovery: bool = False) -> dict[str, Any]:
@@ -230,13 +251,24 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
         names = ()
         extra.update({"protected_node_open": False, "protected_extent_open": False,
                       "checkpoint_selection_only": True})
-    for name in names:
-        print(f"Protected resident case {name}", flush=True)
-        target = resident._build(root, work / name, compiler, lock=lock, base=0x80600000,
-                                 successor=None, tohost=None, paired=traffic, reclaim=reclaim, trees=trees,
-                                 control=None if name == "clean" else name)
-        cases.append(_control(work / name, name, target, simulator, root / PROFILE, traffic=traffic,
-                              reclaim_root=root if reclaim else None))
+
+    def build_case(name: str) -> resident.Product:
+        return resident._build(root, work / name, compiler, lock=lock, base=0x80600000,
+                               successor=None, tohost=None, paired=traffic, reclaim=reclaim, trees=trees,
+                               control=None if name == "clean" else name)
+
+    if authenticated and reclaim:
+        # Separate trace directories and observers, with one native publication.
+        with ProcessPoolExecutor(max_workers=min(2, os.process_cpu_count() or 1)) as pool:
+            runs = [pool.submit(_control, work / name, name, build_case(name), simulator, root / PROFILE,
+                                traffic=True, reclaim_root=root) for name in names]
+            cases = [job.result() for job in runs]
+        _compare_reuse(cases)
+    else:
+        for name in names:
+            print(f"Protected resident case {name}", flush=True)
+            cases.append(_control(work / name, name, build_case(name), simulator, root / PROFILE, traffic=traffic,
+                                  reclaim_root=root if reclaim else None))
     if (inputs() != bound or compiler_provenance.read(compiler, lock) != producer
             or receipts.digest(simulator) != sim or receipts.digest(receipt) != build):
         raise ValueError("resident control inputs changed")
