@@ -193,9 +193,9 @@ FreeHold [loads GitFanout](tools/README.md#updating-gitfanout) for worktree
 provisioning, local integration and retirement. The [Git commit and module
 hashes](tools/gitfanout-pin.json) identify the external source. FreeHold
 redistributes no GitFanout code. The reviewed
-[license](https://github.com/symbiogenesis/GitFanout/blob/6cb6f87994ba4a7407434598a16cf1a4586f7895/LICENSE)
+[license](https://github.com/symbiogenesis/GitFanout/blob/a4a69181a83672a8bc3527f7fdd0a3e43e105ce0/LICENSE)
 is Apache-2.0. The
-[notice](https://github.com/symbiogenesis/GitFanout/blob/6cb6f87994ba4a7407434598a16cf1a4586f7895/NOTICE)
+[notice](https://github.com/symbiogenesis/GitFanout/blob/a4a69181a83672a8bc3527f7fdd0a3e43e105ce0/NOTICE)
 credits Edward Miller, copyright 2026, and records adaptation from FreeHold
 and HoldFast.
 
@@ -215,7 +215,7 @@ fetches idealloc's `coreba` implementation at the revision and source hashes in
 [its manifest](tools/memory-planner/idealloc.json). The [selected fork](https://github.com/pxanthopoulos/idealloc/tree/ded85a7555f893c7e5f277d8b0911d5d6a7e3165)
 supplies the seeded algorithm. Its [MIT license](https://github.com/pxanthopoulos/idealloc/blob/ded85a7555f893c7e5f277d8b0911d5d6a7e3165/LICENSE)
 was reviewed and matches the pinned hash. It stays with the fetched source. ArenaPlan supplies the
-[Rust bridge](https://github.com/symbiogenesis/ArenaPlan/blob/405df15ca5a191c66c0b80fc1993e8b16af298c8/arenaplan/native/idealloc/bridge.rs).
+[Rust bridge](https://github.com/symbiogenesis/ArenaPlan/blob/760912fa8172d77588fc953cf7d663eb53acdd5c/arenaplan/native/idealloc/bridge.rs).
 The private build adapts its Apache-2.0 call site to the selected worker pool.
 The Rust toolchain is installed from the same
 hash-pinned 1.101.0 component archives as the optional Isla tools, whose license
@@ -237,7 +237,7 @@ The [certificate integration](docs/implementation/static-memory/certificates.md)
 fetches `lrat_isa` and CaDiCaL using [its pinned manifest](tools/memory-planner/certificates.json).
 Both upstream MIT license texts are read and hashed before incorporation and
 remain beside the downloaded source. ArenaPlan supplies the
-[I/O harness](https://github.com/symbiogenesis/ArenaPlan/blob/405df15ca5a191c66c0b80fc1993e8b16af298c8/arenaplan/native/certificates/checker_main.cpp).
+[I/O harness](https://github.com/symbiogenesis/ArenaPlan/blob/760912fa8172d77588fc953cf7d663eb53acdd5c/arenaplan/native/certificates/checker_main.cpp).
 The upstream LLVM checker and solver are fetched into the guest build lane.
 Compiling the upstream generated LLVM is distinct from rebuilding its Isabelle
 proofs. The integration records its parser, harness, compiler and runtime boundary
@@ -1532,7 +1532,7 @@ TFLite Micro's planner interface at `4eaa491c1c8dedd9a3baf421968afd0d5b82f6aa`
 was read on 2026-11-08. Its Apache-2.0 `LICENSE` is byte-identical to the recorded
 reading. The planner's method signatures are unchanged; its quoted include closure
 consists of the planner header and `micro/micro_common.h`.
-The [interface pin](https://github.com/symbiogenesis/ArenaPlan/blob/405df15ca5a191c66c0b80fc1993e8b16af298c8/arenaplan/native/interfaces.json) records their hashes;
+The [interface pin](https://github.com/symbiogenesis/ArenaPlan/blob/760912fa8172d77588fc953cf7d663eb53acdd5c/arenaplan/native/interfaces.json) records their hashes;
 the native `memory-planner demo-tflm` owns their compile and execution check.
 
 ### Candidates whose terms decide a consumer
