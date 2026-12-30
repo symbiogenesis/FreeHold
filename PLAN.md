@@ -728,6 +728,19 @@ The [packet-replay validator](tools/vos/holdfast_q25ba.py) uses the [`f594585f` 
 
 At `64253b0`, `run.py holdfast-pin packet-package --active-q25ba` matched all 3,248 executable bytes in each of the three development ELFs and at three FirstClass placements. The fixed package exports only `holdfast_packet_checked_entry`. The [assembler check](tools/vos/composition_packet.py) examines even untaken branches, restricts calls to earlier routines and checks link saves, direct stack stores and return sequences. The guard's success edge is the only direct entry to the raw wrapper, which forwards the four arguments to the validator. The [packet receipt verifier](tools/vos/composition_packet_receipt.py) reconstructed the package identity and five CAS object references, repeated the protected-entry trace checks and checked the canonical ELF layout and executable bytes against the recipe. The instruction words retired across all three traces match the translated component at every observed offset. [Q25ba-bound packet package at `64253b0`](docs/implementation/retained-evidence/holdfast-packet-package-64253b0-20261229/manifest.json), SHA256 `6dfb9bed7195d11a7c9bbc27edc7c7d1d0b45bdf877e3895dcfb134b1698e648`.
 
+Use the [protected histories](tools/vos/holdfast_packet_history.py#verify)
+to test the fixed package at each checked FirstClass placement.
+For every exit, keep the caller and its data at their original addresses.
+Change only the caller's derivation of the checked entry. Execute the
+unchanged package bytes on the same Sail simulator and profile. Require
+the complete retirement sequence through caller resumption and exit to
+match after translating component PCs, the entry derivation and internal
+return sentries, including tagged stack spills. Reject a changed target,
+access, tag or return even when the result agrees. Bind each comparison
+to the packet package verification and recheck its expected trace digests
+offline. Use `run.py test --only test_composition_packet_receipt` for
+refusal controls. The development caller retains its shared PCC.
+
 The [encoding comparison](tools/vos/holdfast_packet_encoding.py#projection)
 decodes every linked instruction under both projects' tables, including
 untaken branches. It checks signed offsets, resolved targets and the
