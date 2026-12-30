@@ -6,9 +6,9 @@ import hashlib
 import json
 from dataclasses import asdict
 from pathlib import Path
-from typing import cast
 
-from vos import phase_completion, phase_cost, phase_modes, phase_schedule, phase_service
+from vos import phase_cost, phase_modes, phase_schedule
+from vos.cli.phase_schedule import Acceptance, Completion, evaluate
 from vos.jsonc import Json
 from vos.receipts import file_digests
 
@@ -32,14 +32,12 @@ TERMS_NOT_CARRIED: tuple[str, ...] = (
     "mode-transition budget: a mode change adds no boundary visit and the cost input's "
     "switches remain the declared slot-boundary count",
 )
-SOURCES = ("tools/vos/cli/phase_evaluate.py", "tools/vos/phase_schedule.py", "tools/vos/jsonutil.py",
+SOURCES = ("tools/vos/cli/phase_evaluate.py", "tools/vos/cli/phase_schedule.py",
+           "tools/vos/phase_schedule.py", "tools/vos/jsonutil.py",
            "tools/vos/phase_service.py", "tools/vos/phase_completion.py",
            "tools/vos/phase_cost.py", "tools/tests/test_phase_pipeline.py",
            "docs/implementation/phase-service/prerequisite-contract.md")
-MODE_SOURCES = ("tools/vos/phase_modes.py", "docs/implementation/phase-service/mode-contract.md")
 
-type Acceptance = phase_service.Result | phase_modes.ModeResult
-type Completion = phase_completion.Result | phase_modes.ModeCompletionResult
 type Read = phase_schedule.Extraction | phase_modes.ModeExtraction
 
 
@@ -78,17 +76,6 @@ def _verify_schedule(costs: phase_cost.Comparison, extraction: Read,
         raise ValueError("cost schedule path, SHA-256 and id must match the extracted schedule")
 
 
-def _check(extraction: Read) -> tuple[Acceptance, Completion, dict[str, Json], bool]:
-    """Both verdicts, the contract projection and whether a product was declared."""
-    if isinstance(extraction, phase_modes.ModeExtraction):
-        contract = extraction.contract
-        return (phase_modes.check(contract), phase_modes.check_completion(contract),
-                phase_modes.emitted_json(contract), phase_modes.single_mode(contract) is None)
-    contract = extraction.contract
-    return (phase_service.check(contract), phase_completion.check(contract),
-            cast("dict[str, Json]", asdict(contract)), False)
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py phase-evaluate", description=__doc__)
     parser.add_argument("schedule", type=Path, help="phase schedule JSON declaration")
@@ -111,17 +98,15 @@ def main(argv: list[str] | None = None) -> int:
         extraction = phase_modes.read(schedule_raw, resources_raw)
         costs = phase_cost.parse(cost_raw)
         _verify_schedule(costs, extraction, args.costs, args.schedule)
-        acceptance, completion, contract, product = _check(extraction)
+        checked = evaluate(extraction, completion=True)
+        acceptance, completion = checked.acceptance, checked.require_completion()
+        contract = checked.fields["contract"]
         emitted = phase_schedule._contract_bytes(contract)
         arithmetic = phase_cost.assess(costs)
         verdict, reason = _join(acceptance, completion, costs, arithmetic)
-        sources = SOURCES
-        if isinstance(extraction, phase_modes.ModeExtraction):
-            report["schema"] = phase_modes.SCHEMA
-            sources += MODE_SOURCES
-        else:
-            report["schema"] = "phase-schedule-v1"
-        if product:
+        sources = SOURCES + checked.extra_sources
+        report["schema"] = checked.schema
+        if checked.product:
             report["scope"] = MODE_PRODUCT_SCOPE
         report.update({
             "branch_verdict": verdict, "reason": reason,

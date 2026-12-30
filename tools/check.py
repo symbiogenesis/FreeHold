@@ -119,7 +119,7 @@ def run(root: Path, fix: bool = False, through: str | None = None,
         if group.name != "meta":
             expected_rules = (
                 tuple(rule for rule in group.rules if rule.ident == only_rule)
-                if only_rule is not None and group.name == target_group and group.name == "pins"
+                if only_rule is not None and group.name == target_group and group.name in {"pins", "floors"}
                 else group.rules
             )
             ctx.registry_faults += checkregistry.verdict_faults(

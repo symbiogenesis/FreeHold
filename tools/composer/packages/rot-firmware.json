@@ -60,14 +60,14 @@
       "id": "boot-handoff",
       "source": {
         "path": "docs/implementation/contracts/boot-handoff.md",
-        "sha256": "487a7378a59946c9bf4712acf83155ec0ec59b7a009c3390b3985bd891de0b2c"
+        "sha256": "7c7bb2381ace440244fd952e527efed27aa9b9d17e96b31f5b96689bb53a62d4"
       }
     },
     {
       "id": "boot-signature-boundary",
       "source": {
         "path": "firmware/crypto/README.md",
-        "sha256": "3016f0870a5a9e44f304f8715e1dc9ad91bf35e609732b041998a64f3587c158"
+        "sha256": "a8758b2d46fb071fe66003e81dfe894fdb25888864bbf0176749455ee06e8298"
       }
     }
   ],

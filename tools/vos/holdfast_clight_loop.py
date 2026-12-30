@@ -3,7 +3,7 @@
 
 from typing import Final
 
-from vos.holdfast_clight import _ASSUMPTIONS, _CONTEXT, Record, _canonical, _match
+from vos.holdfast_clight import _ASSUMPTIONS, _CONTEXT, Record, _match, _verify_inputs
 from vos.holdfast_clight_caller import _checksum_operands, _move
 from vos.holdfast_clight_read import _CALL_ASSUMPTIONS
 from vos.receipts import digest_bytes
@@ -66,13 +66,7 @@ def _loop_nodes(operands: dict[int, str]) -> list[str]:
 def verify_loop(report: Record, caller: Record, handoff: Record) -> None:
     """Join the conditional loop theorem and joint kernel audit to the verified caller."""
     try:
-        closure = handoff["source_closure"]
-        for name, expected in _SOURCES.items():
-            _match(closure[f"tools/toolchain/{name}"], expected, f"loop source {name}")
-        _match(report["source_closure_sha256"], digest_bytes(_canonical(closure)), "loop source closure")
-        _match(report["producer_revision"], handoff["git_revision"], "loop revision")
-        _match(report["receipt_sha256"], handoff["packet_replay"]["receipt_sha256"], "loop receipt")
-        _match(digest_bytes(_canonical(report["premises"])), _PREMISES, "loop premises")
+        _verify_inputs("loop", report, handoff, _SOURCES, _PREMISES)
 
         # The loop replay checks all six roots together. Each earlier unit
         # retains its statements, assumptions and controls from the caller.

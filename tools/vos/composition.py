@@ -260,7 +260,7 @@ def _placements(root: Path, raw: dict[str, Any], roster: boot.Roster) -> None:
                 raise CompositionError(f"{name} overlaps {other}")
 
 
-def _graph(root: Path, raw: dict[str, Any], roster: boot.Roster) -> composer.CompositionInput | None:
+def _graph(root: Path, raw: dict[str, Any], roster: boot.Roster) -> composer.Evaluation | None:
     descriptors = []
     excluded_roles = {
         index: "non-image" if member.kind != "image" else "bootstrap-only"
@@ -311,12 +311,13 @@ def _graph(root: Path, raw: dict[str, Any], roster: boot.Roster) -> composer.Com
         raise CompositionError(f"typed handler graph: {error}") from error
     # The reference filter can drop malformed edges. Production declarations must
     # retain every declared relation, rather than silently using that fixture rule.
-    if composer.refused_edges(result):
+    evaluated = composer.evaluate(result)
+    if evaluated.refused:
         raise CompositionError("typed handler graph: a declared edge is refused")
     placement = raw["graph_placement"]
-    if placement is not None and len(composer.graph_bytes(result)) > placement["bytes"]:
+    if placement is not None and len(evaluated.data) > placement["bytes"]:
         raise CompositionError("typed handler graph exceeds its reserved extent")
-    return result
+    return evaluated
 
 
 def _load(root: Path, source: str) -> tuple[dict[str, Any], dict[str, str], boot.Roster, dict[str, str]]:
@@ -495,7 +496,7 @@ def _projections(root: Path, raw: dict[str, Any], input_binding: dict[str, str],
     return {"manifest.json": envelope("supervisor-manifest", manifest),
             "manifest.c": _manifest_c(binding, manifest),
             "graph-input.json": envelope("typed-handler-graph-input", {
-                "document": None if graph is None else composer.document(graph),
+                "document": None if graph is None else composer.document(graph.source),
                 "descriptor_slots": [{"member": m["id"], "package_id": m["package_id"],
                                       "source": m["descriptor"], "package": package}
                                      for m, package in zip(raw["members"], packages, strict=True)]}),
@@ -626,7 +627,7 @@ def _build_inputs(root: Path, source: str, outputs: dict[str, bytes],
     if outputs != _projections(root, raw, input_binding, roster, roster_binding):
         raise CompositionError("build record: stale projection bindings")
     composed = _graph(root, raw, roster)
-    if composed is None or composer.graph_bytes(composed) != graph:
+    if composed is None or composed.data != graph:
         raise CompositionError("build record: stale or missing graph binding")
     slots = {m["artifact_slot"] for m in raw["members"] if roster.by_id()[m["id"]].kind != "offline"}
     if not isinstance(artifacts, dict):

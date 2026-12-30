@@ -92,7 +92,7 @@
     },
     {
       "path": "components/storage/src/typed_tree.c",
-      "sha256": "5bbd27abbec7d78abceca4d79012a0b3519f48d26c6afe3cf6e6b0f01a841475"
+      "sha256": "8b5c0205f6507e0b62b5f8faee7bfef867270b7968ba20f49b57c9338a606006"
     },
     {
       "path": "components/storage/include/vos_typed_tree.h",
@@ -124,7 +124,7 @@
       "id": "storage-boundary",
       "source": {
         "path": "components/storage/README.md",
-        "sha256": "02cedaf1728ad0b3e45aeceb4c0aaa8cf47d0b27d5c2c2896b3cc7460ce04ed9"
+        "sha256": "ae2eafe4c2d6513e3c08d2db2c5e7cb9625a6a9e03e316d45a689be947f96cf0"
       }
     },
     {
@@ -159,7 +159,7 @@
       "id": "typed-entry-boundary",
       "source": {
         "path": "components/storage/typed-entry.md",
-        "sha256": "487d96298cf65f9eefb238ebc3a050a5f1026acbb3ca371b2fda9287eabb6f61"
+        "sha256": "605b47b6319408bdcbdf4d9ef0b23b2944d0356b8a8ecb2c2007141b8bb9ee08"
       }
     }
   ],

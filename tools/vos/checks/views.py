@@ -320,7 +320,6 @@ def _provenance(ctx: Context) -> list[str]:
 
 def run(ctx: Context) -> None:
     reporter, requirements, artifacts, corpus = ctx.reporter, ctx.requirements, ctx.artifacts, ctx.corpus
-    ctx.views = VIEWS
     reporter.line(HEADING)
 
     # A view that is not there and a view that is there and short of a member fail

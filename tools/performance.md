@@ -404,8 +404,9 @@ strings while preserving source positions for diagnostics.
 
 ## Checker and test setup
 
-The checker regenerates the K-88 host rows on every run, including each
-selftest mutation case. The
+The full checker and focused runs that depend on K-88 regenerate its host
+rows. Focused pin and view-citation checks read their inputs directly. The
+full checker shares one model citation scan between K-63 and K-81. The
 [elastic-pool campaign](vos/elastic_pool_campaign.py) runs each command prefix once
 and forks the pool for each continuation, and its observer checks each distinct
 history once; [its test](tests/test_elastic_pool.py) holds the forked histories

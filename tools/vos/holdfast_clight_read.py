@@ -11,9 +11,9 @@ from vos.holdfast_clight import (
     _OPERATIONS,
     _READ,
     Record,
-    _canonical,
     _match,
     _temporary,
+    _verify_inputs,
 )
 from vos.receipts import digest_bytes
 
@@ -89,7 +89,6 @@ def _reader_nodes(temporaries: Record) -> list[str]:
 def verify_read(report: Record, representation: Record, handoff: Record) -> None:
     """Verify the conditional call audit against the authenticated Q25ba representation."""
     try:
-        closure = handoff["source_closure"]
         sources = _SOURCES
         revision = handoff["git_revision"]
         if holdfast_handoff_census.requires_rejections(revision):
@@ -97,12 +96,7 @@ def verify_read(report: Record, representation: Record, handoff: Record) -> None
                              if holdfast_handoff_census.requires_packet_success(revision)
                              else holdfast_handoff_census.REJECTION_SOURCES)
             sources = {**sources, "packet_clight_binding.py": proof_sources["tools/toolchain/packet_clight_binding.py"]}
-        for name, expected in sources.items():
-            _match(closure[f"tools/toolchain/{name}"], expected, f"reader source {name}")
-        _match(report["source_closure_sha256"], digest_bytes(_canonical(closure)), "reader source closure")
-        _match(report["producer_revision"], handoff["git_revision"], "reader revision")
-        _match(report["receipt_sha256"], handoff["packet_replay"]["receipt_sha256"], "reader receipt")
-        _match(digest_bytes(_canonical(report["premises"])), _PREMISES, "reader premises")
+        _verify_inputs("reader", report, handoff, sources, _PREMISES)
         _match({k: v for k, v in report.items() if k not in ("internal_clight", "execution")}, {
             **{k: v for k, v in representation.items() if k != "internal_clight"},
             "scope": "holdfast-packet-clight-read", "premises": report["premises"],

@@ -148,7 +148,7 @@
     },
     {
       "path": "tools/vos/block_authority.py",
-      "sha256": "5ab7ff12f51a3842ac164861587ab621f1e6f905cf5f5867104a8b1901bb278b"
+      "sha256": "9f801d9e79512161b72749d1b9099705537d246d80566748be7306675c93751f"
     },
     {
       "path": "tools/vos/block_persistence.py",
@@ -168,7 +168,7 @@
     },
     {
       "path": "tools/vos/boot_target.py",
-      "sha256": "882af7108a1e86600f51b7f80f5bbc92e5df270e0d293411b3b125208ba8f1c6"
+      "sha256": "21d2cf328df0870065024a8a8482fbbb90486a881241f93e8e67ffb847a1a596"
     },
     {
       "path": "tools/vos/capability_observer.py",
@@ -220,11 +220,11 @@
     },
     {
       "path": "tools/vos/composer.py",
-      "sha256": "149a1e4ed115698ad731322b07023df9520f5c8fa0aad3d377e69a6316a89f17"
+      "sha256": "36d37da1e36e0ffdf3a7d24cf68a1580aebd3c72932dea2fa79cc6161df981f3"
     },
     {
       "path": "tools/vos/composition.py",
-      "sha256": "ec4f5b9aa4c898b626bfa5503b8c5e55aa9aec2f1b725d07e8f45b67863d596a"
+      "sha256": "ca1ea3ff8c534034f3c1050928f80aa268dad6c5f2c82bf5383fa56b9473d8e1"
     },
     {
       "path": "tools/vos/composition_copy.py",
@@ -456,7 +456,7 @@
     },
     {
       "path": "tools/vos/sailbundle.py",
-      "sha256": "c40daebc10e32481b5505fa7c0d9bccf9de837196d8cbe980817cf60f74f39ef"
+      "sha256": "6d7a41267c32daa9b0f04c39beafc8d12ab3b5dd6653e2c4330a7c25a213775f"
     },
     {
       "path": "tools/vos/sailexpr.py",

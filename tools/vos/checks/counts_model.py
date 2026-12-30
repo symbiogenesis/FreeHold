@@ -24,7 +24,7 @@ def citation_window(ctx: Context) -> tuple[list[tuple[str, str]], list[str]]:
 
     Uses a thread pool so file reads overlap in deterministic path order. Missing
     working-tree files are skipped; unreadable files are returned in `faults` and
-    reported once under `K-63`.
+    reported under `K-63` in a full run or `K-81` when checking pins alone.
     """
     rels = [rel for rel in sorted(ctx.corpus.tracked)
             if corpus_mod.is_model_citation_path(rel)]

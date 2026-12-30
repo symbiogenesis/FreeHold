@@ -311,8 +311,6 @@ def _validate_placement(composition: Composition, policy: DesktopPolicy) -> None
                 raise CompositionError("declared-isolated application in wrong domain")
             if not app.isolated and domain.isolated_app is not None:
                 raise CompositionError("ordinary application in isolated domain")
-            if domain.isolated_app is not None and app.id != domain.isolated_app:
-                raise CompositionError("second manifest in isolated domain")
             domain_by_member[member] = domain
     profiles = {app.profile for app in composition.applications} | {
         domain.profile for domain in composition.domains

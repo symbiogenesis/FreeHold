@@ -388,11 +388,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "promote":
             production.require_production(root, args.source)
         if args.command == "compose":
-            composition = composer.load_document(root, args.source)
-            _output(root, args.output, composer.graph_bytes(composition))
-            print(json.dumps({"output": args.output, "graph_sha256": composer.graph_sha256(composition),
-                              "accepted_edges": len(composer.compose(composition).graph_edges),
-                              "refused_edges": len(composer.refused_edges(composition)),
+            result = composer.evaluate(composer.load_document(root, args.source))
+            _output(root, args.output, result.data)
+            print(json.dumps({"output": args.output, "graph_sha256": result.sha256,
+                              "accepted_edges": len(result.graph.graph_edges),
+                              "refused_edges": len(result.refused),
                               "generation_admission": "separate"}, indent=2))
             return 0
         if args.command == "fixture":

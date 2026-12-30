@@ -13,7 +13,7 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [Classical integer factorization and finite-field discrete logarithms](#cogentic-factoring-dlp) | source inspection | monitor security | 2026-11-25 |
 | [Deterministic two-party communication and real rank](#cogentic-logrank) | source inspection | await workload | 2026-12-17 |
 | [Lean Comparator maintenance route](#comparator) | source inspection | evaluate now | 2026-10-20 |
-| [Immutable composer dictionary shapes](#composer-dictionaries) | independent replay | evaluate now | 2026-11-25 |
+| [Immutable composer dictionary shapes](#composer-dictionaries) | independent replay | evaluate now | 2026-12-30 |
 | [Disputed DCP attack and MLWE premise](#dcp) | source inspection | monitor security | 2026-10-20 |
 | [Dedekind zeta and finite-order Hecke zeros](#dedekind-erh) | supplied replay | await workload | 2026-12-17 |
 | [De-obfuscated proof corpora and mid-December Lean checks](#deobfuscated-corpus) | supplied replay | evaluate now | 2026-12-17 |
@@ -216,11 +216,11 @@ Next action: Use the supported core route when a new external Lean evaluation is
 
 The existing host/reference composer supplies a finite synthetic package-ID-to-descriptor-index map. The generated report binds the fixture and implementation, compares an exact packed linear map with a sorted-array lookup baseline and records absent-key behavior without timing.
 
-Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected: 2026-11-25.
+Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected: 2026-12-30.
 
 Selected sources:
 
-- [tools/vos/composer.py](../../tools/vos/composer.py); identity `149a1e4ed115698ad731322b07023df9520f5c8fa0aad3d377e69a6316a89f17`.
+- [tools/vos/composer.py](../../tools/vos/composer.py); identity `36d37da1e36e0ffdf3a7d24cf68a1580aebd3c72932dea2fa79cc6161df981f3`.
 - [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v); identity `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3`.
 
 Assumptions and exclusions:
@@ -1035,9 +1035,9 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | `tools/cheriasm/image.py` | `e03bb0f7fdcf38882bab767b0932dd1387fa40fbe235acbb8e0ac413067d42e0` |
 | `tools/cheriasm/pin.py` | `a3fc0b9da9249d7c0b76c4e57ed9c8c377656d11298578fcf4589fc56021c7d9` |
 | `tools/cheriasm/py.typed` | `01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
-| [tools/vos/composer.py](../../tools/vos/composer.py) | `149a1e4ed115698ad731322b07023df9520f5c8fa0aad3d377e69a6316a89f17` |
+| [tools/vos/composer.py](../../tools/vos/composer.py) | `36d37da1e36e0ffdf3a7d24cf68a1580aebd3c72932dea2fa79cc6161df981f3` |
 | [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v) | `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3` |
-| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `3561d9dbbf4cecf13f29c2823a6a00b8ec30626af9ad970ca8e1c985984d4716` |
+| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `496b43697097bee7a4b8a43018cf0cc7510c10a0d6c14349205cad7b098a269c` |
 | [tools/vos/__init__.py](../../tools/vos/__init__.py) | `f4bf65b676335680ed2e74c496374a83a2d37380cb6bc32a0af94d192c788e36` |
 | [tools/vos/assembly_sources.py](../../tools/vos/assembly_sources.py) | `a7f1bd81d3f6485f0d33e5f8b79c44a7ed393e471d63abfddb869f04ca155d2f` |
 | [tools/vos/atomic.py](../../tools/vos/atomic.py) | `384e706e945f8cead1e1b3791f916f6e7f8783a7497c17dd3a551a765e670471` |
@@ -1059,7 +1059,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/vos/python_dependencies.py](../../tools/vos/python_dependencies.py) | `2bc88450098ad7d153e54e93180c375ad26806bb9829f051d110f777d9eea864` |
 | [tools/vos/receipts.py](../../tools/vos/receipts.py) | `3a8f1cbd5c347c0ee793413130a0e8d5a8125f22ac2b053eb98a2ababd2bbb32` |
 | [tools/vos/rocqterm.py](../../tools/vos/rocqterm.py) | `615415810520768480e6e41e3b20bb183bd33f638c5b0321711c37fb5084fa07` |
-| [tools/vos/sailbundle.py](../../tools/vos/sailbundle.py) | `c40daebc10e32481b5505fa7c0d9bccf9de837196d8cbe980817cf60f74f39ef` |
+| [tools/vos/sailbundle.py](../../tools/vos/sailbundle.py) | `6d7a41267c32daa9b0f04c39beafc8d12ab3b5dd6653e2c4330a7c25a213775f` |
 | [tools/vos/sailexpr.py](../../tools/vos/sailexpr.py) | `125e0aa51e3ab557c28912cbc0a9507a50f12821be5eee3af8ea7c3e744ff9dc` |
 | [tools/vos/schema.py](../../tools/vos/schema.py) | `70d4206eb3df6c5c9900d3f4783de70bef3d7c20d9753a19e95678eb2b1c64ca` |
 | [tools/vos/schema_diagnostics.py](../../tools/vos/schema_diagnostics.py) | `3e2e7dcf85e1dc1f50260d249d2768bb09ec0217fe6e9fe4b3377a3f243353c7` |

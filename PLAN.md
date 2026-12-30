@@ -3418,7 +3418,7 @@ The [language profile](docs/implementation/c-language-profile.md) distinguishes 
 Host CI's mutation-test partitions allocate more runners to the measured Ubuntu
 bottleneck within the existing hosted concurrency budget. The workflow owns the
 platform counts. Every mutation and behavioral case, both unpartitioned jobs,
-model hooks, workflow analysis and both aggregate verdicts remain mandatory.
+model hooks, workflow analysis and the joint host verdict remain mandatory.
 Pristine baselines, isolated mutant processes, repair checks, deadlines and the
 Guest CI handoff retain their existing contracts.
 

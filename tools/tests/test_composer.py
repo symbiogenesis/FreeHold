@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Typed graph filtering, recomposition, canonical binding and source comparisons."""
 
+import hashlib
 import json
 import tempfile
 from contextlib import redirect_stdout
@@ -109,8 +110,17 @@ def _cli() -> None:
         (root / "input.json").write_bytes(c.canonical_bytes(c.document(fixture)))
         output = StringIO()
         with patch.object(cli.corpus, "find_root", return_value=root), redirect_stdout(output):
-            ensure(cli.main(["compose", "input.json", "--output", "out/graph.json"]) == 0,
-                   "CLI should emit canonical graph")
+            with patch.object(c, "edge_conjuncts", wraps=c.edge_conjuncts) as decide:
+                ensure(cli.main(["compose", "input.json", "--output", "out/graph.json"]) == 0,
+                       "CLI should emit canonical graph")
+            declared = [edge for i in fixture.roster for edge in fixture.descriptors[i].desc_edges]
+            ensure([call.args[1] for call in decide.call_args_list] == declared,
+                   "the CLI must evaluate each declared edge once in roster order")
+            summary = json.loads(output.getvalue())
+            data = (root / "out/graph.json").read_bytes()
+            ensure(summary["graph_sha256"] == hashlib.sha256(data).hexdigest()
+                   and (summary["accepted_edges"], summary["refused_edges"]) == (4, 12),
+                   "the CLI must describe the exact emitted graph")
             ensure(cli.main(["compose", "input.json", "--output", "tracked.json"]) == 1,
                    "CLI generated artifacts belong in out/")
         ensure((root / "out/graph.json").read_bytes() == c.graph_bytes(fixture), "CLI graph bytes")

@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 from dataclasses import asdict, dataclass, fields, replace
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -194,53 +195,77 @@ def edge_conjuncts_for_manifest(composition: CompositionInput, edge: Edge,
             edge.edge_ring <= composition.ring_depth_ceiling)
 
 
-def compose(composition: CompositionInput) -> Graph:
-    """Recompose from the whole requested roster, preserving declaration order.
+@dataclass(frozen=True)
+class Evaluation:
+    """One ordered filter result bound to its immutable input."""
 
-    Like spec_compose, this filters malformed edges; it does not admit a
-    generation. Removal must use a successor roster, not mutate this graph.
-    """
-    return Graph(composition.roster, tuple(
-        edge for index in composition.roster
-        for edge in composition.descriptors[index].desc_edges
-        if all(edge_conjuncts(composition, edge))))
+    source: CompositionInput
+    graph: Graph
+    refused: tuple[RefusedEdge, ...]
+
+    def document(self) -> dict[str, object]:
+        return {"schema_version": 1,
+                "descriptors_sha256": hashlib.sha256(canonical_bytes(document(self.source))).hexdigest(),
+                "package_ids": [self.source.descriptors[index].package_id
+                                for index in self.source.roster],
+                "graph": asdict(self.graph)}
+
+    @cached_property
+    def data(self) -> bytes:
+        return canonical_bytes(self.document())
+
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(self.data).hexdigest()
+
+    def validate(self, data: bytes, package_ids: tuple[str, ...] | None = None) -> None:
+        if data != self.data:
+            raise ComposerError("graph differs from the declared descriptors and roster")
+        if package_ids is not None and package_ids != tuple(
+                self.source.descriptors[index].package_id for index in self.source.roster):
+            raise ComposerError("graph package_ids differ from the boot roster")
 
 
-def refused_edges(composition: CompositionInput) -> tuple[RefusedEdge, ...]:
+def evaluate(composition: CompositionInput) -> Evaluation:
+    """Decide each roster edge once, retaining every failed predicate in order."""
+    accepted: list[Edge] = []
     refused: list[RefusedEdge] = []
     for index in composition.roster:
         for position, edge in enumerate(composition.descriptors[index].desc_edges):
-            failed = tuple(k for k, good in enumerate(edge_conjuncts(composition, edge))
-                           if not good)
-            if failed:
+            checks = edge_conjuncts(composition, edge)
+            if all(checks):
+                accepted.append(edge)
+            else:
+                failed = tuple(k for k, good in enumerate(checks) if not good)
                 refused.append(RefusedEdge(index, position, edge, failed))
-    return tuple(refused)
+    return Evaluation(composition, Graph(composition.roster, tuple(accepted)), tuple(refused))
+
+
+def compose(composition: CompositionInput) -> Graph:
+    """Filter the requested roster in declaration order. Admission is separate."""
+    return evaluate(composition).graph
+
+
+def refused_edges(composition: CompositionInput) -> tuple[RefusedEdge, ...]:
+    return evaluate(composition).refused
 
 
 def graph_document(composition: CompositionInput) -> dict[str, object]:
-    return {"schema_version": 1,
-            "descriptors_sha256": hashlib.sha256(canonical_bytes(document(composition))).hexdigest(),
-            "package_ids": [composition.descriptors[index].package_id
-                            for index in composition.roster],
-            "graph": asdict(compose(composition))}
+    return evaluate(composition).document()
 
 
 def graph_bytes(composition: CompositionInput) -> bytes:
-    return canonical_bytes(graph_document(composition))
+    return evaluate(composition).data
 
 
 def graph_sha256(composition: CompositionInput) -> str:
-    return hashlib.sha256(graph_bytes(composition)).hexdigest()
+    return evaluate(composition).sha256
 
 
 def validate_graph(composition: CompositionInput, data: bytes,
                    package_ids: tuple[str, ...] | None = None) -> None:
     """Hold exact canonical bytes and, when supplied, the boot roster's order."""
-    if data != graph_bytes(composition):
-        raise ComposerError("graph differs from the declared descriptors and roster")
-    if package_ids is not None and package_ids != tuple(
-            composition.descriptors[index].package_id for index in composition.roster):
-        raise ComposerError("graph package_ids differ from the boot roster")
+    evaluate(composition).validate(data, package_ids)
 
 
 def _body(source: str, name: str) -> str:
@@ -371,7 +396,8 @@ def compare_reference(root: Path) -> dict[str, object]:
         failures.append("predicate decisions disagree with the source reference")
     reference_graph = Graph(composition.roster, tuple(edge for edge, checks in zip(declared, expected, strict=True)
                                                     if all(checks)))
-    if compose(composition) != reference_graph:
+    evaluated = evaluate(composition)
+    if evaluated.graph != reference_graph:
         failures.append("composed graph disagrees with the reference filter")
     for index, edge in enumerate(spoiled):
         checks = edge_conjuncts(composition, edge)
@@ -386,7 +412,7 @@ def compare_reference(root: Path) -> dict[str, object]:
             "declared_edges": len(declared), "accepted_edges": len(reference_graph.graph_edges),
             "spoiled_edges": len(spoiled), "dropped_conjuncts": len(predicates),
             "passed": not failures, "failures": failures,
-            "graph_sha256": graph_sha256(composition)}
+            "graph_sha256": evaluated.sha256}
 
 
 def reference_fixture(root: Path) -> CompositionInput:
@@ -417,7 +443,8 @@ def reference_program(root: Path) -> str:
     def example(name: str, proposition: str) -> None:
         names.append(name)
         lines.append(f"Example {name} : {proposition} := eq_refl.")
-    example("composer_graph_agrees", "demo_graph = " + _gallina_graph(compose(composition)))
+    evaluated = evaluate(composition)
+    example("composer_graph_agrees", "demo_graph = " + _gallina_graph(evaluated.graph))
     declared = tuple((edge, edge_conjuncts(composition, edge)) for index in composition.roster
                      for edge in composition.descriptors[index].desc_edges)
     for index in range(12):
@@ -425,7 +452,7 @@ def reference_program(root: Path) -> str:
                           if all(good for k, good in enumerate(checks) if k != index)))
         example(f"composer_drop_{index}",
                 f"compose_without {index} demo demo_ambient demo_roster = " + _gallina_graph(weakened))
-    for index, refused in enumerate(refused_edges(composition)):
+    for index, refused in enumerate(evaluated.refused):
         checks = _gallina_list(tuple("true" if value else "false"
                                     for value in edge_conjuncts(composition, refused.edge)))
         example(f"composer_spoiled_{index}",

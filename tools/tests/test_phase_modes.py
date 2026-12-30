@@ -380,8 +380,12 @@ def _cli_receipts() -> None:
     resources = EXAMPLES / "resources.json"
     with tempfile.TemporaryDirectory() as tmp:
         output = Path(tmp) / "mode-contract.json"
-        code, report = _cli(cli.main, [str(EXAMPLES / "closed-companion.json"), str(resources),
-                                       "--completion", "--output-contract", str(output)])
+        with (patch.object(phase_modes, "_tables", wraps=phase_modes._tables) as tables,
+              patch.object(phase_modes, "_switches", wraps=phase_modes._switches) as switches):
+            code, report = _cli(cli.main, [str(EXAMPLES / "closed-companion.json"), str(resources),
+                                           "--completion", "--output-contract", str(output)])
+        ensure(tables.call_count == switches.call_count == 1,
+               "the two searches must share one validation and one transition index")
         contract = _example("closed-companion").contract
         ensure(code == 0 and report["scope"] == "declared-mode-product-periodic-schedule"
                and report["schema"] == "phase-schedule-v2"
@@ -484,6 +488,10 @@ def _evaluate() -> None:
 
 def _checker_validation() -> None:
     table = scenarios()["restricted-arrivals"]
+    original = {"a": table}
+    snapshot = ModeContract(("a",), original)
+    original.clear()
+    ensure(snapshot.modes == {"a": table}, "a caller edit must leave the validated modes intact")
     other = Contract((1,), (((),),), banks=2)
     for contract in (ModeContract((), {"a": table}), ModeContract(("b",), {"a": table}),
                      ModeContract(("a",), {}), ModeContract(("a",), {"a": table, "b": other}),

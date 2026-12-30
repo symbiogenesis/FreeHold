@@ -12,19 +12,49 @@ emitted bytes either way.
 import argparse
 import hashlib
 import json
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from vos import phase_completion, phase_modes
+from vos import phase_completion, phase_modes, phase_schedule, phase_service
 from vos.jsonc import Json
 from vos.phase_schedule import _contract_bytes
-from vos.phase_service import check
 from vos.receipts import file_digests
 
 SOURCES = ("tools/vos/phase_schedule.py", "tools/vos/jsonutil.py", "tools/vos/cli/phase_schedule.py",
            "tools/vos/phase_service.py", "docs/implementation/phase-service/schedule-input.md")
 MODE_SOURCES = ("tools/vos/phase_modes.py", "docs/implementation/phase-service/mode-contract.md")
 COMPLETION_SOURCES = ("tools/vos/phase_completion.py",)
+
+
+type Acceptance = phase_service.Result | phase_modes.ModeResult
+type Completion = phase_completion.Result | phase_modes.ModeCompletionResult
+
+
+@dataclass(frozen=True)
+class CheckedSchedule:
+    schema: str
+    product: bool
+    fields: dict[str, Json]
+    acceptance: Acceptance
+    completion: Completion | None
+    extra_sources: tuple[str, ...]
+
+    def require_completion(self) -> Completion:
+        if self.completion is None:
+            raise ValueError("schedule comparison requires a completion result")
+        return self.completion
+
+
+def evaluate(extraction: phase_schedule.Extraction | phase_modes.ModeExtraction, *,
+             completion: bool) -> CheckedSchedule:
+    """Dispatch both schedule commands after any caller-specific binding checks."""
+    if isinstance(extraction, phase_modes.ModeExtraction):
+        result, completed = extraction.check(completion=completion)
+        return CheckedSchedule(phase_modes.SCHEMA, phase_modes.single_mode(extraction.contract) is None,
+                               phase_modes.receipt(extraction), result, completed, MODE_SOURCES)
+    contract = extraction.contract
+    return CheckedSchedule("phase-schedule-v1", False, asdict(extraction), phase_service.check(contract),
+                           phase_completion.check(contract) if completion else None, ())
 
 
 def _write_contract(path: Path, inputs: tuple[Path, ...], raw: bytes) -> Path:
@@ -60,22 +90,13 @@ def main(argv: list[str] | None = None) -> int:
         resources_raw = args.resources.read_bytes()
         report["schedule_sha256"] = hashlib.sha256(schedule_raw).hexdigest()
         report["resources_sha256"] = hashlib.sha256(resources_raw).hexdigest()
-        extraction = phase_modes.read(schedule_raw, resources_raw)
-        sources = SOURCES
-        if isinstance(extraction, phase_modes.ModeExtraction):
-            report["schema"] = phase_modes.SCHEMA
-            if phase_modes.single_mode(extraction.contract) is None:
-                report["scope"] = "declared-mode-product-periodic-schedule"
-            result = phase_modes.check(extraction.contract)
-            completion = (phase_modes.check_completion(extraction.contract)
-                          if args.completion else None)
-            report.update(phase_modes.receipt(extraction))
-            sources += MODE_SOURCES
-        else:
-            report["schema"] = "phase-schedule-v1"
-            result = check(extraction.contract)
-            completion = phase_completion.check(extraction.contract) if args.completion else None
-            report.update(asdict(extraction))
+        checked = evaluate(phase_modes.read(schedule_raw, resources_raw), completion=args.completion)
+        report["schema"] = checked.schema
+        if checked.product:
+            report["scope"] = "declared-mode-product-periodic-schedule"
+        report.update(checked.fields)
+        result, completion = checked.acceptance, checked.completion
+        sources = SOURCES + checked.extra_sources
         emitted = _contract_bytes(report["contract"])
         report["contract_sha256"] = hashlib.sha256(emitted).hexdigest()
         report["result"] = asdict(result)
@@ -96,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps(report, indent=2))
     else:
-        print(f"{extraction.name}: zero_wait={result.zero_wait}, states={result.states}, "
+        print(f"{report['name']}: zero_wait={result.zero_wait}, states={result.states}, "
               f"drain={result.drain}, reason={result.reason}, trace={result.trace}")
         if isinstance(result, phase_modes.ModeResult):
             print(f"modes: trace_modes={result.trace_modes}, mode_states={result.mode_states}, "

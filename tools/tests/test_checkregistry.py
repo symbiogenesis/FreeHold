@@ -138,7 +138,7 @@ if loaded := helpers.intersection(sys.modules):
     raise RuntimeError(f"binding alone imported group helpers: {loaded}")
 if counts.provision is not meta.provision:
     raise RuntimeError("groups must share the same provision facts")
-if not callable(counts.citation_window) or not callable(pins.devtools.inspect):
+if not callable(counts.model_citations) or not callable(pins.devtools.inspect):
     raise RuntimeError("missing count or pin helper")
 if not callable(links.source_refs.findings) or not callable(links.lychee.findings):
     raise RuntimeError("missing link helper")
