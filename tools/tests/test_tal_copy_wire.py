@@ -133,6 +133,8 @@ def _signed() -> None:
                 changed = {**record, "observed_calls": [{**first, key: first[key] + 1}, *rest]}
                 _refused(partial(wire.replay, root, changed, saved), "symbolic replay disagrees")
             tables = raw[:-result["argument_bytes"]]
+            ensure(raw[len(tables)] == 0, "unexpected projection at installed entry jump")
+            remaining = raw[len(tables) + 1:]
             for data, reason in (
                 (raw[:7] + b"\x01" + raw[8:], "version"),
                 (raw[:-1], "truncated"),
@@ -142,7 +144,7 @@ def _signed() -> None:
                 (tables + b"\x01\x05", "invalid argument widening"),
                 (tables + b"\x02\x02\x02", "unordered argument location"),
                 (tables + b"\x01\x3e", "unknown or unordered"),
-                (tables + b"\x01\x02", "missing or incompatible"),
+                (tables + b"\x01\x02" + remaining, "missing or incompatible"),
                 # Keep every first incoming fact, even at the next loop iteration.
                 (tables + bytes(states), ": unjustified argument state"),
             ):
