@@ -24,6 +24,15 @@ revisions and status evidence, backend flags, and the comparison of applicable
 RVV kernels. Equality of extension lists is necessary but cannot prove the
 chosen kernel is the strongest one. That remains an attended review.
 
+Give both arms the same opportunity to tile operands, retain accumulators
+and reuse declared scratch. Review the actual register allocation, movement
+and spills of the competing RVV implementations before fixing the denominator.
+Keep the [cross-operator comparison](../../performance/intermediate-placement.md#optional-inference)
+in the retained protocol material. It may show a gain from eliminating an
+intermediate on either arm. A forced spill is a diagnostic control. Neither
+its cost nor a saving outside the matched GEMM can inflate the matrix margin.
+If fusion obscures that boundary, measure the matched GEMM separately.
+
 Bind the backend, composed image, memory plan, bank grants, scratchpad range,
 matrix geometry, clock and energy model, and source revisions into the plan's
 configuration identity. Retain both generated kernels and producer receipts.

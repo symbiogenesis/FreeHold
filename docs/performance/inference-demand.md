@@ -206,6 +206,12 @@ At the measured weight density, the projected three-billion-parameter model need
 
 **Verdict for the measured dense host configuration.** At five tokens per second, the four-bit weight stream alone requires 1.56 times the minimum M-class grant. Including the `q8_0` cache in the same class raises that to 1.96 times. The estimated compute demand is 64.4 GFLOP/s. Target compute throughput and the actual bank and slot grants remain open at M6.8 and R-15-108. At the benchmark context, switching from f16 to `q8_0` cache saves 2.83 GB/s and adds 5.00 MiB of scratch and 432 graph nodes in the measured configuration. Other model sizes, contexts, rates and formats need their own demand and quality comparisons. [Recorded budget](inference-demand/budget.json)
 
+For Q4b, use this budget as the starting demand for the
+[target placement comparison](intermediate-placement.md#optional-inference).
+Keep the measured host record intact. Account separately for the bytes
+the target still streams, the intermediates it retains locally and any
+new spills, then check the complete schedule against the assigned banks.
+
 ## Research handoff to unwritten inference proofs
 
 For a candidate using [inference certificates](../background/open-math-conjectures.md#inference-proof-and-output-policy),
