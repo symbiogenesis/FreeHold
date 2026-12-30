@@ -226,6 +226,21 @@ int main(void)
     struct vos_dgen_hash ga_root;
     prepare_hashes(&req_adv, &ctx, &ra_hash, &ga_root);
 
+    struct vos_dgen_request altered = req_adv;
+    struct vos_dgen_consent pending = make_consent(&ra_hash, &ga_root, 21u, "exact-order");
+    altered.packages[1] = req_adv.packages[2];
+    altered.packages[2] = req_adv.packages[1];
+    CHECK(vos_dgen_compose_and_admit(&dev, &altered, &pending) == VOS_DGEN_ERR_CONSENT_MISMATCH &&
+          pending.consumed == 0u, "stale consent on reordered roster");
+    altered = req_adv;
+    altered.packages[1].init_digest.bytes[0] ^= 1u;
+    CHECK(vos_dgen_compose_and_admit(&dev, &altered, &pending) == VOS_DGEN_ERR_CORRUPT_OBJECT &&
+          pending.consumed == 0u, "reused package still needs a fresh artifact digest");
+    altered = req_adv;
+    altered.packages[1].code_bytes[0] ^= 1u;
+    CHECK(vos_dgen_compose_and_admit(&dev, &altered, &pending) == VOS_DGEN_ERR_CORRUPT_OBJECT &&
+          pending.consumed == 0u, "reused package still needs a code-byte rehash");
+
     /* 3a: mint without consent (NULL consent and user_consented == 0) */
     CHECK(vos_dgen_compose_and_admit(&dev, &req_adv, NULL) == VOS_DGEN_ERR_NO_CONSENT,
           "mint without consent accepted");

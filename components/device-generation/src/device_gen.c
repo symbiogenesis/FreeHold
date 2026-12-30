@@ -211,6 +211,31 @@ enum vos_dgen_status vos_dgen_compute_artifact_digest(const struct vos_dgen_pack
     return ok ? VOS_DGEN_OK : VOS_DGEN_ERR_CRYPTO;
 }
 
+enum {
+    ROSTER_HEADER = 12u,
+    ROSTER_ENTRY = 8u + VOS_DGEN_DIGEST_BYTES,
+    ROSTER_BYTES = ROSTER_HEADER + VOS_DGEN_MAX_PACKAGES * ROSTER_ENTRY
+};
+
+static void put_roster_entry(uint8_t buf[ROSTER_BYTES], uint32_t i, uint64_t id,
+                             const struct vos_dgen_hash *artifact)
+{
+    const size_t off = ROSTER_HEADER + i * ROSTER_ENTRY;
+    put_le64(buf + off, id);
+    memcpy(buf + off + 8u, artifact->bytes, VOS_DGEN_DIGEST_BYTES);
+}
+
+static enum vos_dgen_status finish_roster(uint8_t buf[ROSTER_BYTES], uint32_t count,
+                                         struct vos_dgen_hash *out_hash)
+{
+    memcpy(buf, "VOSDGENR", 8u);
+    put_le32(buf + 8u, count);
+    const size_t length = ROSTER_HEADER + count * ROSTER_ENTRY;
+    const int ok = vos_sha256(buf, length, out_hash->bytes);
+    zero_bytes(buf, length);
+    return ok ? VOS_DGEN_OK : VOS_DGEN_ERR_CRYPTO;
+}
+
 enum vos_dgen_status vos_dgen_compute_roster_hash(const struct vos_dgen_package *pkgs,
                                                   uint32_t package_count,
                                                   const struct vos_dgen_context *ctx,
@@ -220,24 +245,16 @@ enum vos_dgen_status vos_dgen_compute_roster_hash(const struct vos_dgen_package 
         package_count == 0u || package_count > VOS_DGEN_MAX_PACKAGES) {
         return VOS_DGEN_ERR_INVALID_ARG;
     }
-    uint8_t buf[12u + VOS_DGEN_MAX_PACKAGES * 40u];
-    memcpy(buf, "VOSDGENR", 8u);
-    put_le32(buf + 8u, package_count);
-    size_t off = 12u;
+    uint8_t buf[ROSTER_BYTES];
     for (uint32_t i = 0u; i < package_count; ++i) {
         struct vos_dgen_hash art;
         const enum vos_dgen_status st = vos_dgen_compute_artifact_digest(&pkgs[i], ctx, &art);
         if (st != VOS_DGEN_OK) {
             return st;
         }
-        put_le64(buf + off, pkgs[i].pkg_id);
-        off += 8u;
-        memcpy(buf + off, art.bytes, VOS_DGEN_DIGEST_BYTES);
-        off += VOS_DGEN_DIGEST_BYTES;
+        put_roster_entry(buf, i, pkgs[i].pkg_id, &art);
     }
-    const int ok = vos_sha256(buf, off, out_hash->bytes);
-    zero_bytes(buf, off);
-    return ok ? VOS_DGEN_OK : VOS_DGEN_ERR_CRYPTO;
+    return finish_roster(buf, package_count, out_hash);
 }
 
 enum vos_dgen_status vos_dgen_compute_gen_root(uint64_t version,
@@ -546,9 +563,14 @@ enum vos_dgen_status vos_dgen_compose_and_admit(struct vos_dgen_device *dev,
         return VOS_DGEN_ERR_GLOBAL_CHECK_FAILED;
     }
 
+    /* Each staged entry holds this request's freshly checked artifact in input order. */
+    uint8_t roster[ROSTER_BYTES];
+    for (uint32_t i = 0u; i < req->package_count; ++i) {
+        const struct vos_dgen_checked_entry *entry = &next_set.entries[i];
+        put_roster_entry(roster, i, entry->pkg_id, &entry->artifact_digest);
+    }
     struct vos_dgen_hash roster_hash;
-    st = vos_dgen_compute_roster_hash(
-        req->packages, req->package_count, &dev->context, &roster_hash);
+    st = finish_roster(roster, req->package_count, &roster_hash);
     if (st != VOS_DGEN_OK) {
         vos_dgen_mode_exit(&dev->mode_guard);
         return st;
