@@ -21,7 +21,7 @@
 
 import zlib
 from collections.abc import Callable, Iterator
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from vos import corpus as corpus_mod
 from vos import literalsearch, rtl_width
@@ -399,18 +399,14 @@ def _sources(ctx: Context, named: list[tuple[str, str, pins_mod.Pin]]) -> Iterat
     """Yield `(rel_path, text, fence_mask)` for every tracked file in `K-81`'s scan window.
 
     Reads Markdown documents from `ctx.corpus`, curated `model/` files from
-    `ctx.shared["citation_window"]`, and remaining tracked text/gzip-evidence files
+    `ctx.citation_window`, and remaining tracked text/gzip-evidence files
     from disk (excluding `model/` outside the citation window and generated artifacts).
     """
     for doc in ctx.corpus.docs:
         yield doc.name, doc.raw, doc.fenced
     machine = generated.paths()
 
-    # Narrowed here rather than trusted, which is what `Context.shared` being `Any`
-    # asks of each reader: the counts group puts `(rel, text)` pairs there and this
-    # is the sentence saying so.
-    ported = cast("list[tuple[str, str]]", ctx.shared.get("citation_window", []))
-    for rel, text in ported:
+    for rel, text in ctx.citation_window[0]:
         yield rel, text, []
 
     names_tuple = tuple(needle for needle, _, _ in named)
@@ -502,9 +498,9 @@ def _pins(ctx: Context) -> None:
     findings: list[str] = []
     settled: dict[str, tuple[pins_mod.Pin, str]] = {}
     seen: set[str] = set()
-    if "citation_window" not in shared:
-        findings.append("the counts group has not read the model window, so the "
-                        "commits the ported headers state are unread here")
+    if ctx.target_rule == "K-81":
+        # K-63 reports read faults when the counts group also runs.
+        findings.extend(ctx.citation_window[1])
     for pin in read.rows:
         where = f"{record}:{pin.line}"
         if pin.path and pin.path in seen:

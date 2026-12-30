@@ -16,6 +16,7 @@ import re
 from typing import TYPE_CHECKING
 
 from vos.checks.counts import count_owner_findings
+from vos.checks.views import VIEWS
 
 if TYPE_CHECKING:
     from . import Context
@@ -70,14 +71,30 @@ def _two_class(ctx: Context) -> tuple[int, list[str]]:
 
 
 def run(ctx: Context) -> None:
-    reporter, requirements, artifacts, shared = ctx.reporter, ctx.requirements, ctx.artifacts, ctx.shared
+    reporter = ctx.reporter
     reporter.line(HEADING)
+    target = ctx.target_rule
+    if target in (None, "K-46"):
+        reporter.report("K-46", "computed quantity owner guard(s) not satisfied:",
+                        count_owner_findings(ctx.quantities),
+                        f"all {len(ctx.quantities)} computed quantities satisfy their owner guards")
+    moved: list[str] | None = None
+    if target in (None, "K-47", "K-55"):
+        owned, moved = _two_class(ctx)
+        if target != "K-55":
+            _enumerations(ctx, owned)
+    if target in (None, "K-48"):
+        _citations(ctx)
+    if moved is not None and target != "K-47":
+        reporter.report("K-55", "two-class figure(s) whose owner or booking has moved:", moved,
+                        f"all {len(CAPACITY)} per-class capacity figures are owned by the entry "
+                        f"that fixes them, and {len(BOOKED_OPEN)} artifacts still book the "
+                        "per-class bank count as open")
+    reporter.line()
 
-    reporter.report("K-46", "computed quantity owner guard(s) not satisfied:",
-                    count_owner_findings(ctx.quantities),
-                    f"all {len(ctx.quantities)} computed quantities satisfy their owner guards")
 
-    owned, moved = _two_class(ctx)
+def _enumerations(ctx: Context, owned: int) -> None:
+    shared, artifacts = ctx.shared, ctx.artifacts
 
     # These counts need at least one member. Each name identifies the input
     # that K-47 reports when a reader finds an empty enumeration.
@@ -169,17 +186,21 @@ def run(ctx: Context) -> None:
             shared.get("landed items the completion log carries an entry for", 0),
     }
     ctx.floors = floors
+    reporter = ctx.reporter
     reporter.report("K-47", "enumeration(s) the tool reads and finds empty:",
                     [f"the tool finds no {name}; whatever it reads them from has moved"
                      for name, size in floors.items() if not size],
                     f"all {len(floors)} uncounted enumerations have members")
 
+
+def _citations(ctx: Context) -> None:
+    requirements = ctx.requirements
     # the register citations the view table carries, which live in a .py and so reach
     # neither the names group nor the links group
     populated = {sub for sub in requirements.subsection.values() if bool(sub)}
     cited = 0
     unanswered: list[str] = []
-    for view in ctx.views:
+    for view in VIEWS:
         cited += 1
         if view["governing"] not in requirements.id_set:
             unanswered.append(f"{view['file']} is governed by {view['governing']}, "
@@ -195,11 +216,6 @@ def run(ctx: Context) -> None:
             if not any(pattern.search(body) for body in requirements.body.values()):
                 unanswered.append(f"{view['file']} selects its members with a pattern "
                                   "no register entry matches")
+    reporter = ctx.reporter
     reporter.report("K-48", "view citation(s) the register no longer answers:", unanswered,
                     f"all {cited} register citations in the view table resolve")
-
-    reporter.report("K-55", "two-class figure(s) whose owner or booking has moved:", moved,
-                    f"all {len(CAPACITY)} per-class capacity figures are owned by the entry "
-                    f"that fixes them, and {len(BOOKED_OPEN)} artifacts still book the "
-                    "per-class bank count as open")
-    reporter.line()

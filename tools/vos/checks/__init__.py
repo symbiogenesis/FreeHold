@@ -4,7 +4,7 @@
 Each module in `GROUPS` owns one `=== <group> ===` heading and the `K-nn` rules bound
 to that group in [check-registry.json](../../check-registry.json). `GROUPS` is ordered by
 data dependency: earlier groups populate [`Context`](#Context) fields (`fixed`, `quantities`,
-`floors`, `views`, `shared`, `proof_reading`) read by later groups. In particular,
+`floors`, `shared`, `proof_reading`) read by later groups. In particular,
 [`generated`](generated.py#run) runs first so downstream groups read the settled Sail
 bundle and generated artifacts.
 
@@ -31,8 +31,6 @@ from vos.report import Reporter
 if TYPE_CHECKING:
     from vos.checkregistry import Registry
 
-    from .views import View
-
 
 @dataclass
 class Context:
@@ -58,9 +56,15 @@ class Context:
     # Cross-group state populated by earlier groups and consumed by later ones.
     quantities: dict[str, int] = field(default_factory=dict)  # quantity -> value
     floors: dict[str, int] = field(default_factory=dict)     # enumeration -> its size
-    views: list[View] = field(default_factory=list)
     shared: dict[str, Any] = field(default_factory=dict)
     proof_reading: proofcites.ParseCache = field(default_factory=proofcites.ParseCache)
+
+    @cached_property
+    def citation_window(self) -> tuple[list[tuple[str, str]], list[str]]:
+        """Share model texts and read errors between the citation and pin checks."""
+        from .counts_model import citation_window
+
+        return citation_window(self)
 
     @cached_property
     def archives(self) -> retained.Cache:
@@ -167,7 +171,7 @@ GROUP_DEPS: dict[str, tuple[str, ...]] = {
     "tables": (),
     "glyphs": (),
     "marks": (),
-    "pins": ("counts",),
+    "pins": (),
     "interims": (),
     "headers": (),
     "instruments": (),
@@ -192,8 +196,9 @@ GROUP_DEPS: dict[str, tuple[str, ...]] = {
 # Rules within a multi-rule group whose direct group dependencies are narrower than
 # the full group's `GROUP_DEPS` entry (used when `Context.target_rule` filters that group).
 RULE_DEPS: dict[str, tuple[str, ...]] = {
-    "K-116": (),
-    "K-118": (),
+    "K-46": ("counts", "findings"),
+    "K-48": (),
+    "K-55": (),
 }
 
 

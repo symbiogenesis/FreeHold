@@ -23,7 +23,7 @@ import check
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from tests.test_checks import _REGISTER_MIN, _context, _findings_under
 from vos import checkregistry, corpus, retained, timings
-from vos.checks import GROUP_DEPS, GROUPS, RULE_DEPS, Context, citations, meta
+from vos.checks import GROUP_DEPS, GROUPS, RULE_DEPS, Context, citations, counts_model, meta
 from vos.cli import gate, selftest
 from vos.seeded import KILLED, SURVIVED, UNSEEDED, Verdict
 from vos.sharding import Shard
@@ -975,8 +975,12 @@ def _checker_only_rule_runs_dependency_closure() -> None:
     for rule in registry.rules:
         representative.setdefault(rule.group, rule.ident)
     targets = [(name, representative[name]) for name in group_names]
-    targets.extend(("pins", ident) for ident in ("K-81", "K-116", "K-118")
-                   if ident != representative["pins"])
+    focused = {
+        "pins": {"K-81", "K-116", "K-118"},
+        "floors": {"K-46", "K-47", "K-48", "K-55"},
+    }
+    for name, members in focused.items():
+        targets.extend((name, ident) for ident in sorted(members - {representative[name]}))
 
     loaded_corpus = corpus.load(root)
     loaded_reg = check.read_register(loaded_corpus)
@@ -996,18 +1000,28 @@ def _checker_only_rule_runs_dependency_closure() -> None:
                    f"--only-rule {rule_id} ({group_name}) reported findings: {report.out}")
             ensure(any(line.lstrip().startswith(f"ok {rule_id}:") for line in report.out),
                    f"--only-rule {rule_id} ({group_name}) omitted its own ok verdict: {report.out}")
-            if rule_id in ("K-118", "K-116"):
-                ensure(ran == ["pins"], f"--only-rule {rule_id} ran {ran}, expected ['pins']")
-                others = {"K-81", "K-116", "K-118"} - {rule_id}
+            if group_name in focused:
+                if rule_id == "K-46":
+                    expected = ["generated", "views", "confers", "counts", "findings", "floors"]
+                elif rule_id == "K-47":
+                    expected = [*GROUP_DEPS["floors"], "floors"]
+                else:
+                    expected = [group_name]
+                ensure(ran == expected, f"--only-rule {rule_id} ran {ran}, expected {expected}")
+                others = focused[group_name] - {rule_id}
                 ensure(not any(any(line.lstrip().startswith((f"ok {o}:", f"FAIL {o}:"))
                                    for line in report.out) for o in others),
-                       f"--only-rule {rule_id} should not run sibling pins rules: {report.out}")
-            elif rule_id == "K-81":
-                ensure(ran == ["generated", "views", "confers", "counts", "pins"],
-                       f"--only-rule K-81 ran {ran}")
+                       f"--only-rule {rule_id} should skip sibling decisions: {report.out}")
             elif group_name == "meta":
                 ensure(ran == ["meta"], f"--only-rule {rule_id} ran {ran}, expected ['meta']")
-        unknown = check.run(root, only_rule="K-999")
+        with patch.object(counts_model, "citation_window", return_value=([], ["unreadable model"])) as read:
+            failed = check.run(root, only_rule="K-81")
+            ensure(read.call_count == 1 and any("unreadable model" in line for line in failed.out)
+                   and any(line.startswith("FAIL K-81:") for line in failed.out),
+                   "a focused pin check must report read faults from its one model scan")
+        with patch.object(counts_model, "citation_window", wraps=counts_model.citation_window) as read:
+            unknown = check.run(root, only_rule="K-999")
+            ensure(read.call_count == 1, "the full run must share one model scan")
         ensure(unknown.findings == 0 and unknown.out[-1] == "every derived fact agrees with its artifact.",
                f"unknown --only-rule must fall back cleanly: {unknown.out[-3:]}")
 

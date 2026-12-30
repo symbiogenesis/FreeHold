@@ -27,6 +27,7 @@ from vos import coread, figures
 from vos import corpus as corpus_mod
 from vos.checks.counts_fields import GRANULE_RE, PAYLOAD_RE
 from vos.checks.counts_tagplane import TAG_PLANE, tag_plane
+from vos.checks.views import VIEWS
 from vos.register import CJ_ROW_RE, REGISTER, cj_class, cj_status
 lazy from vos.checks.counts_capcauses import cap_causes
 lazy from vos.checks.counts_capformat import cap_format
@@ -40,7 +41,7 @@ lazy from vos.checks.counts_configs import (
 lazy from vos.checks.counts_coreclass import core_classes
 lazy from vos.checks.counts_delta import freeze_delta
 lazy from vos.checks.counts_geometry import block_geometry
-lazy from vos.checks.counts_model import citation_window, excluded_forms, model_citations
+lazy from vos.checks.counts_model import excluded_forms, model_citations
 lazy from vos.checks.counts_owned import owned_figures
 lazy from vos.cli import provision
 
@@ -378,7 +379,7 @@ def _quantities(ctx: Context) -> dict[str, int]:
         "rot-fresh": len(shared["rf_confer"]),
         "dispositions": shared["dispositions"],
         "rot-cases": shared["rot_cases"],
-        "views": len(ctx.views),
+        "views": len(VIEWS),
         "boundaries": len(artifacts.coverage_boundaries),
         "properties": len(artifacts.coverage_properties),
         "cells": len(artifacts.coverage_cells),
@@ -490,9 +491,7 @@ def run(ctx: Context) -> None:
     block_geometry(ctx)
     freeze_delta(ctx)
     core_classes(ctx)
-    window, faults = citation_window(ctx)
-    ctx.shared["citation_window"] = window
-    model_citations(ctx, window, faults)
+    model_citations(ctx, *ctx.citation_window)
     excluded_forms(ctx)
     shipped_configurations(ctx)
     vectorless_configurations(ctx)
