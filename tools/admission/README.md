@@ -256,9 +256,11 @@ The [alias pass](../vos/tal_copy_stack.py#check) rejects stores through
 borrowed pointers that overlap a live counter or saved limit, including
 from nested calls. The external arguments must exclude the stack.
 
-Staging still assumes a valid payload length even for an incoming slot
-on a take. This [source obligation](../../components/copy-service/src/copy_service.c)
-still needs R-05-107 evidence. A new product needs a new loop review.
+The cost reader retains the staging length premise. The
+[argument reader](#argument-origins-across-branches) checks it on public
+paths under the incoming slot invariant. Arbitrary calls to the private
+routine and R-05-107 proof evidence remain open. A new product needs a
+new loop review.
 
 Run `python tools/run.py test --only test_tal_copy_cost` for the
 [placement and refusal controls](../tests/test_tal_copy_cost.py).
@@ -306,7 +308,7 @@ needs the slot decoder, full profile, proof checking and metatheory.
 ## Payload flow on installed calls
 
 Both certificate commands also run the [payload trial](../../docs/implementation/contracts/production-admission.md#payload-flow-through-installed-copy-calls).
-The fifth trial profile binds the interpreter, stack records and the
+The sixth trial profile binds the interpreter, stack records and the
 [argument analysis](#argument-origins-across-branches).
 Regenerate earlier certificates for the new format.
 
@@ -364,6 +366,19 @@ The first rejected path stops replay. The site count covers possible paths,
 including unexecuted alternatives. Only the separate payload replay checks
 the order and values of the observed effects.
 
+The [length check](../../docs/implementation/contracts/production-admission.md#length-bounds-in-the-installed-copy-service)
+uses the ring declaration's maximum payload. It checks that every return
+of the compiled limit helper writes a literal within that bound. Only the
+successful unsigned comparison can establish the bound on the saved
+submission length. An overlapping write kills the fact. For an incoming
+slot, the reader assumes a valid length and checks that every public
+writer preserves that invariant. The initializer writes zero. Every
+arrival at the staging loop header must justify the length register,
+including after the latch. Each export reports its
+`bounded_staging_contexts`. This check assumes disjoint argument objects
+and no conflicting mutation. It establishes an upper bound without
+deciding the correct limit for each operation.
+
 ## Detached argument records
 
 The [reader](../vos/tal_copy_origins.py#check) visits exports in name order
@@ -376,7 +391,7 @@ Each entry records differences from the first incoming state or the initial
 ABI. A count precedes strictly increasing location indices, each shifted
 left one bit. Registers use their number and stack byte offset `-n` uses
 `31+n`. A clear low bit removes a fact. A set bit widens a constant or
-bounded index to a public scalar of the same width. No change may invent
+bounded index or length to a public scalar of the same width. No change may invent
 a pointer, forget a secret's classification while keeping its value, or
 refer to a missing location.
 

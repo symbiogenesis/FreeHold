@@ -108,6 +108,8 @@ def _signed() -> None:
            "argument analysis omitted entries or the installed prefix")
     ensure(origins["vos_copy_submit_batch"]["branches"] > origins["vos_copy_submit"]["branches"] > 0,
            "expected both the batch and nested submission paths")
+    ensure({key for key, row in origins.items() if row["bounded_staging_contexts"]} ==
+           {"vos_copy_submit", "vos_copy_take", "vos_copy_submit_batch"}, "missing staging length checks")
     ensure(not flow["all_paths_checked"] and list(flow["calls"]) == [
         row["entry"] for row in record["observed_calls"]], "incomplete or overstated payload trial")
     for row in record["observed_calls"]:

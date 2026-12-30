@@ -12,7 +12,7 @@ from enum import Enum, auto
 from typing import TYPE_CHECKING
 
 from vos import composition_copy_activation as activation
-from vos import copy_envelope, copy_returns
+from vos import copy_envelope, copy_returns, tal_copy_induction
 from vos.receipts import digest_bytes
 
 if TYPE_CHECKING:
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
 class _Kind(Enum):
     PUBLIC = auto()
+    LENGTH = auto()
     SECRET = auto()
     LINK = auto()
 
@@ -74,7 +75,12 @@ _STRIDE = {"inputs": 40, "results": 4, "signals": 4}
 
 
 def _public(value: _Value) -> bool:
-    return isinstance(value, _SCALAR) or value is _Kind.PUBLIC
+    return isinstance(value, _SCALAR) or value in (_Kind.PUBLIC, _Kind.LENGTH)
+
+
+def _check_length(value: _Value, config: Config, use: str) -> None:
+    if value is not _Kind.LENGTH and not (isinstance(value, int) and 0 <= value <= config.maximum):
+        raise ValueError(f"unbounded {use}")
 
 
 def _join(left: _State, right: _State) -> _State:
@@ -192,6 +198,12 @@ def _memory(entry: str, state: _State, word: Word, config: Config) -> _Value:
         expected = _external(entry, location, op)
         if store and not (_public(value) if expected is _Kind.PUBLIC else value is _Kind.SECRET):
             raise ValueError("external store mixes public data, authority or payload")
+        if location == _Pointer("slot", 16):
+            # The slot contract gives the initial bound. Only full-width
+            # length accesses are legal here and every writer must preserve it.
+            if store:
+                _check_length(value, config, "slot length store")
+            return _Kind.LENGTH
         return expected
 
     # The alias check also protects the two reserved parent slots from
@@ -288,6 +300,71 @@ def _indices(code: dict[int, Word], proof: Certificate, plan: Plan, config: Conf
     return result
 
 
+def _limit_result(code: dict[int, Word], proof: Certificate, start: int, maximum: int) -> None:
+    """On all forward paths the last assignment to the helper result must be a bounded literal."""
+    incoming = {start: False}
+    returned = False
+    for block in proof.blocks:
+        if block.start not in incoming:
+            continue
+        bounded = incoming[block.start]
+        for pc in range(block.start, block.end, 4):
+            word = code[pc]
+            if word.dest == 10:
+                op, args = word.op, word.args
+                bounded = ((op == "lui" and 0 <= args[1] << 12 <= maximum)
+                           or (op in ("addi", "addiw") and args[1] == 0 and 0 <= args[2] <= maximum))
+        if block.kind == "return":
+            if not bounded:
+                raise ValueError("unbounded copy limit result")
+            returned = True
+        elif block.kind not in ("branch", "jump", "next") or any(t <= block.start for t in block.targets):
+            raise ValueError("unsupported copy limit helper")
+        for target in block.targets:
+            incoming[target] = bounded and incoming.get(target, True)
+    if not returned:
+        raise ValueError("copy limit helper has no return")
+
+
+def _length_guard(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config) -> int:
+    """Recognize the [submit length test](../../docs/implementation/contracts/production-admission.md#length-bounds-in-the-installed-copy-service)."""
+    blocks = {block.start: block for block in proof.blocks}
+    external = set(dict(proof.entries).values())
+
+    def sources(pc: int, count: int) -> list[int]:
+        incoming = [b.start for b in proof.blocks if pc in b.targets]
+        if pc in external or len(incoming) != count:
+            raise ValueError("bypassed copy length guard")
+        return incoming
+
+    scan = plan.loops[4]
+    initial, = (pc for pc in sources(scan.header, 2) if pc != scan.latch)
+    gate, = sources(initial, 1)
+    compared, rejected = sources(gate, 2)
+    call, = sources(compared, 1)
+    g = blocks[gate]
+    helper = blocks[call]
+    if (g.kind != "branch" or g.end == initial or helper.kind != "call" or helper.end != compared
+            or tal_copy_induction._body(g, code) != (("addi", (12, 12, 0)), ("beq", (12, 0, initial)))
+            or tal_copy_induction._body(blocks[rejected], code) != (("addiw", (12, 0, 1)),)
+            or tal_copy_induction._body(blocks[compared], code) != (
+                ("ld", (11, 32, 2)), ("addi", (13, 11, 0)), ("addi", (12, 10, 0)),
+                ("slli", (12, 12, 32)), ("srli", (12, 12, 32)),
+                ("sltu", (12, 12, 13)), ("cjal", (0, gate)))):
+        raise ValueError("invalid copy length guard")
+    _limit_result(code, proof, helper.targets[0], config.maximum)
+    return g.end - 4
+
+
+def _guarded_length(state: _State) -> _State:
+    # The rejected arm makes the branch false. On the other arm the
+    # exact saved word passed the unsigned test on the taken edge.
+    slot = _sp(state) + 32
+    if not _public(_read(state, slot)):
+        raise ValueError("missing saved copy length")
+    return {**state, slot: (8, _Kind.LENGTH)}
+
+
 def _advance(state: _State) -> _State:
     """At the batch latch only the three updated private cursors can start the next item."""
     renewed = {key: cell for key, cell in state.items()
@@ -334,7 +411,7 @@ def _project(source: _State, changes: tuple[int, ...]) -> _State:
         last = index
         if widen:
             width, value = source[key]
-            if not isinstance(value, _SCALAR):
+            if not isinstance(value, _SCALAR) and value is not _Kind.LENGTH:
                 raise ValueError("invalid argument widening")
             state[key] = width, _Kind.PUBLIC
         else:
@@ -344,7 +421,7 @@ def _project(source: _State, changes: tuple[int, ...]) -> _State:
 
 def _entry(name: str, start: int, code: dict[int, Word], config: Config,
            guards: dict[int, _Index], batch_edge: tuple[int, int], ends: dict[int, int],
-           project: _Projection | None) -> tuple[_Table, dict[str, int | str]]:
+           stage: int, length_guard: int, project: _Projection | None) -> tuple[_Table, dict[str, int | str]]:
     entry = _INIT if name == "_start" else name
     initial: _State = {0: (8, 0), 1: (8, _Kind.LINK), 2: (8, _Pointer("stack"))}
     for reg, role in _ARGUMENTS[entry].items():
@@ -383,6 +460,8 @@ def _entry(name: str, start: int, code: dict[int, Word], config: Config,
             raise ValueError(f"{entry}: unsupported path or argument analysis budget")
         try:
             state = reached[pc, calls]
+            if pc == stage:
+                _check_length(_read(state, 14), config, "staging length")
             for site in range(pc, end, 4):
                 state = _step(entry, state, code[site], config)
             pc = end - 4
@@ -400,7 +479,8 @@ def _entry(name: str, start: int, code: dict[int, Word], config: Config,
                 send(pc, target, (*calls, pc) if word.dest else calls, state)
             else:
                 if word.op in copy_returns._BRANCH:
-                    send(pc, word.args[-1], calls, state)
+                    taken = _guarded_length(state) if pc == length_guard else state
+                    send(pc, word.args[-1], calls, taken)
                     if pc in guards:
                         state = {**state, 5: (8, guards[pc])}
                 send(pc, pc + 4, calls, state)
@@ -408,11 +488,14 @@ def _entry(name: str, start: int, code: dict[int, Word], config: Config,
             raise ValueError(f"{name} at {pc:#x}: {exc}") from exc
     if not returns:
         raise ValueError(f"{name}: missing public return")
+    stage_contexts = sum(pc == stage for pc, _ in reached)
+    if bool(stage_contexts) != (entry in (_BATCH, _SUBMIT, _TAKE)):
+        raise ValueError(f"{name}: unexpected staging coverage")
     base = min(code)
     sites = sorted({site for pc, _ in reached for site in range(pc, ends[pc], 4)})
     return reached, {
         "sites": len(sites), "contexts": steps, "returns": len(returns),
-        "blocks": len(reached), "edges": edges - 1,
+        "blocks": len(reached), "edges": edges - 1, "bounded_staging_contexts": stage_contexts,
         "branches": sum(code[pc].op in copy_returns._BRANCH for pc in sites),
         "relative_sites_sha256": digest_bytes(b"".join((pc - base).to_bytes(4, "little") for pc in sites)),
     }
@@ -426,6 +509,7 @@ def check(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config,
             or len(set(entries.values())) != len(entries) or len(plan.loops) != 6):
         raise ValueError("argument analysis requires the complete copy exports and loops")
     guards = _indices(code, proof, plan, config)
+    length_guard = _length_guard(code, proof, plan, config)
     batch = plan.loops[-1]
     ends = {block.start: block.end for block in proof.blocks}
     edge = ends[batch.latch] - 4, batch.header
@@ -434,7 +518,7 @@ def check(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config,
 
     def verify(key: str, pc: int) -> dict[str, int | str]:
         def walk(project: _Projection | None) -> tuple[_Table, dict[str, int | str]]:
-            return _entry(key, pc, code, config, guards, edge, ends, project)
+            return _entry(key, pc, code, config, guards, edge, ends, plan.loops[1].header, length_guard, project)
 
         def claim(point: _Point, state: _State) -> _State:
             if read is not None:
