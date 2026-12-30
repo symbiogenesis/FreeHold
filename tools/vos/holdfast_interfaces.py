@@ -157,7 +157,8 @@ def _check_tree(workspace: Path, files: dict[str, bytes]) -> None:
 
 def run(root: Path, destination: str, *, check: bool,
         comparison: tuple[str, str] | None = None, client: tuple[str, str] | None = None,
-        copy_source: str | None = None, client_build: str | None = None) -> dict[str, object]:
+        copy_source: str | None = None, client_build: str | None = None,
+        client_bundle: str | None = None) -> dict[str, object]:
     """Validate the local owners, then check or atomically publish one workspace."""
     relative = Path(retained_evidence._portable(destination))
     if relative.parent != Path("out"):
@@ -168,6 +169,8 @@ def run(root: Path, destination: str, *, check: bool,
         raise ValueError("client comparison requires the standalone lock and report")
     if client_build is not None and client is None:
         raise ValueError("linked build requires the client lock and assurance report")
+    if client_bundle is not None and client_build is None:
+        raise ValueError("linked bundle requires the client build report")
     if copy_source is not None and comparison is None:
         raise ValueError("copy source comparison requires the standalone lock and report")
     if comparison is not None and not check:
@@ -179,7 +182,8 @@ def run(root: Path, destination: str, *, check: bool,
         inputs[path] = _read(root / path, 16 * _MAX_SUPPORT if path == sailbundle.BUNDLE else _MAX_SUPPORT)
     files = _validate(inputs)
     result: dict[str, object] = {"status": "checked" if check else "exported"}
-    returned = (comparison or ()) + (client or ()) + tuple(x for x in (copy_source, client_build) if x is not None)
+    optional = (copy_source, client_build, client_bundle)
+    returned = (comparison or ()) + (client or ()) + tuple(x for x in optional if x is not None)
     if comparison is not None:
         for name in returned:
             path = Path(retained_evidence._portable(name))
@@ -192,8 +196,11 @@ def run(root: Path, destination: str, *, check: bool,
         build = _decode(inputs[client_build]) if client_build is not None else None
         if client_build is not None and not isinstance(build, dict):
             raise ValueError("expected a linked client build report object")
+        bundle = _decode(inputs[client_bundle]) if client_bundle is not None else None
+        if client_bundle is not None and not isinstance(bundle, dict):
+            raise ValueError("expected a linked client bundle object")
         result = holdfast_interface_review.compare(files, lock, _decode(lock), _decode(report), client=review,
-                                                   copy_source=source, client_build=build)
+                                                   copy_source=source, client_build=build, client_bundle=bundle)
 
     def verify(workspace: Path) -> None:
         _check_tree(workspace, files)

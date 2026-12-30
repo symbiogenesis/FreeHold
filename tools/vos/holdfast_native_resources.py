@@ -1,0 +1,177 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Check both Stage 0 allocations against the clients' erased frames and static calls."""
+
+import json
+from collections.abc import Mapping
+from typing import Any, Final
+
+from vos.receipts import digest_bytes
+
+type Row = dict[str, Any]
+
+UNITS: Final = (
+    "layout", "stack", "work", "delivery", "fault", "placement", "bank", "machine", "realization", "certificate",
+)
+THEOREMS: Final = (
+    "StageLayout.footprint", "StageLayout.geometry", "StageLayout.separate", "StageLayout.suspended",
+    "StageLayout.storage", "StageLayout.typed", "StageLayout.peak_bytes",
+    "StageStack.init", "StageStack.spill", "StageStack.simulation", "StageStack.guarded", "StageStack.controls",
+    "StageWork.exact", "StageWork.bound", "StageWork.controls",
+    "StageDelivery.individual", "StageDelivery.resources", "StageDelivery.execution", "StageDelivery.invoke",
+    "StageDelivery.publication", "StageDelivery.exports",
+    "StageFault.legal", "StageFault.earliest", "StageFault.same_trace", "StageFault.refusal",
+    "StageFault.no_publication", "StageFault.controls",
+    "StagePlacement.assigned", "StagePlacement.no_padding", "StagePlacement.reserved", "StagePlacement.controls",
+    "StageBank.clear_tag", "StageBank.save_cap", "StageBank.distinct", "StageBank.put", "StageBank.locations",
+    "StageBank.recovered", "StageBank.update", "StageBank.controls",
+    "StageMachine.inverse", "StageMachine.different",
+    "StageRealization.expression_ok", "StageRealization.arguments_ok", "StageRealization.returned",
+    "StageRealization.simulation", "StageCertificate.execution", "StageCertificate.publication",
+    "StageCertificate.refusal", "StageCertificate.exports", "StageCertificate.coverage", "StageCertificate.controls",
+    *(f"{unit}_effects.{claim}_{capacity}"
+      for claim in ("registers", "machine", "placement", "budgets", "allocated")
+      for unit, capacity in (("packet", 3), ("packet", 9), ("slots", 0))),
+)
+
+# These inputs need the projected terms. Reconstruct all byte peaks offline
+# from the checked frame maxima, static calls and certified register spans.
+_INPUTS: Final = {
+    "first_slice": "9d009c07e2bd6f92c6e6b1fa8260ac8730aeed9ff41c5b582ef03509d199df51",
+    "copy_service": "88fec88c9acdcd6e5f58d2769bb2646950e5788ac414f982c3ee522d42b837f0",
+}
+_WINDOW: Final = 24
+_INLINED: Final = frozenset(("SlotIndex", "RingOccupancy"))
+
+
+def _digest(value: object) -> str:
+    return digest_bytes(json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii"))
+
+
+def _layout(slots: list[Row]) -> Row:
+    """Place whole capability granules first, preserving declaration order within each bank."""
+    positions = []
+    capabilities = sum(slot["slot_kind"] == "cap" for slot in slots)
+    seen = {"int": 0, "cap": 0}
+    for index, slot in enumerate(slots):
+        kind = slot["slot_kind"]
+        if type(slot["slot"]) is not int or slot["slot"] != index or kind not in seen:
+            raise ValueError(f"invalid native spill declaration at slot {index}")
+        offset = 16 * seen["cap"] if kind == "cap" else 16 * capabilities + 8 * seen["int"]
+        positions.append({"kind": kind, "byte_offset": offset})
+        seen[kind] += 1
+    return {"slots": positions, "local_spill_bytes": 16 * (capabilities + (seen["int"] + 1) // 2)}
+
+
+def observe(probes: Row, programs: Mapping[str, Row]) -> Row:
+    """Compare every physical placement with the erased input before discarding the layout."""
+    resources = {}
+    for name, functions in programs.items():
+        pipeline = probes[name]["pipeline"]
+        layouts = {fn: _layout(function["frame"]["spill_slots"]) for fn, function in functions.items()}
+        digest = _digest(layouts)
+        if _digest(pipeline["spill_layouts"]) != digest:
+            raise ValueError(f"native {name} spill layout differs from frame declarations")
+        resources[name] = {
+            "layout_sha256": digest, "ir_budgets": pipeline["ir_budgets"], "registers": pipeline["registers"],
+        }
+    return resources
+
+
+def _peaks(frames: Row, bounds: Row, spans: Row) -> tuple[Row, Row]:
+    """Charge suspended callers, reusing each child's storage across sequential calls."""
+    spill: Row = {}
+    private: Row = {}
+    # A callee has fewer simultaneous frames than its caller. The input graph
+    # and each per-kind maximum have been checked independently of allocation.
+    for fn in sorted(frames, key=lambda key: bounds[key]["frames"]):
+        children = set(frames[fn]["callees"])
+        counts = {
+            key: bounds[fn][key] - max((bounds[child][key] for child in children), default=0)
+            for key in ("cap_slots", "int_slots")
+        }
+        local = 16 * (counts["cap_slots"] + (counts["int_slots"] + 1) // 2)
+        remaining = children - _INLINED
+        spill[fn] = [
+            local + max((spill[child][stage] for child in calls), default=0)
+            for stage, calls in enumerate((children, remaining))
+        ]
+        # Both register assignments execute the optimized graph. An active
+        # register above the hardware window is already in private storage.
+        private[fn] = []
+        for stage, span in enumerate(spans[fn]):
+            overflow = max(0, span - _WINDOW)
+            saves = min(_WINDOW, span) if remaining else 0
+            nested = max((private[child][stage] for child in remaining), default=0)
+            private[fn].append(local + 16 * (overflow + saves) + nested)
+    return spill, private
+
+
+def _packet_visits(capacity: int) -> Row:
+    """Count statements in the frozen packet projection, including both nested calls."""
+    # A framed sequence of n leaves has n-1 joins and one enclosing frame.
+    # A loop adds one test per iteration and one terminal test. Expansion
+    # replaces those tests with n-1 joins, retaining the checksum guards.
+    width = 4
+    alternatives = width + 1
+    checksum = 2 * 4 + width * (1 + 6)  # guard, load, xor, increment and two joins
+    copy = alternatives + 2 * 6 + width * (1 + 5)  # load, store, increment and two joins
+    # Count the four refusal arms, scrub, four reads and conversion, two
+    # calls, four writes and three result operations. Expand the scrub and
+    # charge the individual refusal tests and the returned view's width case.
+    validator = 2 * (4 + 1 + 5 + 2 + 4 + 3) + 2 * (8 - 1) + (3 + 2 + 3 + 1) + alternatives
+    total = validator + checksum + copy
+    return {
+        "WritePacket8": [2 * 8] * 2,
+        "PrepareSliceHeader": [2 * 7 + capacity * (1 + 3)] * 2,
+        "ComputePacketChecksum": [checksum, checksum - 2],
+        "CopyPacketToDst": [copy, copy - 2],
+        "PrepareAndValidatePacket": [total, total - 4],
+    }
+
+
+def _client(name: str, report: Row, frames: Row, bounds: Row) -> Row:
+    spans = {fn: report["registers"][fn]["register_span"] for fn in frames}
+    inputs = {"layout_sha256": report["layout_sha256"], "spans": spans}
+    if name == "first_slice":
+        visits = {str(limit): _packet_visits(limit) for limit in (3, 9)}
+    else:
+        table = report["ir_budgets"]["0"]
+        certified = {fn: table[fn]["statement_visit_bound"] for fn in frames if fn != "CopyStagedPrefix"}
+        inputs["visits"] = certified
+        # Initial index, copy loop and trailing no-op in a frame. Each
+        # iteration visits a test, load, store, increment and two joins.
+        visits = {"0": {**certified, "CopyStagedPrefix": [2 * 3 + 4096 * (1 + 5)] * 2}}
+    if _digest(inputs) != _INPUTS[name]:
+        raise ValueError(f"native {name} layout, register span or statement bound differs from certified inputs")
+    spill, private = _peaks(frames, bounds, spans)
+    expected = {
+        "layout_sha256": report["layout_sha256"],
+        "registers": {fn: {"register_span": spans[fn], "peak_private_bytes": private[fn]} for fn in frames},
+        "ir_budgets": {
+            limit: {fn: {"peak_spill_bytes": spill[fn], "statement_visit_bound": table[fn]} for fn in frames}
+            for limit, table in visits.items()
+        },
+    }
+    if _digest(report) != _digest(expected):
+        raise ValueError(f"native {name} spill, private reservation or statement count mismatch")
+    return {
+        "functions": len(frames),
+        "peak_spill_bytes": list(map(max, zip(*spill.values(), strict=True))),
+        "peak_private_bytes": list(map(max, zip(*private.values(), strict=True))),
+        "statement_visit_bound": {
+            limit: list(map(max, zip(*table.values(), strict=True))) for limit, table in visits.items()
+        },
+    }
+
+
+def verify(observed: object, frames: Row, proofs: Row) -> Row:
+    """Join both register assignments and each capacity to the checked clients."""
+    if not isinstance(observed, dict) or observed.keys() != _INPUTS.keys():
+        raise ValueError("native resource client inventory mismatch")
+    try:
+        return {
+            name: _client(name, observed[name], frames[name], proofs[kind]["frames"]["static_frame_bounds"])
+            for name, kind in (("first_slice", "packet"), ("copy_service", "service"))
+        }
+    except (KeyError, TypeError, IndexError, AttributeError) as error:
+        raise ValueError(f"invalid native resource inventory: {error}") from error

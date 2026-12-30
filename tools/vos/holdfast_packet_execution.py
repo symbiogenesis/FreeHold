@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from vos import image
+    from vos.holdfast_packet_loans import Routines
 
 CALLER_BYTES: Final = 320
 FRAME_BOUND: Final = CALLER_BYTES + 240
@@ -35,6 +36,10 @@ _SENTRY_GENERATED: Final = {
 _ROUNDTRIP_GENERATED: Final = {
     **_SENTRY_GENERATED,
     "ExecutedPacket.v": "e8c72d0412c282c5499e15c6a0d4a68b424475ae94e9a2ef95f6b0d502b4a510",
+}
+_HANDOFF_GENERATED: Final = {
+    **_ROUNDTRIP_GENERATED,
+    "ExecutedPacket.v": "0fedd2643e8ff0275b0b7ee288bb1041174727c493d0719231117ec16254afb9",
 }
 _FLOW_UNITS: Final = (
     "span_layout", "entry_exclusion", "entry_bridge", "guard_words", "image_flow",
@@ -88,7 +93,7 @@ def _caller() -> list[str]:
     return refs
 
 
-def _execution(*, sentry: bool, roundtrip: bool) -> list[str]:
+def _execution(*, sentry: bool, roundtrip: bool, handoff: bool) -> list[str]:
     refs = [
         *_laws("PacketSteps", "sound compose"),
         *_laws("PacketExecution", "evaluated object_byte evidence to_memory no_metadata"),
@@ -103,8 +108,17 @@ def _execution(*, sentry: bool, roundtrip: bool) -> list[str]:
         refs.extend((
             *_laws("PacketStartup", "boot stack_writes first cross description complete initialized switches "
                                     "at_entry at_raw before_metadata refusal scalar opened"),
-            *_laws("PacketRoundtrip", "read backed reuse access result_fields extend body_local validator "
-                                      "through_validator"),
+            *_laws("PacketRoundtrip", "read backed reuse access result_fields extend body_local validator"),
+        ))
+        if handoff:
+            refs.extend(_laws("PacketRoundtrip", "arguments through"))
+        refs.append("PacketRoundtrip.through_validator")
+    if handoff:
+        refs.extend((
+            *_laws("PacketABI", "instruction replay"),
+            "PacketDispatch.owner_rights",
+            *_laws("PacketHandoff", "owner payload lookup reads release dispatch returned_view through_close"),
+            *_laws("PacketRestart", "reuse after_drain"),
         ))
     refs.extend((
         *_laws("PacketResidue", "instruction replay continuation progress arbitrary_state"),
@@ -121,21 +135,37 @@ def _execution(*, sentry: bool, roundtrip: bool) -> list[str]:
                                 "indistinguishable privacy handoff"),
         *_laws("PacketSession", "unavailable stale transition monotone no_revival route drain invocation "
                                "issued_bound all_retired"),
+    ))
+    if handoff:
+        refs.extend(_laws("PacketSession", "publish_bound chain_bound chain_stale retired_across_returns"))
+    refs.extend((
         "ExecutedPacket.successive_calls",
         *_laws("PacketRegisters", "round_trip controls"),
         *_laws("PacketScrub", "scrub stale"),
-        *_laws("PacketInterruption", "suspend_prefix every_cut"),
     ))
+    if handoff:
+        refs.extend((
+            *_laws("PacketCallback", "separate derived contained census initial instruction isolation"),
+            *_laws("PacketCallbackPrivacy", "admission instruction replay indistinguishable save_private"),
+            "PacketCallback.sound",
+            *_laws("PacketCallbackContext", "retained refinement"),
+            *_laws("PacketCallbackOrder", "external commute transport serialize sequences linked refusal"),
+        ))
+    refs.extend(_laws("PacketInterruption", "suspend_prefix every_cut"))
     for name in _NAMES:
         if sentry:
             refs.extend(_per_case("ExecutedPacket", name, "guard sentry metadata callbacks resumed_metadata"))
         if roundtrip:
             refs.extend(_per_case("ExecutedPacket", name, "startup boundary"))
+        if handoff:
+            refs.append(f"ExecutedPacket.order_{name}")
         if name != "truncated":
             refs.extend(_per_case("ExecutedPacket", name,
                                   "view confined private reuse readers dispatch lifetime scratch interrupted"))
             if roundtrip:
                 refs.extend(_per_case("ExecutedPacket", name, "funded roundtrip"))
+            if handoff:
+                refs.extend(_per_case("ExecutedPacket", name, "footprint handoff"))
         refs.extend(_per_case("ExecutedPacket", name, "execution independent"))
     return refs
 
@@ -176,6 +206,33 @@ def _roundtrip_subjects(key: str) -> tuple[str, ...]:
         f"  transcript_{key} {args} {stores} ReviewedPacket.trace_{key}.\n"
         f"Proof. exact (PacketRoundtrip.through_validator _ _ _ _ _ _ _ _ checked_sentry_{key}\n"
         f"  startup_{key} CallerPacket.switch_{key} execution_{key} funded_{key}). Qed.",
+    )
+
+
+def _handoff_subjects(key: str) -> tuple[str, ...]:
+    """Require callback order on both routes and a checked loan only after validator execution."""
+    image = f"LinkedPacket.image_{key}"
+    if key == "truncated":
+        return (
+            f"Theorem order_{key} : PacketCallbackOrder.rejected {image} transcript_{key}\n"
+            "  CallerPacket.truncated_args CallerPacket.truncated_stores.\n"
+            f"Proof. exact (PacketCallbackOrder.refusal _ _ _ _ boundary_{key}). Qed.",
+        )
+    args = f"ReviewedPacket.call_{key} ReviewedPacket.stores_{key}"
+    subject = f"transcript_{key} {args} ReviewedPacket.trace_{key}"
+    evidence = f"CallerPacket.switch_{key} execution_{key} funded_{key}"
+    return (
+        f"Theorem order_{key} : PacketCallbackOrder.serializable erased_run {image}\n"
+        f"  {subject}.\n"
+        f"Proof. exact (PacketCallbackOrder.linked _ _ _ _ _ _ _ _ startup_{key}\n"
+        f"  {evidence}). Qed.",
+        f"Lemma access_{key} : PacketOwner.check reader (tl owner) {image} {args} = true.",
+        f"Lemma footprint_{key} : PacketHandoff.check reader (tl owner) {image} {args} = true.",
+        f"Theorem handoff_{key} : PacketHandoff.complete reader (tl owner) erased_run {image}\n"
+        f"  {subject}.\n"
+        f"Proof. exact (PacketHandoff.through_close _ _ _ _ _ _ _ _ _ _ checked_sentry_{key}\n"
+        f"  startup_{key} {evidence}\n"
+        f"  access_{key} footprint_{key}). Qed.",
     )
 
 
@@ -300,17 +357,22 @@ class Linked:
     calls: list[dict[str, Any]]
     sentry: bool = False
     roundtrip: bool = False
+    handoff: bool = False
     words: dict[str, int] = field(default_factory=dict, init=False)
     indirect: dict[str, int] = field(default_factory=dict, init=False)
     units: dict[str, bytes] = field(default_factory=dict, init=False)
 
     @property
     def generated(self) -> dict[str, str]:
+        if self.handoff:
+            return _HANDOFF_GENERATED
         if self.roundtrip:
             return _ROUNDTRIP_GENERATED
         return _SENTRY_GENERATED if self.sentry else _GENERATED
 
     def __post_init__(self) -> None:
+        if self.handoff and not self.roundtrip:
+            raise ValueError("packet handoff requires the resumed caller")
         if self.roundtrip and not self.sentry:
             raise ValueError("packet startup requires a checked sentry")
         if self.directory is not None:
@@ -320,6 +382,14 @@ class Linked:
             }
             if self.units["ExecutedPacket.v"].count(_session(self.calls)) != 1:
                 raise ValueError("linked packet reader session differs from returned views")
+
+    def check_routines(self, routines: Routines) -> None:
+        """Check both trusted callers, including paths not exercised by any successful view."""
+        source = self.units["ExecutedPacket.v"]
+        for name in ("reader", "owner"):
+            words = _rows([f"0x{word:08x}" for word in routines.words(name)], 8)
+            if source.count(f"Definition {name} : list N := {words}.".encode("ascii")) != 1:
+                raise ValueError(f"packet loan {name} instructions differ from the call layout")
 
     def observe(self, name: str, executable: image.ExecutableImage | None, size: int, grants: list[str],
                 records: list[str], registers: list[int]) -> None:
@@ -342,6 +412,8 @@ class Linked:
             subjects = _sentry_subjects(key)
             if self.roundtrip:
                 subjects += _roundtrip_subjects(key)
+            if self.handoff:
+                subjects += _handoff_subjects(key)
             if any(self.units["ExecutedPacket.v"].count(s.encode("ascii")) != 1 for s in subjects):
                 raise ValueError(f"{name} sentry, callback or validator projection differs")
         for filename, subject in (
@@ -368,9 +440,12 @@ class Linked:
         units = (*_UNITS, "guard_execution", "sentry", "sentry_switch") if self.sentry else _UNITS
         if self.roundtrip:
             units += ("startup", "roundtrip")
+        if self.handoff:
+            units += ("abi", "handoff", "restart", "callback", "callback_privacy", "callback_context", "callback_order")
+        execution = _execution(sentry=self.sentry, roundtrip=self.roundtrip, handoff=self.handoff)
         return {
             "axioms": [], "rocq_verified": True,
-            "theorems": [*_histories(), *flow, *_caller(), *_execution(sentry=self.sentry, roundtrip=self.roundtrip)],
+            "theorems": [*_histories(), *flow, *_caller(), *execution],
             "unit_sha256": {**core, **sources(units), **self.generated, "ReviewedPacket.v": digest},
             "linked_control_flow": {
                 "axioms": [], "rocq_verified": True, "theorems": flow,

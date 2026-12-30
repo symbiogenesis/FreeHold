@@ -770,9 +770,13 @@ directory, outside the workspace. Run the following read-only comparison.
 python tools/run.py holdfast-interfaces compare out/holdfast-interfaces --lock out/interfaces.lock --report out/interfaces-report.json
 ```
 
-Each lock and report must be a regular file under `out/` of at most 1 MiB.
+Each lock, report and linked bundle must be a regular file under `out/` of at most 1 MiB.
 `compare` checks the export again and reconstructs the standalone package instance,
 typed definition digests and UTF-8 byte ranges from the FreeHold inputs.
+The [mapped unit reader](vos/holdfast_interface_review.py#_mapped_unit)
+also reconstructs the Gallina for each natural number and Boolean from
+the same declarations. It checks each unit digest, including the source
+identity, module namespace, binder numbers, result types and literal values.
 It matches the report to the exact lock and input bytes, checks the ring
 end of each copy-service link and rejects overlaps between distinct
 copy-source ranges. It requires a kernel-checked report of
@@ -818,14 +822,14 @@ workspace. Put HoldFast's `examples/interface-packages/review/` beside
 ```text
 python tools/run.py holdfast-parser lock-package CLIENTS review v1 --output review.lock
 python tools/run.py holdfast-parser check-assurance CLIENTS review.lock --preset safe --replay-rocq > review-assurance.json
-python tools/run.py holdfast-parser build-package CLIENTS review.lock --linked-proofs > review-build.json
+python tools/run.py holdfast-parser build-package CLIENTS review.lock --linked-proofs --output review-bundle.json > review-build.json
 ```
 
-Copy the lock, both reports and the reviewed `examples/copy_service.hf`
+Copy the lock, both reports, the bundle and the reviewed `examples/copy_service.hf`
 to FreeHold's `out/` and include them in the comparison.
 
 ```text
-python tools/run.py holdfast-interfaces compare out/holdfast-interfaces --lock out/interfaces.lock --report out/interfaces-report.json --client-lock out/review.lock --client-report out/review-assurance.json --client-build out/review-build.json --copy-source out/copy_service.hf
+python tools/run.py holdfast-interfaces compare out/holdfast-interfaces --lock out/interfaces.lock --report out/interfaces-report.json --client-lock out/review.lock --client-report out/review-assurance.json --client-build out/review-build.json --client-bundle out/review-bundle.json --copy-source out/copy_service.hf
 ```
 
 The [client reader](vos/holdfast_interface_review.py#_client) rebuilds
@@ -846,6 +850,17 @@ With `--client-build`, the reader also checks graph order, file names and
 instances, matches imported source and Gallina digests to the standalone
 report and verifies the client's own claim bindings. HoldFast owns kernel
 replay and source navigation.
+
+Add `--client-bundle` to [check the linked files](vos/holdfast_interface_review.py#_client_bundle)
+against that build. The reader checks file order, hashes the UTF-8 bytes of
+the shared prelude and every unit, and verifies the client's declared source,
+namespace and imports. The [comparison](tests/test_holdfast_interfaces.py#_bundled_comparison)
+checked the full bundle and the copy source against an export from
+FreeHold `5ccef0cb6`.
+The receipt keeps their digests. Rechecking those bytes requires the
+external files. The [file controls](tests/test_holdfast_interfaces.py#_bundle_files)
+use local stand-ins for the prelude and client body.
+[HoldFast linked proof bundle and interface comparison at `fd5e173`](../docs/implementation/retained-evidence/holdfast-interfaces-fd5e173-20261229/manifest.json), SHA256 `0d9e2289507fbd132121a22b1c692bdb348df709633a212b38ebf799d460f004`.
 
 The [linked comparison](tests/test_holdfast_interfaces.py#_linked_comparison)
 checks the proofs of `Slot` and `Boundaries` and the definitions of

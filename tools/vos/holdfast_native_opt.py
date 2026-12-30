@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from copy import deepcopy
 from typing import Any, Final
 
+from vos import holdfast_native_resources
 from vos.holdfast_native_execution import Machine
 from vos.receipts import digest_bytes
 
@@ -16,6 +17,7 @@ SOURCES: Final = (
     "tools/toolchain/native_stage0_opt.py", "tools/toolchain/native_stage0_opt_replay.py",
     "tools/toolchain/native_stage0_pipeline.py",
 )
+ALLOCATION_SOURCES: Final = tuple(f"tools/rocq/native_stage0_{unit}.v" for unit in holdfast_native_resources.UNITS)
 _ARGUMENTS: Final = {
     "HasLiveRequestId": "wireIdx", "CanSubmit": "ring.Produced", "Submit": "ring.Produced",
     "CanTake": "ring.Consumed", "Take": "ring.Consumed",
@@ -124,22 +126,29 @@ _EFFECTS: Final = {
     "first_slice": "87cede42626366eb3dbb318ff36f90d28a89efad4b47cb2aaa3f1384c0817d40",
     "copy_service": "66448fcffce54e4530d9799b0302c428ad84beba4cd868220a5b5077c16c3cff",
 }
+_ALLOCATION_REPORT: Final = "5b6cc550fff7f4958b6109b2b0d0d0677c2e3babecb4acd528a9bc95e5d3d061"
+_ALLOCATION_EFFECTS: Final = {
+    "first_slice": "fda1fd0a719680a8445446d02a2c4c37d4518e56d08391dd6f6df3feded5b4f4",
+    "copy_service": "95dfebde3acaa15b4e6859c33670b38274f4ce960a029b8ad76ac9b674a349fc",
+}
 _PIPELINE: Final = (
     "StagePass.guarded", "StagePass.budget", "StageLoops.traces", "StageLoops.verified", "StageLoops.controls",
     "StageSpecialize.learned", "StageSpecialize.traces", "StageSpecialize.peak_unchanged", "StageSpecialize.verified",
     "StageInline.arguments", "StageInline.call", "StageInline.traces", "StageInline.bound", "StageInline.verified",
     "StagePipeline.linked", "StagePipeline.verified", "StagePipeline.guarded_at", "StagePipeline.invoke",
     "StagePipeline.publication", "StagePipeline.exports", "StagePipeline.controls",
+)
+_CLIENT_THEOREMS: Final = (
     "packet_effects.client_erasure", "packet_effects.pipeline_checks",
     "packet_effects.pipeline_execution_3", "packet_effects.pipeline_execution_9",
     "slots_effects.client_erasure", "slots_effects.pipeline_checks", "slots_effects.pipeline_execution_0",
 )
 
 
-def observe(report: Row, program: Row, source: bytes) -> Row:
-    """Check both SlotIndex projections before stripping source locations."""
+def observe(report: Row, program: Row, source: bytes, *, allocations: Mapping[str, Row] | None) -> Row:
+    """Check both SlotIndex projections and live spill declarations before stripping source locations."""
     digest = digest_bytes(_canonical(report))
-    _check(digest, _REPORT, "qualification digest")
+    _check(digest, _REPORT if allocations is None else _ALLOCATION_REPORT, "qualification digest")
     translation = report["translation_validation"]
     probes = translation["probes"]
     service = probes["copy_service"]["pipeline"]
@@ -169,6 +178,7 @@ def observe(report: Row, program: Row, source: bytes) -> Row:
         "checksum_offsets": probes["first_slice"]["pipeline"]["checksum_offsets"],
         "checksum_guards": probes["first_slice"]["pipeline"]["checksum_guards"],
         "view_valid_frame_peak": service["view_valid_frame_peak"],
+        **({"resources": holdfast_native_resources.observe(probes, allocations)} if allocations is not None else {}),
         "slot_index": [
             {**_decision(row["mask"]),
              "source_sha256": row["source_sha256"], "ir_sha256": row["ir_sha256"],
@@ -179,11 +189,26 @@ def observe(report: Row, program: Row, source: bytes) -> Row:
 
 
 def verify(
-    observation: object, sources: Mapping[str, str], proofs: Row, clients: Mapping[str, Row], frames: Row,
+    observation: object, sources: Mapping[str, str], proofs: Row, clients: Mapping[str, Row], call_frames: Row,
+    *, allocated: bool,
 ) -> Row:
     """Reconstruct the two proof subjects from the independently checked exports and graph."""
+    frames = call_frames["copy_service"]
     callers = {name: frame["callees"]["SlotIndex"] for name, frame in frames.items() if "SlotIndex" in frame["callees"]}
     _check(callers, dict.fromkeys(_ARGUMENTS, 1), "SlotIndex static calls")
+    effects = _ALLOCATION_EFFECTS if allocated else _EFFECTS
+    report = _ALLOCATION_REPORT if allocated else _REPORT
+    units = [f"native_stage0_{unit}.v" for unit in _UNITS]
+    theorems = list(_PIPELINE)
+    summary = {}
+    if allocated:
+        units.extend(path.removeprefix("tools/rocq/") for path in ALLOCATION_SOURCES)
+        theorems.extend(holdfast_native_resources.THEOREMS)
+        if not isinstance(observation, dict):
+            raise ValueError("native optimizer translation validation requires an object")
+        observation = dict(observation)
+        summary["resources"] = holdfast_native_resources.verify(observation.pop("resources", None), call_frames, proofs)
+    theorems.extend(_CLIENT_THEOREMS)
     expected_clients = {}
     for name, kind, module, depth in (
         ("first_slice", "packet", "HoldFast.FirstSlice", 48),
@@ -195,7 +220,7 @@ def verify(
         nodes = client["runtime_nodes"]
         functions = proof["functions"] if kind == "packet" else [*proof["functions"], "ViewValid"]
         expected_clients[name] = {
-            "module": module, "effect_proof_sha256": _EFFECTS[name],
+            "module": module, "effect_proof_sha256": effects[name],
             "input_ir_sha256": proof["frames"]["annotated_sha256"],
             "annotated_sha256": proof["frames"]["annotated_sha256"],
             "optimized_ir_sha256": client["erased_ir_sha256"], "projection_sha256": proof["projection_sha256"],
@@ -206,14 +231,13 @@ def verify(
                 "cap_attenuate_identity": 0, "dead_after_fail_exit": 0, "dead_branch_elim": 0, "zero_loop_elim": 0,
             },
         }
-    units = [f"native_stage0_{unit}.v" for unit in _UNITS]
     peak = proofs["service"]["frames"]["static_frame_bounds"]["ViewValid"]["frames"]
     _check(observation, {
-        "report_sha256": _REPORT, "scope": "holdfast-native-stage0-opt-v1", "accepted": True,
+        "report_sha256": report, "scope": "holdfast-native-stage0-opt-v1", "accepted": True,
         "rocq_verified": True, "axioms": [], "production_admission": False,
         "translation_verified": True, "proof_sha256": sources["tools/rocq/native_stage0_opt_clients.v"],
         "pipeline_sha256": {unit: sources[f"tools/rocq/{unit}"] for unit in units},
-        "pipeline_theorems": _PIPELINE, "clients": expected_clients,
+        "pipeline_theorems": theorems, "clients": expected_clients,
         "checksum_offsets": list(range(4, 8)), "checksum_guards": 4, "view_valid_frame_peak": [peak, 1],
         "slot_index": [
             {**_decision(63), "callers": list(_ARGUMENTS), "ir_sha256": clients["copy_service"]["erased_ir_sha256"],
@@ -224,7 +248,7 @@ def verify(
         ],
     }, "translation validation")
     return {
-        "report_sha256": _REPORT, "pipeline_theorems": len(_PIPELINE), "view_valid_frame_peak": [peak, 1],
+        **summary, "report_sha256": report, "pipeline_theorems": len(theorems), "view_valid_frame_peak": [peak, 1],
         "slot_index_callers": sorted(callers), "slot_index_decisions": [_decision(mask) for mask in (63, 127)],
         "checksum_offsets": list(range(4, 8)), "production_admission": False,
     }

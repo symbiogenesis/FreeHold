@@ -18,6 +18,7 @@ type Document = dict[str, Any]
 type Key = tuple[str | int, ...]
 type Origins = dict[str, list[int]]
 type Signatures = dict[tuple[str, str], str]
+type Definitions = dict[str, int | bool]
 
 COPY_OPERATIONS: Final = frozenset({"read_extent", "write_extent", "flush", "query_geometry", "poll_status"})
 _CLAIMS: Final = ["copy_bounds", "slot_modulo", "block_direction", "packet_extent"]
@@ -79,12 +80,12 @@ def _name(field: str) -> str:
     return field.title().replace("_", "")
 
 
-def _projection(module: str, raw: bytes) -> tuple[Document, Signatures]:
+def _projection(module: str, raw: bytes) -> tuple[Document, Signatures, Definitions]:
     """Derive each definition and its path from the declaration, independently of the lock."""
     root = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
     positions = _locations(raw, root)
     origins: Origins = {}
-    definitions: dict[str, int | bool] = {}
+    definitions: Definitions = {}
 
     def define(name: str, value: int | bool, *path: str | int) -> None:
         origins[name] = positions[path]
@@ -144,28 +145,69 @@ def _projection(module: str, raw: bytes) -> tuple[Document, Signatures]:
         signatures[module, name] = digest_bytes(_encoded({
             "kind": "definition", "name": name, "result": result, "parameters": [], "contracts": [],
         }))
-    return {"source_sha256": digest_bytes(source.encode("ascii")), "origins": origins}, signatures
+    return {"source_sha256": digest_bytes(source.encode("ascii")), "origins": origins}, signatures, definitions
 
 
-def _entry(files: dict[str, bytes]) -> tuple[Document, Signatures]:
+def _entry(files: dict[str, bytes]) -> tuple[Document, Signatures, dict[str, str]]:
     manifest = files["holdfast-package.toml"]
     spec = tomllib.loads(manifest.decode("ascii"))
     entry = {key: spec[key] for key in ("revision", "edition", "target", "modules", "dependencies")}
     entry["manifest_sha256"] = digest_bytes(manifest)
     entry["files"] = {name: digest_bytes(files[name]) for name in spec["inputs"]}
     signatures: Signatures = {}
+    values: dict[str, Definitions] = {}
     entry["mappings"] = {}
     for module, binding in spec["mappings"].items():
-        projection, module_signatures = _projection(module, files[binding["input"]])
+        projection, module_signatures, values[module] = _projection(module, files[binding["input"]])
         entry["mappings"][module] = binding | projection
         signatures.update(module_signatures)
     entry["instance"] = digest_bytes(_encoded([spec["name"], entry, {}]))
-    return entry, signatures
+    units = {_unit_name(entry, module): digest_bytes(_mapped_unit(entry, module, definitions))
+             for module, definitions in values.items()}
+    return entry, signatures, units
+
+
+def _namespace(entry: Document, module: str) -> str:
+    return f"{entry['instance']}_{module.encode('ascii').hex()}"
 
 
 def _unit_name(entry: Document, module: str) -> str:
-    key = f"{entry['instance']}_{module.encode('ascii').hex()}"
+    key = _namespace(entry, module)
     return f"HoldFastUnit_{digest_bytes(key.encode('ascii'))}.v"
+
+
+def _unit_header(key: str, source: str, imports: dict[str, str]) -> str:
+    libraries = "Init.Datatypes Init.Nat Init.Logic Init.Specif Init.Peano."
+    return "\n".join([
+        "(* SPDX-License-Identifier: Apache-2.0 *)",
+        f"(* HoldFast mathematical elaboration: unqualified kernel proposal. Source SHA256: {source} *)",
+        "Require Import HoldFastPreludeV1.",
+        f"From Corelib Require {libraries}",
+        *(f"Require {unit}." for unit in imports),
+        f"Module HoldFastPackage_{key}.", "",
+        "Export HoldFastPreludeV1.",
+        f"Import {libraries}",
+        *(f"Import {unit}.HoldFastPackage_{namespace}." for unit, namespace in imports.items()),
+        "", "",
+    ])
+
+
+def _mapped_unit(entry: Document, module: str, definitions: Definitions) -> bytes:
+    """Reconstruct the linked Gallina for the two scalar kinds in a mapped package."""
+    key = _namespace(entry, module)
+    namespace = int(digest_bytes(key.encode("ascii")), 16)
+    header = _unit_header(key, entry["mappings"][module]["source_sha256"], {})
+    forms = []
+    for index, (name, value) in enumerate(sorted(definitions.items())):
+        # Nullary definitions take a unit argument. Each declaration consumes
+        # two serials, with the module digest in the low 256 bits.
+        serial = ((2 * index + 1) << 256) + namespace
+        binder = f"(holdfast_v{serial} : Corelib.Init.Datatypes.unit)"
+        kind = "Corelib.Init.Datatypes.bool" if type(value) is bool else "Corelib.Init.Datatypes.nat"
+        literal = f"Corelib.Init.Datatypes.{str(value).lower()}" if type(value) is bool else f"({value} : {kind})"
+        forms.append(f"Definition holdfast_m{key}_d{index}_{name} : (forall {binder}, {kind}) :=\n"
+                     f"  (fun {binder} => {literal}).")
+    return (header + "\n\n".join(forms) + f"\n\nEnd HoldFastPackage_{key}.\n").encode("ascii")
 
 
 def _unit_names(entry: Document) -> set[str]:
@@ -319,11 +361,11 @@ def _lock_mismatch(lock: Document, entry: Document) -> str:
     return "lock differs from the canonical interface package"
 
 
-def _client_build(build: object, lock_sha256: str, entry: Document, review: Document, units: Document) -> str:
+def _client_build(build: Document, lock_sha256: str, entry: Document, review: Document, units: Document) -> str:
     """Check the linked build against the standalone units and the reviewed importing module."""
     client = "Review.Interfaces"
     imports = entry["mappings"]
-    if (not isinstance(build, dict) or not isinstance(order := build.get("build_order"), list)
+    if (not isinstance(order := build.get("build_order"), list)
             or not all(isinstance(module, str) for module in order)
             or len(order) != len(imports) + 1 or order[-1] != client or set(order[:-1]) != imports.keys()):
         raise ValueError("invalid linked client build order")
@@ -347,8 +389,38 @@ def _client_build(build: object, lock_sha256: str, entry: Document, review: Docu
     return digest
 
 
+def _client_bundle(bundle: object, build: Document, entry: Document, review: Document,
+                   units: Document) -> dict[str, str]:
+    """Check every emitted file against the validated build and the standalone prelude."""
+    prelude = "HoldFastPreludeV1.v"
+    modules = build["modules"]
+    expected = {prelude: units[prelude]}
+    for module in build["build_order"]:
+        row = modules[module]
+        expected[row["file"]] = row["gallina_sha256"]
+    if (not isinstance(bundle, dict) or not isinstance(files := bundle.get("files"), dict)
+            or files.keys() != expected.keys() or bundle != {
+                "schema": 2, "lock_sha256": build["lock_sha256"], "prelude_sha256": expected[prelude],
+                "modules": modules, "file_order": list(expected), "files": files,
+            }):
+        raise ValueError("linked bundle inventory differs from the build or standalone prelude")
+    for name, digest in expected.items():
+        text = files[name]
+        if not isinstance(text, str) or digest_bytes(text.encode("utf-8")) != digest:
+            raise ValueError(f"linked bundle bytes differ for {name}")
+    client = "Review.Interfaces"
+    key = _namespace(review, client)
+    imports = {_unit_name(entry, name).removesuffix(".v"): _namespace(entry, name)
+               for name in sorted(entry["mappings"])}
+    header = _unit_header(key, review["files"]["Interfaces.hf"], imports)
+    body = files[modules[client]["file"]]
+    if not body.startswith(header) or not body.endswith(f"\n\nEnd HoldFastPackage_{key}.\n"):
+        raise ValueError("linked client source, namespace or imports differ")
+    return expected
+
+
 def _client(entry: Document, producer: Document, signatures: Signatures, units: Document,
-            raw: bytes, report: object, build: object | None = None) -> Document:
+            raw: bytes, report: object, build: object | None = None, bundle: object | None = None) -> Document:
     """Compare the [review client](../README.md#offline-holdfast-interface-export) to the same mapped package."""
     review: Document = {
         "edition": "math-2", "revision": "v1", "target": "rocq-gallina", "dependencies": {"freehold": "v1"},
@@ -430,7 +502,11 @@ def _client(entry: Document, producer: Document, signatures: Signatures, units: 
 
     result: Document = {"instance": review["instance"], "reported_kernel_proofs": sorted(proofs), "claims": len(claims)}
     if build is not None:
+        if not isinstance(build, dict):
+            raise ValueError("expected a linked client build report object")
         result["checked_client_gallina_sha256"] = _client_build(build, lock_sha256, entry, review, units)
+        if bundle is not None:
+            result["checked_bundle_sha256"] = _client_bundle(bundle, build, entry, review, units)
     # The standalone report supplies each import's Gallina identity. A linked
     # build supplies the remaining module for the client's own declarations.
     context = {
@@ -463,12 +539,12 @@ def _client(entry: Document, producer: Document, signatures: Signatures, units: 
 
 def compare(files: dict[str, bytes], raw: bytes, lock: object, report: object, *,
             client: tuple[bytes, object] | None = None, copy_source: bytes | None = None,
-            client_build: object | None = None) -> dict[str, object]:
+            client_build: object | None = None, client_bundle: object | None = None) -> dict[str, object]:
     """Compare one external lock and report to a validated standalone package."""
     if not isinstance(lock, dict) or not lock or not isinstance(report, dict) or not report:
         raise ValueError("expected nonempty lock and report objects")
     producer = _producer(lock.get("producer"))
-    entry, signatures = _entry(files)
+    entry, signatures, mapped_units = _entry(files)
     expected = {"schema": 1, "root": ["freehold", "v1"], "packages": {"freehold": entry}, "producer": producer}
     if raw != _encoded(expected) + b"\n":
         raise ValueError(_lock_mismatch(lock, entry))
@@ -485,6 +561,10 @@ def compare(files: dict[str, bytes], raw: bytes, lock: object, report: object, *
     if (not _digest(report["copy_source_sha256"]) or not _digests(report["reviewer_sha256"], _REVIEWERS)
             or not _digests(report["units_sha256"], _unit_names(entry))):
         raise ValueError("missing or invalid interface review identities")
+    for module in mappings:
+        name = _unit_name(entry, module)
+        if report["units_sha256"][name] != mapped_units[name]:
+            raise ValueError(f"mapped Gallina differs from the declaration for {module}")
     links = report["utf8_byte_links"]
     expected_links = _links(mappings["FreeHold.Ring"]["origins"])
     if not isinstance(links, dict) or links.keys() != expected_links.keys():
@@ -506,8 +586,11 @@ def compare(files: dict[str, bytes], raw: bytes, lock: object, report: object, *
         if end > start:
             raise ValueError(f"overlapping copy origins for {left} and {right}")
     result: Document = {}
+    if client_bundle is not None and client_build is None:
+        raise ValueError("linked bundle requires the client build report")
     if client is not None:
-        result["client"] = _client(entry, producer, signatures, report["units_sha256"], *client, build=client_build)
+        result["client"] = _client(entry, producer, signatures, report["units_sha256"], *client,
+                                   build=client_build, bundle=client_bundle)
     elif client_build is not None:
         raise ValueError("linked build requires the client lock and assurance report")
     if copy_source is not None:
