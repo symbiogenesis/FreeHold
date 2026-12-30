@@ -530,8 +530,8 @@ changes the scalar profile's block geometry and backing. Each half of
 the 64-block device holds one 4 KiB volume. The target's
 [bootstrap reader](../../tools/vos/storage_resident_pio.py#reader) is
 the sole device caller. It checks the geometry and issues ordered reads
-of three checkpoint blocks, three leaf blocks and the successor extent
-block per volume. Each 128-byte transfer ends with an acknowledgment.
+of both complete checkpoint slots, three leaf blocks and the successor
+extent block per volume. Each 128-byte transfer ends with an acknowledgment.
 The bootstrap fills disjoint writable snapshots and hands the clients
 read-only capabilities. The [trace comparison](../../tools/vos/storage_resident_pio.py#verify)
 checks all register transfers and snapshot stores against the durable
@@ -549,7 +549,7 @@ root digest calls to consume the same buffer. A changed first ciphertext
 byte must yield a zeroed leaf. Retry must recover the native publisher's
 complete leaf before the first extent read.
 
-Sail exited at HTIF 0 after 110,428,094 retired instructions. Both
+The paired replay reached HTIF 0 with 111,597,865 retired instructions. Both
 clients refused the altered 320-byte leaf and 39-byte extent and
 accepted the intact retries. Each delivered 79 bytes over six reads
 with 42 private stores and no common stores. Only the user client
@@ -561,6 +561,43 @@ PIO service still needs full device reopen, recovery and publication
 under kernel authority. General trees, production key installation,
 refinement, complete holder and writer coverage and scheduled reclamation
 remain open.
+
+### Selection between durable checkpoint copies
+
+```console
+python tools/run.py boot probe-resident --authenticated --checkpoint-recovery --build BUILD --ccomp CCOMP --out out/resident-selection
+```
+
+The [native publisher](../../tools/vos/storage_resident_tree.py#publish)
+must first reproduce the exact admitted checkpoint, MAC and zero padding
+in both four-block slots of each volume. The [client](test/resident_traffic_target.c)
+receives a read-only snapshot through the same bootstrap as the paired
+reader. It checks each copy through the protected verifier before opening
+the store. Each [candidate](test/resident_tree_target.c) must match the
+admission row's exact generation, domain, active key epoch, rollbackable
+mode, retained snapshot and single-leaf shape. The slot padding must be
+zero. If both copies qualify they must agree byte for byte. One qualifying
+copy suffices. Otherwise the store stays closed.
+
+The short campaign stops before root opening and resident admission.
+The [observer](../../tools/vos/storage_resident_join.py#CheckpointObserver)
+matches each MAC check to its physical snapshot range, recomputes the
+verdict from the traced bytes and checks the result register before the
+switcher proceeds to the peer. A successful selection requires a further
+protected check of the installed checkpoint. HTIF reports completion of
+the two attempts. The per-volume results distinguish refusal from success.
+
+The [retained results](../../docs/implementation/retained-evidence/q44-checkpoints-20261229/manifest.json)
+cover both sound copies, independent primary and mirror damage, loss of
+both copies on either volume, padding faults and a requested generation
+ahead of the durable state. Every case read the same 24 blocks. Each client
+used the mirror when its primary failed. Failure of both copies on one
+volume left its peer's selection intact.
+
+The fixture supplies the expected generation and public keys. It covers
+the mirrored state after an acknowledged publication. Recovery across
+uncommitted redo, Fresh seals and interrupted publication still requires
+the [target storage transaction](README.md#typed-device-persistence-entry).
 
 ### Physical sweep of both resident service allocations
 

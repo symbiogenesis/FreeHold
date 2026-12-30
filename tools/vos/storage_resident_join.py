@@ -466,7 +466,7 @@ def _build(root: Path, work: Path, compiler: Path, *, lock: Path, base: int, suc
     if trees:
         imports += "\n" + (storage / "test/resident_verify_import.s").read_text(encoding="utf-8")
     if recovery:
-        if not trees or reclaim or control or imports.count("call resident_entry") != 1:
+        if not trees or reclaim or control is not None or imports.count("call resident_entry") != 1:
             raise ValueError("checkpoint selection requires the authenticated standalone client")
         # The observer reads each actual selector result before the switcher
         # advances to the other volume, including on a refusal.

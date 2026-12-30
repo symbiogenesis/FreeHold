@@ -152,8 +152,9 @@ def _recovery_cases(product: resident.Product, profile: Path) -> list[tuple[str,
             if int.from_bytes(data[480:488], "little") != 3:
                 raise ValueError("wrong admitted generation")
             data[480] = 4
-            section = replace(section, data=bytes(data))
-        sections.append(section)
+            sections.append(replace(section, data=bytes(data)))
+        else:
+            sections.append(section)
     result.append(("behind", replace(product, sections=tuple(sections)), (0, 0)))
     return result
 
