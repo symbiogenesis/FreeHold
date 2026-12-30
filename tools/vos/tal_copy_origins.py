@@ -1,0 +1,451 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Offline [copy argument analysis](../../docs/implementation/contracts/production-admission.md#copy-arguments-across-branches).
+
+Run after the [cost and private alias checks](tal_copy_cost.py#check).
+Each public entry starts separately. A point includes the entire direct
+call string so different invocations need not borrow the same objects.
+"""
+
+from collections import deque
+from dataclasses import dataclass
+from enum import Enum, auto
+from typing import TYPE_CHECKING
+
+from vos import composition_copy_activation as activation
+from vos import copy_envelope, copy_returns
+from vos.receipts import digest_bytes
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from vos.copy_service import Config
+    from vos.tal_copy_certificate import Certificate
+    from vos.tal_copy_cost import Plan
+    from vos.tal_copy_decode import Word
+
+
+class _Kind(Enum):
+    PUBLIC = auto()
+    SECRET = auto()
+    LINK = auto()
+
+
+@dataclass(frozen=True)
+class _Pointer:
+    role: str
+    offset: int = 0
+
+
+@dataclass(frozen=True)
+class _Index:
+    """An unsigned integer in [0, maximum] times stride, without overflow."""
+
+    maximum: int
+    stride: int = 1
+
+
+type _Value = int | _Kind | _Pointer | _Index
+type _Point = tuple[int, tuple[int, ...]]
+type _State = dict[int, tuple[int, _Value]]
+type _Table = dict[_Point, _State]
+type _Projection = Callable[[_Point, _State], _State]
+type Write = Callable[[tuple[int, ...]], None]
+type Read = Callable[[int], tuple[int, ...]]
+
+_SCALAR = (int, _Index)
+_BATCH = "vos_copy_submit_batch"
+_SUBMIT = "vos_copy_submit"
+_TAKE = "vos_copy_take"
+_INIT = "vos_copy_init_generation"
+_ARGUMENTS = {
+    **activation._CALLS, "vos_copy_init": {10: "ring"}, "vos_copy_prepare_sleep": {10: "ring"},
+    _BATCH: {10: "ring", 11: "inputs", 13: "results", 14: "signals"},
+    "vos_copy_notify": {10: "send"}, "vos_copy_poll": {10: "pending"},
+}
+_SCALARS = {_INIT: (11,), _SUBMIT: (11, 12, 13, 15, 16), _TAKE: (12,), _BATCH: (12,),
+            "vos_copy_notify": (11, 12), "vos_copy_poll": (11,)}
+HEADER_ACCESS = {
+    _INIT: {0: ("sb",), 1: ("sb",), 4: ("sw",), 8: ("sw",)},
+    _SUBMIT: {0: ("lbu", "sb"), 1: ("lbu",), 4: ("amoswap.w.aqrl",), 8: ("lw",)},
+    _TAKE: {0: ("lbu",), 1: ("lbu", "sb")},
+    "vos_copy_prepare_sleep": {0: ("lbu",), 1: ("lbu",), 4: ("sw",)},
+}
+_STRIDE = {"inputs": 40, "results": 4, "signals": 4}
+
+
+def _public(value: _Value) -> bool:
+    return isinstance(value, _SCALAR) or value is _Kind.PUBLIC
+
+
+def _join(left: _State, right: _State) -> _State:
+    """Nonnegative keys name registers, negative keys name whole stack stores."""
+    common: _State = {}
+    for key in left.keys() & right.keys():
+        width, a = left[key]
+        size, b = right[key]
+        if width == size:
+            if a == b:
+                common[key] = left[key]
+            elif _public(a) and _public(b):
+                common[key] = width, _Kind.PUBLIC
+    return common
+
+
+def _read(state: _State, key: int, width: int = 8) -> _Value:
+    if key not in state or state[key][0] != width:
+        raise ValueError(f"missing or incompatible value at {key}")
+    return state[key][1]
+
+
+def _alu(word: Word, args: list[_Value]) -> _Value:
+    op = word.op
+    if op == "lui":
+        return (word.args[1] << 12) % (1 << 64)
+    first = args[0]
+    imm = word.args[-1]
+    if op == "andi" and imm == 255 and first is _Kind.SECRET:
+        return first
+    if not all(_public(x) for x in args):
+        raise ValueError(f"nonpublic or capability operand to {op}")
+    if op == "addi":
+        if imm == 0:
+            return first
+        if isinstance(first, int):
+            return (first + imm) % (1 << 64)
+    if op == "addiw" and first == 0 and imm >= 0:
+        return imm
+    if op == "andi" and imm >= 0:
+        return _Index(imm)
+    if isinstance(first, _Index):
+        if op == "srli" and first.stride % (1 << imm) == 0:
+            return _Index(first.maximum, first.stride >> imm)
+        if op == "slli":
+            factor = 1 << imm
+        elif op == "mul" and isinstance(args[1], int) and args[1] > 0:
+            factor = args[1]
+        else:
+            return _Kind.PUBLIC
+        if first.maximum * first.stride * factor < 1 << 64:
+            return _Index(first.maximum, first.stride * factor)
+    return _Kind.PUBLIC
+
+
+def _offset(base: _Value, delta: _Value, config: Config) -> _Pointer:
+    if not isinstance(base, _Pointer) or base.role == "parent":
+        raise ValueError("address lacks a live argument or frame")
+    if isinstance(delta, int) and -(1 << 31) <= delta < 1 << 31:
+        return _Pointer(base.role, base.offset + delta)
+    if isinstance(delta, _Index):
+        if (base == _Pointer("ring", 16) and delta.stride == 24 + config.maximum
+                and delta.maximum < config.capacity):
+            return _Pointer("slot")
+        if delta.stride == 1 and delta.maximum < config.maximum:
+            if base == _Pointer("slot", 24):
+                return _Pointer("staged")
+            if base in (_Pointer("payload"), _Pointer("destination")):
+                return _Pointer(base.role + "_byte")
+    raise ValueError(f"unbounded or nonpublic {base.role} offset")
+
+
+def _external(entry: str, pointer: _Pointer, op: str) -> _Kind | _Pointer:
+    """Check a [field](../../components/copy-service/include/vos_copy_service.h) under its argument contract."""
+    role, offset = pointer.role, pointer.offset
+    operation = {_BATCH: _SUBMIT, "vos_copy_init": _INIT}.get(entry, entry)
+    if role == "ring":
+        valid = op in HEADER_ACCESS.get(operation, {}).get(offset, ())
+    elif role == "slot":
+        valid = ((offset in (0, 4, 8, 12) and op in ("lw", "sw"))
+                 or (offset == 16 and op in ("ld", "sd")))
+        if op.startswith("s"):
+            valid = valid and offset in {_INIT: (0, 4, 8, 12, 16), _SUBMIT: (0, 8, 12, 16),
+                                        _TAKE: (0, 4)}.get(operation, ())
+        else:
+            valid = valid and operation in (_SUBMIT, _TAKE)
+    elif role == "inputs":
+        valid = {0: "lwu", 4: "lwu", 8: "lwu", 16: "lc", 24: "ld", 32: "ld"}.get(offset) == op
+        if valid and op == "lc":
+            return _Pointer("payload")
+    elif role in ("payload_byte", "staged", "destination_byte"):
+        if offset == 0 and (operation, role, op) in (
+            (_SUBMIT, "payload_byte", "lbu"), (_SUBMIT, "staged", "sb"),
+            (_TAKE, "staged", "lbu"), (_TAKE, "destination_byte", "sb"),
+        ):
+            return _Kind.SECRET
+        valid = False
+    else:
+        valid = offset == 0 and op == {"length": "sd", "request": "sw", "signal": "sw",
+                                       "results": "sw", "signals": "sw", "send": "sd", "pending": "ld"}.get(role)
+    if not valid:
+        raise ValueError(f"unexpected {op} on {role} field {offset}")
+    return _Kind.PUBLIC
+
+
+def _memory(entry: str, state: _State, word: Word, config: Config) -> _Value:
+    op = word.op
+    reg, imm, base = word.args
+    atomic = op == "amoswap.w.aqrl"
+    width = 4 if atomic else copy_returns._WIDTH[op]
+    location = _offset(_read(state, base), 0 if atomic else imm, config)
+    store = op.startswith("s") or atomic
+    value = _read(state, imm if atomic else reg) if store else _Kind.PUBLIC
+    if location.role != "stack":
+        expected = _external(entry, location, op)
+        if store and not (_public(value) if expected is _Kind.PUBLIC else value is _Kind.SECRET):
+            raise ValueError("external store mixes public data, authority or payload")
+        return expected
+
+    # The alias check also protects the two reserved parent slots from
+    # indirect writes. An overlapping partial store kills a complete spill.
+    address = location.offset
+    if address % width or address + width > 0 or atomic:
+        raise ValueError("invalid frame access")
+    if store:
+        for key, (size, _) in tuple(state.items()):
+            if key < 0 and key < address + width and address < key + size:
+                del state[key]
+        if op == "sc":
+            if base != 2 or not (isinstance(value, _Pointer) or value is _Kind.LINK):
+                raise ValueError("invalid capability spill")
+        elif not _public(value):
+            raise ValueError("nonpublic scalar spill")
+        else:
+            value = _Kind.PUBLIC
+        state[address] = width, value
+    else:
+        value = _read(state, address, width)
+        if (op == "lc") == _public(value):
+            raise ValueError("reload changes spill type")
+    return value
+
+
+def _sp(state: _State) -> int:
+    pointer = _read(state, 2)
+    if not isinstance(pointer, _Pointer) or pointer.role != "stack":
+        raise ValueError("missing live stack")
+    return pointer.offset
+
+
+def _step(entry: str, before: _State, word: Word, config: Config) -> _State:
+    state = before.copy()
+    op, args, dest = word.op, word.args, word.dest
+    if op == "cjalr":
+        if _read(state, 1) is not _Kind.LINK:
+            raise ValueError("return lacks its link")
+        return state
+    if op == "fence":
+        return state
+    if op == "cjal":
+        value: _Value = _Kind.LINK
+    elif op in copy_returns._WIDTH or op == "amoswap.w.aqrl":
+        value = _memory(entry, state, word, config)
+        if dest == 2:
+            if not isinstance(value, _Pointer) or value.role != "parent":
+                raise ValueError("invalid parent stack reload")
+            top = value.offset
+            for key, (_, saved) in tuple(state.items()):
+                if key < top or (isinstance(saved, _Pointer) and saved.role == "stack" and saved.offset < top):
+                    del state[key]
+            value = _Pointer("stack", top)
+    elif op == "cmove":
+        value = _Pointer("parent", _sp(state)) if args[1] == 2 else _read(state, args[1])
+    elif op in ("cincoffset", "cincoffsetimm"):
+        delta = args[2] if op == "cincoffsetimm" else _read(state, args[2])
+        value = _offset(_read(state, args[1]), delta, config)
+    else:
+        value = _alu(word, [_read(state, r) for r in word.reads])
+    if dest:
+        state[dest] = 8, value
+    return state
+
+
+def _indices(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config) -> dict[int, _Index]:
+    """Recover the unsigned fallthrough facts for initialization and staging."""
+    blocks = {block.start: block for block in proof.blocks}
+    _, stage, _, init, _, _ = plan.loops
+    result = {}
+    for loop, temp, limit, maximum in ((init, 14, 31, config.capacity), (stage, 13, 15, config.maximum)):
+        h = loop.header
+        header = blocks[h]
+        latch = blocks[loop.latch]
+        bound = ("addiw", (limit, 0, maximum)) if loop == init else ("addi", (limit, 14, 0))
+        if (header.end != h + 12 or header.kind != "branch"
+                or header.targets != (header.end, latch.end)
+                or [(code[p].op, code[p].args) for p in range(h, header.end, 4)] != [
+                    ("addi", (temp, 5, 0)), bound, ("bgeu", (temp, limit, latch.end))]):
+            raise ValueError("incorrect slot or byte index guard")
+        # The one conditional premise in the cost plan is the staging
+        # visit limit. Require the zero seed and unit step it counts.
+        if loop == stage:
+            incoming = {block.start for block in proof.blocks if h in block.targets}
+            if (loop.visits != maximum + 1 or incoming != {h - 4, latch.start}
+                    or blocks[h - 4].kind != "next" or latch.kind != "jump"
+                    or latch.end - latch.start < 12
+                    or any(code[p].dest in (1, 5, 14) for p in range(header.end, latch.end - 12, 4))
+                    or [(code[p].op, code[p].args) for p in (h - 4, latch.end - 12, latch.end - 8)] != [
+                        ("addi", (5, 0, 0)), ("addi", (15, 5, 0)), ("addi", (5, 15, 1))]):
+                raise ValueError("incorrect staging index induction")
+        result[h + 8] = _Index(maximum - 1)
+    return result
+
+
+def _advance(state: _State) -> _State:
+    """At the batch latch only the three updated private cursors can start the next item."""
+    renewed = {key: cell for key, cell in state.items()
+               if not isinstance(cell[1], _Pointer) or cell[1].role not in _STRIDE}
+    for offset, role in ((24, "inputs"), (40, "results"), (48, "signals")):
+        location = _sp(state) + offset
+        if _read(state, location) != _Pointer(role, _STRIDE[role]):
+            raise ValueError(f"wrong batch stride or origin for {role}")
+        renewed[location] = 8, _Pointer(role)
+    return renewed
+
+
+def _check_result(state: _State) -> None:
+    if _sp(state) or not _public(_read(state, 10)):
+        raise ValueError("invalid public return")
+
+
+def _covers(source: _State, target: _State) -> bool:
+    for key, (size, claim) in target.items():
+        if key not in source:
+            return False
+        width, available = source[key]
+        if width != size or (claim != available and not (claim is _Kind.PUBLIC and _public(available))):
+            return False
+    return True
+
+
+def _changes(source: _State, target: _State) -> tuple[int, ...]:
+    """Describe a weaker entry by differences from its first incoming edge."""
+    if not _covers(source, target):
+        raise ValueError("inconsistent inferred argument state")
+    return tuple(sorted(2 * (key if key >= 0 else 31 - key) + int(key in target)
+                        for key, value in source.items() if target.get(key) != value))
+
+
+def _project(source: _State, changes: tuple[int, ...]) -> _State:
+    state = source.copy()
+    last = -1
+    for change in changes:
+        index, widen = divmod(change, 2)
+        key = index if index < 32 else 31 - index
+        if index <= last or key not in source:
+            raise ValueError("unknown or unordered argument location")
+        last = index
+        if widen:
+            width, value = source[key]
+            if not isinstance(value, _SCALAR):
+                raise ValueError("invalid argument widening")
+            state[key] = width, _Kind.PUBLIC
+        else:
+            del state[key]
+    return state
+
+
+def _entry(name: str, start: int, code: dict[int, Word], config: Config,
+           guards: dict[int, _Index], batch_edge: tuple[int, int], ends: dict[int, int],
+           project: _Projection | None) -> tuple[_Table, dict[str, int | str]]:
+    entry = _INIT if name == "_start" else name
+    initial: _State = {0: (8, 0), 1: (8, _Kind.LINK), 2: (8, _Pointer("stack"))}
+    for reg, role in _ARGUMENTS[entry].items():
+        initial[reg] = 8, _Pointer(role)
+    for reg in _SCALARS.get(entry, ()):
+        initial[reg] = 8, _Kind.PUBLIC
+    reached: _Table = {}
+    pending: deque[_Point] = deque()
+    edges = 0
+
+    def send(source: int, pc: int, calls: tuple[int, ...], state: _State) -> None:
+        nonlocal edges
+        edges += 1
+        key = (pc, calls)
+        previous = reached.get(key)
+        if project is not None:
+            if previous is None:
+                reached[key] = project(key, state)
+                pending.append(key)
+            if not _covers(state, reached[key]):
+                raise ValueError(f"{source:#x} -> {pc:#x}: unjustified argument state")
+            return
+        merged = state if previous is None else _join(previous, state)
+        if previous != merged:
+            reached[key] = merged
+            pending.append(key)
+
+    send(start, start, (), initial)
+    returns = set()
+    steps = 0
+    while pending:
+        pc, calls = pending.popleft()
+        end = ends[pc]
+        steps += (end - pc) // 4
+        if steps > 65536 or len(calls) > 32 or code[pc].op == "ebreak":
+            raise ValueError(f"{entry}: unsupported path or argument analysis budget")
+        try:
+            state = reached[pc, calls]
+            for site in range(pc, end, 4):
+                state = _step(entry, state, code[site], config)
+            pc = end - 4
+            word = code[pc]
+            if word.op == "cjalr":
+                if calls:
+                    send(pc, calls[-1] + 4, calls[:-1], state)
+                else:
+                    _check_result(state)
+                    returns.add(pc)
+            elif word.op == "cjal":
+                target = word.args[1]
+                if (pc, target) == batch_edge:
+                    state = _advance(state)
+                send(pc, target, (*calls, pc) if word.dest else calls, state)
+            else:
+                if word.op in copy_returns._BRANCH:
+                    send(pc, word.args[-1], calls, state)
+                    if pc in guards:
+                        state = {**state, 5: (8, guards[pc])}
+                send(pc, pc + 4, calls, state)
+        except ValueError as exc:
+            raise ValueError(f"{name} at {pc:#x}: {exc}") from exc
+    if not returns:
+        raise ValueError(f"{name}: missing public return")
+    base = min(code)
+    sites = sorted({site for pc, _ in reached for site in range(pc, ends[pc], 4)})
+    return reached, {
+        "sites": len(sites), "contexts": steps, "returns": len(returns),
+        "blocks": len(reached), "edges": edges - 1,
+        "branches": sum(code[pc].op in copy_returns._BRANCH for pc in sites),
+        "relative_sites_sha256": digest_bytes(b"".join((pc - base).to_bytes(4, "little") for pc in sites)),
+    }
+
+
+def check(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config, *,
+          write: Write | None = None, read: Read | None = None) -> dict[str, dict[str, int | str]]:
+    """Consume the same decoded words and validated loop plan as the cost reader."""
+    entries = dict(proof.entries)
+    if (set(entries) - {"_start"} != set(copy_envelope.PUBLIC_ENTRIES)
+            or len(set(entries.values())) != len(entries) or len(plan.loops) != 6):
+        raise ValueError("argument analysis requires the complete copy exports and loops")
+    guards = _indices(code, proof, plan, config)
+    batch = plan.loops[-1]
+    ends = {block.start: block.end for block in proof.blocks}
+    edge = ends[batch.latch] - 4, batch.header
+    if read is not None and write is not None:
+        raise ValueError("choose argument replay or emission")
+
+    def verify(key: str, pc: int) -> dict[str, int | str]:
+        def walk(project: _Projection | None) -> tuple[_Table, dict[str, int | str]]:
+            return _entry(key, pc, code, config, guards, edge, ends, project)
+
+        def claim(point: _Point, state: _State) -> _State:
+            if read is not None:
+                changes = read(len(state))
+            else:
+                changes = _changes(state, facts[point])
+                if write is not None:
+                    write(changes)
+            return _project(state, changes)
+
+        facts = walk(None)[0] if read is None else {}
+        return walk(claim)[1]
+
+    return {key: verify(key, pc) for key, pc in sorted(entries.items())}

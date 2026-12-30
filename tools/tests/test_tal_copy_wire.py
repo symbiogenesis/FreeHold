@@ -10,7 +10,14 @@ from unittest.mock import patch
 from tests.harness import TOOLS, Case, ensure
 from tests.test_composition_copy import _refused
 from tests.test_tal_copy_certificate import _BASE, _assemble
-from vos import dialect, encoding_sites, roster_rebuild, tal_copy_checker, tal_copy_cost
+from vos import (
+    dialect,
+    encoding_sites,
+    roster_rebuild,
+    tal_copy_checker,
+    tal_copy_cost,
+    tal_copy_origins,
+)
 from vos import tal_copy_wire as wire
 
 
@@ -84,6 +91,17 @@ def _signed() -> None:
            result["entry_bounds"]["vos_copy_init_generation"]["instructions"] + 1,
            "entry prefix omitted")
     flow = result["payload_flow"]
+    origins = result["argument_origins"]
+    states = sum(row["blocks"] for row in origins.values())
+    ensure(states < result["argument_bytes"] < len(raw) == result["certificate_bytes"] <= wire.MAX_BYTES,
+           "missing argument states or incorrect wire size")
+    ensure(all(row["edges"] >= row["blocks"] - 1 and row["contexts"] >= row["sites"]
+               for row in origins.values()), "incomplete contextual paths")
+    ensure(origins.keys() == record["entries"].keys() and
+           origins["_start"]["sites"] == origins["vos_copy_init_generation"]["sites"] + 1,
+           "argument analysis omitted entries or the installed prefix")
+    ensure(origins["vos_copy_submit_batch"]["branches"] > origins["vos_copy_submit"]["branches"] > 0,
+           "expected both the batch and nested submission paths")
     ensure(not flow["all_paths_checked"] and list(flow["calls"]) == [
         row["entry"] for row in record["observed_calls"]], "incomplete or overstated payload trial")
     for row in record["observed_calls"]:
@@ -99,13 +117,37 @@ def _signed() -> None:
         saved.write_bytes(raw)
         with (patch.object(tal_copy_checker, "produce", side_effect=AssertionError),
               patch.object(tal_copy_cost, "propose", side_effect=AssertionError),
+              patch.object(tal_copy_origins, "_join", side_effect=AssertionError),
+              patch.object(tal_copy_origins, "_changes", side_effect=AssertionError),
               patch.object(encoding_sites, "inspect_text", side_effect=AssertionError),
               patch.object(dialect, "TABLE", {})):
-            ensure(wire.replay(root, record, saved) == result, "replay differs from producer verdict")
+            with patch.object(tal_copy_origins, "_step", wraps=tal_copy_origins._step) as step:
+                ensure(wire.replay(root, record, saved) == result, "replay differs from producer verdict")
+                ensure(step.call_count == sum(row["contexts"] for row in origins.values()),
+                       "detached reader revisited a block")
+            structure = record["installed_copy_structure"]
+            changed = {**record, "installed_copy_structure": {**structure, "entries": {}}}
+            _refused(partial(wire.replay, root, changed, saved), "argument coverage")
             for key in ("capability_loads", "capability_stores", "stack_displacement_bytes"):
                 first, *rest = record["observed_calls"]
                 changed = {**record, "observed_calls": [{**first, key: first[key] + 1}, *rest]}
                 _refused(partial(wire.replay, root, changed, saved), "symbolic replay disagrees")
+            tables = raw[:-result["argument_bytes"]]
+            for data, reason in (
+                (raw[:7] + b"\x01" + raw[8:], "version"),
+                (raw[:-1], "truncated"),
+                (tables, "truncated"),
+                (raw + b"\x00", "trailing copy argument"),
+                (tables + b"\x80\x00", "non-minimal"),
+                (tables + b"\x01\x05", "invalid argument widening"),
+                (tables + b"\x02\x02\x02", "unordered argument location"),
+                (tables + b"\x01\x3e", "unknown or unordered"),
+                (tables + b"\x01\x02", "missing or incompatible"),
+                # Keep every first incoming fact, even at the next loop iteration.
+                (tables + bytes(states), ": unjustified argument state"),
+            ):
+                saved.write_bytes(data)
+                _refused(partial(wire.replay, root, record, saved), reason)
         saved.write_bytes(bytes(wire.MAX_BYTES + 8))
         _refused(partial(wire.replay, root, record, saved), "byte limit")
     for alternate in (

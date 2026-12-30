@@ -42,6 +42,8 @@
       "M7.1k",
       "M7.1l",
       "M7.1m",
+      "M7.1n",
+      "M7.1o",
       "M7.2",
       "M7.3a",
       "M7.3b",
@@ -838,6 +840,20 @@
       "item": "M7.1m",
       "start": ["M7.1i", "M7.1j"],
       "artifacts": ["tools/vos/tal_copy_cost.py", "tools/vos/tal_copy_stack.py"],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.1n",
+      "start": ["M7.1l", "M7.1m"],
+      "artifacts": ["tools/vos/tal_copy_flow.py", "tools/vos/tal_copy_cost.py"],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.1o",
+      "start": ["M7.1n"],
+      "artifacts": ["tools/vos/tal_copy_origins.py", "tools/vos/tal_copy_wire.py"],
       "unmet": [],
       "join": []
     },

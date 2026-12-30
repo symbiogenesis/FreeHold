@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Check [argument origins](../../docs/implementation/contracts/production-admission.md#copy-arguments-across-branches)
+including public paths absent from the signed execution.
+"""
+
+from functools import partial
+from unittest.mock import patch
+
+from tests.harness import TOOLS, Case, ensure
+from tests.test_composition_copy import _refused
+from vos import (
+    copy_activation,
+    copy_envelope,
+    copy_replay,
+    dialect,
+    encoding_sites,
+    tal_copy_checker,
+    tal_copy_cost,
+    tal_copy_decode,
+    tal_copy_origins,
+)
+
+
+class _Trial:
+    def __init__(self, product: copy_replay._Product, placement: str) -> None:
+        layout = product.record["layouts"][placement]
+        self.base: int = layout["loads"][2]["base"]
+        self.entries: dict[str, int] = layout["public_abi_addresses"]
+        self.body = product.body
+        self.config = product.config
+        self.words = tal_copy_decode.extent(self.body, self.base)
+
+    def site(self, op: str, args: tuple[int, ...], *, after: str | None = None) -> int:
+        floor = self.base if after is None else self.entries[after]
+        pc, = (pc for pc, w in self.words.items() if pc >= floor and (w.op, w.args) == (op, args))
+        return pc
+
+    def check(self, *changes: tuple[int, str, list[int]]) -> dict[str, dict[str, int | str]]:
+        data = bytearray(self.body)
+        for pc, op, args in changes:
+            index = pc - self.base
+            data[index:index + 4] = dialect.encode(op, args, pc).to_bytes(4, "little")
+        body = bytes(data)
+        proof = tal_copy_checker.produce(body, self.base, self.entries)
+        visits = tuple(tal_copy_cost.premises(self.config).values())
+        plan = tal_copy_cost.propose(proof, visits)
+        with patch.object(encoding_sites, "inspect_text", side_effect=AssertionError), patch.object(dialect, "TABLE", {}):
+            costs = tal_copy_cost.check(body, self.base, self.entries, proof, plan, visits,
+                                        copy_activation.STACK_BYTES, require_aliases=True)
+            return tal_copy_origins.check(costs.code, proof, plan, self.config)
+
+
+def _coverage() -> None:
+    product = copy_replay._load(TOOLS.parent, {})
+    lower, upper = (_Trial(product, placement) for placement in ("lower", "upper"))
+    report = lower.check()
+    ensure(report == upper.check() and report.keys() == set(copy_envelope.PUBLIC_ENTRIES),
+           "inconsistent coverage of the public entries")
+    # Compare with the independent assembler-side reachability walk.
+    reference = tal_copy_checker.check_installed_bytes(lower.body, lower.base, lower.entries)
+    for name, row in report.items():
+        ensure(row["sites"] == reference["entries"][name]["reachable_instructions"],
+               f"missing code in {name}")
+
+
+def _adapters() -> None:
+    trial = _Trial(copy_replay._load(TOOLS.parent, {}), "lower")
+    batch = "vos_copy_submit_batch"
+    request = trial.site("lc", (14, 16, 5), after=batch)
+    write = trial.site("sw", (10, 0, 5), after=batch)
+    step = trial.site("cincoffsetimm", (5, 5, 40), after=batch)
+    notify = trial.site("sd", (11, 0, 10), after="vos_copy_notify")
+    for pc, op, args, reason in (
+        (request, "lc", [14, 8, 5], "inputs field"),
+        (request, "ld", [14, 16, 5], "inputs field"),
+        (write, "sc", [5, 0, 5], "unexpected sc"),
+        (write, "sw", [5, 0, 5], "external store"),
+        (write, "sw", [10, 4, 5], "results field"),
+        (step, "cincoffsetimm", [5, 5, 32], "wrong batch stride"),
+        (write - 4, "ld", [5, 40, 2], "reload changes spill type"),
+        (notify, "ld", [11, 0, 10], "send field"),
+        (notify, "sd", [10, 0, 10], "external store"),
+        (notify + 16, "cmove", [10, 10], "invalid public return"),
+    ):
+        _refused(partial(trial.check, (pc, op, args)), reason)
+
+
+def _staging() -> None:
+    trial = _Trial(copy_replay._load(TOOLS.parent, {}), "upper")
+    load = trial.site("lbu", (15, 0, 15))
+    for pc, op, args, reason in (
+        (load, "lbu", [15, 1, 15], "payload_byte field"),
+        (load + 4, "bne", [15, 0, load + 8], "operand to bne"),
+        (load + 4, "mul", [11, 15, 15], "operand to mul"),
+        (load + 4, "cincoffset", [13, 13, 15], "nonpublic staged offset"),
+        (load + 4, "addi", [11, 0, 123], "external store"),
+        (load + 8, "sb", [11, 1, 13], "staged field"),
+        (load + 16, "addi", [5, 15, 0], "staging index induction"),
+    ):
+        _refused(partial(trial.check, (pc, op, args)), reason)
+    masks = [pc for pc, word in trial.words.items() if word.op == "andi" and word.args[2] == trial.config.capacity - 1]
+    ensure(bool(masks), "missing masked slot selection")
+    for pc in masks:
+        _refused(partial(trial.check, (pc, "andi", [*trial.words[pc].args[:2], trial.config.capacity])),
+                 "unbounded or nonpublic ring offset")
+
+
+def _spills() -> None:
+    trial = _Trial(copy_replay._load(TOOLS.parent, {}), "lower")
+    atomics = [(pc, word) for pc, word in trial.words.items() if word.op == "amoswap.w.aqrl"]
+    ensure(bool(atomics), "missing ring activation swap")
+    for pc, word in atomics:
+        dest, _, pointer = word.args
+        _refused(partial(trial.check, (pc, word.op, [dest, pointer, pointer])), "external store")
+    start = trial.entries["vos_copy_submit"]
+    signal = trial.site("sc", (17, 24, 2), after="vos_copy_submit")
+    reload = next(pc for pc, w in trial.words.items() if pc > start and (w.op, w.args) == ("lc", (5, 24, 2)))
+    # Even on the success edge, all eight stored bytes have to belong
+    # to the same tag-bearing spill and the correct output role.
+    ensure(trial.words[reload - 4].op == "fence", "unexpected signal reload")
+    for offset in (24, 28):
+        _refused(partial(trial.check, (reload - 4, "sw", [0, offset, 2])), "missing or incompatible value")
+    _refused(partial(trial.check, (reload, "lc", [5, 48, 2])), "unexpected sw on payload")
+    _refused(partial(trial.check, (signal, "sd", [17, 24, 2])), "nonpublic scalar spill")
+
+
+def cases() -> list[Case]:
+    return [Case("all public copy branches at both placements", _coverage),
+            Case("rebound batch, device and return operands", _adapters),
+            Case("changed private signal origin and overlapping writes", _spills),
+            Case("rebound staging, payload and slot selection", _staging)]

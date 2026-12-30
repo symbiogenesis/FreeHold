@@ -1509,6 +1509,7 @@ The standalone [Q25 series](https://github.com/symbiogenesis/HoldFast/blob/64253
   * [Q44-viii](docs/implementation/completion-log.md#q44-viii-authenticate-resident-successor-lookups-and-pinned-reads-on-purecap-sail) checks authenticated lookup, predecessor delivery and reuse on both standalone volumes.
   * [Q44-ix](docs/implementation/completion-log.md#q44-ix-open-authenticated-successor-extents-through-protected-calls-on-purecap) checks protected extent opening and refusal before publication on both standalone volumes.
   * [Q44-x](docs/implementation/completion-log.md#q44-x-read-both-durable-volumes-and-open-their-protected-roots-on-purecap) checks protected leaf and extent reads from durable media on both modeled volumes.
+  * [Q44-xi](docs/implementation/completion-log.md#q44-xi-recover-mirrored-checkpoints-on-both-purecap-resident-volumes) checks checkpoint choice on both modeled volumes before opening and reading the selected roots.
   * [ ] **Q44-ii · Complete purecap target resident-read and two-instance storage join** · 1.5 h, range 1.1–1.9 · I
     * The [purecap resident clients](components/storage/resident-reads.md#protected-calls-during-purecap-resident-completion) completed both domains through protected imports in the [single-image replay](tools/composer/README.md#single-image-scalar-replay). Neither read window wrote common owner state. The compiled reacquisition control wrote twice in the system window and four times in the user window despite returning the correct bytes. Native successor lookup, public test keys and the post-compilation import adaptation limit this evidence.
     * **Live protected-call checkpoint:** [Live protected storage and crypto-core join](components/storage/README.md#live-protected-storage-and-crypto-core-join) ran Q39 `qual-v2-1` compiled `crypto_core.c` and switcher calls on the shared focused Sail simulator across both `slot 0` and `slot 1` (8 cases: 2 passing at `162,352` retired instructions with `1,552` scrubbed granules zeroed; 6 wrong-slot/length+1/output-substitution refusals at HTIF `91` with `512` granules zeroed and no reply digest). [Live protected storage and crypto-core Sail join](docs/implementation/retained-evidence/m53d-q44-live-protected-join-20261225/manifest.json), SHA256 `59f5ededa3855fc1f6ec2f626a94392a4d17fc0db3e7bda295ad0b35926118e3`.
@@ -2055,6 +2056,10 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
   * [M7.1k](docs/implementation/completion-log.md#m71k-bind-checked-packages-to-the-generation-across-reboot-and-native-slot-changes) binds persisted checked packages to signed native commit and fallback.
   * [M7.1l](docs/implementation/completion-log.md#m71l-check-payload-flow-and-memory-effects-in-installed-copy-calls) tracks an arbitrary byte through the installed copy calls and checks their ordered memory effects.
   * [M7.1m](docs/implementation/completion-log.md#m71m-infer-private-frame-counters-from-compiled-copy-loops) derives bounds for private frame counters from decoded instructions and rejects conflicting writes.
+  * [ ] **M7.1n · Check capability origins and payload use across copy branches** · 6 h, range 3–9 · I
+    * **Start** with M7.1l and M7.1m. **Own** the offline admission analysis, signed replay and focused controls in the copy tools. **Execute** the [branch and argument check](docs/implementation/contracts/production-admission.md#copy-arguments-across-branches) at both placements and on the signed installation. **Check** with `run.py test --only test_tal_copy`. **Join** the first-member checker with its separate proof and admission gates.
+  * [ ] **M7.1o · Replay copy argument states without a fixed-point search** · 5 h, range 3–7 · I
+    * **Start** with M7.1n. **Own** the copy certificate transport, argument reader and focused replay controls. **Execute** the [detached argument check](docs/implementation/contracts/production-admission.md#detached-copy-argument-states) on the signed installation. **Check** with `run.py test --only test_tal_copy`. **Join** the first-member admission and proof gates separately.
   * [ ] **M7.1a · Compose and boot the roster through the harness**
     * [M7.1a-iii](docs/implementation/completion-log.md#m71a-iii-qualify-the-staged-signed-fixture-handoff) accepts observed-byte transport across the qualified signed fixture chain and the bounded stage refusals.
     * [M7.1a-iv](docs/implementation/completion-log.md#m71a-iv-clear-the-standalone-copy-caller-on-a-terminal-service-fault) accepts standalone terminal cleanup after a synchronous service fault on the retained Sail path.
@@ -2135,6 +2140,8 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
       * [M7.1d-ii-j](docs/implementation/completion-log.md#m71d-ii-j-export-the-resident-storage-and-crypto-members-of-the-signed-roster) recovers the storage clients, crypto compartment, switcher and both banks from that payload.
       * [M7.1d-ii-k](docs/implementation/completion-log.md#m71d-ii-k-join-the-kernel-and-boot-wrappers-to-the-complete-signed-development-inventory) binds the installed kernel, both boot paths, grants and load inventory to the rebuilt development payload.
       * [M7.1d-ii-l](docs/implementation/completion-log.md#m71d-ii-l-check-the-physical-recipients-of-bounded-development-grants) checks the installed capability stores and distinct recipient slots in the development roster.
+      * [M7.1d-ii-m](docs/implementation/completion-log.md#m71d-ii-m-check-kernel-lifecycle-transfers-and-saved-supervisor-slots) checks kernel dispatch paths and supervisor context saves, clears and reloads in the signed adapter.
+      * [M7.1d-ii-n](docs/implementation/completion-log.md#m71d-ii-n-track-privileged-roots-across-the-storage-and-copy-handoffs) locates the privileged data root and sentry slots and identifies two incomplete clears.
       * [ ] **M7.1d-ii-b · Bind the actual roster products and final composition handoff** · 1.7 h, range 1.2–2.2 · I
         * The [physical candidate](tools/vos/composition_roster_image.py#validate_roster_elf) checks exact loads, entries, grant declarations, policy and computed graph. The [joined development image](tools/composer/README.md#single-image-scalar-replay) also binds the copy service's complete installed code, public ABI and observed sentries. Storage uses adapted imports and an internal crypto function entry. The rebuilt inventory includes the kernel body and checks both boot wrappers against the retained payload. Production descriptors, role wiring, correspondence and generation acceptance remain open.
         * The [copy member producer](tools/composer/README.md#copy-service-roster-entry) binds one physical executable member in a six-slot image, including the leading jump, complete guarded service, ABI addresses and kernel import. [Shared target checks](docs/implementation/contracts/roster-measurement.md#shared-target-evidence) compare the service with both timed layouts and the executed recovery policy with the current projection.
@@ -2215,6 +2222,7 @@ The RTL track, in parallel from the M0 freeze:
     * [R1b-x](docs/implementation/completion-log.md#r1b-x-deliver-pending-timer-events-after-scalar-trap-return) checks ordered comparator accesses and timer delivery across trap return.
     * [R1b-xi](docs/implementation/completion-log.md#r1b-xi-serve-the-scalar-time-counter-on-the-ordered-bus) checks time-counter reads, writes, expiry and ordering on the pinned AXI path.
     * [R1b-xii](docs/implementation/completion-log.md#r1b-xii-deliver-scalar-timer-events-during-ordinary-execution-and-wait) checks precise timer entry and wakeup against Sail with MIE clear and set.
+    * [R1b-xiii](docs/implementation/completion-log.md#r1b-xiii-compare-scalar-machine-csr-effects-and-trap-priority-with-sail) checks machine status, timer and identity register effects through retirement and corrects the order of access faults.
     * [ ] **R1b-iii · Join scalar execution to ordered memory and verify retirement and prediction** · 7.2 h, range 4.8–9.6 · X · beside the M8a chain
       * The [live scalar bench](docs/hardware/core-port-contract.md#live-scalar-execution) checks reset grants, canonical fetch, ordered stores, capability loads, mapped revocation and committed destinations on bank and forwarding paths. It uses fixed fabric permissions and controlled service delays.
       * **Start** with the [core-port contract](docs/hardware/core-port-contract.md#what-stays-owed-at-the-boundary), staged decoder and ordered bus. Populate the core and Mocha pins. R1d supplies the [dictionary decoder](#dictionary-decoder). The current [Sail fetch](model/model/postlude/fetch.sail) reads canonical words and [step](model/model/postlude/step.sail) advances four bytes. Full curation requires encoded fetch and checked correspondence under R-15-036a, R-15-036b, R-15-036c and R-15-036g.
@@ -2809,6 +2817,10 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | Q34c-ii-c | n/a | n/a |
 | Q34c-ii-d | n/a | n/a |
 | M7.1b-ii-e | n/a | n/a |
+| M7.1d-ii-m | n/a | n/a |
+| M7.1d-ii-n | n/a | n/a |
+| Q44-xi | n/a | n/a |
+| R1b-xiii | n/a | n/a |
 
 ## Static-memory research
 

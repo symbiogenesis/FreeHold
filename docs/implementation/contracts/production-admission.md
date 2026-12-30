@@ -371,6 +371,50 @@ or bound and a missing or changed increment. The result bounds visits
 under this private stack convention. It supplies no WCET, concurrency
 or full-profile verdict.
 
+### Copy arguments across branches
+
+Extend the [payload trial](#payload-flow-through-installed-copy-calls) with
+an offline analysis of every public entry. Follow direct calls, returns,
+both outcomes of public tests and loops in the decoded words. Check the
+argument type and direction of each external access. Distinguish the ring
+header, metadata, payload, request array, result cells and device words.
+Preserve each capability's origin across moves and private spills. Reject
+scalar use of authority, forged or damaged reloads, external capability
+stores and a live frame pointer escaping its activation. Retain only facts
+justified on every incoming path before use.
+
+Treat bytes loaded from payloads as secret throughout the analysis. Permit
+their byte mask and staging and delivery stores. Refuse a secret branch,
+address, public result or metadata write, including on paths absent from
+the captured execution. Require the same relative coverage on both compiled
+placements and check the signed prefix in detached replay without the
+assembler. Exercise changed words under refreshed identities.
+
+Assume the reviewed argument layouts, disjoint grants, initialized external
+inputs, valid slot lengths and bounded staging from the
+[cost check](#private-loop-counters). The caller supplies live extents
+and tagged payload pointers in the request array. This trial covers uses
+of authority on normal instruction edges. It leaves faults, concurrent
+changes, exact object lifetimes, caller compliance and the full judgment
+and soundness proof to the executable profile.
+
+### Detached copy argument states
+
+Carry [argument facts](#copy-arguments-across-branches) in the bounded
+signed-installation certificate. The producer may iterate. The detached
+argument reader must visit each reachable block once per export and direct
+call context and check every edge, including back edges, against the supplied
+target facts. Report the offending edge for an unsupported claim. Preserve
+the register, stack, cost and payload checks and their separate assumptions.
+
+Require exact agreement with producer replay while disabling argument joins,
+assembly and certificate search. Refuse a missing, malformed or extra state,
+a changed binding and a target retaining a fact lost on another incoming
+path. Keep the complete certificate within the existing byte limit. This
+trial concerns the argument component of
+[TAL-051](../../languages/typed-assembly-language.md#85-attributes-transfer-and-joins).
+The independent stack alias analysis and the full judgment remain separate.
+
 ## Offline CIC consumer
 
 Select **the bounded Gallina PCUIC checker evaluated at composition time**

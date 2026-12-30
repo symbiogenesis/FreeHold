@@ -9,7 +9,14 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from vos import composition_copy_activation as activation
-from vos import copy_activation, copy_authority, copy_returns, copy_service, tal_copy_decode
+from vos import (
+    copy_activation,
+    copy_authority,
+    copy_returns,
+    copy_service,
+    tal_copy_decode,
+    tal_copy_origins,
+)
 from vos.receipts import digest_bytes
 
 _STACK: Final = "service_stack"
@@ -138,12 +145,7 @@ class Machine:
                 raise ValueError(f"unexpected {op} on {role}")
             return role in ("payload", "destination")
         if offset < 16:
-            allowed_header = {
-                _INIT: {0: "sb", 1: "sb", 4: "sw", 8: "sw"},
-                _SUBMIT: {0: "lbu sb", 1: "lbu", 4: "amoswap.w.aqrl", 8: "lw"},
-                _TAKE: {0: "lbu", 1: "lbu sb"},
-            }
-            if op not in allowed_header[name].get(offset, "").split():
+            if op not in tal_copy_origins.HEADER_ACCESS[name].get(offset, ()):
                 raise ValueError("unexpected ring header access")
             return False
         index, member = divmod(offset - 16, 24 + self.maximum)
@@ -333,10 +335,9 @@ def normal(machine: Machine, entries: dict[str, int], bounds: dict[str, dict[str
 
 
 def installed(record: dict[str, Any], config: copy_service.Config,
-              bounds: dict[str, dict[str, int]]) -> dict[str, Any]:
+              bounds: dict[str, dict[str, int]], code: dict[int, tal_copy_decode.Word]) -> dict[str, Any]:
     """Use the [reconstructed client and switcher](roster_copy.py#inspect) and the local cost verdict."""
     base = record["regions"][".text.copy-service"]["address"]
-    code = tal_copy_decode.extent(bytes.fromhex(record["text_hex"]), base)
     entries = record["entries"]
     if (entries["_start"] != base or code[base].op != "cjal"
             or code[base].args != (0, entries[_INIT])):
