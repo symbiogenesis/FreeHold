@@ -20,7 +20,7 @@
     },
     {
       "path": "tools/cheriasm-pin.json",
-      "sha256": "714f5d6245b7b8fafaf96ba2b904d6780f351a56280d3820af0d34cad122eae3"
+      "sha256": "338f723e167e1dcc261b8c2422b8aa51ac3c26214f8dcfa4565de54ae4f22794"
     },
     {
       "path": "tools/cheriasm/__init__.py",
@@ -28,7 +28,7 @@
     },
     {
       "path": "tools/cheriasm/__main__.py",
-      "sha256": "45f3ace758c9aaba37bb4a4eaba6de8fd3f39b13ac3b300a37e364dbce4c7ccd"
+      "sha256": "8a8137d7e142aa4ea2489323dc44604db6eb24de60783d08c8e9f6a96af582d7"
     },
     {
       "path": "tools/cheriasm/asm.py",
@@ -36,7 +36,7 @@
     },
     {
       "path": "tools/cheriasm/dialect.py",
-      "sha256": "a4b9ddc8aa73ddbde5b66c891dcaa8290889fde7e3da9edf5c9e25062077406e"
+      "sha256": "f5813d6539626cce72f844833dd2b642fa5022ae066dc1b61b99950d89d90767"
     },
     {
       "path": "tools/cheriasm/image.py",

@@ -1027,11 +1027,11 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [proofs/ProofSupport.v](../../proofs/ProofSupport.v) | `530d3f148985f32bb42d64efc32db0feac46a3250e467ee4baeaa921fdbc5449` |
 | [tools/pyproject.toml](../../tools/pyproject.toml) | `9e023c132aa3076179c6132a460b8bdfdb61aa1df2ad917e67aa95370c753dce` |
 | [tools/uv.lock](../../tools/uv.lock) | `c83b6f85a03ba9febb0cf69d3c72eaa505df4f3c29d87ee8e5091d65b54c20d2` |
-| [tools/cheriasm-pin.json](../../tools/cheriasm-pin.json) | `714f5d6245b7b8fafaf96ba2b904d6780f351a56280d3820af0d34cad122eae3` |
+| [tools/cheriasm-pin.json](../../tools/cheriasm-pin.json) | `338f723e167e1dcc261b8c2422b8aa51ac3c26214f8dcfa4565de54ae4f22794` |
 | `tools/cheriasm/__init__.py` | `711be8f0d23065a27d2f029d886b0f7618eafdc5534b4a1906b4642200de52a7` |
-| `tools/cheriasm/__main__.py` | `45f3ace758c9aaba37bb4a4eaba6de8fd3f39b13ac3b300a37e364dbce4c7ccd` |
+| `tools/cheriasm/__main__.py` | `8a8137d7e142aa4ea2489323dc44604db6eb24de60783d08c8e9f6a96af582d7` |
 | `tools/cheriasm/asm.py` | `50aecd66a53a587371eb54dfbc24b15812029fd3f0541dba5768aba2fee47ece` |
-| `tools/cheriasm/dialect.py` | `a4b9ddc8aa73ddbde5b66c891dcaa8290889fde7e3da9edf5c9e25062077406e` |
+| `tools/cheriasm/dialect.py` | `f5813d6539626cce72f844833dd2b642fa5022ae066dc1b61b99950d89d90767` |
 | `tools/cheriasm/image.py` | `e03bb0f7fdcf38882bab767b0932dd1387fa40fbe235acbb8e0ac413067d42e0` |
 | `tools/cheriasm/pin.py` | `a3fc0b9da9249d7c0b76c4e57ed9c8c377656d11298578fcf4589fc56021c7d9` |
 | `tools/cheriasm/py.typed` | `01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
