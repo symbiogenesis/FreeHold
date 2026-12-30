@@ -799,9 +799,7 @@ enum vos_rr_status vos_rr_decode_wire(
     return VOS_RR_OK;
 }
 
-/* =========================================================================
- * Bounded compact replay-record-v1 JSON emitter and structural validator.
- * ========================================================================= */
+/* Compact replay-record-v1 JSON encoding and validation. */
 
 struct json_writer {
     char *buffer;
@@ -1481,9 +1479,7 @@ enum vos_rr_status vos_rr_decode_json(
     return VOS_RR_OK;
 }
 
-/* =========================================================================
- * Strict demand-cursor replay verifier.
- * ========================================================================= */
+/* Match replay events to requests. */
 
 enum vos_rr_status vos_rr_cursor_init(
     struct vos_rr_cursor *cursor,

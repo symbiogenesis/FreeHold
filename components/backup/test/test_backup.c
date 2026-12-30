@@ -239,7 +239,7 @@ static int test_export_restore_exclusion_and_fresh(void)
     struct vos_bk_drbg drbg = make_drbg(1u, 10u);
     uint8_t obj_key[VOS_BK_KEY_BYTES];
 
-    /* Capacity too small refuses. */
+    /* The output buffer must hold the complete backup. */
     struct vos_bk_byte_sink tiny_sink = { obj_buf, 64u, 0u };
     CHECK(vos_bk_export(&src, &exp_consent, &drbg, VOS_BK_DEFAULT_PROFILE_ID,
                         VOS_BK_DEFAULT_CHUNK_SIZE, &tiny_sink, obj_key) == VOS_BK_ERR_CAPACITY,
@@ -275,7 +275,7 @@ static int test_export_restore_exclusion_and_fresh(void)
           "regions sorted strictly ascending");
     CHECK(inspect_ctx.manifest.chunk_count == 7u, "3 + 4 = 7 chunks");
 
-    /* Verify chunk ciphertexts differ even if we had identical blocks (chunk nonce + AAD uniqueness). */
+    /* The first chunk follows the 40-byte prefix, encrypted manifest and 16-byte tag. */
     const uint32_t enc_mlen = get_be32_local(obj_buf + 36u);
     CHECK(chunks_off == 40u + enc_mlen + 16u, "chunks offset matches prefix");
 
@@ -374,7 +374,7 @@ static int test_zero_write_refusals_and_schema_arms(void)
           "trailing byte refuses");
     CHECK(dst.write_counter == wc0, "trailing byte performs zero writes");
 
-    /* 4. Unsupported schema (missing rule) refuses with ZERO writes (must NOT silently discard!). */
+    /* 4. A missing rule cannot authorize silent discard or a region write. */
     struct vos_bk_restore_policy unsup_pol = pol;
     unsup_pol.rule_count = 1u; /* Omit rule for region 20 */
     struct vos_bk_consent c_unsup = make_consent(
@@ -384,7 +384,7 @@ static int test_zero_write_refusals_and_schema_arms(void)
           "unsupported schema refuses");
     CHECK(dst.write_counter == wc0, "unsupported schema performs zero writes");
 
-    /* 5. Missing Fresh initializer refuses before staging with ZERO writes. */
+    /* 5. Every Fresh scope needs an initializer before staging. */
     struct vos_bk_device_store no_init_dst = dst;
     no_init_dst.slots[no_init_dst.active_idx].fresh[0].has_initializer = 0u;
     struct vos_bk_consent c_noinit = make_consent(
@@ -394,7 +394,7 @@ static int test_zero_write_refusals_and_schema_arms(void)
           "missing fresh initializer refuses");
     CHECK(no_init_dst.write_counter == wc0, "missing fresh initializer performs zero writes");
 
-    /* 6. Checked migration + explicit confirmed discard + cross-profile mapping succeed. */
+    /* 6. Combine checked migration, confirmed discard and cross-profile mapping. */
     struct vos_bk_device_store mig_dst;
     init_target_with_fresh_classes(&mig_dst);
     mig_dst.slots[0].profile_id = 2u;
@@ -447,7 +447,7 @@ static int test_chunk_tamper_and_atomic_preservation(void)
     const size_t chunk0_ct_off = chunks_off + VOS_BK_CHUNK_HEADER_BYTES;
     const size_t chunk0_proof_off = chunk0_ct_off + VOS_BK_DEFAULT_CHUNK_SIZE + VOS_BK_TAG_BYTES;
 
-    /* 1. Tamper Merkle proof sibling of chunk 0: must fail Merkle proof check. */
+    /* 1. Corrupt a sibling in the first chunk's Merkle proof. */
     uint8_t bad_proof_buf[VOS_BK_MAX_OBJECT_BYTES];
     memcpy(bad_proof_buf, obj_buf, sink.length);
     bad_proof_buf[chunk0_proof_off] ^= 0xFFu;
@@ -462,7 +462,7 @@ static int test_chunk_tamper_and_atomic_preservation(void)
     CHECK(memcmp(vos_bk_active_namespace(&dst), &orig_ns, sizeof(orig_ns)) == 0,
           "active namespace byte-identical after Merkle failure");
 
-    /* 2. Tamper chunk 1 (to ensure chunk 0 staged into unreachable slot while active stays untouched). */
+    /* 2. Corrupt the second chunk so restore fails after staging the first. */
     const size_t depth = vos_bk_merkle_depth(7u);
     const size_t chunk0_size =
         VOS_BK_CHUNK_HEADER_BYTES + VOS_BK_DEFAULT_CHUNK_SIZE + VOS_BK_TAG_BYTES + depth * 32u;
@@ -480,7 +480,8 @@ static int test_chunk_tamper_and_atomic_preservation(void)
     CHECK(memcmp(vos_bk_active_namespace(&dst), &orig_ns, sizeof(orig_ns)) == 0,
           "active namespace byte-identical after chunk 1 failure");
 
-    /* 3. Truncate final chunk and update total_extent to match truncation: must refuse incomplete coverage! */
+    /* 3. Truncation fails the extent check. Adjusting total_extent to match
+       the truncated input invalidates the manifest authentication tag. */
     uint8_t trunc_buf[VOS_BK_MAX_OBJECT_BYTES];
     const size_t trunc_len = chunks_off + chunk0_size;
     memcpy(trunc_buf, obj_buf, trunc_len);
@@ -488,8 +489,6 @@ static int test_chunk_tamper_and_atomic_preservation(void)
     struct vos_bk_byte_source trunc_src = { trunc_buf, trunc_len };
     struct vos_bk_consent ctr = make_consent(
         VOS_BK_OP_RESTORE, VOS_BK_DEFAULT_PROFILE_ID, VOS_BK_DEFAULT_PROFILE_ID, 0u, 0u);
-    /* Manifest AAD includes total_extent, so modifying total_extent fails manifest auth;
-       and without modifying total_extent it fails extent check. Both refuse! */
     CHECK(vos_bk_restore_stream(&dst, &ctr, &pol, obj_key, &trunc_src) != VOS_BK_OK,
           "truncated object refuses");
     struct vos_bk_byte_source trunc_raw = { obj_buf, trunc_len };
@@ -500,7 +499,7 @@ static int test_chunk_tamper_and_atomic_preservation(void)
     CHECK(memcmp(vos_bk_active_namespace(&dst), &orig_ns, sizeof(orig_ns)) == 0,
           "active namespace byte-identical after truncation");
 
-    /* 4. Step-by-step crash-cut before commit leaves prior state intact; after commit activates new state. */
+    /* 4. Only the commit can switch the active namespace. */
     struct vos_bk_restore_ctx ctx;
     vos_bk_restore_init(&ctx);
     struct vos_bk_consent c_step = make_consent(
@@ -518,7 +517,6 @@ static int test_chunk_tamper_and_atomic_preservation(void)
     for (uint32_t c = 0u; c < ctx.manifest.chunk_count; ++c) {
         CHECK(vos_bk_restore_stage_next_chunk(&ctx, &dst, &full_src, &cursor) == VOS_BK_OK,
               "step stage chunk");
-        /* Before commit, active namespace is still byte-identical to orig_ns! */
         CHECK(memcmp(vos_bk_active_namespace(&dst), &orig_ns, sizeof(orig_ns)) == 0,
               "active namespace untouched during staging");
     }

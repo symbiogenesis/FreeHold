@@ -162,7 +162,7 @@ static int test_four_sources_and_secret_non_exposure(void)
     CHECK(vos_rr_recorder_init(&rec, &binding, &limits, entries, 4u, seal_key) == VOS_RR_OK,
           "recorder init failed");
 
-    /* Snapshot isolation: mutate caller arrays after init. */
+    /* Mutating the caller's arrays must leave the snapshot intact. */
     entries[1].profile.source = VOS_RR_SRC_ENTROPY;
     entries[1].validator = NULL;
     enum vos_rr_source queried = VOS_RR_SRC_ENTROPY;
@@ -246,7 +246,7 @@ static int test_four_sources_and_secret_non_exposure(void)
     CHECK(!contains_subseq(wire, wire_len, secret_draw, sizeof(secret_draw)),
           "raw entropy leak in finished wire payload");
 
-    /* Decode wire and JSON roundtrip + strict demand cursor replay. */
+    /* Round-trip both encodings and replay each event in order. */
     struct vos_rr_record decoded;
     CHECK(vos_rr_decode_wire(wire, wire_len, &binding, 4u, &limits,
                              profiles, 4u, &decoded) == VOS_RR_OK,
@@ -283,7 +283,7 @@ static int test_four_sources_and_secret_non_exposure(void)
               "cursor consume failed");
         CHECK(ce.seq == i, "cursor event seq mismatch");
     }
-    /* Premature exhaustion after 4 events must refuse. */
+    /* An extra request after the last event must fail. */
     CHECK(vos_rr_cursor_consume(&cur, &pts[0], VOS_RR_SRC_ENTROPY,
                                 profiles[0].id, NULL) == VOS_RR_ERR_EXHAUSTED,
           "premature cursor exhaustion ignored");
@@ -312,10 +312,8 @@ static int test_pre_invocation_capacity_and_margin_release(void)
     uint8_t seal_key[VOS_RR_KEY_BYTES];
     fill_key(seal_key);
 
-    /* Header = 80 + 4 = 84 bytes.
-       Public interface 1 has max_payload_bytes = 16 -> worst event = 84 + 16 = 100 bytes.
-       With max_body_bytes = 84 + 99 = 183, even a 2-byte public event must be refused
-       BEFORE invoking producer. */
+    /* Only 99 bytes remain after the header. Reserve the worst-case 100
+       before calling the producer, even for a two-byte payload. */
     const struct vos_rr_limits tight = {183u, 4u};
     struct vos_rr_recorder rec;
     CHECK(vos_rr_recorder_init(&rec, &binding, &tight, entries, 4u, seal_key) == VOS_RR_OK,
@@ -333,10 +331,8 @@ static int test_pre_invocation_capacity_and_margin_release(void)
     CHECK(rec.failed == 1u && rec.fault_routed == 1u && rec.event_count == 0u,
           "capacity refusal failed to latch fault");
 
-    /* Unused margin release: two events of 2 bytes and 16 bytes with exact budget.
-       Header (84) + (84+2) + (84+16) = 84 + 86 + 100 = 270 bytes.
-       Before second event, 84 + 86 + worst(100) = 270 <= 270!
-       If unused margin (14 bytes) had remained charged, 84 + 100 + 100 = 284 > 270 would fail. */
+    /* The second event fits the 270-byte budget only if the first returned
+       its unused 14 bytes (84-byte header plus events of 86 and 100 bytes). */
     const struct vos_rr_limits exact_two = {270u, 4u};
     CHECK(vos_rr_recorder_init(&rec, &binding, &exact_two, entries, 4u, seal_key) == VOS_RR_OK,
           "exact_two init failed");
@@ -377,7 +373,7 @@ static int test_refusals_and_latches(void)
     const struct vos_rr_point pt_reg_retire = {1u, 0u, 1u, 0u};
     int accepted = 0;
 
-    /* 1. Sticky failure latch prevents finish of uncertain prefix, and public validator works. */
+    /* 1. Invalid public data prevents finalizing even the valid prefix. */
     struct vos_rr_recorder rec;
     CHECK(vos_rr_recorder_init(&rec, &binding, &limits, entries, 4u, seal_key) == VOS_RR_OK,
           "latch test init failed");
@@ -394,7 +390,7 @@ static int test_refusals_and_latches(void)
     CHECK(vos_rr_recorder_finish(&rec, &binding, 1u, wire, sizeof(wire), &wire_len) == VOS_RR_ERR_LATCHED_FAILURE,
           "missing sticky failure latch allowed finish");
 
-    /* 2. Reentrancy inside callback latches failure even if inner return code is ignored. */
+    /* 2. Reentry latches failure even if the callback ignores the error. */
     CHECK(vos_rr_recorder_init(&rec, &binding, &limits, entries, 4u, seal_key) == VOS_RR_OK,
           "reentrant init failed");
     struct fixed_prod_ctx p_re = {good_pub, sizeof(good_pub), 0, 0, 0, &rec, 0};
@@ -404,7 +400,7 @@ static int test_refusals_and_latches(void)
     CHECK(vos_rr_recorder_finish(&rec, &binding, 0u, wire, sizeof(wire), &wire_len) == VOS_RR_ERR_LATCHED_FAILURE,
           "reentrant failure did not latch finish");
 
-    /* 3. Coordinate regression & local retire regression refused. */
+    /* 3. Check global order and per-core retirement separately. */
     CHECK(vos_rr_recorder_init(&rec, &binding, &limits, entries, 4u, seal_key) == VOS_RR_OK,
           "coord init failed");
     CHECK(vos_rr_recorder_record(&rec, &pt0, profiles[1].id,
@@ -423,7 +419,7 @@ static int test_refusals_and_latches(void)
                                  fixed_producer, &p_good, &accepted, NULL) == VOS_RR_ERR_RETIRE_REGRESSION,
           "local retire regression accepted in recorder");
 
-    /* 4. Build valid 2-event wire record and mutate wire to test decode/cursor refusals. */
+    /* 4. Start each decoder and cursor check from a valid two-event record. */
     CHECK(vos_rr_recorder_init(&rec, &binding, &limits, entries, 4u, seal_key) == VOS_RR_OK,
           "wire test init failed");
     CHECK(vos_rr_recorder_record(&rec, &pt0, profiles[1].id,
@@ -506,7 +502,7 @@ static int test_refusals_and_latches(void)
                              duplicate_profiles, 2u) == VOS_RR_ERR_INVALID_ARG && cur.failed == 1u,
           "cursor init did not latch duplicate-profile refusal before event capacity");
 
-    /* Trailing event ignored by cursor finish must be refused. */
+    /* Finishing with an unread event must fail. */
     CHECK(vos_rr_cursor_init(&cur, &out_rec, &binding, 2u, &limits,
                              profiles, 4u) == VOS_RR_OK,
           "cursor init 2 failed");

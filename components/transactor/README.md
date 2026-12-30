@@ -50,8 +50,5 @@ device publication.
 
 ## Validation
 
-Run `python tools/run.py test --only test_transactor` on Windows or
-`python3 tools/run.py test --only test_transactor` on Linux. Both run the
-Python oracle and model checks. Linux adds C17 execution, ASan/UBSan and
-compiled behavioral controls, preferring Clang.
-[Test driver](../../tools/tests/test_transactor.py)
+Use the [component test commands](../README.md#running-component-tests) with
+[`test_transactor`](../../tools/tests/test_transactor.py).

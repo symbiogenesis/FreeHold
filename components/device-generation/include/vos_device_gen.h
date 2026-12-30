@@ -7,11 +7,8 @@
 
 #include "vos_crypto_core.h"
 
-/*
- * Bounded, GC-free C17 on-device generation coordinator for M6.10-i.
- * Reference specification: [DeviceGeneration.v](../../../proofs/DeviceGeneration.v)
- * and [fixed-packages.md](../../../docs/implementation/contracts/fixed-packages.md).
- */
+/* [Generation decisions](../../../proofs/DeviceGeneration.v) for
+ * [fixed native packages](../../../docs/implementation/contracts/fixed-packages.md). */
 
 enum {
     VOS_DGEN_DIGEST_BYTES = VOS_CRYPTO_DIGEST_BYTES,

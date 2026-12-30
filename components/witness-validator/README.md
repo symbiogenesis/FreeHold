@@ -1,56 +1,37 @@
 # Local Witness-Evidence Validator
 
-`components/witness-validator/` implements the bounded, GC-free C17 local witness-evidence
-parser and validator for M6.2c, aligned with
-[WitnessContinuity.v](../../proofs/WitnessContinuity.v),
-[witness-policy-qualification.md](../../docs/assurance/witness-policy-qualification.md),
-and [witness.py](../../tools/vos/witness.py).
-[The public header](include/vos_witness_validator.h) defines fixed-capacity
-records, error codes, and validation entry points;
-[witness_validator.c](src/witness_validator.c) links against
-[crypto_core.c](../storage/src/crypto_core.c) via
-[vos_crypto_core.h](../storage/include/vos_crypto_core.h) for SHA-256 and
-HMAC-SHA-256.
+The [validator](src/witness_validator.c) checks checkpoint evidence before
+admission or a change of witnesses. It uses [fixed-size records](include/vos_witness_validator.h)
+and the [storage crypto core](../storage/src/crypto_core.c) for SHA-256
+and HMAC-SHA-256. [Continuity model](../../proofs/WitnessContinuity.v) ·
+[Python reference](../../tools/vos/witness.py)
 
 ## Canonical wire formats and invariants
 
-- **`VOSWTP01` (`vos_wv_parse_policy`, `vos_wv_policy_is_safe`)**: Enforces
-  non-zero `trust_scope`, `1 <= K <= N <= VOS_WV_MAX_WITNESSES`, `0 <= f < N`,
-  pairwise distinct `witness_id`s, non-zero pairwise distinct 32-byte
-  `verify_key`s, exact byte consumption (`VOS_WV_ERR_TRAILING_BYTES`), and
-  flat-policy intersection safety `2 * K > N + f` (refusing `1-of-2` even when
-  all signatures authenticate).
-- **`VOSWTC01` (`vos_wv_parse_checkpoint`)**: Parses bounded ordered log entry
-  digests (`<= VOS_WV_MAX_CHECKPOINT_ENTRIES`) and rejects truncated or trailing
-  bytes.
-- **`VOSWIT01` / `VOSWTS01` (`vos_wv_parse_signature`, `vos_wv_parse_certificate`, `vos_wv_verify_certificate`)**:
-  Binds `stmt_kind` (`VOS_WV_STMT_PLAIN` or `VOS_WV_STMT_TERMINAL`),
-  `trust_scope`, `epoch`, canonical policy digest, checkpoint digest, transition
-  digest, enrolled `signer_id`, enrolled 32-byte `signer_key`, and canonical
-  HMAC-SHA-256 MAC. Refuses duplicate, foreign, wrong-key, misbound, forged,
-  and padded extra signatures even after `K` valid signers have appeared.
-- **`vos_wv_admit`**: Verifies certificate quorum, prefix consistency against
-  `client->pinned`, and inclusion of both `base_image_root` and every required
-  `package_ids[i]`. Refusal leaves `client` (including `pinned` and
-  `running_generation`) byte-identical.
-- **`VOSWTT01` (`vos_wv_parse_transition`, `vos_wv_transition`)**: Enforces
-  matching `old_policy`, continuous same-scope consecutive-epoch transition
-  (`epoch + 1`, both policies safe), anchor extension from `client->pinned`,
-  old-policy `VOS_WV_STMT_TERMINAL` seal quorum bound to the exact transition,
-  and new-policy anchor quorum before updating policy and pin together.
-  Stable policy and checkpoint inputs let both certificate checks use the
-  canonical digests computed for the same change. Each quorum has its own
-  signer checks. No digest survives as a cached verdict across calls.
-- **`VOSWTR01` (`vos_wv_parse_rebootstrap`, `vos_wv_rebootstrap`)**: Verifies
-  bootstrap-authority HMAC-SHA-256 over the full replacement decision, non-empty
-  non-whitespace assumptions, safe replacement policy, fresh unused
-  `trust_scope` (refusing `A -> B -> A` scope reuse), and new-policy anchor
-  quorum while recording `continuity_preserved = 0`.
+- **Policy (`VOSWTP01`).** `vos_wv_parse_policy` checks the scope,
+  size and thresholds, distinct witness IDs and distinct nonzero keys.
+  `vos_wv_policy_is_safe` separately requires `2 * K > N + f` for
+  threshold `K`, witness count `N` and fault bound `f`.
+- **Checkpoint (`VOSWTC01`).** The parser reads a bounded list of ordered
+  entry digests. It rejects truncation and trailing bytes.
+- **Certificates (`VOSWIT01`, `VOSWTS01`).** Every signature must bind
+  the enrolled signer and key to the statement, scope, epoch, policy,
+  checkpoint and transition. Duplicate or invalid signatures fail even
+  after a quorum has signed.
+- **[Admission](../../docs/assurance/witness-policy-qualification.md#local-admission-boundary).**
+  `vos_wv_admit` checks quorum, consistency with the client's pin and
+  inclusion of the base image and all required packages. Refusal leaves
+  the client unchanged.
+- **[Policy change](../../docs/assurance/witness-policy-qualification.md#epoch-continuity-and-explicit-replacement)
+  (`VOSWTT01`).** The old quorum seals the transition to the next epoch
+  in the same scope. The new quorum accepts the same anchor, which must
+  extend the client's pin. Both checks use stable inputs and independent
+  signer checks. Only then do policy and pin change together.
+- **Rebootstrap (`VOSWTR01`).** An authenticated replacement requires
+  explicit assumptions, a safe policy, an unused scope and a new quorum
+  for the anchor. The validator records `continuity_preserved = 0`.
 
 ## Validation
 
-Run `python tools/run.py test --only test_witness_validator_c` on Windows
-(pure-Python oracle and C17/SPDX source checks) and
-`python3 tools/run.py test --only test_witness_validator_c` in WSL Linux (also
-compiling with strict Clang C17, GCC C17 ASan/UBSan, and running all compiled
-behavioral mutation controls).
+Use the [component test commands](../README.md#running-component-tests) with
+[`test_witness_validator_c`](../../tools/tests/test_witness_validator_c.py).

@@ -5,9 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* GC-free C17 DMA ring service mirroring `proofs/RingContract.v` (`RingDma`)
- * and `proofs/CopyRingService.v`. All ring and operation bounds are injected via
- * `vos_dma_config` (sourced from `interfaces/ring-reference.json` `ring_dma`). */
+/* The caller supplies ring and operation bounds in vos_dma_config from
+ * the [ring_dma declaration](../../../interfaces/ring-reference.json). */
 
 typedef enum {
     VOS_DMA_STATUS_OK = 0,

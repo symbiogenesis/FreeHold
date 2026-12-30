@@ -1,41 +1,27 @@
 # Contained Object Router and Credential Handles
 
-GC-free ISO C17 implementation of the host-authorable object-router and
-protocol-credential boundaries specified in
-[ObjectRouter.v](../../proofs/ObjectRouter.v),
-[CredentialHandles.v](../../proofs/CredentialHandles.v), and
-[service-authoring.md](../../docs/implementation/contracts/service-authoring.md#1-object-router-and-credential-handles).
+The [router](src/router.c) implements the [namespace and credential contract](../../docs/implementation/contracts/service-authoring.md#1-object-router-and-credential-handles)
+in C17. Its [API](include/vos_router.h) uses bounded caller-owned storage.
+[Namespace model](../../proofs/ObjectRouter.v) · [Credential model](../../proofs/CredentialHandles.v)
 
-## Files
+## Validation <a id="files"></a>
 
-- [vos_router.h](include/vos_router.h): public types and entry points using
-  explicit caller-owned bounded storage with no heap allocation or recursion.
-- [router.c](src/router.c): private namespace index write validation,
-  session-scoped capability routing, bounded live-query delta publication,
-  reboot erasure/rescan recovery, and sealed seven-binding credential handle
-  authorization and monotone delegation.
-- [test_router.c](test/test_router.c): host C17 positive and negative control
-  suite executed under ASan/UBSan and compiled mutation controls via
-  `python3 tools/run.py test --only test_router_c`.
+Use the [component test commands](../README.md#running-component-tests) with
+[`test_router_c`](../../tools/tests/test_router_c.py) to run the reference
+comparisons and, on Linux, the [native controls](test/test_router.c).
 
 ## Scope and boundaries
 
-- **Private namespaces (`R-10-005b`, `R-12-024a`, `R-12-024e`)**: rejects
-  tagged words inside declared index extents, rejects cross-domain index
-  extents and cross-domain writes, enforces session revocation-epoch matching,
-  and guarantees returned object capabilities are derivable from the caller's
-  presented namespace capability.
-- **Bounded live-query delta streams (`R-10-005c`, `R-08-046`)**: validates
-  composition-fixed queue and result bounds, publishes only after commit without
-  backpressuring commit on full rings or overflowing subscriptions, collapses
-  overflow to a single `VOS_DELTA_RESCAN` marker with no subsequent deltas, and
-  erases all subscriptions on reboot so recovery re-establishes with rescan.
-- **Sealed seven-binding credential handles (`R-12-015a`, `R-12-015b`)**:
-  binds protocol role, principal, peer/origin scope bitset, permitted operations
-  bitset, transcript/domain separator, use-count ceiling, and expiry over a
-  shared server-owned account counter; refuses raw handle export and widened
-  delegation; enforces server-side trusted-path consent. Logical handle values
-  in C do not establish hardware CHERI sealing or cryptographic key custody.
+- **Namespaces.** The router rejects tagged index keys, cross-domain writes
+  or extents and stale session epochs. Returned capabilities must derive
+  from the caller's namespace capability.
+- **Subscriptions.** Only committed changes produce deltas. A full queue
+  cannot stall the commit. Overflow leaves one `VOS_DELTA_RESCAN` marker
+  and suspends deltas until rescan. Reboot erases all subscriptions.
+- **Credentials.** Delegation may only narrow the rights in the handle.
+  The server checks trusted-path consent, shares the account counter across
+  handles and refuses raw export. The logical C handles model sealing.
+  Hardware sealing and key custody still require separate evidence.
 
 ## Live-query handoff
 

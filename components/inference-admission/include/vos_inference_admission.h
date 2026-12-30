@@ -5,12 +5,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* GC-free C17 inference descriptor, residency and grant-to-rate admission
- * core matching [InferenceAdmission.v](../../../proofs/InferenceAdmission.v) and
- * [the inference contract](../../../tools/vos/inference_contract.py).
- *
- * All buffers are caller-owned and loops are statically bounded. Refusals
- * preserve server and session state. */
+/* [Inference admission](../../../docs/implementation/contracts/service-authoring.md#3-inference-descriptor-and-admission)
+ * uses caller-owned buffers and bounded loops. Refusal preserves server
+ * and session state. */
 
 enum {
     VOS_INF_SHAPE_FIELD_COUNT = 6u,
