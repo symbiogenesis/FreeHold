@@ -246,10 +246,10 @@ def dictionary_report(composition: composer.CompositionInput) -> dict[str, Any]:
                      "linear_comparisons": linear_count, "sorted_comparisons": sorted_count})
     wire = b"".join(len(key).to_bytes(2, "little") + key + value.to_bytes(8, "little")
                     for key, value in ordered)
-    graph = composer.compose(composition)
+    evaluated = composer.evaluate(composition)
     return {"components": len(composition.descriptors), "roster_components": len(declaration),
             "declared_edges": sum(len(item.desc_edges) for item in composition.descriptors),
-            "accepted_edges": len(graph.graph_edges), "refused_roster_edges": len(composer.refused_edges(composition)),
+            "accepted_edges": len(evaluated.graph.graph_edges), "refused_roster_edges": len(evaluated.refused),
             "entries": len(declaration), "key_bytes": sum(len(key) for key, _ in declaration),
             "key_lengths": sorted({len(key) for key, _ in declaration}),
             "value_width_bytes": 8, "key_length_width_bytes": 2,

@@ -4,7 +4,6 @@
 from typing import TYPE_CHECKING, Any
 
 from vos import (
-    composer,
     composition,
     composition_roster_image,
     copy_activation,
@@ -147,7 +146,7 @@ def export(root: Path, layout: authenticated_kernel_boot._Payload, report: dict[
     if (graph is None or installed_graph.p_flags != 4 or layout.manifest.p_flags != 4
             or supervisor_manifest.slot_bytes(composition._manifest(raw)) != layout.manifest.data):
         raise ValueError("missing or invalid immutable graph or policy")
-    composer.validate_graph(graph, installed_graph.data, tuple(m.id for m in roster.members))
+    graph.validate(installed_graph.data, tuple(m.id for m in roster.members))
     order = tuple(m.id for m in roster.image_members())
     relation = [{"member": "storage", "requires": "crypto-core"}]
     if (order != composition_roster_image.ROSTER_MEMBERS or raw["startup"]["dependencies"] != relation
@@ -179,7 +178,7 @@ def export(root: Path, layout: authenticated_kernel_boot._Payload, report: dict[
             "installed_slots": slots, "supervisor_context": roster_slots.context_cycle(layout, lifecycle, slots),
             "privileged_handoffs": roster_roots.inspect(layout, lifecycle.symbols, bindings, slots),
             "startup": raw["startup"], "supervisor_authority": raw["supervisor"]["authority"],
-            "handler_graph": composer.graph_document(graph), "tohost": layout.tohost,
+            "handler_graph": graph.document(), "tohost": layout.tohost,
             "switcher_entries": {k: sections[k].addr for k in (".storage.switch", ".copy.switcher")},
             "observed_transfers": report["observations"]["transfers"],
             "production_recipe": False, "checked_derivations": False, "complete_authority": False}
