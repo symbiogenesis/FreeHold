@@ -1,30 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-# Read-only host validation on Windows and Ubuntu. Sail, Rocq and Verilator
-# evidence runs in guest-gates.yml; see tools/README.md for the gate contracts.
-# Manual dispatch runs from main; its optional revision input pins checkout to a
-# commit already on main, verified before any checked-out code runs. A refused
-# dispatch runs no checked-out code afterwards: each later step that runs commands
-# after a failure also requires that check not to have failed. Push and pull
-# request runs keep GitHub's title: the commit subject or pull request title. A
-# dispatched run's title follows the workflow name with the title input, which
-# the caller may supply, or else with the checked-out revision.
-#
-# Shards partition mutation cases and behavioral test modules, and the cases of each
-# test module declaring them independent. The matrix below fixes each platform's
-# partition count and runner image. Beside them, one unpartitioned job per platform
-# runs what no shard holds, the checker, typecheck and mutation repair path, and
-# Ubuntu's analyzes the workflows with zizmor and actionlint. The model-hooks job
-# runs the curated model's pre-commit hooks on Ubuntu beside them.
-# A complete Git comparison selects the work before shard runners are allocated.
-# Prose-only changes run the checker and Markdown validation on both platforms;
-# unknown/shared inputs and explicit dispatches keep the complete host suites.
-# Every selected job must pass; only deliberately unselected jobs may skip.
-# uv installs locked dependencies into a checkout-local environment;
-# only downloads are cached. uv validates the lock; the manifest selects Python.
-#
-# Per-member JSON in runner.temp supplies failure annotations, the job summary and a
-# collapsed log group listing every measured unit. Reporting is diagnostic; the gate
-# and workflow-analysis steps own the job's verdict.
+# [Change selection](../../tools/ci/README.md#change-selection) determines which
+# Windows and Ubuntu jobs must pass. Timing reports are diagnostic only.
+# Check ancestry before running code from a manually selected revision.
 
 name: host-gates
 # A blank run-name selects GitHub's own title.
@@ -127,12 +104,8 @@ jobs:
       matrix:
         platform: [Ubuntu, Windows]
         shard: [1, 2, 3, 4]
-        # Each of the first two includes adds its platform's image label and partition
-        # count to that platform's combinations. Explicit labels make an image move a
-        # reviewed edit; the job names carry the platform alone, so moving an image
-        # renames nothing. The last two each name a shard no combination holds, so each
-        # adds a combination of its own, spelled in full with the label its platform's
-        # shards take: that platform's unpartitioned job, which takes no partition count.
+        # The first two entries set the image and shard count for each platform.
+        # The last two add unpartitioned jobs. Image upgrades keep job names stable.
         include:
           - {platform: Ubuntu, runner: ubuntu-26.04, shards: 4}
           - {platform: Windows, runner: windows-2025-vs2026, shards: 4}
@@ -142,9 +115,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.revision || github.sha }}
-          # A dispatch's check below reads main's history; push and pull request runs
-          # read only the checked-out commit, so they fetch it alone. The dispatch arm
-          # is the string '0' because a bare 0 is falsy and would select the other arm.
+          # Dispatch needs full ancestry. Quote '0' because numeric zero would
+          # select the shallow checkout in the fallback expression.
           fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '1' }}
           filter: ${{ github.event_name == 'workflow_dispatch' && 'blob:none' || '' }}
           persist-credentials: false
@@ -191,14 +163,8 @@ jobs:
             tools/pyproject.toml
             tools/uv.lock
 
-      # Each platform's native shell runs the gate, PowerShell on Windows and bash on
-      # Ubuntu, as a developer there runs it; Git Bash would put its own tools ahead of
-      # the runner's PATH for the whole Windows suite. Both read their part of the gate,
-      # one shard or the unpartitioned members, and the verdict path from the
-      # environment rather than from expressions in the body. Windows images keep the
-      # checkout and runner.temp on D: but TEMP on the slower C: drive; selftest
-      # sandboxes and test scratch trees follow TMP and TEMP, so the Windows gate names
-      # runner.temp for both.
+      # Use native shells so Git Bash cannot shadow Windows tools. Put test
+      # scratch files on the faster checkout drive via runner.temp.
       - name: Host gates and behavioral tests (Windows)
         if: ${{ runner.os == 'Windows' }}
         shell: pwsh
@@ -327,10 +293,7 @@ jobs:
                   if report["members"]:
                       annotate("notice", "Timings: " + "; ".join(
                           f"{m['name']}: {m['elapsed_seconds']:.2f}s" for m in report["members"]))
-                  # The parts members measured inside themselves: test modules, selftest
-                  # phases and cases, checker phases and groups, and the generated
-                  # group's blob read and rows. They overlap like members; the slowest
-                  # show where a job's time went.
+                  # Nested timings overlap. Use them to locate slow work without summing them.
                   slowest = sorted(((u["seconds"], u["kind"], u["name"])
                                     for m in report["members"] for u in m.get("units") or []),
                                    reverse=True)[:10]
@@ -348,11 +311,8 @@ jobs:
                                 + "\n".join(rows) + "\n"
                                 + (f"\nSlowest units: {units}\n" if units else ""))
 
-              # Every unit of every member, one JSON line each, by member and then slowest
-              # first, after one line naming the runner's processors, in a collapsed
-              # group. Workflow commands stay stopped under a fresh token while they
-              # print, so no unit's authored name is read as one. The lines are ASCII,
-              # so no output encoding can fail one.
+              # Disable workflow commands while printing authored unit names.
+              # ASCII JSON works with either runner's output encoding.
               lines = [json.dumps({"logical_cpus": os.cpu_count(),
                                    "usable_cpus": os.process_cpu_count(),
                                    "cpu_model": cpu_model()})]
@@ -432,10 +392,7 @@ jobs:
       - name: Check the document corpus and Markdown syntax
         run: python tools/run.py gate --docs
 
-  # The curated model's hooks run in a job of their own beside the shards, on the Ubuntu
-  # shards' image, so no shard waits after its gate while the hooks' environments
-  # install. It checks out and verifies a dispatch as the shards do, and sets up the same
-  # Python and uv; only Ubuntu's unpartitioned job saves the uv downloads it restores.
+  # Install and run model hooks separately so shards can finish independently.
   model-hooks:
     name: model-hooks
     needs: scope

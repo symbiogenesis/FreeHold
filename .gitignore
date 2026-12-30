@@ -1,38 +1,23 @@
-# Repository-provisioned worktrees use this provider-neutral root on every OS.
-# Excluding nested checkouts keeps their .git pointer files and duplicate corpus
-# out of the selftest, which includes untracked, non-ignored files.
+# Ignore nested checkouts so selftest sees each source only once.
 /.worktrees/
 
 # Trusted action checkout used by hosted target campaigns on pinned revisions.
 /.target-ci/
 
-# Existing and host-provisioned worktrees may retain their assigned locations.
-# Keep these narrow: other files under provider configuration directories remain
-# visible to the corpus and its file-kind rules. The case variants are distinct
-# on Linux even when the host filesystem treats them as the same directory.
+# Keep both spellings for case-sensitive hosts. Leave other agent files visible.
 /.Codex/worktrees/
 /.codex/worktrees/
 /.claude/worktrees/
 
-# The generated reading view tools/read-view.py rebuilds on demand: a derived
-# artifact of the two documents and never a source, kept out of the index and,
-# being ignored, out of the selftest sandbox's corpus alike. Anchored to the
-# root on purpose: an unanchored out/ would silently swallow any out directory
-# a future vendored tree carries, and a curation batch adds by recursive add.
+# Anchor generated output at the root so vendored out/ directories stay visible.
 /out/
 
 # Verified against tools/cheriasm-pin.json before import.
 /tools/cheriasm/
 /tools/.cheriasm-*/
 
-# Where the freeze's producers write what §4 joins, on `/out/`'s exact precedent and
-# for its exact reasons. An image built under the provisional profile is a measurement
-# artifact and is neither deployed nor stored (R-18-003c), so it is derived output and
-# never a source; and keeping it out of the index keeps it out of the selftest
-# sandbox's corpus too, where an untracked file under a directory no rule opens would
-# leave check.py green and the selftest's baseline red. Anchored to the root on the
-# same ground `/out/` is: an unanchored build/ would swallow any build directory a
-# future vendored tree carries.
+# Exclude provisional measurement images from Git and selftest (R-18-003c).
+# Vendored build/ directories still belong to their source trees.
 /build/
 
 proofs/*.vo
