@@ -120,6 +120,39 @@ def _instances(root: Path, regions: dict[str, image.FixedSection], observation: 
     return instances
 
 
+def _sources(root: Path, inputs: dict[Path, bytes], report: dict[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
+    """Bind the scalar build's actual sources and distinguish other units in the directory snapshot."""
+    storage = root / "components/storage"
+    captured = report["inputs"]
+    sources: dict[str, str] = {}
+    changed: dict[str, str] = {}
+
+    def required(path: Path) -> bytes:
+        name = path.relative_to(root).as_posix()
+        if name not in captured:
+            raise ValueError(f"missing retained storage input: {name}")
+        sources[name] = captured[name]
+        return composition_copy._capture(inputs, path, sources[name])
+
+    owner = resident._owner(storage, read=lambda path: required(path).decode())
+    if receipts.digest_bytes(owner.encode()) != report["storage_source_sha256"]:
+        raise ValueError("resident owner differs from the signed capture")
+    for unit in (resident._READS_SOURCE, resident._CRYPTO_SOURCE, "test/resident_imports.s", "test/resident_exchange.h"):
+        required(storage / unit)
+    for name, sha in captured.items():
+        if name in sources:
+            continue
+        if name.startswith("components/storage/src/") and name.endswith(".c"):
+            # The capture inventories even units used only by the standalone authenticated client.
+            sources[name] = sha
+            current = receipts.digest_bytes(composition_copy._capture(inputs, root / name))
+            if current != sha:
+                changed[name] = current
+        elif name.startswith(("components/storage/src/", "components/storage/include/")):
+            required(root / name)
+    return sources, changed
+
+
 def inspect(root: Path, inputs: dict[Path, bytes], report: dict[str, Any], layout: authenticated_kernel_boot._Payload,
             grants: list[dict[str, int | str]]) -> dict[str, Any]:
     """Consume the pinned payload and its checked storage grant witnesses."""
@@ -131,13 +164,7 @@ def inspect(root: Path, inputs: dict[Path, bytes], report: dict[str, Any], layou
             inventory[section.name] = {"payload_offset": offset, "address": section.addr,
                                       "bytes": len(section.data), "flags": section.p_flags,
                                       "sha256": receipts.digest_bytes(section.data)}
-    source_files = {}
-    for relative, sha in report["inputs"].items():
-        if (relative.startswith(("components/storage/src/", "components/storage/include/"))
-                or relative in ("components/storage/test/resident_imports.s", "components/storage/test/resident_pio_target.c",
-                                "components/storage/test/resident_exchange.h")):
-            composition_copy._capture(inputs, root / relative, sha)
-            source_files[relative] = sha
+    source_files, changed = _sources(root, inputs, report)
     files = ("manifest.json", "crypto.json")
     exchange = {name: receipts.digest_bytes(composition_copy._capture(inputs, root / storage_target_join.EXCHANGE / name))
                 for name in files}
@@ -147,8 +174,6 @@ def inspect(root: Path, inputs: dict[Path, bytes], report: dict[str, Any], layou
         current = receipts.digest_bytes(composition_copy._capture(inputs, root / path))
         descriptors[member] = {"path": path, "capture_sha256": report["inputs"][path],
                                "current_sha256": current, "unchanged": current == report["inputs"][path]}
-    if receipts.digest_bytes(resident._owner(root / "components/storage").encode()) != report["storage_source_sha256"]:
-        raise ValueError("resident owner differs from the signed capture")
     observation = report["observations"]["resident"]
     instances = _instances(root, regions, observation)
     names = {".storage." + name for name in ("switch", "private", "stack", "fixture", "client", "crypto")}
@@ -162,6 +187,7 @@ def inspect(root: Path, inputs: dict[Path, bytes], report: dict[str, Any], layou
     return {"regions": inventory, "switcher_hex": regions[".storage.switch"].data.hex(),
             "storage": client, "crypto_core": crypto, "instances": instances, "grants": grants,
             "observed": observation, "captured_source_inputs": source_files, "descriptors": descriptors,
+            "changed_uncompiled_sources": changed,
             "resident_owner_sha256": report["storage_source_sha256"], "exchange": exchange,
             "storage_proof_route": "unresolved", "native_successor_lookup": True,
             "post_compilation_imports": True, "compiled_symbol_comparison": False}

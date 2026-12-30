@@ -1120,6 +1120,13 @@ Run `python tools/run.py test --only test_roster_storage` for
 [changed code, placement and observation controls](../tests/test_roster_storage.py).
 
 The export reports captured and current descriptor digests separately.
+The [source check](../vos/roster_storage.py#_sources) uses the same
+[client selection](../vos/storage_resident_join.py#_owner) as the build.
+It requires the captured digests for the selected sources, crypto core,
+headers and adapter. The directory capture also includes C files outside
+the signed build, including the standalone authenticated tree reader.
+`changed_uncompiled_sources` gives their current digests when they differ.
+The original digests stay in `captured_source_inputs`.
 The [qualified rebuild](#rebuilding-the-signed-development-roster)
 compares sentries with compiler symbols. The offline reader recovers
 their addresses from instructions. Neither static reachability nor the

@@ -11,9 +11,9 @@ import json
 import struct
 from collections import Counter
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cache, lru_cache
 from pathlib import Path
-from typing import Any, override
+from typing import TYPE_CHECKING, Any, override
 
 from vos import (
     asm,
@@ -31,9 +31,15 @@ from vos import storage_resident_pio as pio
 from vos.holdfast_packet_caller import _data_capability
 from vos.storage_target_join import EXCHANGE, PLACEMENT, PROFILE, _load_fixture
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 _STACK = 32768
 _SERVICE_STACK = 4096
 _ROUNDS = 2
+_READS_SOURCE = Path("src/resident_reads.c")
+_CRYPTO_SOURCE = Path("src/crypto_core.c")
+_READS_INCLUDE = f'#include "{_READS_SOURCE.name}"'
 
 
 def _rows(root: Path, *, authenticated: bool = False) -> tuple[bytes, tuple[bytes, ...]]:
@@ -72,10 +78,16 @@ def _rows(root: Path, *, authenticated: bool = False) -> tuple[bytes, tuple[byte
     return bytes(prepared), tuple(rows)
 
 
-def _owner(storage: Path, *, paired: bool = False, authenticated: bool = False) -> str:
+def _owner(storage: Path, *, paired: bool = False, authenticated: bool = False,
+           read: Callable[[Path], str] | None = None) -> str:
     """Select the real owner and PIO verifier with the requested lookup."""
+    @cache
+    def load(path: str) -> str:
+        source = storage / path
+        return source.read_text(encoding="utf-8") if read is None else read(source)
+
     def part(path: str, first: str, after: str) -> str:
-        source = (storage / path).read_text(encoding="utf-8")
+        source = load(path)
         if source.count(first) != 1 or source.count(after) != 1:
             raise ValueError(f"ambiguous storage source selection: {first}")
         start = source.index(first)
@@ -102,13 +114,13 @@ def _owner(storage: Path, *, paired: bool = False, authenticated: bool = False) 
                 part(publish, "static int derive_extent_nonce_and_aad(", "DEFINE_STORAGE_FRAME_OPS(typed_,"),
                 part("src/typed_tree.c", "#define TYPED_NODE_MAGIC", "struct typed_update {"),
             ))
-            client = (storage / "test/resident_tree_target.c").read_text(encoding="utf-8")
+            client = load("test/resident_tree_target.c")
             client += part(publish, "int vos_storage_typed_read_extent(",
                            "size_t vos_storage_wire_serialize_typed_checkpoint(")
             client += part(fixture, "struct service {", "static int delivery(")
         else:
             client = part(fixture, "/* Project the length", "static int delivery(")
-        client += (storage / "test/resident_traffic_target.c").read_text(encoding="utf-8")
+        client += load("test/resident_traffic_target.c")
     else:
         if authenticated:
             raise ValueError("authenticated lookup requires the standalone paired client")
@@ -117,7 +129,7 @@ def _owner(storage: Path, *, paired: bool = False, authenticated: bool = False) 
             raise ValueError("unexpected resident workload")
         client = client.replace("round < 3u", f"round < {_ROUNDS}u")
     return "\n".join((
-        '#include "resident_reads.c"',
+        _READS_INCLUDE,
         '#include "vos_storage_wire.h"',
         codec,
         part(pio, "/* Use only stable private links",
@@ -456,7 +468,7 @@ def _build(root: Path, work: Path, compiler: Path, *, lock: Path, base: int, suc
         raise ValueError("authenticated lookup requires a standalone paired image")
     text = _owner(storage, paired=paired, authenticated=bool(trees))
     if control in _TRAFFIC_DEFECTS:
-        text = text.replace('#include "resident_reads.c"', (storage / "src/resident_reads.c").read_text(encoding="utf-8"))
+        text = text.replace(_READS_INCLUDE, (storage / _READS_SOURCE).read_text(encoding="utf-8"))
         if text.count("/* BEGIN_TRAFFIC:") != 1:
             raise ValueError("ambiguous storage traffic control")
         text = text.replace("/* BEGIN_TRAFFIC:", _TRAFFIC_DEFECTS[control] + "\n    /* BEGIN_TRAFFIC:")
@@ -481,7 +493,7 @@ def _build(root: Path, work: Path, compiler: Path, *, lock: Path, base: int, suc
     client_base = base + (0x40000 if trees else _CLIENT)
     client = _assemble(_client_stream(raw, imports, authenticated=bool(trees)), client_base,
                        reservation=0x20000 if trees else 0x10000)
-    crypto_source = storage / ("test/resident_open_target.c" if trees else "src/crypto_core.c")
+    crypto_source = storage / ("test/resident_open_target.c" if trees else _CRYPTO_SOURCE)
     crypto = _assemble(_compile(root, work, compiler, crypto_source), base + _CRYPTO)
     if compiler_provenance.read(compiler, lock) != (provenance, files):
         raise ValueError("storage compiler changed")

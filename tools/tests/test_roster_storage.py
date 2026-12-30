@@ -11,6 +11,7 @@ from tests.test_roster_rebuild import _refuse
 from vos import (
     composition_copy,
     dialect,
+    receipts,
     roster_rebuild,
     roster_storage,
 )
@@ -67,6 +68,31 @@ def _handoff() -> None:
     _refuse(partial(roster_storage._code, core, padded), "outside executable body")
 
 
+def _sources() -> None:
+    root = TOOLS.parent
+    report, _ = roster_rebuild.retained(root, {})
+    storage = "components/storage/"
+    captured = report["inputs"]
+    stale = "0" * 64
+    for unit in ("src/crypto_core.c", "src/resident_reads.c", "src/typed_entry.c", "src/storage_typed_pio.c",
+                 "src/storage_publish.c", "include/vos_storage_wire.h", "test/resident_pio_target.c",
+                 "test/resident_exchange.h", "test/resident_imports.s"):
+        name = storage + unit
+        altered = report | {"inputs": captured | {name: stale}}
+        _refuse(partial(roster_storage._sources, root, {}, altered), "retained digest")
+    _refuse(partial(roster_storage._sources, root, {}, report | {"storage_source_sha256": stale}), "resident owner")
+    incomplete = dict(captured)
+    del incomplete[storage + "src/typed_entry.c"]
+    _refuse(partial(roster_storage._sources, root, {}, report | {"inputs": incomplete}), "missing retained")
+    tree = storage + "src/typed_tree.c"
+    altered = report | {"inputs": captured | {tree: stale}}
+    inputs: dict[Path, bytes] = {}
+    sources, changed = roster_storage._sources(root, inputs, altered)
+    ensure(sources[tree] == stale and changed[tree] == receipts.digest_bytes(inputs[root / tree]),
+           "lost the distinction between the directory capture and the scalar build")
+    composition_copy._stable(inputs)
+
+
 def _instances() -> None:
     root = TOOLS.parent
     report, _, layout, _ = roster_rebuild._retained(root, {})
@@ -98,4 +124,5 @@ def _instances() -> None:
 
 def cases() -> list[Case]:
     return [Case("installed resident imports, crypto entries and code boundaries", _handoff),
+            Case("signed scalar sources and standalone tree inputs", _sources),
             Case("installed storage banks and workload history", _instances)]

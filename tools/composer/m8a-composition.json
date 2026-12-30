@@ -1046,7 +1046,7 @@
         },
         {
           "path": "tools/vos/storage_resident_join.py",
-          "sha256": "267d9c91a85c8a45bf59db6df41dd745b6bf393c70b873ec73b3d916e6fa996c"
+          "sha256": "8aa2552715b34c2f046dca8f6b2c765dd131e316f023a025c3d019f4077e82e9"
         },
         {
           "path": "tools/vos/storage_resident_pio.py",
@@ -1087,7 +1087,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "07a6d40454b763eeab8eea03ee529b426cf3f5284db81715fcf3f4bb6105aa47"
+        "sha256": "c6d024a90ae334ff64e8f296648c64cc0912241cff195e9220ffd4652e3649a4"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
