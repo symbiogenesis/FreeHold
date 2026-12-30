@@ -28,7 +28,7 @@
         },
         {
           "path": "tools/cheriasm-pin.json",
-          "sha256": "51c31b5918616c97740928e3eb3c4b1fa24ff35a7e50ab5142d9c8cfad97cc79"
+          "sha256": "742ab0542d8781c60bdf0236b114be7a5fb8f276434ae0f144cd08ecfb986b3f"
         },
         {
           "path": "tools/cheriasm/__init__.py",
@@ -39,12 +39,16 @@
           "sha256": "8a8137d7e142aa4ea2489323dc44604db6eb24de60783d08c8e9f6a96af582d7"
         },
         {
+          "path": "tools/cheriasm/_encoding.py",
+          "sha256": "384a5432f6404f9ec2f8f828c46b98f5ba8e6fa19f866877ae2a415acc75a3fb"
+        },
+        {
           "path": "tools/cheriasm/asm.py",
-          "sha256": "50aecd66a53a587371eb54dfbc24b15812029fd3f0541dba5768aba2fee47ece"
+          "sha256": "8198ff1fafe6bd78f35223756709dbefdcfcddc18782caf6e401d58c5631ebf6"
         },
         {
           "path": "tools/cheriasm/dialect.py",
-          "sha256": "f5813d6539626cce72f844833dd2b642fa5022ae066dc1b61b99950d89d90767"
+          "sha256": "aa916642e902cf4a78bcc20f8f3a2384edb03cd4627bedcff410ef4c6a4dc9d6"
         },
         {
           "path": "tools/cheriasm/image.py",
@@ -189,7 +193,7 @@
         },
         {
           "path": "tools/cheriasm-pin.json",
-          "sha256": "51c31b5918616c97740928e3eb3c4b1fa24ff35a7e50ab5142d9c8cfad97cc79"
+          "sha256": "742ab0542d8781c60bdf0236b114be7a5fb8f276434ae0f144cd08ecfb986b3f"
         },
         {
           "path": "tools/cheriasm/__init__.py",
@@ -200,12 +204,16 @@
           "sha256": "8a8137d7e142aa4ea2489323dc44604db6eb24de60783d08c8e9f6a96af582d7"
         },
         {
+          "path": "tools/cheriasm/_encoding.py",
+          "sha256": "384a5432f6404f9ec2f8f828c46b98f5ba8e6fa19f866877ae2a415acc75a3fb"
+        },
+        {
           "path": "tools/cheriasm/asm.py",
-          "sha256": "50aecd66a53a587371eb54dfbc24b15812029fd3f0541dba5768aba2fee47ece"
+          "sha256": "8198ff1fafe6bd78f35223756709dbefdcfcddc18782caf6e401d58c5631ebf6"
         },
         {
           "path": "tools/cheriasm/dialect.py",
-          "sha256": "f5813d6539626cce72f844833dd2b642fa5022ae066dc1b61b99950d89d90767"
+          "sha256": "aa916642e902cf4a78bcc20f8f3a2384edb03cd4627bedcff410ef4c6a4dc9d6"
         },
         {
           "path": "tools/cheriasm/image.py",
@@ -570,7 +578,7 @@
         },
         {
           "path": "tools/cheriasm-pin.json",
-          "sha256": "51c31b5918616c97740928e3eb3c4b1fa24ff35a7e50ab5142d9c8cfad97cc79"
+          "sha256": "742ab0542d8781c60bdf0236b114be7a5fb8f276434ae0f144cd08ecfb986b3f"
         },
         {
           "path": "tools/cheriasm/__init__.py",
@@ -581,12 +589,16 @@
           "sha256": "8a8137d7e142aa4ea2489323dc44604db6eb24de60783d08c8e9f6a96af582d7"
         },
         {
+          "path": "tools/cheriasm/_encoding.py",
+          "sha256": "384a5432f6404f9ec2f8f828c46b98f5ba8e6fa19f866877ae2a415acc75a3fb"
+        },
+        {
           "path": "tools/cheriasm/asm.py",
-          "sha256": "50aecd66a53a587371eb54dfbc24b15812029fd3f0541dba5768aba2fee47ece"
+          "sha256": "8198ff1fafe6bd78f35223756709dbefdcfcddc18782caf6e401d58c5631ebf6"
         },
         {
           "path": "tools/cheriasm/dialect.py",
-          "sha256": "f5813d6539626cce72f844833dd2b642fa5022ae066dc1b61b99950d89d90767"
+          "sha256": "aa916642e902cf4a78bcc20f8f3a2384edb03cd4627bedcff410ef4c6a4dc9d6"
         },
         {
           "path": "tools/cheriasm/image.py",
@@ -1087,7 +1099,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "c6d024a90ae334ff64e8f296648c64cc0912241cff195e9220ffd4652e3649a4"
+        "sha256": "df3458ae4ed00e3a4da15bd6451fc6343af5fff849e8c54a8dc929a71f4c8467"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -1122,7 +1134,7 @@
         },
         {
           "path": "tools/cheriasm-pin.json",
-          "sha256": "51c31b5918616c97740928e3eb3c4b1fa24ff35a7e50ab5142d9c8cfad97cc79"
+          "sha256": "742ab0542d8781c60bdf0236b114be7a5fb8f276434ae0f144cd08ecfb986b3f"
         },
         {
           "path": "tools/cheriasm/__init__.py",
@@ -1133,12 +1145,16 @@
           "sha256": "8a8137d7e142aa4ea2489323dc44604db6eb24de60783d08c8e9f6a96af582d7"
         },
         {
+          "path": "tools/cheriasm/_encoding.py",
+          "sha256": "384a5432f6404f9ec2f8f828c46b98f5ba8e6fa19f866877ae2a415acc75a3fb"
+        },
+        {
           "path": "tools/cheriasm/asm.py",
-          "sha256": "50aecd66a53a587371eb54dfbc24b15812029fd3f0541dba5768aba2fee47ece"
+          "sha256": "8198ff1fafe6bd78f35223756709dbefdcfcddc18782caf6e401d58c5631ebf6"
         },
         {
           "path": "tools/cheriasm/dialect.py",
-          "sha256": "f5813d6539626cce72f844833dd2b642fa5022ae066dc1b61b99950d89d90767"
+          "sha256": "aa916642e902cf4a78bcc20f8f3a2384edb03cd4627bedcff410ef4c6a4dc9d6"
         },
         {
           "path": "tools/cheriasm/image.py",
@@ -1330,7 +1346,7 @@
         },
         {
           "path": "tools/vos/composition_copy_install.py",
-          "sha256": "3dd450df72d7b75a1de5a18301e334a952ab71fd3aa511d94024ebf318da8d6f"
+          "sha256": "eef6652f14f6a5275974b60e7364f0b780152d555636c660e0387cecb6183b92"
         },
         {
           "path": "tools/vos/composition_copy_member.py",
@@ -1615,7 +1631,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "cdf6bc146a1225ec319f6165a7e14b76342afd8176498700eaad2a0f4004daba"
+        "sha256": "ad2624b8c393eed393b2b9be0e52e08deb3d36b66c7c26dfff9d498929f2ff61"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1650,7 +1666,7 @@
         },
         {
           "path": "tools/cheriasm-pin.json",
-          "sha256": "51c31b5918616c97740928e3eb3c4b1fa24ff35a7e50ab5142d9c8cfad97cc79"
+          "sha256": "742ab0542d8781c60bdf0236b114be7a5fb8f276434ae0f144cd08ecfb986b3f"
         },
         {
           "path": "tools/cheriasm/__init__.py",
@@ -1661,12 +1677,16 @@
           "sha256": "8a8137d7e142aa4ea2489323dc44604db6eb24de60783d08c8e9f6a96af582d7"
         },
         {
+          "path": "tools/cheriasm/_encoding.py",
+          "sha256": "384a5432f6404f9ec2f8f828c46b98f5ba8e6fa19f866877ae2a415acc75a3fb"
+        },
+        {
           "path": "tools/cheriasm/asm.py",
-          "sha256": "50aecd66a53a587371eb54dfbc24b15812029fd3f0541dba5768aba2fee47ece"
+          "sha256": "8198ff1fafe6bd78f35223756709dbefdcfcddc18782caf6e401d58c5631ebf6"
         },
         {
           "path": "tools/cheriasm/dialect.py",
-          "sha256": "f5813d6539626cce72f844833dd2b642fa5022ae066dc1b61b99950d89d90767"
+          "sha256": "aa916642e902cf4a78bcc20f8f3a2384edb03cd4627bedcff410ef4c6a4dc9d6"
         },
         {
           "path": "tools/cheriasm/image.py",
@@ -1883,7 +1903,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "84e10904474a2173d3ccd3e1c46f0aa9c662fd80f5d43cf9601eb87d6116f830"
+        "sha256": "4668783d6869edde1037ff70bbe2fde2bc6038973752fb68114fd27a97c90c11"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
