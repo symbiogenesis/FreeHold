@@ -4940,6 +4940,45 @@ with M7.1d-ii-b and Q49b-ii. No separate prior estimate.
 
 Landed: Tier A.
 
+<a id="m71d-ii-m-check-kernel-lifecycle-transfers-and-saved-supervisor-slots"></a>
+
+#### M7.1d-ii-m · Check kernel lifecycle transfers and saved supervisor slots
+
+**Archived estimate** · M7 · 0.15 h actual · agent-parallel
+
+On 2026-12-29 at `7f00dd9bc`, the qualified Q39 `qual-v2-1` rebuild
+matched all 2,616,008 bytes in the 25 sections of the signed development
+payload, SHA256 `5651cb335c16c9510b04983ab6ef02bbe0cf92b510142c1ca628c0ac97b6db5c`.
+The [context reader](../../tools/vos/roster_slots.py#context_cycle)
+located all 33 slots and checked the separate save and restore frames.
+The [adapter checks](../../tools/vos/scalar_wiring.py#roster_sites)
+bound the timer, dispatch and failure paths. The 18 roster and two
+supervisor wiring cases passed. Redirected branches and jumps within
+the adapter and changed per-slot displacements failed. This static
+rebuild leaves live tags, production roles and the final composition
+with Q49b-ii and M7.1d-ii-b. No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="m71d-ii-n-track-privileged-roots-across-the-storage-and-copy-handoffs"></a>
+
+#### M7.1d-ii-n · Track privileged roots across the storage and copy handoffs
+
+**Archived estimate** · M7 · 0.05 h actual · agent-parallel
+
+On 2026-12-29 at `881944d65`, the
+[privileged handoff reader](../../tools/vos/roster_roots.py#inspect)
+identified four private slots in the signed development image and checked
+their stores, loads and dispatches. The three signed-member cases passed
+with changed slot, seal, frame, mask, halt and transfer controls. The
+kernel retains its data root slot. The storage failure exit can halt with
+the data root and copy sentry in registers. The successful copy dispatch
+clears the incoming registers before client entry. These findings concern
+static paths. Q49b-ii owns observed states and M7.1d-ii-b owns production
+wiring and removal of excess authority. No separate prior estimate.
+
+Landed: Tier A.
+
 <a id="m71e-realize-the-copy-based-service"></a>
 
 #### M7.1e · Realize the copy-based service
@@ -5698,6 +5737,26 @@ executive activity remain open.
 
 Landed: Tier A.
 
+<a id="r1b-xiii-compare-scalar-machine-csr-effects-and-trap-priority-with-sail"></a>
+
+#### R1b-xiii · Compare scalar machine CSR effects and trap priority with Sail
+
+**Archived estimate** · RTL · 0.20 h actual · agent-parallel
+
+On 2026-12-29 at `4f8088c86`, Verilator and Sail matched all 1,515
+[machine CSR records](../hardware/core-port-contract.md#machine-csr-retirement)
+across 603 retirements and 42 traps. The programs exercised six CSR
+forms, zero source and destination fields, all VS states and the five
+identity registers on hart zero. Writing a read-only identity register
+without system-register permission now takes the illegal-instruction
+trap first. The 13 width and 13 execution cases passed.
+[Live scalar machine CSR comparison](retained-evidence/r1b-csr-20261229/manifest.json), SHA256 `9eea0ef540e9e0e20cf5584733bc2ea9b7048f20655c7ef23a808fb6d8816ba9`.
+
+Vector execution, other harts, platform state and the full integrated
+comparison remain open. No separate prior estimate.
+
+Landed: Tier A.
+
 <a id="r3a-rehearse-verified-image-loading-and-reset-release"></a>
 
 #### R3a · Rehearse verified image loading and reset release
@@ -6117,6 +6176,31 @@ The bootstrap issues serial device reads. The trial uses a native
 publisher, a single leaf per volume and public fixture keys. It ends
 at quarantine. Installed I/O, publication, holders and sweep retain
 the Q44-ii and M5.3d estimates. No separate calibration estimate.
+
+Landed: Tier A.
+
+<a id="q44-xi-recover-mirrored-checkpoints-on-both-purecap-resident-volumes"></a>
+
+### Q44-xi · Recover mirrored checkpoints on both purecap resident volumes
+
+**Archived estimate** · Q · 0.35 h actual · agent-parallel
+
+On 2026-12-29 at `67e252b7a`, both Q39 `qual-v2-1` clients completed
+the [checkpoint trial](../../components/storage/resident-reads.md#selection-between-durable-checkpoint-copies)
+on focused Sail. Seven cases each matched 24 fenced block reads. Both
+clients used the mirror after primary damage. A failed pair left its
+peer usable. Nonzero padding invalidated the affected copy and a missing
+generation refused both. The separate paired trace counted 111,597,865
+retirements through HTIF 0. Each client returned 79 bytes across six reads
+with 42 private stores and no common stores.
+[Checkpoint selection and paired reads](retained-evidence/q44-checkpoints-20261229/manifest.json), SHA256 `4a55ea1d0f58a783e50044d21ca9a87faff8ec06c9286c2cdc2cfa291fd3a751`.
+
+The checkpoint-only fixture corrections at `d2a6f909b` reproduced all
+seven images, trace digests, choices and counts. Nine host observer cases
+passed. The longer paired path did not use the changed fixture logic.
+The bootstrap reads a native publication with a single leaf per volume
+and fixture keys. Installed I/O, target publication, lifetime and complete
+reclamation remain with Q44-ii and M5.3d-ii. No separate prior estimate.
 
 Landed: Tier A.
 
