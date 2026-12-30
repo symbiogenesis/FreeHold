@@ -25,6 +25,9 @@ DESCRIPTOR_ACCESS_BYTES = 24
 WORKSPACE_BYTES = 64
 ALIGNMENT = 8
 MAX_LENGTH = 64
+DEFAULT_TILE = 8
+_SERVICE_TRAFFIC = ("zeroization_writes", "descriptor_reads", "descriptor_writes",
+                    "control_reads", "control_writes", "ingress_reads", "egress_writes")
 
 
 @dataclass(frozen=True)
@@ -58,7 +61,7 @@ def reference(frame: bytes) -> bytes:
     return bytes(value ^ checksum for value in mapped)
 
 
-def emit_program(variant: str, length: int, tile: int = 8) -> Program:
+def emit_program(variant: str, length: int, tile: int = DEFAULT_TILE) -> Program:
     """Specialize an unrolled fixed schedule to one public, exact frame length.
 
     Every variant has the same value/ownership interface and a contiguous result.
@@ -148,11 +151,13 @@ def emit_program(variant: str, length: int, tile: int = 8) -> Program:
         for start, count in chunks:
             for index in range(count):
                 add("map", "input", start + index, "tile", index)
+            for index in range(count):
                 add("sum", "tile", index)
         reserve("result", length, "output")
         for start, count in chunks:
             for index in range(count):
                 add("map", "input", start + index, "tile", index)
+            for index in range(count):
                 add("xor", "tile", index, "result", start + index)
         add("retire", "tile")
         add("retire", "input")
@@ -307,10 +312,13 @@ def execute(program: Program, frame: bytes) -> dict[str, Any]:
         counts["bounds_checks"] += 1
         counts["descriptor_reads"] += DESCRIPTOR_ACCESS_BYTES
         address = int(row["base"]) + index
+        role = "staging" if row["role"] == "staging" else "other_payload"
         if value is None:
             counts["data_reads"] += 1
+            counts[f"{role}_reads"] += 1
             return memory[address]
         counts["data_writes"] += 1
+        counts[f"{role}_writes"] += 1
         memory[address] = value
         return value
 
@@ -370,11 +378,10 @@ def execute(program: Program, frame: bytes) -> dict[str, Any]:
         else:
             raise ValueError(f"unknown instruction {ins.op}")
     counts["memory_traffic_bytes"] = sum(counts[key] for key in (
-        "zeroization_writes", "descriptor_reads", "descriptor_writes", "data_reads",
-        "data_writes", "control_reads", "control_writes", "ingress_reads", "egress_writes"))
+        *_SERVICE_TRAFFIC, "data_reads", "data_writes"))
     counts["arithmetic_operations"] = sum(counts[key] for key in (
         "shift_left", "add", "mask", "xor"))
-    return {"output": bytes(result), "counts": dict(sorted(counts.items())),
+    return {"output": bytes(result), "counts": dict(sorted(counts.items())), "layout": plan,
             "control_nonzero_bytes": sum(value != 0 for value in memory[:WORKSPACE_BYTES]),
             "all_released_and_zero": not active and not control_live and not any(memory)}
 
@@ -394,6 +401,60 @@ def equivalence_findings(program: Program, frames: list[bytes]) -> list[str]:
 def _digest(value: object) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"))
                           .encode("utf-8")).hexdigest()
+
+
+def _measure(program: Program) -> dict[str, Any]:
+    frame = bytes(range(program.length))
+    run = execute(program, frame)
+    return {"variant": program.variant, "length": program.length, "tile": program.tile,
+            "program_sha256": _digest(asdict(program)),
+            "program_instruction_count": len(program.instructions),
+            "output_equivalent": run["output"] == reference(frame),
+            "all_released_and_zero": run["all_released_and_zero"],
+            "layout": run["layout"], "work": run["counts"]}
+
+
+def _storage_row(arm: str, measurement: dict[str, Any]) -> dict[str, Any]:
+    work = measurement["work"]
+    traffic = {key: work.get(key, 0) for key in (
+        *_SERVICE_TRAFFIC, "staging_reads", "staging_writes",
+        "other_payload_reads", "other_payload_writes")}
+    return {"arm": arm, "variant": measurement["variant"], "length": measurement["length"],
+            "tile": measurement["tile"], "program_sha256": measurement["program_sha256"],
+            "placement_sha256": measurement["layout"]["contract_sha256"],
+            "reserved_span": measurement["layout"]["reserved_span"],
+            "output_equivalent": measurement["output_equivalent"],
+            "all_released_and_zero": measurement["all_released_and_zero"],
+            "map_evaluations": work["map_evaluations"],
+            "arithmetic_operations": work["arithmetic_operations"],
+            "traffic_bytes": traffic, "memory_traffic_bytes": work["memory_traffic_bytes"],
+            "bytes_without_descriptor_reads": work["memory_traffic_bytes"] - traffic["descriptor_reads"]}
+
+
+def intermediate_storage_findings(rows: list[dict[str, Any]]) -> list[str]:
+    """Check one frame length across the staged and fused programs."""
+    errors: list[str] = []
+    if {row["arm"] for row in rows} != {"full", "bounded", "fused"} or len(rows) != 3:
+        return ["intermediate storage requires one row per arm"]
+    length = rows[0]["length"]
+    if len({row["arithmetic_operations"] for row in rows}) != 1:
+        errors.append(f"intermediate storage/{length}: unequal arithmetic work")
+    for row in rows:
+        tag = f"intermediate storage/{length}/{row['arm']}"
+        if row["length"] != length or row["map_evaluations"] != 2 * length:
+            errors.append(f"{tag}: expected two map passes over the same length")
+        if not row["output_equivalent"] or not row["all_released_and_zero"]:
+            errors.append(f"{tag}: output or erasure differs")
+        traffic = row["traffic_bytes"]
+        expected = 0 if row["arm"] == "fused" else 2 * length
+        if traffic["staging_reads"] != expected or traffic["staging_writes"] != expected:
+            errors.append(f"{tag}: wrong staging traffic")
+        charged = sum(traffic.values())
+        if charged != row["memory_traffic_bytes"]:
+            errors.append(f"{tag}: disjoint traffic differs from executed bytes")
+        if charged - traffic["descriptor_reads"] != row["bytes_without_descriptor_reads"]:
+            errors.append(f"{tag}: descriptor read sensitivity differs")
+    return errors
 
 
 def transformation_report(source_revision: str = "unspecified") -> dict[str, Any]:
@@ -416,19 +477,11 @@ def transformation_report(source_revision: str = "unspecified") -> dict[str, Any
             failures.extend(f"{variant}/{length}/{failure}" for failure in
                             equivalence_findings(program, by_length[length]))
             checked += len(by_length[length])
-    measurements: list[dict[str, Any]] = []
-    for length in (4, 16, MAX_LENGTH):
-        for variant in VARIANTS:
-            program = emit_program(variant, length)
-            plan = layout(program)
-            run = execute(program, bytes(range(length)))
-            measurements.append({"variant": variant, "length": length,
-                                 "tile": program.tile, "program_sha256": _digest(asdict(program)),
-                                 "program_instruction_count": len(program.instructions),
-                                 "output_equivalent": run["output"] == reference(bytes(range(length))),
-                                 "layout": plan, "work": run["counts"]})
+    lengths = [4, 16, MAX_LENGTH]
+    measurements = [_measure(emit_program(variant, length))
+                    for length in lengths for variant in VARIANTS]
     frontier: dict[str, list[str]] = {}
-    for length in (4, 16, MAX_LENGTH):
+    for length in lengths:
         group = [row for row in measurements if row["length"] == length]
         def costs(row: dict[str, Any]) -> tuple[int, int, int]:
             return (int(row["layout"]["reserved_span"]), int(row["work"]["arithmetic_operations"]),
@@ -440,12 +493,28 @@ def transformation_report(source_revision: str = "unspecified") -> dict[str, Any
     errors = list(failures)
     errors.extend(f"{row['variant']}/{row['length']}: measurement output differs"
                   for row in measurements if not row["output_equivalent"])
+    errors.extend(f"{row['variant']}/{row['length']}: backing survives measurement"
+                  for row in measurements if not row["all_released_and_zero"])
+    # Reuse the measured programs. Add a partial tile outside the main frontier.
+    measured = {(row["length"], row["variant"], row["tile"]): row for row in measurements}
+    storage: list[dict[str, Any]] = []
+    for length in sorted([*lengths, 13]):
+        rows: list[dict[str, Any]] = []
+        for arm, variant, tile in (("full", "tiled-rematerialized", length),
+                                   ("bounded", "tiled-rematerialized", DEFAULT_TILE),
+                                   ("fused", "fused-rematerialized", DEFAULT_TILE)):
+            measurement = measured.get((length, variant, min(tile, length)))
+            if measurement is None:
+                measurement = _measure(emit_program(variant, length, tile))
+            rows.append(_storage_row(arm, measurement))
+        errors.extend(intermediate_storage_findings(rows))
+        storage.extend(rows)
     return {"schema": 1, "provenance": "executable-host-witness", "errors": errors,
             "source_revision": source_revision,
             "source_hashes": {GENERATOR: hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                               "tools/vos/static_memory.py": hashlib.sha256(
                                   Path(sm.__file__).read_bytes()).hexdigest()},
-            "settings": {"lengths": [4, 16, MAX_LENGTH], "tile_bytes": 8,
+            "settings": {"lengths": lengths, "tile_bytes": DEFAULT_TILE,
                          "descriptor_bytes": DESCRIPTOR_BYTES,
                          "descriptor_bytes_per_data_access": DESCRIPTOR_ACCESS_BYTES,
                          "control_workspace_bytes": WORKSPACE_BYTES, "alignment": ALIGNMENT,
@@ -460,6 +529,7 @@ def transformation_report(source_revision: str = "unspecified") -> dict[str, Any
                 [frame.hex() for frame in frames]), "failures": failures,
                 "scope": "exhaustive small alphabet and deterministic generated frames; no target proof"},
             "measurements": measurements, "modeled_pareto_frontier": frontier,
+            "intermediate_storage": storage,
             "unknown": {"target_wcet": None, "target_code_size": None,
                         "target_energy": None, "bank_traffic_and_vectorization": None,
                         "compiled_stack_and_capability_metadata": None,

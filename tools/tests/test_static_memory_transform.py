@@ -3,6 +3,7 @@
 
 import copy
 from dataclasses import replace
+from typing import Any
 
 from tests.harness import Case, ensure
 from vos import static_memory as sm
@@ -17,6 +18,82 @@ def bounded_equivalence_and_receipt_are_replayable() -> None:
            "bounded and generated comparisons did not run")
     ensure(not first["service_contract"]["product_admission_evidence"], "target claim entered receipt")
     ensure(all(value is None for value in first["unknown"].values()), "unknown target cost invented")
+    storage = first["intermediate_storage"]
+    ensure({row["length"] for row in storage} == {4, 13, 16, 64}, "storage comparison lost a case")
+    for length in (4, 13, 16, 64):
+        rows = [row for row in storage if row["length"] == length]
+        ensure(not t.intermediate_storage_findings(rows), "incomplete or unequal comparison")
+        programs = {row["program_sha256"] for row in rows}
+        ensure(len(programs) == (2 if length <= 8 else 3), "wrong program identities")
+        for row in rows:
+            _check_traffic(row)
+        if length == 13:
+            _check_storage_mutants(rows)
+
+
+def _check_traffic(row: dict[str, Any]) -> None:
+    """Predict bytes directly from the two-pass service and its simultaneous extents."""
+    n, arm = row["length"], row["arm"]
+    staged = arm != "fused"
+    tile = n if arm == "full" else min(n, 8)
+    variant = "tiled-rematerialized" if staged else "fused-rematerialized"
+    program = t.emit_program(variant, n, tile)
+    ensure(row["variant"] == variant and row["tile"] == tile, "wrong storage specialization")
+    ensure(row["placement_sha256"] == t.layout(program)["contract_sha256"], "wrong placement")
+    ensure(row["output_equivalent"] and row["all_released_and_zero"], "value or erasure failed")
+    ensure(row["map_evaluations"] == 2 * n and row["arithmetic_operations"] == 11 * n,
+           "storage comparison changed the arithmetic")
+
+    def extent(size: int) -> int:
+        return size + (-size % t.ALIGNMENT) + t.DESCRIPTOR_BYTES
+
+    span = t.WORKSPACE_BYTES + 2 * extent(n) + (extent(tile) if staged else 0)
+    # Two input passes and egress read payload. Ingress and the XOR pass write it.
+    handoff = 2 * n if staged else 0
+    traffic = {"staging_reads": handoff, "staging_writes": handoff,
+               "other_payload_reads": 3 * n, "other_payload_writes": 2 * n,
+               "ingress_reads": n, "egress_writes": n, "control_reads": 2 * n,
+               "control_writes": n, "zeroization_writes": 2 * span,
+               "descriptor_reads": (5 * n + 2 * handoff) * t.DESCRIPTOR_ACCESS_BYTES,
+               "descriptor_writes": (3 if staged else 2) * t.DESCRIPTOR_BYTES}
+    ensure(row["reserved_span"] == span, "unaccounted storage or padding")
+    ensure(row["traffic_bytes"] == traffic, "incorrect traffic breakdown")
+    ensure(row["memory_traffic_bytes"] == sum(traffic.values()), "incorrect traffic total")
+    ensure(row["bytes_without_descriptor_reads"] == sum(traffic.values()) - traffic["descriptor_reads"],
+           "descriptor sensitivity changed more than reads")
+
+
+def _check_storage_mutants(rows: list[dict[str, Any]]) -> None:
+    mutated = copy.deepcopy(rows)
+    bounded = next(row for row in mutated if row["arm"] == "bounded")
+    traffic = bounded["traffic_bytes"]
+    traffic["staging_reads"] -= 1
+    ensure(any("disjoint traffic" in error for error in t.intermediate_storage_findings(mutated)),
+           "a missing traffic charge survived despite correct output")
+    traffic["other_payload_reads"] += 1
+    ensure(any("staging traffic" in error for error in t.intermediate_storage_findings(mutated)),
+           "a misclassified charge survived because total bytes still matched")
+    for key in ("map_evaluations", "arithmetic_operations", "all_released_and_zero",
+                "output_equivalent", "bytes_without_descriptor_reads"):
+        mutated = copy.deepcopy(rows)
+        mutated[0][key] = 0
+        ensure(bool(t.intermediate_storage_findings(mutated)), f"mutated {key} survived")
+
+
+def tiled_passes_produce_each_chunk_before_consumption() -> None:
+    for length, tile in ((4, 8), (13, 8), (16, 8), (16, 16), (63, 1)):
+        program = t.emit_program("tiled-rematerialized", length, tile)
+        actual = [ins for ins in program.instructions if ins.op in {"map", "sum", "xor"}]
+        expected: list[t.Instruction] = []
+        for consumer in ("sum", "xor"):
+            for start in range(0, length, tile):
+                chunk = range(start, min(start + tile, length))
+                expected.extend(t.Instruction("map", "input", i, "tile", i - start) for i in chunk)
+                if consumer == "sum":
+                    expected.extend(t.Instruction("sum", "tile", i - start) for i in chunk)
+                else:
+                    expected.extend(t.Instruction("xor", "tile", i - start, "result", i) for i in chunk)
+        ensure(actual == expected, "a pass consumed a partially produced tile or stale tail")
 
 
 def every_byte_has_exactly_one_charge() -> None:
@@ -175,6 +252,7 @@ def malformed_bounds_refuse_without_silent_specialization() -> None:
 def cases() -> list[Case]:
     return [Case(fn.__name__, fn) for fn in (
         bounded_equivalence_and_receipt_are_replayable,
+        tiled_passes_produce_each_chunk_before_consumption,
         every_byte_has_exactly_one_charge,
         partial_tail_and_boundary_frames_match_the_independent_reference,
         counters_and_addresses_do_not_depend_on_frame_values,
