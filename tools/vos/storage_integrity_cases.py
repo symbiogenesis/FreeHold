@@ -114,7 +114,41 @@ def cases(export: str, proposal: bytes) -> list[Case]:
     return result
 
 
-def publish(root: Path, work: Path, reader: bytes, profile: bytes) -> tuple[list[Case], dict[str, str]]:
+def campaigns(export: str, proposal: bytes) -> tuple[list[Case], list[Case]]:
+    """Compare each reopened reply with the acknowledged baseline and both signed roots."""
+    lines = export.splitlines()
+    if len(lines) != 13:
+        raise ValueError("incomplete deletion cut population")
+    baseline = cases("\n".join((lines[0], lines[6], lines[-1])), proposal)
+    recovered: list[Case] = []
+    cuts = ((1, "reserved"), (2, "partial"), (3, "journal"), (5, "checkpoint"), (0, "acknowledged"))
+    for slot, start in enumerate((0, 6)):
+        live, fallback, target, *expected = map(bytes.fromhex, lines[start].split()[1:])
+        for (cut, name), line in zip(cuts, lines[start + 1:start + 6], strict=True):
+            deleted = cut in (5, 0)
+            fields = line.split()
+            if fields[:6] != ["cut", str(slot), str(cut), "3" if cut == 0 else "0", "3" if deleted else "2", "3"]:
+                raise ValueError("wrong recovered volume, cut, acknowledgment, checkpoint or reservation")
+            observed = list(map(bytes.fromhex, fields[6:]))
+            if observed != (expected[:3] if deleted else expected):
+                raise ValueError("reopened deletion prefix changed authenticated replies")
+            parent, leaf, _ = observed[:3]
+            available = (parent, leaf)
+            payload = leaf[16:]
+            if deleted:
+                # The complete old path remains valid only under its own selected root.
+                recovered.extend((
+                    Case(slot, f"{name}-missing", live, target, (fallback, target), available, -2, 0),
+                    Case(slot, f"{name}-substitution", live, target, (target,), available, -3, 1),
+                ))
+            else:
+                recovered.append(Case(slot, f"{name}-successor", live, target, (fallback, target),
+                                      (observed[3], *available), 0, 3, payload))
+            recovered.append(Case(slot, f"{name}-fallback", fallback, target, (target,), available, 0, 2, payload))
+    return baseline, recovered
+
+
+def publish(root: Path, work: Path, reader: bytes, profile: bytes) -> tuple[list[Case], list[Case], dict[str, str]]:
     cc = shutil.which("cc")
     if cc is None:
         raise FileNotFoundError("native reader needs cc")
@@ -135,7 +169,8 @@ def publish(root: Path, work: Path, reader: bytes, profile: bytes) -> tuple[list
     if (completed.returncode or path.read_bytes() != proposal or identity != receipts.digest(producer)
             or compiler != receipts.digest(Path(cc))):
         raise ValueError(f"native export failed or inputs changed: {completed.stderr}")
-    return cases(completed.stdout, proposal), {
+    baseline, recovered = campaigns(completed.stdout, proposal)
+    return baseline, recovered, {
         "cc_sha256": compiler, "producer_sha256": identity, "proposal_sha256": _hash(proposal).hex(),
         "export_sha256": _hash(completed.stdout.encode()).hex(),
     }
