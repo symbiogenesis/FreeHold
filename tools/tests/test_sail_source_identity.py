@@ -5,11 +5,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import patch
 
 from tests.harness import Case, ensure, sandbox_tree
 from vos import rocqterm, sailbundle
+from vos.checks import Context, generated
 
 
 def _fixture() -> dict[str, str]:
@@ -79,6 +81,58 @@ def _binding_and_md5_consistency() -> None:
         _refuses(root, stale_bundle, "bundle MD5 differs")
 
 
+def _owner_checks_share_only_validated_reads() -> None:
+    with sandbox_tree(_fixture()) as root:
+        raw = _publish(root)
+        bundle = sailbundle.parse(raw)
+        ctx = cast(Context, SimpleNamespace(root=root, shared={}))
+        row = generated.GENERATED[0]
+        original = Path.read_bytes
+        reads: list[Path] = []
+
+        def read(path: Path) -> bytes:
+            reads.append(path)
+            return original(path)
+
+        with patch.object(Path, "read_bytes", read):
+            count, findings = generated._owners(ctx, row, bundle, raw)
+        ensure(count == 2 and not findings, f"complete identity refused: {findings}")
+        for name in (sailbundle.SOURCE_IDENTITY, "model/model/recorded.sail", "model/model/unhashed.sail"):
+            ensure(reads.count(root / name) == 1, f"expected one read of {name}: {reads}")
+        source = root / "model/model/recorded.sail"
+        source.write_bytes(b"changed")
+        count, findings = generated._owners(ctx, row, bundle, raw)
+        ensure(count == 0 and len(findings) == 2 and "digest differs" in findings[0]
+               and "this checkout hashes" in findings[1], f"lost owner diagnostics: {findings}")
+        source.unlink()
+        _, findings = generated._owners(ctx, row, bundle, raw)
+        ensure(len(findings) == 2 and "does not carry" in findings[1],
+               f"missing owner should retain its own diagnostic: {findings}")
+
+
+def _strict_bundle_readers_agree() -> None:
+    with sandbox_tree(_fixture()) as root:
+        raw = _publish(root)
+        ctx = cast(Context, SimpleNamespace(root=root, shared={}, fixed={}, fix=True))
+        row = generated.GENERATED[0]
+        path = root / row.path
+        for prefix, reason in ((b'{"version": 1, ', "duplicate JSON"), (b'{"extra": NaN, ', "non-JSON")):
+            changed = prefix + raw[1:]
+            path.write_bytes(changed)
+            try:
+                sailbundle.load(root)
+            except sailbundle.BundleError as exc:
+                ensure(reason in str(exc), f"wrong load refusal: {exc}")
+            else:
+                raise AssertionError(f"load accepted {reason}")
+            reading = generated._row(ctx, row, changed)
+            ensure(any(reason in message for message in reading.findings), f"working copy accepted {reason}")
+            path.write_bytes(raw)
+            reading = generated._row(ctx, row, changed)
+            ensure(not ctx.fixed and any(reason in message for message in reading.findings),
+                   f"repair accepted {reason} in staged bytes")
+
+
 def _schema_and_membership_fail_closed() -> None:
     with sandbox_tree(_fixture()) as root:
         bundle = _publish(root)
@@ -140,6 +194,8 @@ def _generator_and_links_fail_closed() -> None:
 
 def cases() -> list[Case]:
     return [Case("complete-source-freshness", _complete_source_freshness),
+            Case("owner-checks-share-only-validated-reads", _owner_checks_share_only_validated_reads),
+            Case("strict-bundle-readers-agree", _strict_bundle_readers_agree),
             Case("bundle-project-and-md5-binding", _binding_and_md5_consistency),
             Case("schema-and-membership-fail-closed", _schema_and_membership_fail_closed),
             Case("generator-and-links-fail-closed", _generator_and_links_fail_closed)]

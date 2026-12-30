@@ -7,6 +7,7 @@ import tempfile
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
 from tests.harness import Case, ensure
 from vos import sailbundle, source_refs
@@ -259,7 +260,9 @@ def _sail_identity() -> None:
     with _tree(files) as (root, corpus):
         (root / sailbundle.SOURCE_IDENTITY).write_bytes(sailbundle.source_identity(
             root, ["a.sail"], (root / sailbundle.BUNDLE).read_bytes()))
-        ensure(not source_refs.findings(root, corpus), "compiler-recorded current Sail names resolve")
+        with patch.object(sailbundle, "parse", wraps=sailbundle.parse) as parse:
+            ensure(not source_refs.findings(root, corpus), "compiler-recorded current Sail names resolve")
+            parse.assert_called_once()
         (root / "main.py").write_text('# [model](model/model/a.sail#renamed)\n', encoding="utf-8")
         faults = source_refs.findings(root, corpus)
         ensure(len(faults) == 1 and "#renamed" in faults[0], f"unknown Sail declaration must fail: {faults}")

@@ -699,9 +699,6 @@ def load(root: Path, path: str = BUNDLE) -> Bundle | None:
     if not file.is_file():
         return None
     try:
-        raw = json.loads(file.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return parse(file.read_bytes(), path)
+    except OSError as exc:
         raise BundleError(f"{path} is not readable as JSON: {exc}") from exc
-    if not isinstance(raw, dict):
-        raise BundleError(f"{path} is a {type(raw).__name__} and not a bundle")
-    return Bundle(raw, path)

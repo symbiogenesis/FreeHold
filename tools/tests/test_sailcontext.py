@@ -107,7 +107,9 @@ def _shapes_and_exact_symbols() -> None:
     ensure({entry.kind for entry in bundle.declarations()} == set(sailcontext.KINDS),
            "all six emitted declaration kinds must remain available")
     with _sandbox_tree(files) as root:
-        report = sailcontext.context(root, "symbol", "shared")
+        with patch.object(sailbundle, "parse", wraps=sailbundle.parse) as parse:
+            report = sailcontext.context(root, "symbol", "shared")
+            parse.assert_called_once()
         ensure(report["known_symbol"] is True and len(report["matches"]) == 3,
                "exact lookup must preserve the val and both scattered clauses")
         ensure([(hit["kind"], hit["clause"], hit["path"]) for hit in report["matches"]] ==
