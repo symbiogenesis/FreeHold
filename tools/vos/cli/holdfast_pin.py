@@ -124,6 +124,10 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
             scorecard["ready_locally"].append("q25dd_optimizer_translation")
         if "encoding_comparison" in scorecard["development_route"]["packet_package"]:
             scorecard["ready_locally"].append("q25ba_packet_encoding_comparison")
+        if "translated_sail" in scorecard["development_route"]["packet_package"]:
+            scorecard["ready_locally"].append("q25ba_translated_sail_trace_digests")
+        if "resources" in native.get("optimizer", {}):
+            scorecard["ready_locally"].append("q25dd_native_placement_and_work_bounds")
         if "packet_projection_sha256" in native:
             scorecard["ready_locally"].extend(("q25dd_packet_execution_proof", "q25dd_payload_round_trip_proof"))
         if "client_histories" in native_execution:
@@ -193,6 +197,10 @@ def _active_q25ba_report(root: Path) -> tuple[str, str, str]:
 
 
 def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
+    if (args.history_dir is None) != (args.simulator is None):
+        raise ValueError("use --history-dir and --simulator together")
+    if args.history_dir is not None and not (args.active_q25ba and args.compose_dir and args.encoding_table):
+        raise ValueError("translated runs require --active-q25ba, --compose-dir and --encoding-table")
     if args.encoding_table is not None and not (args.active_q25ba and args.compose_dir):
         raise ValueError("--encoding-table requires --active-q25ba and --compose-dir")
     protected_dir = Path(args.protected_dir)
@@ -215,7 +223,8 @@ def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
             raise ValueError("expected revision differs from the active Q25ba protected-entry producer")
         if report_sha != expected_sha:
             raise ValueError("local protected-entry report SHA-256 differs from the active Q25ba replay")
-        holdfast_packet_entry.replay(report_path, expected_sha, producer_revision, call_layout=call_layout_bytes)
+        if not args.compose_dir:
+            holdfast_packet_entry.replay(report_path, expected_sha, producer_revision, call_layout=call_layout_bytes)
         expected_revision = producer_revision
 
     stream, report = composition_packet.extract_protected_stream(
@@ -234,7 +243,7 @@ def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
         if elf_path.is_file() and isinstance(guard_pc, int):
             elf_checks.append((elf_path, guard_pc))
 
-    base = int(args.base, 0)
+    base = int(args.base, 0) if args.base is not None else (0x80100000 if args.history_dir else 0x80000000)
     check_bases = tuple(int(raw, 0) for raw in (args.check_base or ()))
     if not check_bases:
         check_bases = (base + 0x100000, base + 0x400000)
@@ -311,6 +320,7 @@ def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
                 pending.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
                 verified = composition_packet_receipt.verify_active(
                     root, pending, protected_dir, encoding_table=args.encoding_table,
+                    history_dir=args.history_dir, simulator=args.simulator,
                 )
             with atomic_path(directory / "verification.json") as pending:
                 pending.write_text(json.dumps(verified, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
@@ -579,7 +589,9 @@ def main(argv: list[str] | None = None) -> int:
         "--active-q25ba", action="store_true",
         help="require the exact protected report, ELFs and traces verified by the active Q25ba replay",
     )
-    p_pkg.add_argument("--base", default="0x80000000", help="primary FirstClass base address")
+    p_pkg.add_argument("--history-dir", type=Path, help="original all-exit protected ELF directory")
+    p_pkg.add_argument("--simulator", type=Path, help="qualified Sail simulator for translated executions")
+    p_pkg.add_argument("--base", help="primary FirstClass base address (default 0x80100000 with --history-dir)")
     p_pkg.add_argument("--check-base", action="append", help="translated FirstClass placement base (repeatable)")
     p_pkg.add_argument(
         "--compose-dir",

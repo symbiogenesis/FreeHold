@@ -1158,6 +1158,15 @@ def _route_selection_and_joined_readiness() -> None:
                 if holdfast_handoff_census.requires_packet_roundtrip(pin["revision"]):
                     ensure({"q25dd_optimizer_translation", "q25ba_packet_encoding_comparison"}
                            <= set(scorecard["ready_locally"]), "missing optimizer or instruction table comparison")
+                if holdfast_handoff_census.requires_packet_handoff(pin["revision"]):
+                    ensure({"q25dd_native_placement_and_work_bounds", "q25ba_translated_sail_trace_digests"}
+                           <= set(scorecard["ready_locally"]), "missing allocation or translated Sail comparisons")
+                    package = joined["packet_package"]
+                    ensure(package["translated_sail_rerun"] is False, "offline review cannot execute Sail")
+                    bases = {hex(base) for base in package["checked_code_bases"]}
+                    cases = package["translated_sail"]["cases"]
+                    ensure(cases and all(set(case["traces_sha256"]) == bases for case in cases.values()),
+                           "translated execution must cover every placement")
                 ensure("q25dd_guarded_entry_and_erasure" in scorecard["ready_locally"],
                        "missing guarded native replay")
                 for client in ("packet", "service"):
