@@ -16,20 +16,20 @@ The emulator writes the reference trace with `--trace-commit`. The corpus manife
 | Version-1 frame writer | [vos_rvfi_frame.sv](../../tools/rvfi-harness/vos_rvfi_frame.sv) | One line per retirement, in the frame of section 2, converting the destination's register form to its memory encoding through the authored format package's `cap_reg_to_cap_mem` |
 | Version-2 frame writer | [vos_rvfi_frame_v2.sv](../../tools/rvfi-harness/vos_rvfi_frame_v2.sv) | One header per hart, ordered retirement and continuation records, and one trailer under the [version-2 wire format](#411-version-2-wire-format) |
 | Frame decoder | [tools/vos/rtltrace.py](../../tools/vos/rtltrace.py) | Refuses frames that break their protocol, projects version 1 through [rvfi.py](../../tools/vos/rvfi.py) and carries version-2 effects directly into the commit record stream |
-| Adjudicator | [tools/vos/trace.py](../../tools/vos/trace.py) | `trace.adjudicate`, unchanged, which the corpus, the RVFI-DII rig and this adapter all call |
+| Frame comparison | [Version 1](../../tools/vos/rtltrace.py#compare_decoded) and [version 2](../../tools/vos/rtltrace.py#compare_normalized_v2) | Version 1 compares a projected trace. Version 2 compares the normalized stream as it decodes the frame. |
 
-**The corpus uses actual fetch and a retirement frame; generated streams use the
-RVFI-DII socket.** Direct instruction injection replaces the fetch source
-(section 6), so a socket run executes injected words and exercises none of the
-fetch path's capability checks. The RVFI-DII version-2 packet also has no cause
-field. The existing version-1 frame adds that cause to the packet's field set,
-with a header and counted trailer that let the decoder refuse a torn or partial
-file. The initial accepted core attachment uses the complete version-2 frame
-selected in section 4.1; this frame version is distinct from the RVFI-DII packet
-version. Both routes reuse the golden records, normalization and
-`trace.adjudicate`. Their observation sets and fetch claims remain separate.
+**Corpus programs** fetch instructions normally. The version-1 retirement
+frame adds trap causes, a header and a counted trailer to the packet fields.
+The initial core attachment uses version-2 frames. A malformed or partial frame
+fails validation. [Complete agreement](../../tools/vos/rtltrace.py#Comparison.complete)
+requires matching records and full consumption of both streams.
 
-The decoder refuses malformed or partial frames before adjudication. The comparison passes only when the traces agree and both streams are consumed in full. [Transport finding](../implementation/completion-log.md#s11-join-the-testrig-ecosystem-over-rvfi-dii)
+**Generated instructions** arrive through the [RVFI-DII socket](#6-generated-streams-over-rvfi-dii).
+Sail's [injection path](../../model/model/postlude/fetch_rvfi.sail#rvfi_fetch)
+still checks PCC and alignment, but bypasses the instruction memory read.
+The v2 packet carries a trap flag without its cause. The [rig](../../tools/vos/vengine.py#adjudicate)
+compares the complete projected streams. Packet and retirement frame versions
+are independent.
 
 ## 2. The frame, version 1
 
@@ -303,9 +303,11 @@ repeated or changed retirement effect against the matching Sail run.
 
 ## 6. Generated streams over RVFI-DII
 
-The rig's socket is the other route to the core and it needs no frame: the harness answers the version probe with version 2, carries the destination's tag in the integer extension's padding bit and each access's tag one bit above its byte mask ([the rig's dialect](differential-corpus.md#94-a-dialect-of-the-standard-packet-and-not-an-extension-of-it)), resets registers, memory and the program counter on an end-of-trace, and `testrig run` then drives it as the second executor with its generator, its seeded defects and its shrinker unchanged. The packet carries no cause, so a trap there is compared as a boolean.
-
-**A DII run exercises a different configuration from the artifact of record.** Direct instruction injection replaces the fetch source (`RVFI_DII` in the imported configuration record, which the curated configuration sets to zero), so what a DII campaign establishes is about the datapath behind fetch and not about the fetch path.
+An RTL socket campaign needs a separate configuration. The curated core
+sets `RVFI_DII` to zero. Enabling injection tests the datapath after fetch
+and leaves normal instruction fetching to corpus runs. Use the
+[packet encoding](differential-corpus.md#94-a-dialect-of-the-standard-packet-and-not-an-extension-of-it)
+for capability tags.
 
 The [v2 server framing](../../tools/vos/rvfi.py#serve_v2) takes an already
 connected socket and delegates instruction execution and full reset to the

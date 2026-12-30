@@ -313,41 +313,36 @@ theorem against arbitrary linked code.
 
 ## 5. Proposed finite cells and prerequisite boundaries
 
-The following contracts support the separately adopted
-[Q35m, Q35k and Q35l checklist cells](../../PLAN.md#q-assessment-actions),
-which alone own their estimates. Each starts only after its contracted prerequisites are landed;
-the foundation owner re-reads the resulting interfaces and reprices the finite
-implementation scope before dispatch if those interfaces move it. Q35d's own
-estimate continues to exclude all three cells and the unpriced agreement.
+The [plan](../../PLAN.md#q-assessment-actions) assigns Q35k and Q35l their
+own estimates and prerequisites. Before dispatch, the foundation owner
+reviews the interfaces and reprices any change in scope. Q35d excludes
+these items, the Q35m trial and the unpriced agreement.
 
 ### Q35m · Trial the machine-logic dependencies at the locked prover
 
-**Start:** this source/manifest/build-failure receipt; locked Rocq 9.3.0 and Dune
-3.24.2, stdpp 1.13.0; released Iris 4.5.0; pinned Islaris/Katamaran; actual
-Lithium/RecordUpdate/isla-lang dependency identities and licences selected by the
-trial. Any private switch or source package remains outside the shared proof
-switch; opam carriage is a separate owner decision.
+Q35m reached its [refusal endpoint](machine-logic-dependency-trial.md).
+The [completion record](../implementation/completion-log.md#q35m-trial-the-machine-logic-dependencies-at-the-locked-prover)
+binds the result to the trial toolchain. Q35k remains blocked until a
+separately commissioned repair or an approved change of approach.
 
-**Owns:** one bounded compatibility trial that adapts the build/package interface
-to the locked prover, keeping the selected example and adequacy statements and
-definitions unchanged. It records every source/configuration diff and dependency
-identity. It attempts both the Islaris selected-example closure and Katamaran's
-Iris soundness/adequacy closure under the same selected Iris release. The trial
-does not construct a μSail translation, weaken diagnostics/assumptions or port an
-unbounded framework. Its attended cap is 12 h; a deeper API/semantic port found
-beyond that cap is a named unpriced continuation for the foundation owner.
+**Scope.** Starting from the recorded source, manifest and build failure,
+test the Islaris example and Katamaran Iris soundness and adequacy proofs
+against the same Iris release. The trial used Rocq 9.3.0, Dune 3.24.2,
+stdpp 1.13.0, Iris 4.5.0 and the pinned Islaris and Katamaran sources.
+Record every dependency identity and license,
+including Lithium, RecordUpdate and isla-lang, and all configuration and
+source changes. Keep private packages outside the shared proof switch.
 
-**Check:** either both unchanged-statement closures compile at the locked prover,
-their exact compiler assumptions and whole-environment kernel summaries are read,
-and the strict-import behavior and proposed carriage are recorded; or a named
-incompatibility is reproduced and the qualified result is refusal with its next
-owner. A port uses the frozen elaborated-reading comparison the proof-assistance
-workflow requires. A successful non-strict library build alone is not acceptance.
+**Limits.** Adapt only the build and package interfaces. Preserve statements,
+definitions, diagnostics and assumptions. The 12-hour attended budget excludes
+a μSail translation and a general framework port. Deeper API or semantic work
+requires a separate estimate from the foundation owner.
 
-**Join:** an accepted compatible/carried instance is Q35k's prerequisite;
-a refusal leaves Q35k closed to implementation until separately commissioned
-repair or an admitted route change. The checklist's estimate prices the trial
-and its refusal endpoint, not guaranteed framework-port success.
+**Decision.** Success requires both complete dependency trees to compile
+with strict settings, exact assumption and kernel summaries, strict import
+results and a proposed packaging route. A port also requires the frozen
+elaborated readings in the [proof workflow](proof-assistance.md#bounded-repair-workflow).
+For refusal, reproduce a specific incompatibility and name the next owner.
 
 ### Q35k · Establish the first unary-safety increment over the canonical term
 

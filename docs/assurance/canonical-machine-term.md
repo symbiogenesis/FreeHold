@@ -1,6 +1,15 @@
 # The canonical machine term
 
-*Q35b's record in [the implementation plan](../../PLAN.md#q-assessment-actions), owning [the proof map's](unassigned-proof-map.md#7-the-next-slices) U-21, with Q35f's frozen-profile target and model-side axiom removals and Q35g's support-library changes. R-05-019b makes Sail's emitted Rocq definitions the canonical term shared by the machine logic and RTL refinement; R-05-019c keeps emission downstream of the reviewed model. This record owns generation identity, undeclared axioms, size and tracking. The [canonical candidate replay](sail-rocq-emission.md#canonical-candidate-replay) records strict compilation, a recursive kernel context and compiled size on private support. [The opam guide](../../tools/opam/README.md) owns production library carriage.*
+For each shipped configuration, machine logic and RTL refinement use the
+same Rocq definitions emitted by Sail (R-05-019b). Generation starts from
+the reviewed Sail model (R-05-019c).
+
+[Q35b](../../PLAN.md#q-assessment-actions) covers generation identity,
+undeclared axioms, size and tracking for [U-21](unassigned-proof-map.md#1-the-shared-prerequisites-each-with-one-owner).
+Q35f covers the frozen profile and model changes. Q35g covers changes to
+the support library. The [candidate replay](sail-rocq-emission.md#canonical-candidate-replay)
+records strict compilation, kernel context and compiled size using private
+support. The [opam guide](../../tools/opam/README.md) governs production use.
 
 The retained evidence binds each measurement to its inputs:
 
@@ -236,7 +245,7 @@ The probe files and the checker's transcripts, row by row:
 - [`/root/build/lane-q35g-20261003/probe/src/TermProbeWithReal.v`](../implementation/retained-evidence/root/build/lane-q35g-20261003/probe/src/TermProbeWithReal.v), checked in [`/root/build/lane-q35g-20261003/probe/patched/TermProbeWithReal.check.log`](../implementation/retained-evidence/root/build/lane-q35g-20261003/probe/patched/TermProbeWithReal.check.log) and, against the release, [`/root/build/lane-q35g-20261003/probe/pristine/TermProbeWithReal.check.log`](../implementation/retained-evidence/root/build/lane-q35g-20261003/probe/pristine/TermProbeWithReal.check.log);
 - [`/root/build/lane-q35g-20261003/probe/src/ControlCReal.v`](../implementation/retained-evidence/root/build/lane-q35g-20261003/probe/src/ControlCReal.v), checked in [`/root/build/lane-q35g-20261003/probe/patched/ControlCReal.check.log`](../implementation/retained-evidence/root/build/lane-q35g-20261003/probe/patched/ControlCReal.check.log).
 
-**Every module compiles at the locked prover.** Each of the release's 30 `src-stdpp` modules, and each of the changed tree's, compiles with exit 0 under `rocq c` with the library's own `-R` mapping. Before them come `rocq-stdpp-bitvector` 1.13.0's three, from the proof switch's `rocq-stdpp` 1.13.0 source. The two compiles warn in the same categories with the same counts.
+**Q35g compilation.** The trial built the three `rocq-stdpp-bitvector` modules from `rocq-stdpp` 1.13.0 before compiling both versions of `src-stdpp`. All 30 modules in each tree compiled with Rocq 9.3.0 under the library's `-R` mapping. Warning categories and counts matched.
 
 **Sail's output needs no change.** Q35g built the backend change's plugin from the 0.20.3 tag against the Sail switch's installed `libsail`. It emitted five small authored models with three plugins: the switch's own, the same source rebuilt unchanged, and the changed one. The models:
 
@@ -275,27 +284,39 @@ The `rv64d.v` figures are emission 12's; a command is counted where it is a line
 
 ## 7. Tracking decision
 
-**The term is not tracked in this repository at this revision.** It is regenerated from the pinned toolchain by `run.py model rocq`, whose receipt states the identity, and a consumer of the primary composition's hart-0 term cites the canonical identity in [section 2](#2-generation-identity), or its own regenerated receipt beside that identity's inputs. Other compositions under [R-05-019b](../requirements-register.md#5-languages--verification) (`F-477` closed) emit their own terms with their own configurations.
+Regenerate the term with `run.py model rocq`. For the primary hart-0
+composition, cite the [generation identity](#2-generation-identity) or a
+matching receipt with its inputs. Other compositions emit their own terms
+under R-05-019b.
 
-- **Reproducibility.** At Sail 0.20.2 the canonical term was emitted twice, from two checkouts, and the target's twice in one lane, each pair byte for byte; at 0.20.3 the target and the direct command emit the same bytes at both of Q35f's source states, and [section 3](#3-the-digest-moves-with-the-model) names every difference from 0.20.2. The lock pins the Sail switch's versions, the solver's prefix pins its version and the base revision pins the sources; the recorded binary digests are the guest's `aarch64` builds and hold for that platform only. Agreement on another host or architecture is not yet measured; the first consumer that regenerates there compares its output digests with this record's, and its own binary digests stand beside them.
-- **Staleness.** Every model edit moves the term, a moved source line included. A tracked copy would need a generated-artifact row with a guest-lane check like the bundle's, which is not this record's to add; untracked, the receipt pins what a consumer read.
-- **The gate.** The term cannot enter `proofs/` while it carries the axioms above and the support library is absent from the proof switch, and a copy tracked elsewhere gives no consumer a checked object.
-- **Licence.** The output is generated from the model, a modified BSD-2-Clause derivative of sail-riscv and sail-cheri-riscv, and from the BSD-2-Clause Sail library, and each file carries only the line `(*Generated by Sail from rv64d.*)` with no notice. Tracking it outside `model/` would place a whole-file derivative of the model there, so the tracking act would state its terms in [the licensing map](../../COPYRIGHT.md) and carry the BSD-2-Clause notice that `model/` retains. This record reads the map no further than that.
-- **Size and consumers.** The canonical term's two files total 4,313,950 bytes, below the tracked model bundle, so size alone decides nothing. Q35c reads the term's definitions and Q35d reduces over it; each can regenerate in its lane with `run.py model rocq` and cite the identity.
+- **Reproducibility.** Sail 0.20.2 produced identical bytes across two checkouts and on repeated target runs in one lane. At 0.20.3 the target and direct command agreed for both Q35f source states. The [emission comparison](#3-the-digest-moves-with-the-model) lists the changes. The binary digests apply to the measured `aarch64` guest. On a new host or architecture, record local binary digests and compare output digests before relying on them.
+- **Freshness.** Moving even one model line can change the output. Q35c and Q35d can regenerate the files and cite receipts for the exact inputs they use. The [file sizes](#6-emitted-size) alone do not determine whether to track them.
+- **Qualification.** The production proof switch still needs qualified support and a check of the [allowed assumptions](#5-undeclared-axioms-and-how-each-can-leave). A tracked copy alone cannot satisfy either requirement.
+- **Licensing.** The generated files carry a generator comment but no license notice. They derive from the modified BSD-2-Clause model and the BSD-2-Clause Sail library. Tracking them outside `model/` would require the retained notice and a [licensing map](../../COPYRIGHT.md) entry.
 
-The target binds the frozen profile and the model-side removals have landed, so the decision is revisited when the term compiles at the locked prover with the guide's library; tracking then comes with a generated-artifact row and a licensing-map row, owned by whoever tracks it.
+Revisit tracking after compilation with the qualified library at the locked
+prover. Tracking also requires a generated-artifact check in the guest lane.
 
 ## 8. What stays owed, and the blocking input
 
-- **The blocking inputs.** The [canonical candidate replay](sail-rocq-emission.md#canonical-candidate-replay) compiles the whole term strictly using private tag-outcome support. The proof switch still needs qualified Sail support. The opam guide permits carriage through a compatible release or a bounded qualified source route, taking the source paired with the locked Sail. [The paired-release trial](../../tools/opam/sail-compatibility.md) establishes the package build at unchanged versions. Q35n owns cold carriage, and Q35b owes consumer replay and closure with the qualified library. The locked prover, Rocq 9.3.0, is outside both releases' published bound. Q35g's source qualification, dated 2026-10-03, establishes:
-    - `rocq-prover/opam` at `33acf34b6ae9a57a63d75b9381df258b2cc80e0f` (2026-10-02) still holds 0.20.2 and 0.20.3, each requiring `rocq-core` below 9.3~. Its other `rocq-sail-stdpp` entry is the `extra-dev` package, which requires `rocq-core` `dev`.
-    - `ocaml/opam-repository` at `31d6bdf1e7c3683d43b5dbd00bfe3159f9ae0fad` (2026-10-03) carries no `rocq-sail-stdpp`.
-    - `rems-project/coq-sail`'s `main` is its 0.20.3 tag, `e7b914cddc032e3676eebd87a808229828013e9c` (2026-09-24). Its 13 issues and pull requests include none on Reals, axioms or `Eqdep`. One of them, #12, closed unmerged, moved `Proof` commands that Rocq's development branch refused; the release compiles at Rocq 9.3.0 without it. Another, [#13](https://github.com/rems-project/coq-sail/issues/13), open since 2026-09-14, reports that `coq-bbv`, which the library's BBV variant needs, is archived and that its maintainers know of no other active user; the release's `dune-project` does not package that variant.
-    - `rems-project/sail`'s default branch, `sail2`, is at `c795c25b4c0bbb8ea6b7aacc71c2b400f8d49cdd` (2026-10-03), 43 commits after the 0.20.3 tag `3df54034`, with no later release; its branch named `master` stopped at `4d50275514dc7c4af83ec910ac2787083b0e45dc` (2020-01-17). Searches of its issues and pull requests for Reals, axioms, `Eqdep` and Rocq 9.3 find none proposing a change to these imports. The nearest, [#1534](https://github.com/rems-project/sail/pull/1534), merged on 2025-10-23 and in the 0.20.3 release, changed the emitted register typing and by its description dropped that encoding's dependence on `Eqdep`; `Values`' use of it, which Q35g's change replaces, remains in the release.
-    - The 0.20.3 release archive's 30 `src-stdpp` modules compile at Rocq 9.3.0 unchanged ([section 5](#its-probe)), and the package's `dune` stanza adds no compile flags of its own, so the published bound alone keeps it out of the proof switch.
+The [candidate replay](sail-rocq-emission.md#canonical-candidate-replay)
+compiled the whole term with private tag-outcome support. Q35n still needs
+to qualify a compatible release or bounded source package for the proof
+switch. Q35b then needs to repeat the compile and check its assumptions with
+that library. The [paired-release trial](../../tools/opam/sail-compatibility.md)
+distinguishes its original toolchain from the current hosted configuration.
 
-  The release archive's own `rocq-sail-stdpp.opam` requires `rocq-core` 9.0 or later with no upper bound. The published repository bound does not require waiting for a release: [the opam guide](../../tools/opam/README.md) records the paired-release qualification route and its remaining acceptance requirements.
-- **Owed with the compile:** the term's compile at the locked prover with the guide's library, which also reads that the Rocq-target bodies Q35f added compile; the exact assumption closure as the gate reads it, compared by name with [section 5](#5-undeclared-axioms-and-how-each-can-leave); and the compiled size, compile time and peak memory. Once the guide's act admits Q35g's changed library, the compile against it, with the term's import of `SailStdpp.Real` removed, is Q35g's second check.
+Q35g's source review on 2026-10-03 found these constraints on the trial's
+Rocq 9.3.0 installation.
+
+- `rocq-prover/opam` at `33acf34b6ae9a57a63d75b9381df258b2cc80e0f` required `rocq-core` below 9.3~ for both 0.20.2 and 0.20.3. The development package required `rocq-core` `dev`. The `ocaml/opam-repository` snapshot at `31d6bdf1e7c3683d43b5dbd00bfe3159f9ae0fad` had no `rocq-sail-stdpp` package.
+- The `rems-project/coq-sail` 0.20.3 release at `e7b914cddc032e3676eebd87a808229828013e9c` required `rocq-core` 9.0 or later with no upper bound in its own opam file. [All modules compiled unchanged](#its-probe). The package added no Dune flags and excluded the BBV variant discussed in [issue 13](https://github.com/rems-project/coq-sail/issues/13).
+- The Sail review used `sail2` at `c795c25b4c0bbb8ea6b7aacc71c2b400f8d49cdd`, after the 0.20.3 tag `3df54034`. [Change 1534](https://github.com/rems-project/sail/pull/1534) addressed register typing. Q35g still needed to replace the separate use of `Eqdep` in `Values`.
+
+The [opam guide](../../tools/opam/README.md) defines how to qualify the
+paired sources despite the published package bound.
+
+- **Compile evidence.** Compile the complete term, including Q35f's Rocq definitions, with the qualified library. Compare the exact assumption names with the [axiom inventory](#5-undeclared-axioms-and-how-each-can-leave). Record compiled size, time and peak memory. Q35g's second check uses its qualified library without the term's `SailStdpp.Real` import.
 - **Proof openings.** The stock emitter omits explicit `Proof` openings and triggers Rocq 9.3.0's `missing-proof-command` diagnostic. Q35o's canonical candidate emits explicit openings in both files. The frozen comparison preserves their elaborated readings, and the strict replay compiles them without diagnostics on private support. This resolves F-484 for the candidate. Q35b still owes production-support compilation. [Frozen comparison](sail-rocq-emission.md#canonical-main-frozen-comparison) · [Strict replay](sail-rocq-emission.md#canonical-candidate-replay)
 - **The term's top-level loop is bounded.** A `$iftarget rocq` block in [the step file](../../model/model/postlude/step.sail) gives the model's top-level `loop` the termination measure 100 so that it can be emitted, so the term's `loop` runs at most that bound where the emulator's does not. The term defines no `step`; a consumer states its properties over `try_step`, the per-step entry point, or over the bounded loop by name.
 
@@ -305,8 +326,8 @@ model-input identities from the
 [December 4 candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261204/manifest.json).
 The generation receipt matches that replay's Q35 preflight for the model sources,
 project, target and configuration. The exact re-emission compiles against
-the reviewed private support at the locked prover without diagnostics; a
-recursive kernel check reproduces the retained context byte for byte,
+the reviewed private support at that revision's pinned prover without diagnostics.
+A recursive kernel check reproduces the retained context byte for byte,
 including its classified floating-point axioms. The receipt binds the
 compiled objects and local resource measurements. [Q35d Stage 0](machine-logic-breakdown.md#q35d-stage-0)
 uses those objects for a bounded reduction through the kernel function's

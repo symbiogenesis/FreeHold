@@ -6,16 +6,19 @@
 
 Requirements R-05-046, R-05-050, R-05-076, R-08-028, R-12-043c, R-14-013b, R-15-221, R-17-012 and R-17-016 require this inventory or quantify over its members. R-05-151 requires each obligation to trace to the crown-jewel specification it constrains. The inventory makes those sets explicit.
 
-A requirement **confers** crown-jewel status when its normative line identifies a specification whose fidelity to intent cannot be established by proofs against it. This document collects those conferrals. The register's **`CJ-` table** supplies coarser trace labels; it does not enumerate individual specifications.
-
-Acceptance criteria can refer to an existing conferral but cannot create one. For example, R-11-015 relies on R-17-041's conferral, and R-13-009 relies on R-05-046's. `tools/check.py` reports a missing member, an unsupported row, an unknown requirement citation, or an undispositioned status assertion found only in an acceptance criterion.
+A requirement **confers** crown-jewel status when its normative line names
+a specification whose fidelity to intent needs independent review. An acceptance
+criterion can cite a conferral but cannot create one. For example, R-11-015
+relies on R-17-041 and R-13-009 relies on R-05-046. The checker flags missing
+members, unsupported rows, unknown requirements and unresolved claims of
+status made only in acceptance criteria.
 
 ## Why it matters for implementation
 
-A crown jewel must be authored and reviewed. A proof can establish a property of a wrong specification without exposing the mistake (R-17-016). This inventory therefore identifies:
-
-- **Review scope:** specifications needed by the independent release review under R-05-150, including the composition statement R-18-032 names.
-- **Specification work:** artifacts needed before their corresponding proofs. The **Status** column records which exist and which remain incomplete or absent.
+A valid proof can satisfy a mistaken specification (R-17-016). Use the
+inventory to identify specifications for independent review under R-05-150,
+including the composition statement in R-18-032. The **Status** column shows
+which specifications are ready for proof work.
 
 ## The inventory
 
@@ -101,7 +104,7 @@ Every target in the register's `CJ-` table is used by a `Trace:` line. A target 
 - **Membership changes by amendment** (R-17-016). A conferral missing from this table, or a row without a conferral, is a review-gate finding reported by `tools/check.py`.
 - **Every crown jewel is subject to independent review** under R-05-150 (R-05-046, R-08-028, R-15-221).
 - **Every crown jewel has a `CJ-` trace target** used by the sections that constrain it (R-17-016). The Constrained-by column is that check made visible.
-- **Status is maintained, not asserted once.** The inventory is revved with the register (R-18-034), and a status that moves from `not authored` without an artifact link is a finding.
+- **Update status with the register** (R-18-034). A change from `not authored` requires a link to the artifact.
 
 ## Reading the status column
 

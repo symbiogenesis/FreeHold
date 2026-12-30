@@ -1,46 +1,28 @@
 # Proof reuse inventory
 
-This inventory identifies established external proofs that can support
-FreeHold's completed proof artifacts and its remaining proof obligations.
-It records the theorem or proof development, authorship, source edition,
-language, licence, assumptions and the gap to the local obligation. Source
-editions, review dates and qualification limits live in the subject records. They
-distinguish published results from the contents of a particular code edition,
-and a paper, an archived deposit, a maintained tree and a pen-and-paper
-metatheory beside an unverified implementation are four different findings.
+Use the [subject records](proof-reuse/) to find an external result by
+obligation. Each record identifies the authors, edition, theorem, language,
+license, assumptions and remaining work. The [consumer mapping](proof-reuse-bearing.md)
+names the plan item or proof proposal that can use it, or explains why none qualifies.
 
-Which plan cell or proof-map slice each source actually
-bears on, and the ground where a source bears on none, is resolved once in
-[the bearing record](proof-reuse-bearing.md). The subject records stay keyed by
-obligation family and state each source's theorem, terms and distance; that
-record is keyed by source and names a consumer or names none.
-
-The project's implementation and proof vehicles remain Sail and Rocq/Gallina.
-Isabelle/HOL, HOL4, HOL Light, F*, EasyCrypt, Dafny, Why3, Lean and symbolic
-protocol proofs can supply strong precedents and independent specifications;
-their proof terms cannot simply be loaded into Rocq. Even a Rocq theorem
-needs the same semantics, hypotheses and dependency closure before reuse.
+A paper, an archived proof, a maintained source tree and an implementation
+can establish different facts. A result in another logic can guide a Rocq
+proof. Even a Rocq result needs matching semantics, hypotheses and dependencies.
 
 <a id="the-2026-10-10-literature-reading"></a>
 
 ## Literature scope
 
-The inventory includes recent formal proofs and substantive corrections, along
-with older results selected for their local relevance. The records distinguish
-an artifact's proof or release date from a paper's posting date.
-
-The [bearing rows](proof-reuse-bearing.md#sources-the-2026-10-10-reading-added)
-link the references to their local consumers or explain why none is
-selected. Their subject records hold immutable source identities, theorem
-scope, hypotheses, licenses and transfer limits. This is a bounded literature
-search, not an exhaustive census or an external-proof replay. No result
-changes the local acceptance route or discharges a requirement by citation.
+The [selected literature](proof-reuse-bearing.md#sources-the-2026-10-10-reading-added)
+includes proofs, corrections and older work relevant to the design. Records
+distinguish publication dates from proof and release dates. This review covers
+selected sources. It supplies no external proof replay or local acceptance.
 
 <a id="the-2026-10-23-online-reuse-review"></a>
 
 ## Implementation reuse priorities
 
-Source selections and implementation references are qualified against the open proof boundaries. Exact editions, license readings, theorem scope and dependency limits live in the subject records. The [bearing rows](proof-reuse-bearing.md#sources-the-2026-10-23-reading-added-or-requalified) assign each result to its existing consumer. Source qualification adds no upstream code, dependency, accepted assumption or completed proof.
+The [implementation references](proof-reuse-bearing.md#sources-the-2026-10-23-reading-added-or-requalified) identify starting points for existing work. Selection alone adds no dependency, assumption or completed proof.
 
 The [pinned source binding handoff](../implementation/reuse-source-bindings.md) connects the selected Rocq crash interface, crypto routine proofs and PER reference to their existing consumers. The [authored native metadata control](../../tools/rocq-census/README.md), reached through `python tools/run.py rocq-census`, uses the locked prover's module API for Q35q. Its output remains metadata evidence until complete enumeration, implementation connections and exact audits qualify. Q35p's [isolated tag-outcome candidate](../../tools/sail-tag-outcomes/README.md) strictly compiles the unchanged generated reproducer and proves raw-key finite-map laws. Complete emitted-caller correspondence, support qualification and production carriage remain open. These prerequisites serve the canonical machine term and the real cold-path proof client already prioritized by the plan. The remaining recommendations retain their consumers' readiness conditions.
 
