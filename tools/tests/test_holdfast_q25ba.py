@@ -62,7 +62,7 @@ def _packet_inputs() -> None:
         closure.update(holdfast_handoff_census.ROUNDTRIP_SOURCES)
         inputs.update({path: digest for path, digest in closure.items()
                        if path in inputs or (path.startswith("tools/toolchain/") and path.endswith(".py"))})
-        pin = json.loads((TOOLS / "holdfast/packet-cheriasm-pin.json").read_bytes())
+        pin = json.loads((TOOLS / "holdfast/packet-cheriasm-64253b0.json").read_bytes())
         inputs.update({f"tools/cheriasm/{name}": digest for name, digest in pin["files"].items()})
         check(handoff, receipt)
     external = {path for path in inputs if path.startswith("tools/cheriasm/")}
@@ -76,7 +76,9 @@ def _packet_inputs() -> None:
         _refuse(lambda i=changed: check(handoff, {**receipt, "inputs": i}), "input inventory")
         changed[path] = "0" * 64
         _refuse(lambda i=changed: check(handoff, {**receipt, "inputs": i}), f"input differs: {path}")
-    current = json.loads((TOOLS / "cheriasm-pin.json").read_bytes())["files"]
+    other = ("packet-cheriasm-64253b0.json" if holdfast_handoff_census.requires_packet_handoff(handoff["git_revision"])
+             else "packet-cheriasm-pin.json")
+    current = json.loads((TOOLS / "holdfast" / other).read_bytes())["files"]
     for name, digest in current.items():
         path = f"tools/cheriasm/{name}"
         if path in external and inputs[path] != digest:

@@ -2908,6 +2908,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if (holdfast_handoff_census.requires_packet_roundtrip(revision)
             and not holdfast_handoff_census.requires_packet_roundtrip(q25ba_rev)):
         raise ReadinessError("q25ba: the active pin requires the caller round trip and external assembler binding")
+    if (holdfast_handoff_census.requires_packet_handoff(revision)
+            and not holdfast_handoff_census.requires_packet_handoff(q25ba_rev)):
+        raise ReadinessError("q25ba: the active pin requires the callback and restart handoff")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -3245,6 +3248,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.extend(("q25ba_sentry_guard_replay", "q25ba_packet_input_closure"))
             if holdfast_handoff_census.requires_packet_roundtrip(q25ba_rev):
                 ready_locally.extend(("q25ba_caller_roundtrip", "q25ba_external_assembler_inputs"))
+            if holdfast_handoff_census.requires_packet_handoff(q25ba_rev):
+                ready_locally.append("q25ba_callback_handoff")
         if "development_clients" in readiness_audits:
             ready_locally.extend(("indexed_staging_host_accesses", "q25bx_elastic_pool_histories"))
             if holdfast_handoff_census.requires_packet_sentry(q25ba_rev):

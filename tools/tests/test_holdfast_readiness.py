@@ -222,6 +222,8 @@ def _live_pin_readiness_passes() -> None:
         if holdfast_handoff_census.requires_packet_sentry(pin["revision"]):
             ensure({"q25ba_sentry_guard_replay", "q25ba_packet_input_closure", "q25bx_reader_close_authority"}
                    <= set(scorecard["ready_locally"]), "missing sentry, assembler or reader checks")
+        if holdfast_handoff_census.requires_packet_handoff(pin["revision"]):
+            ensure("q25ba_callback_handoff" in scorecard["ready_locally"], "missing callback handoff")
         if holdfast_handoff_census.requires_packet_roundtrip(pin["revision"]):
             ensure({"q25ba_caller_roundtrip", "q25ba_external_assembler_inputs"}
                    <= set(scorecard["ready_locally"]), "missing caller or external assembler checks")
@@ -752,6 +754,12 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         execution_required = holdfast_handoff_census.requires_packet_execution
         sentry_required = holdfast_handoff_census.requires_packet_sentry
         roundtrip_required = holdfast_handoff_census.requires_packet_roundtrip
+        handoff_required = holdfast_handoff_census.requires_packet_handoff
+        if orig_rev == holdfast_handoff_census.ROUNDTRIP_REVISION:
+            _expect_readiness_error(
+                "active pin requires the callback and restart handoff",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale caller proof",
+            )
         if orig_rev == holdfast_handoff_census.SENTRY_REVISION:
             _expect_readiness_error(
                 "active pin requires the caller round trip",
@@ -818,6 +826,8 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                 lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet Clight replay",
             )
         with (
+            patch.object(holdfast_handoff_census, "requires_packet_handoff",
+                         lambda rev: handoff_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_roundtrip",
                          lambda rev: roundtrip_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_sentry",

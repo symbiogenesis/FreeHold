@@ -687,6 +687,81 @@ ROUNDTRIP_SOURCES: Final = {
 }
 
 
+HANDOFF_REVISION: Final = "fd5e1735f4cf0bdedf55702de460873c8f197775"
+
+# Reviewed packet callbacks, Stage 0 placement and changed producer dependencies.
+HANDOFF_SOURCES: Final = {
+    **ROUNDTRIP_SOURCES,
+    "tools/cheriasm-pin.json": "714f5d6245b7b8fafaf96ba2b904d6780f351a56280d3820af0d34cad122eae3",
+    "tools/rocq/counter_dma.v": "d268826ec28497dc3b427bd302fcf376ddd408fa3006fa546e922faa98d25e5c",
+    "tools/rocq/counter_interference.v": "dcdc1e3ee781fa9acfa87cf6145fa224185c531e99f5f28647773ae59117ddd8",
+    "tools/rocq/counter_inventory.v": "16ecc095358ed334717cc2760f1680101517b12fdda3bc1336d579360e76b59e",
+    "tools/rocq/counter_observation.v": "8e4153675707b8cb2476c05cc1af5587a209da43ede7572a069ed515c17ba70a",
+    "tools/rocq/counter_pending.v": "29de7a9e26e04e975a49b2614d2cc52af85a92deb9a94ce34dc93190beceeb4d",
+    "tools/rocq/find_byte.v": "072f7151411fb0d87a71eeba2786cbfab4bc7e6279ab08cc9bd09aaaf94a0f4a",
+    "tools/rocq/find_byte_blocks.v": "03b48ecd090738dae97d349f53b67ce3538cea112ef96387f8da8b456b069174",
+    "tools/rocq/find_byte_device.v": "fe4ec634d336748aa467f0fa6c4c1eb50bc8887432463e0ff49ccc48227d3ef0",
+    "tools/rocq/handler_budget.v": "d00d702ffd8c03a4c2eee08c3771a755a4ad3bad4b4e57eddf65bfbc9f12626e",
+    "tools/rocq/handler_cadence.v": "615ee1cf2737e31b0bea1c914ffdefedf51a996fa9d5dd620785d46e4bfc046b",
+    "tools/rocq/handler_dispatch.v": "2a4598f0b03094facc830f8092b49cd0f2aaa6a2a7eda9e1dc89a35f26e0c2c6",
+    "tools/rocq/handler_lease.v": "efcae6862440ebf7e142c533a8670fccbf3a8a5dd5bab4da433b974e3cbaacb3",
+    "tools/rocq/handler_restart.v": "38cfa0d74aad6042db2644c3089531596b688953713aa850a00706e1428c473b",
+    "tools/rocq/handler_service.v": "09db8b38872658537a3d91c274ab959663d900e81611f1816bc989ac0f4a2b43",
+    "tools/rocq/handler_visitor.v": "30d203c95ee58ee13459a9c684617fdf234578505ec7ef734e1601a5b536ef5c",
+    "tools/rocq/native_stage0_bank.v": "3fda5d2aaa91069839480a32aa7a9825adf036223081e9a772a66114099d56e7",
+    "tools/rocq/native_stage0_certificate.v": "8299fcc4c532cdcffa803c308dced9625cb1a7ec2cf2c9b2822a1627cd04d8ac",
+    "tools/rocq/native_stage0_delivery.v": "dfcf0012cd01008e3ea76fa950816b272c1d6d422ad450b7a4a288c03decdf33",
+    "tools/rocq/native_stage0_fault.v": "8269136fc067e8fd838b89ceb3d8a579665fe0ef763e8bc88578ed2d2ffc6f57",
+    "tools/rocq/native_stage0_layout.v": "ed26ecff67ea874b064113e00b53552c0fb3684bc8189468d79216f6c6af8511",
+    "tools/rocq/native_stage0_machine.v": "ca4b9021905d2b7a5ccf37cd75d0f0b5244e2b10c97f4cb63595c4e2893ef99e",
+    "tools/rocq/native_stage0_placement.v": "4745f972e11a18f626995bad398d1985fbe779b0156b23b2d196dc608530a36b",
+    "tools/rocq/native_stage0_realization.v": "29ea6bdfd4142476b214bec5edada41270c0febf9643ffe9afca353bc1809282",
+    "tools/rocq/native_stage0_stack.v": "d650f1f96db10fcd500f9c08d3990eba7b3ce7be26b9380d9f0dccedc58435e3",
+    "tools/rocq/native_stage0_work.v": "92af0a3a88183cc2978c917a22a1b2d9fe929a9b5695e90aa0db89f0f9a0ab1f",
+    "tools/rocq/packet_abi.v": "8fc00e21a25091e232e73620a28da2d258ba3a9402a759ec59a6b35e3fb2cd39",
+    "tools/rocq/packet_callback.v": "f02317bbc5e76c2e6023b1f94afe45892baaeddad6390ea7c13d2a2a94170e66",
+    "tools/rocq/packet_callback_context.v": "22c0db11e7e704014454b2de30ac808e31497b85fb1eff5aaab824207511e1e9",
+    "tools/rocq/packet_callback_order.v": "55b59c6da019a66b47e2dff21ba5cd0b96bbaec4915c5d33f7bbcd501ac3e9de",
+    "tools/rocq/packet_callback_privacy.v": "d016cb3495f0ce9ad4274e9afb626fd9fd75f5f4d535ad3910200d01fd755bd3",
+    "tools/rocq/packet_dispatch.v": "a1f1146ce537929eec92480b1a7f44571c63b313e8de5c3edcab095b59980380",
+    "tools/rocq/packet_handoff.v": "d5c007ab6955dff72104b3e6b6516bee69723e13e2796357c5468414d438336f",
+    "tools/rocq/packet_interruption.v": "5e4623564c633841a645566a527a3229de3bd1d1aa2b7ac2193cac8da6739b61",
+    "tools/rocq/packet_restart.v": "ef7427e7e0ae989cfe1d44f073e9526dc76150c3c65e3987670750ca347fc7c2",
+    "tools/rocq/packet_roundtrip.v": "8ab4f2ce12cb2f938dde724100274b93fb81c1feb7d0befbb49d2b5f3979abeb",
+    "tools/rocq/packet_scratch.v": "78c947b2792efb61ad197e19383f69a408c000fcd37b7ada23f752e86cd48ccd",
+    "tools/rocq/packet_session.v": "e6c1d44efd507615a6eae78a7187c50a00510bb9fdb52539063ef9baf5ca719f",
+    "tools/rocq/packet_startup.v": "75a061f7f25219ede151439f3ebe4c7f89db15626527ca0e7868a3e91c645736",
+    "tools/rocq/packet_steps.v": "d9b3640998f339ce28f601ef730d85bedea190a123a37f718b14c1fd480184b3",
+    "tools/rocq/packet_view.v": "28f893d7baafd2b5db402cc41d47b74c1eee1c358208df04df2f43799c50bcc3",
+    "tools/rocq/streaming_checksum.v": "a3584ffe25fa07d8723adf52f54bb5145725c85c1043643452959b0ca43d2393",
+    "tools/run.py": "a8827f9c4b35e65d7b94d4d3223dc501d454e0232263bd736a25f096e1821c48",
+    "tools/toolchain/cli/holdfast_parser.py": "47dfaa6604b816d144a0158800dfcf5f8b294ee970ad0f84c820e029e623b099",
+    "tools/toolchain/cli/validate.py": "aeebd12e91482d3cfbec4ba858516c338409eb8e9f2bfb6ac32abb1045164943",
+    "tools/toolchain/commands.py": "defb7dab756159df736b3f5ba6dab21fe9cd5b2154a13793bed23fcd2331e3e1",
+    "tools/toolchain/counter_probe.py": "3cdfa413d2a97bfbae7c6214994afa65fc1c47c7a74126b0fdee86f523573ce1",
+    "tools/toolchain/fanout_api.py": "dc3323b98aeee651bd3603d1e09e7a4d94f96cda68871d112fbff471dea0bf0e",
+    "tools/toolchain/find_byte.S": "3b40905d2e326c50111871dec5d1bb33eec529cb2a9ce9b15f13957c9b875601",
+    "tools/toolchain/find_byte.py": "de56c8e80284cf9e23c11e5ece04cb2eec989f13b1efc80668523801a72c1fcd",
+    "tools/toolchain/find_byte_driver.c": "d92aeeb0a698ca24156361326e9ce9ff1339879c8836eef8946cc96aa095de30",
+    "tools/toolchain/find_byte_image.py": "1f66bc9336d4a1d946c5d1d3bb43823cb15737f0185d1091511e9558fd789f8f",
+    "tools/toolchain/git_source.py": "b010d9d7f38c0091da5d06f01ce0b78b41c1c6676703b5419db8193e8f356769",
+    "tools/toolchain/handler_dispatch.c": "95cecf25f392b04e776cc4073be2be1d4fed6463b4488174deed648fedb8ea24",
+    "tools/toolchain/handler_dispatch_oracle.c": "4d0aa79c289bc5995fc58b450477ec6365bb1263eb5eeb60d9f7a39a942fac3f",
+    "tools/toolchain/handler_request.c": "43110f28a3f9bc09567d6fb732d8b217b8d87764152f49559d9a4b767d29ede9",
+    "tools/toolchain/handler_request.py": "4d3159ffc6b5e608f3dfbc861bc899a4147db04f072120af6503485dc75e7539",
+    "tools/toolchain/handler_request_native.py": "fe755f62912b8d3dc97afccde0cdfb331cd941d106dea1f9e98b1e208c31080a",
+    "tools/toolchain/lsp.py": "cbbf652e844eef79b020f22134f5e68ef0ad50530e771656fd20cfa3492a4ce2",
+    "tools/toolchain/lsp_discovery.py": "a2787f07617cfca01928a07dcaadde3e12972ff69e0309a50abb4960e99dec4d",
+    "tools/toolchain/lsp_workspace.py": "4e72849b78314094cfda5b15ccd5d926211b069a5f3854e2ca6af793ad00b1d7",
+    "tools/toolchain/markguard_pin.py": "aa9273747ea260789c7f9b3730d88cfd9a4b4ebcb016f7815de50f0135e40db7",
+    "tools/toolchain/model_check.py": "fa39fba8aa5b1e473afda2173d6c225d07669011f8b64022617a82e7253b7cf2",
+    "tools/toolchain/native_stage0_pipeline.py": "a23a0d704335670e4e66212a2f2056d4cfc6adc6b7f72847d8037c5287ca9e67",
+    "tools/toolchain/packages.py": "9bf12eadf29759269f9ebf4e966c9f6f73ba9aab63fdf88a22fd837bd3786858",
+    "tools/toolchain/packet_execution.py": "cc40c87a89a88985615b46a59dd39170e39a6af9fe400533cbd2427e02893bc8",
+    "tools/toolchain/rocq_cache.py": "66fd4ca87b340faba2f09c676a5480a8d334cf38f9cef30e458915d64ed5b7ff",
+}
+
+
 def requires_clight(revision: str) -> bool:
     """New packet handoffs bind erased span resources and the Q39 replay together."""
     return requires_packet_reconstruction(revision) and revision != RECONSTRUCTION_REVISION
@@ -760,6 +835,11 @@ def requires_packet_sentry(revision: str) -> bool:
 def requires_packet_roundtrip(revision: str) -> bool:
     """Require resumed caller proofs and external assembler bindings on later pins."""
     return requires_packet_sentry(revision) and revision != SENTRY_REVISION
+
+
+def requires_packet_handoff(revision: str) -> bool:
+    """Require callback and restart proofs and the native placement certificates together."""
+    return requires_packet_roundtrip(revision) and revision != ROUNDTRIP_REVISION
 
 
 def uses_mapped_frontend(revision: str) -> bool:
@@ -1024,7 +1104,8 @@ def validate_handoff_census(
         PACKET_INSTANCE_REVISION: PACKET_INSTANCE_SOURCES,
         PACKET_EXECUTION_REVISION: PACKET_EXECUTION_SOURCES,
         SENTRY_REVISION: SENTRY_SOURCES,
-    }.get(revision, ROUNDTRIP_SOURCES)
+        ROUNDTRIP_REVISION: ROUNDTRIP_SOURCES,
+    }.get(revision, HANDOFF_SOURCES)
     if requires_packet_roundtrip(revision):
         _require(not any(path == "tools/cheriasm" or path.startswith("tools/cheriasm/") for path in closure),
                  "source_closure contains tracked CheriAsm files")
