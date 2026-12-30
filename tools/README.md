@@ -551,7 +551,7 @@ and update pinned source links in the [planner guide](../docs/implementation/por
 and related contracts. Review the [two-stack evidence](../docs/background/math-evidence-contract.md)
 against changed sources and refresh their identities before regenerating the view.
 
-ArenaPlan supplies the [native interfaces](https://github.com/symbiogenesis/ArenaPlan/tree/f1034af7a7d96a2e6941aaf2dfd76aecf9123c7c/arenaplan/native).
+ArenaPlan supplies the [native interfaces](https://github.com/symbiogenesis/ArenaPlan/tree/bc96a2c5feb3f1e57fd3f4131165790aff21cbb4/arenaplan/native).
 FreeHold builds them in the guest lane. The [candidate command](../docs/implementation/static-memory/candidates.md)
 uses the [idealloc pin](memory-planner/idealloc.json) and [Cargo override](memory-planner/idealloc.Cargo.lock).
 The [certificate command](../docs/implementation/static-memory/certificates.md)
