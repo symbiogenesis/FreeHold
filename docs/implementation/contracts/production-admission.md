@@ -433,6 +433,23 @@ stack alias, a fabricated initialized byte, a pointer into a released frame,
 a write to a live parent counter, an unsupported back edge, stale bindings
 and malformed or incomplete records. Keep production admission closed.
 
+### Length bounds in the installed copy service
+
+M7.1q checks the [staging premise](#private-loop-counters) on public paths
+in the offline [argument analysis](#copy-arguments-across-branches).
+Start with valid slot lengths, disjoint external objects and exclusive
+access to the relevant slot while handling it. Require each store to a
+slot length to preserve the ring's maximum. Check the unsigned submit
+guard against all returns of the compiled limit helper. Follow its saved
+length across calls and branches. At every reachable staging loop header
+require the length register to be bounded, including on the back edge.
+
+Run both translated bodies and the signed detached replay. Require the
+same relative coverage and reject a larger helper result, a bypassed
+comparison, a substituted or clobbered length and a write that breaks the
+slot invariant. Keep arbitrary private entries, external grant compliance,
+concurrent mutation and R-05-107 proof evidence outside this check.
+
 ## Offline CIC consumer
 
 Select **the bounded Gallina PCUIC checker evaluated at composition time**
