@@ -472,7 +472,7 @@
     },
     {
       "path": "tools/vos/scalar_wiring.py",
-      "sha256": "3809e964ed3cc020a86952a1dcc2c5396e6a4410e167c224a7b0b1ad46607cd5"
+      "sha256": "e8f251c593c0a298933bc1712b659c453e2fc739e7193aed7d83fe847aa0b286"
     },
     {
       "path": "tools/vos/schema.py",
