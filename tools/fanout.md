@@ -1,17 +1,17 @@
 # Fan-out completion contract
 
-`python tools/run.py fanout` integrates worktrees on local `main`, records
-recommended validation and retires eligible lanes. The
-[GitFanout package](README.md#updating-gitfanout) owns the Git operations,
-journal and retirement. FreeHold owns the validation policy and guest output selection.
+Use `python tools/run.py fanout` to merge worktrees into local `main`, record
+the recommended checks and retire eligible worktrees. The
+[GitFanout package](README.md#updating-gitfanout) handles Git operations,
+the journal and retirement. FreeHold selects checks and guest outputs.
 
 ## Publication and completion invariant
 
-The integrator resolves conflicts, co-reads and acceptance checks outside CI.
-The user owns publication and hosted validation. The command completes locally
-without credentials, network access or hosted CI. Legacy CI evidence applies
-only to its tested revision. Pending, skipped, canceled and absent checks supply
-no passing verdict. [Ownership](../AGENTS.md#worktree-isolation-and-ownership) · [Validation handoff](../AGENTS.md#tool-execution-and-validation)
+The integrator resolves conflicts, co-reads and required checks outside CI.
+The user owns publication and hosted validation. Completion runs locally
+without credentials or network access. Only completed checks on the tested
+revision supply verdicts.
+[Ownership and validation handoff](../AGENTS.md#tool-execution-and-validation)
 
 ## Usage
 
@@ -24,10 +24,16 @@ python tools/run.py fanout status batch-name --json
 python tools/run.py worktree list --json
 ```
 
-Use `complete` for the standard one-shot pass (initialize, integrate, repair,
-run scoped preparation, freeze CI scope and retire). If conflicts, co-reads or
-findings stop `complete`, resolve them on `main` and resume with `finish`.
-Stepped subcommands remain available when integrating incrementally:
+Use a unique batch name. Repeat `--worktree` with the absolute path of each
+checkout and branch to retire. Use `--host-worktree` to keep both. Locked
+checkouts require `--host-worktree`. Omit both for an integrator-only batch.
+
+`complete` initializes the journal, merges the committed handoffs and runs
+`finish`. If interrupted, inspect `status`, resolve conflicts and findings
+on `main`, complete any pending merge, then resume the same batch with
+`finish`. Confirm the final status and worktree list.
+
+For incremental integration, split the same operation into steps.
 
 ```console
 python tools/run.py fanout init batch-name --worktree <absolute-worker-path>
@@ -36,11 +42,7 @@ python tools/run.py fanout finish batch-name
 python tools/run.py fanout status batch-name --json
 ```
 
-Repeat `--worktree` for each batch-owned lane, including temporary integration
-lanes. Use `--host-worktree` to merge a lane whose checkout and branch the host
-retains. A locked checkout can participate through `--host-worktree` only.
-Omit both for an integrator-only batch. Confirm the completed journal and
-check the worktree list for any batch-owned lanes that remain.
+### Options for `complete` and `init`
 
 - `--remote` selects a remote's local tracking ref for `main`. It defaults to `origin`.
 - `--full-ci` recommends full Host CI and all guest lanes when acceptance requires them.
@@ -52,29 +54,28 @@ check the worktree list for any batch-owned lanes that remain.
   [Guest CI inputs](ci/README.md#inputs-and-execution)
 - Repeat `--defer` to record acceptance checks outside the workflow.
 
-`integrate` uses ordinary merges. Each merge subject names the lane and, when
-available, its latest unmerged non-merge commit's subject. Resolve conflicts on
-`main` and complete the merge before resuming.
+### Merge and validation
 
-`finish` integrates remaining handoffs, runs `check --fix` (skipping redundant
-repair when resuming an unchanged `"retiring"` batch without `--path`) and
-requires a clean tree. It freezes [CI selection](ci/README.md#change-selection) against the locally
-stored `refs/remotes/<remote>/main`, including changes committed before `init`.
-The ref can be stale. Missing comparison history or a legacy journal without a
-full-validation policy selects full validation. Cold runs and proof readings
-keep the path-based Host CI selection. An unchanged resume uses the frozen
-decision.
+`integrate` uses ordinary merges. Each merge subject identifies the lane
+and, when available, its latest unmerged non-merge commit's subject.
 
-If the selection calls for full Host CI, `finish` runs the applicable local
-preparation checks concurrently. Each has a five-minute limit except
-`selftest --rule K-24`, which has fifteen minutes for the mutations and
-the five sequential checker calls in its repair test. The command marks
-omitted checks as not required. It selects `typecheck` when `tools/`
-changed, `test --only test_lanes` when code, hardware, proof or contract
-surfaces changed, and `test --only test_retained_evidence` when `tools/`,
-retained evidence, Markdown or JSON files changed (`--full-ci` or unavailable
-history runs all three). A finding, crash, timeout or change to the checkout or
-revision stops retirement.
+`finish` merges remaining handoffs, runs `check --fix` and requires a clean
+tree. It records the [CI selection](ci/README.md#change-selection) against
+the local `refs/remotes/<remote>/main`, including changes made before
+`init`. The ref can be stale. Missing history and legacy journals without
+a selection policy require full validation. Cold runs and proof readings
+retain the path-based Host CI selection.
+
+For full Host CI selections, the [local preparation rules](vos/cli/fanout.py#_PRECOMPLETION_RULES)
+select checks by changed path. They run concurrently, with five minutes per
+check and fifteen for `selftest --rule K-24`. Full overrides and unavailable
+or empty comparisons select every preparation check. A finding, crash,
+timeout or concurrent change to the checkout or revision stops retirement.
+
+An unchanged resume reuses the recorded selection. At the `retiring` stage,
+resuming without integrator edits also skips repair and preparation.
+
+### Integrator edits and journal
 
 To commit integrator edits through `finish` (or an integrator-only `complete`),
 start with an empty staging area and pass a checkout-relative `--path <file>`
@@ -85,12 +86,12 @@ checker, then commits their contents after repair. Resolve findings and
 co-reads, commit any other generated changes and record separate acceptance
 verdicts before completing.
 
-`status` reads `out/fanout/<batch>/state.json`, which records the local
-`main` checkout, base, selected paths and heads, lane ownership, CI policy,
-comparison base, changed paths, recommended checks, settled revision and deferred
-acceptance checks. New journals identify the FreeHold policy. Existing FreeHold
-journals remain readable. A completed batch at the same revision returns without
-rerunning preparation or retirement. Initialize a new batch for another revision.
+`status` reads `out/fanout/<batch>/state.json`. The journal records the
+checkout, handoffs, ownership, comparison base, changed paths, recommended
+checks, settled revision and deferred acceptance checks. New journals name
+the FreeHold policy. Older journals remain readable. A completed batch at the
+same revision needs no further checks or retirement. Start a new batch for a
+new revision.
 
 ## Required behavior
 
@@ -114,8 +115,7 @@ rerunning preparation or retirement. Initialize a new batch for another revision
 ## Acceptance
 
 Use real temporary Git repositories to test offline initialization, one-shot
-`complete`, integration
-and retirement with unchanged remote refs, no network, credential or CI calls,
+`complete`, integration and retirement with unchanged remote refs, no network, credential or CI calls,
 and refusal of the old wait option. Cover repeat completion, pending and completed
 legacy journals, changed inputs, partial retirement, local tracking comparisons,
 missing history, scoped parallel preparation and full, cold and reading overrides. Check that preparation

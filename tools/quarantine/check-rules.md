@@ -15,7 +15,7 @@ mutants. K-83 enforces the dependency boundary in the
 | Rule | Group | Passing means | Ground |
 | --- | --- | --- | --- |
 | K-58 | banks | The contract and composition name the same second-class bank grant. It is a declared candidate, and each coefficient matches the qualification state. | R-15-247p, R-15-247g, R-15-014a (viii), R-15-247m. The droop constraint requires qualified measurements. |
-| K-77 | freeze | The analyzer and contract declare the same corpus members, recipe steps, operand classes, region classes, refusal reasons, decisions, report blocks, parameters and CI predicates, each declared once. The corpus-to-decision feeds and per-decision parameter bindings match, and §5's prose count matches its refusal-reason list. | R-15-014a, R-18-003c, M0.11, M1.8. The rule requires a tracked contract and nonempty enumerations and relations. It reports discrepancies for review. |
+| K-77 | freeze | The analyzer and contract declare the same corpus members, recipe steps, operand classes, region classes, refusal reasons, decisions, report blocks, parameters and manual freeze gate predicates, each declared once. The corpus-to-decision feeds and per-decision parameter bindings match, and the [region-class section](../../docs/implementation/contracts/freeze-measurement.md#5-admitted-region-classes) gives the correct refusal-reason count. | R-15-014a, R-18-003c, M0.11, M1.8. The rule requires a tracked contract and nonempty enumerations and relations. It reports discrepancies for review. |
 
 ## What a passing run here does not decide
 
