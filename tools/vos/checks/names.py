@@ -1,14 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""names: check identifier uniqueness and resolution across the document corpus (K-10, K-11).
-
-- **K-10**: Every requirement ID in [docs/requirements-register.md](../../../docs/requirements-register.md)
-  is declared at most once.
-- **K-11**: Every unfenced citation of a requirement (`R-*`), crown-jewel target (`CJ-*`),
-  hardware absence (`A-*` in [docs/hardware/absence-contract.md](../../../docs/hardware/absence-contract.md)),
-  or coverage-matrix boundary (`B-*`) or property (`P-*` in
-  [docs/assurance/coverage-matrix.md](../../../docs/assurance/coverage-matrix.md))
-  resolves to a live declaration in its owning artifact.
-"""
+"""Check requirement ID uniqueness (K-10) and resolve unfenced citations (K-11)."""
 
 import re
 from typing import TYPE_CHECKING

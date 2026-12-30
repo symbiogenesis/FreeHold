@@ -1,16 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check [docs/assurance/findings-register.md](../../../docs/assurance/findings-register.md) against [PLAN.md](../../../PLAN.md) and [docs/implementation/completion-log.md](../../../docs/implementation/completion-log.md) (`K-82`, `K-113`).
+"""Reconcile the [findings index](../../../docs/assurance/findings-register.md)
+with the plan and [completion log](../../../docs/implementation/completion-log.md).
 
-- `K-82` checks bidirectional agreement between the findings register and the
-  completion notes in [PLAN.md](../../../PLAN.md) and
-  [docs/implementation/completion-log.md](../../../docs/implementation/completion-log.md)
-  (via [vos/findings.py](../findings.py)): every counted finding in a note must have a
-  register entry, every register entry must reference an existing item and have a valid
-  type, disposition, and `Restates` target. Each landed checklist item has a
-  matching log entry and each archive has one declaration under its own heading.
-  The register's two summary counts (`CLAIMS`) are checked and repaired under `--fix`.
-- `K-113` checks that every landed item in [PLAN.md](../../../PLAN.md) retains only its
-  header line, one summary line, and its completion-log link.
+K-82 checks both directions and can repair the index totals. K-113 checks the
+[summary and link format](../../../PLAN.md#checklist-conventions) for items
+that remain in the plan.
 """
 
 from typing import TYPE_CHECKING

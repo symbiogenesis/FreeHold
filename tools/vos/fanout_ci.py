@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Historical CI journal validation and shared GitHub request transport.
 
-Local fanout completion reads historical records without advancing them. The
-request client remains available to separately invoked hosted tools; no batch
-orchestration, polling or waiting lives here.
+[Local completion](../fanout.md#usage) only reads earlier CI records.
+Separately invoked hosted tools use the request client.
 """
 
 import json

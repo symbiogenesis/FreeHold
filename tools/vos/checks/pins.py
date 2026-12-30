@@ -1,22 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check upstream gitlink pins, tool-consumed RTL bindings, and development-tool reviews (`K-81`, `K-116`, `K-118`).
+"""Check gitlinks, RTL source bindings and development-tool reviews.
 
-- `K-81` checks upstream pins in two hops (via [vos/pins.py](../pins.py)):
-  1. The pin table in [THIRD-PARTY.md](../../../THIRD-PARTY.md) must match the Git
-     index's `160000` gitlinks in both directions.
-  2. Every commit-ID restatement on a line naming an upstream across tracked files
-     (excluding `model/` outside the citation window and generated artifacts) must match
-     that upstream's pin in [THIRD-PARTY.md](../../../THIRD-PARTY.md) or be declared in
-     `RESIDUE` or `SITE_RESIDUE` (which are also checked for liveness).
-  Neither hop is auto-repaired by `--fix` because advancing a pin requires a license
-  review at the new commit.
-- `K-116` checks that tool-consumed RTL source bindings (`BINDINGS`, such as
-  [tools/rtl-width-transforms.json](../../rtl-width-transforms.json)) record the exact commit
-  that the Git index carries for their imported core gitlink.
-- `K-118` checks development-tool license reviews and their generated view in
-  [THIRD-PARTY.md](../../../THIRD-PARTY.md) against [tools/development-tools.json](../../development-tools.json)
-  and the repository's lockfiles and workflows (via [vos/devtools.py](../devtools.py)),
-  regenerating the view under `--fix` when the reviewed identities already match.
+Compare the [pin record](../../../THIRD-PARTY.md) with the Git index before
+checking references to each pin. Only the generated development-tool view
+can be repaired, and only after the reviewed identities match their sources.
 """
 
 import zlib
@@ -558,22 +545,10 @@ def _pins(ctx: Context) -> None:
 def _restatements(ctx: Context, rows: list[pins_mod.Pin],
                   settled: dict[str, tuple[pins_mod.Pin, str]],
                   findings: list[str]) -> tuple[int, set[str], set[tuple[str, str]]]:
-    """Every site that restates a pin, held against the record's row.
+    """Check references outside the pin table and fenced examples.
 
-    The record's own table rows are skipped, because holding them here would price
-    one drifted row as two findings: they are the first hop's subject and this is the
-    second's. A row's other statements of its pin in the page's prose are not
-    skipped, being restatements like any other.
-
-    A site is held against the whole object id and reported against the record's own
-    eight digits, and those are two different lengths on purpose. A site may
-    abbreviate the same commit shorter or longer than the record does and be right
-    either way, which only the full id can decide; what the finding quotes back is
-    the spelling the record uses, because the record is what these sites restate.
-
-    A fenced line is skipped where the file has a fence to speak of, which is the
-    corpus's own rule and the corpus's own mask: an id inside one is displayed as
-    text and names nothing.
+    Compare abbreviations against the full commit ID, then quote the
+    record's shorter spelling in findings.
     """
     named = pins_mod.spellings(rows)
     try:

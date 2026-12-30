@@ -1,8 +1,11 @@
 # The Tools
 
-From the checkout root, use `python tools/run.py <command>` on Windows or
-`python3 tools/run.py <command>` on Linux. On Windows, the dispatcher runs
-guest commands in WSL.
+From the checkout root, run `python tools/run.py help` on Windows or
+`python3 tools/run.py help` on Linux, including WSL. Use `<command> --help`
+for options. On Windows the dispatcher announces guest commands and runs
+them in WSL. A bare `run.py` starts the combined host gate, reserved for CI.
+
+[Setup and examples](#running-them) · [Command reference](#command-reference) · [Create a worktree](#worktree-isolation-during-fan-out) · [Local checks](#check-scheduling-during-fan-out) · [Integration and recovery](fanout.md#usage)
 
 ## Python environment
 
@@ -17,9 +20,7 @@ Size jobs to the process CPU allocation with `os.process_cpu_count()`.
 
 ## One entry point, and the commands under it
 
-List commands with `run.py help` and arguments with `run.py <command> --help`.
-A bare `run.py` selects the combined host gate. The complete host suites run on
-GitHub Actions. [Local check schedule](#check-scheduling-during-fan-out) · [Validation handoff](../AGENTS.md#tool-execution-and-validation)
+### Hosted workflows
 
 Host CI runs on Windows and Ubuntu, without initialized submodules, for pushes
 and pull requests to `main` and for dispatches from `main`. A dispatch can pin
@@ -27,17 +28,16 @@ a full lowercase commit SHA on `main` with `revision`. An empty input selects
 the dispatched `main` commit. The planning job checks the revision before
 selecting the hosted jobs. [Host workflow](../.github/workflows/host-gates.yml)
 
-[Guest CI execution and acceptance](ci/README.md) · [CI preparation and failure controls](ci/failure-prevention.md)
-[boot-crypto-target.yml](../.github/workflows/boot-crypto-target.yml) runs M7.1f's
-boot signature target campaign, defined in [firmware/crypto/README.md](../firmware/crypto/README.md#hosted-target-campaign).
-[boot-chain-target.yml](../.github/workflows/boot-chain-target.yml) runs M3.5b's target
-chain campaign from its staged inputs under [the boot-handoff contract](../docs/implementation/contracts/boot-handoff.md)'s section 9.
-[instrument-switches.yml](../.github/workflows/instrument-switches.yml) builds and
-checks the QuickChick switch on manual dispatch from `main` under
-[the instrument switch route](ci/README.md#instrument-switch-route); `run.py instrument-ci`
-dispatches it and reads its runs back. Follow the
-[local switch installation instructions](opam/README.md#local-switch-installation)
-to keep QuickChick on the hosted route.
+- [Guest CI](ci/README.md) runs the model, RTL and proof lanes.
+  [Preparation and failure controls](ci/failure-prevention.md)
+- [Boot signature checks](../.github/workflows/boot-crypto-target.yml) run the
+  [M7.1f campaign](../firmware/crypto/README.md#hosted-target-campaign).
+- [Boot-chain checks](../.github/workflows/boot-chain-target.yml) run the
+  [M3.5b campaign](../docs/implementation/contracts/boot-handoff.md#914-hosted-execution)
+  from staged inputs.
+- The [instrument workflow](../.github/workflows/instrument-switches.yml) builds
+  and checks QuickChick on [manual dispatch](ci/README.md#instrument-switch-route).
+  Follow [local installation](opam/README.md#local-switch-installation) for other switches.
 
 **Host CI reports per-member verdicts.** The workflow passes a path outside the
 checkout to `--summary`, which writes JSON there. After a gate completes, CI
@@ -132,16 +132,17 @@ and gate results. Windows sets `TMP` and `TEMP` to `runner.temp` on the checkout
 drive. The public check-run annotations API exposes member timing notices.
 [Windows runner drive performance](https://github.com/actions/runner-images/issues/8755)
 
-On Windows, `[wsl]` commands announce their guest relaunch. Native build readers
-such as `proofs status` run in the guest. The generated lane reference lists
-operational and help-only exceptions from the command table. Tests check
-operations with independent handler fixtures and compare help with usage output.
-[Lane reference](generated/command-lanes.md) · [Command table](vos/commands.py) · [Lane tests](tests/test_lanes.py)
+### Command reference
+
+Commands marked `wsl` or `guest` use the native Linux toolchain. This includes
+readers of native outputs such as `proofs status`. The [lane reference](generated/command-lanes.md)
+lists operations available on either host and distinguishes help-only support.
+[Command table](vos/commands.py) · [Lane tests](tests/test_lanes.py)
 
 | Command | Lane | What it does |
 | --- | --- | --- |
-| `gate` | host | Runs the host gates below in parallel. `--check` is read-only; `--fix` repairs derived artifacts before a fresh validation wave; `--tests` adds behavioral tests. `--shard INDEX/TOTAL` runs one partition of the selftest cases and (with `--tests`) behavioral tests; `--unpartitioned` runs the ordinary checker, typecheck, Markdown lint and `selftest --repair-only`. `--fix` is incompatible with `--shard` and `--unpartitioned`. `--summary PATH` writes per-member verdicts and exit codes as JSON, failing if the summary cannot be written. A bare `run.py` selects this command. |
-| `check` | host | Checks derived facts against their owning artifacts; `--fix` updates deterministic arithmetic and generated views. Also invokable directly as [check.py](check.py), the path cited by the register and derived views. |
+| `gate` | host | Runs the [host checks](#checking-the-tools-themselves) in parallel. `--summary PATH` records member verdicts and exit codes as JSON. |
+| `check` | host | Compares derived facts with their sources. `--fix` repairs deterministic calculations and generated views. [Direct entry point](check.py) |
 | `licensing` | host | Checks SPDX opening marks and explains the [tracked-file rulings](#licensing-checks) with the pinned MarkGuard package. |
 | `floor-div` | host | [Constant signed floor-division reference](../docs/implementation/contracts/constant-floor-division.md): plans a known divisor at width 8, 16, 32 or 64, evaluates checked inputs and emits experimental straight-line RV64 arithmetic. Host oracle checks supply no compiler admission or measured target saving. |
 | `selftest` | host | Runs mutation testing over the checker, seeding each registered rule with a defect it must report and failing on any surviving or unseeded case. |
@@ -149,12 +150,12 @@ operations with independent handler fixtures and compare help with usage output.
 | `markdown` | host | Checks indexed authored Markdown table syntax with the locked MD055 and MD056 implementation, outside semantic-rule mutation replay. |
 | `prepare` | host for `python`; guest for `model` | `python --path FILE` fixes import ordering with the locked Ruff edition; `--check` reports without rewriting. `model --path FILE` runs the pinned model hooks on selected authored files. Repeat `--path` for each file and review the diff. This prepares inputs without builds, shared hooks or acceptance claims. |
 | `test` | host | Runs the tools' own behavioral tests, one module per subject under [tests/](tests/). |
-| `worktree` | host | Lists registered checkouts, creates one or more fresh branches (`create lane1 lane2 ...`) at an explicit base under the primary checkout's `.worktrees/`, and verifies assigned worktrees, including host-provisioned locations. `--json` produces handoff data, including each lane's name and `lane_root`, the guest directory its outputs land in. |
+| `worktree` | host | [Lists, creates and verifies checkouts](#worktree-isolation-during-fan-out). Use `--json` for the path, branch, revision and guest output directory. |
 | `retain` | host | Publishes explicitly mapped files into a new contained retained bundle and prints its hash-bound citation. See [retained evidence](../docs/implementation/retained-evidence/README.md) for the command and controls. It neither stages files nor edits the owning note. |
 | `release` | host | Generates and checks a CycloneDX SBOM and release manifest bound to the staged payload and proof artifacts. See [release assembly](#release-assembly-and-dependency-advisories). |
 | `dependency-audit` | host | Produces an exact-lock dependency inventory and can query OSV for advisory IDs. See [advisory coverage](#release-assembly-and-dependency-advisories). |
-| `fanout` | host | `complete` integrates worker handoffs onto local `main`, repairs derived facts, runs scoped parallel precompletion checks, freezes recommended CI scope and retires eligible batch-owned lanes in one pass (`init`, `integrate`, `finish` and `status` support stepped runs and conflict/finding resumes). Never pushes, contacts remote Git or CI, or waits for hosted validation; the user owns publication and CI. See the [completion contract and usage](fanout.md). |
-| `instrument-ci` | host | `dispatch` records its intent with a nonce before sending one request to [the instrument switch route](ci/README.md#instrument-switch-route). The hosted plan validates the supplied inputs; `--resume NONCE` recovers an interrupted dispatch by that nonce without posting again. `read --run ID` follows each artifact's redirect without credentials, extracts it under `out/instrument-ci/<run id>/`, holds its members to the staging allowlist and its inputs to the run, re-joins the run's verdict and says whether the run is closing evidence for a `--closing` commit. `dispatch --revision-from HEAD` resolves and journals a canonical local commit SHA; raw `--revision` remains available for hosted refusal qualification. `fanout` never runs it. |
+| `fanout` | host | [Integrates local commits](fanout.md#usage), records recommended checks and retires eligible worktrees. Publication and hosted validation stay with the user. |
+| `instrument-ci` | host | Dispatches and reads [hosted QuickChick runs](ci/README.md#instrument-switch-route). Use `--resume NONCE` to recover a dispatch without sending another request. |
 | `proof-search` | host | Retrieves current local proof examples and named Ltac definitions by query words, body tokens or authored requirement references, with bounded excerpts, source locations and SHA-256 identities. `--json` follows the tracked [JSON Schema](proof-search.schema.json). Results are advisory; the [portable workflow](../docs/assurance/proof-assistance.md) defines bounded tactic reuse, repair and the unchanged fresh proof gate. |
 | `rocq-census` | wsl / host help | Runs the [native metadata or census producer](rocq-census/README.md) against an explicit locked switch and copied precompiled inputs in a fresh native lane. Census mode binds native Search requests and emits field classifications and implementation provenance for adapter replay. Hosted exact assumptions, native controls and recursive kernel qualification remain separate acceptance joins. |
 | `sail-context` | host | Retrieves compiler-emitted Sail declarations, scattered clauses and recorded incoming references. Checks the bundle's recorded local source hashes before returning bounded context and SHA-256 identities; omitted sources and the freshness boundary remain explicit. `search`, `symbol` and `references` accept `--json` under the tracked [JSON Schema](sail-context.schema.json). The [portable Sail workflow](../docs/assurance/sail-assistance.md) defines repair, validation and upstream adoption decisions. |
@@ -182,7 +183,7 @@ operations with independent handler fixtures and compare help with usage output.
 | `boot-crypto` | wsl; `verify`, `join` on either lane | [The boot signature verifiers](../firmware/crypto/README.md). `run` compares bounded C with pinned standard vectors and an independent executable oracle; `--gallina` also compares the ML-DSA reference and SHAKE256. `target` executes the signature interfaces on the scalar RoT profile through the contained compiler or its [staged streams](../firmware/crypto/README.md#staged-target-streams), retaining exact inputs and verdicts. `stage` writes or checks those streams, `boot-crypto verify` holds them to their manifest and sources, and `boot-crypto join` composes interface receipts into one campaign. Firmware composition has a separate predicate. |
 | `copy-service` | wsl; `prepare-package` on either lane | [The bounded copy-service C](../components/copy-service/README.md). `prepare-package --output DIRECTORY` prepares a standalone source recipe. Add `--check` to replay an existing snapshot. `check-package-syntax --prepared DIRECTORY` checks the replayed source with a strict native C compiler and reports the source and compiler identities. `check` compares generated C decisions with the Gallina reference in the locked native prover. `target` compiles the same scalar stages, executes the reference rows and actual fenced ring operations, and detects altered-reference/lost-publication controls. `notification` joins publication to actual interrupt-file stores and ordinary pending loads. Both target commands require `--ccomp`, optional `--ccomp-arg`, `--simulator` and `--build-receipt`; `target` accepts `--reference` for the existing comparison. Reports preserve the limits: full C/ISA refinement, ownership closure and composed boot remain open. |
 | `holdfast-interfaces` | host | [Export or compare a HoldFast package](#offline-holdfast-interface-export) from local declarations. |
-| `holdfast-pin` | wsl; `status`, `check`, `readiness`, `packet-package`, `sync`, `publish`, `update` on either lane | [The HoldFast pin owner](holdfast-pin.json). `status` compares the current pin against a local HoldFast checkout, checking ancestry, license manifests (`REUSE.toml`, `LICENSES`), Menhir fork pin, and affected inputs. `readiness` independently verifies cross-bundle toolchain and profile SHA-256 agreement across the active Q25ba, Q25bb, and Q35 bundles and live `model/config/verifiedos.json`, checks Q35 receipt continuity and the changed paths in consecutive full handoffs, the historical private Q35d reduction and the copy-service live-ID binding, and verifies the selected packet-package metadata, native IR observations and bounded execution under `route_replays`. It checks the compiler, Sail executable and profile used by the live packet-entry audit, and binds the source guard headers, guard inputs, destination-write spans, return statements, helper bodies and invocation spans to the reviewed Rocq parser equations. It checks the full packet file, recognized outcome definitions, interface declarations, validator body, contract blocks, helper requirements, theorem erasure, guarded additions and destination frame laws. It checks the adversarial entry cases and caller store-history premises. For the packet resource proof it checks the erased execution and span laws. The [Clight reader](vos/holdfast_clight.py) checks the retained dump, typed temporaries, guard and read expressions, typed additions, internal expressions, operand bindings, CompCert memory evidence, compiler and proof sources, theorem assumptions and refusal controls. Full Q25ba replay calls `prepare-freehold` against the previous full replay revision. The [pilot reader](vos/holdfast_pilot.py#verify) checks additions, deletions and changed hashes against both source inventories. It binds the portable handoff, decision proof, two schema 2 clients, slot proof and exact Rocq projection to the same review. Use `replay --prepared-pilot <guest-directory>` to check an existing export from that lane with its original run directories. `--fresh` always prepares a new pilot. The replay checks `check-packet-clight`, `check-packet-representation`, `check-packet-read`, `check-packet-caller` and `check-packet-loop` against the pilot decision's first-slice receipt and compiler. The [checksum call reader](vos/holdfast_clight_read.py#verify_read) reconstructs the helper, call and first result move from the typed temporaries. The [caller reader](vos/holdfast_clight_caller.py#verify_caller) checks the descriptor stores, symbol lookup, payload test and typed dispatch. The [loop reader](vos/holdfast_clight_loop.py#verify_loop) checks the full checksum statement tree and remaining moves, joins the individual theorem inventories to the joint kernel check and preserves the outstanding external call premises. The [decision reader](vos/holdfast_clight_decision.py#verify_decision) checks the validator's argument moves, call, result cast and rejection branch against that loop and the joint proof context. It requires the memory theorem at rejection entry and refusal of both a reversed comparison and a shortened scrub. The [header reader](vos/holdfast_clight_header.py#verify_header) checks the header portion of `check-packet-instance` against the same decision receipt. It reconstructs four ordered reads and the length conversion from the printed Clight, checks the joint proof assumptions and requires refusal of a checksum read at the flags offset. The [framing reader](vos/holdfast_clight_framing.py#verify_framing) checks the length tests, disjointness call, eight-byte scrub and guards. The [rejection reader](vos/holdfast_clight_reject.py#verify_rejections) checks each error path through view invalidation and return, including the result stores. The [success reader](vos/holdfast_clight_success.py#verify_success) checks the header writes, payload copy and view publication. The [instance reader](vos/holdfast_clight_instance.py#verify_instance) joins the five conditional returns to the observed program, exact builtin table and specialized CompCert dispatcher. The [protected history reader](vos/holdfast_packet_history.py#verify) independently executes the retired instructions across all exits and checks the generated theorem inventory. Readiness requires the same executable digest as the fixed package. The observer builds use the contained Q39 switch under the FreeHold build root unless `HOLDFAST_Q39_SWITCH` selects its location. The reviewed typed manifests bind the absolute compiler path in [the pin tool](vos/holdfast_pin.py). A portable bundle must supply matching lowered C, preprocessed input, Clight and assembly. The [frontend comparison](vos/holdfast_frontend.py) checks proof erasure sites, loan exits, helper calls and arithmetic guards against the client lowerings. For the packet it exports full synchronous C with `lower-sync`, records the `inspect-lowering` snapshot and verifies it again with `--snapshot` and `--c-source`. The [map reader](vos/holdfast_frontend.py#verify_lowering) binds each guarded addition to its source statement, emitted C and operation receipt. This C has its own coordinates, distinct from the first-slice compiler input. The frontend reader matches the protected compiler preprocessing and compilation process records against the retained logs. It checks the [exact producer census](vos/holdfast_handoff_census.py) against the reported source closure, including the expected sibling modules, and matches the retained abstract packet-core report to the live outcome, refusal and Rocq-unit inventories, including the added proof-erasure unit. It checks copy-service source laws, caller accesses, both provider locks and linked destinations against the retained qualification and joins the two clients' outstanding deployment dependencies. It reconstructs the caller, guarded result, return and ordered instruction words from the retained traces. A stale selection requests a refresh. Proof replay and ELF and CAS byte verification require the original inputs. For a current `--portable-bundle`, it matches the target tools, component and case digests to the active packet replay and requires assembly, ELF and full normalized Sail trace verification for every protected case. The [scalar control](vos/holdfast_cold_branch.py) verifies the single instruction change at the first-slice failure return, rejection by the scalar scanner and identical passing Sail records. It reports the remaining hosted CI and producer gates with `primetime_ready: false`. `packet-package` assembles the standalone protected packet component, verifies guard words, direct transfers, nested frame bounds, stack saves, returns and whole-image scalar-profile compliance, checks translated `FirstClass` placement, excludes raw-entry exports, and optionally composes and validates a fixed-package CAS/ELF build under `out/`. Use `--active-q25ba` with the protected build directory to require the matched replay report, recheck the canonical ELF, match the retired words to the translated component, verify the caller's packed bounds, sentries, descriptor initialization and backing spans, and carry its report digest and pin into the package receipt. With `--compose-dir`, a successful active verification stages `packet-package.json` and `verification.json` beside `recipe.json`. Retain these three files with [the call layout](../interfaces/holdfast-packet-call.json) as `call-layout.json`. `native-ir --holdfast <checkout>` runs Q25dd on the active revision in a fresh guest lane directory. It matches the schema 1 qualification to both original exports, reads the schema 2 clients from `emit-native-ir`, checks the constants against their source bytes and compares the functions outside the new match bodies and bindings. It checks finite-range loops, acyclic calls, borrows, frame slots, span write authority and loan declarations on all paths. It replays the slot proof and checks the original projected Rocq bytes, proof report and both exports against the review index. It also runs `check-native-ir --packet` and `--payload`, projects the same erased client terms used for execution and checks the projected bytes, proof inventories and assumptions. Offline checks match the retained reports and digests. Rechecking the projections needs the native work directory. The [slot checks](vos/holdfast_native_slots.py) exercise the first and last metadata stores, short spans, missing read authority and every reader-count byte at the reclamation guard. They also check the publication and clearing between payload copy and ring update, the exact little-endian words and readbacks, untouched padding and adjacent records, and refusal on truncated or unauthorized word accesses. The command stages the three checked IR members and separate execution record for `retain` under `out/holdfast-native-ir/`. The exact handoff, source, scalar profile and ABI bind the results. Use `native-ir --ir-dir <guest-directory>` with the reported `native_work` directory to recheck both generations of exports and the original sources against the selected receipts. Both modes run the [bounded interpreter](vos/holdfast_native_execution.py) against the packet Sail observations, altered views, span boundaries, slot transitions, conversion arms and [frozen copy caller](vos/holdfast_native_copy.py#copy_trial). The caller comparison checks `Submit` and `Take` results, scalar outputs, ring state, backing bytes and every ordered arena read and write, including metadata accesses on refusal. For the current pin, `readiness --portable-bundle <directory>` checks the [first-slice Sail trace](vos/holdfast_packet_memory.py) against its ELF and compares every ordered arena byte access with the retained native execution. It also checks which calls reach the checksum helper, its arguments, payload reads, result byte and return through the saved link. Offline readiness reconstructs the expected accesses from the inputs in the qualification receipt. `stage0 --term <absolute-guest-directory>` replays [Q35d Stage 0](../docs/assurance/machine-logic-breakdown.md#q35d-stage-0) at its recorded model revision on the private strict candidate and stages the result under `out/q35d-stage0/`. `replay` runs the Q35 native handoff, Q25ba packet-validator replay, and Q25bb copy-service/adapter-footprint/provider-lock replays in WSL in parallel (with fail-closed input-verified reuse for unchanged Q25ba/Q25bb scopes unless `--fresh` is passed) and stages outputs under `out/holdfast-pin-staging/`; `publish` publishes a staged run on the host via `retain`, advances `tools/holdfast-pin.json`, syncs pinned Markdown URLs and generated `<!-- holdfast-pin:* -->` summary regions, runs `check`, cleans up staging under `out/`, and prints `paths_to_stage`; `update` runs both in one command from Windows or Linux. `sync` rewrites pinned HoldFast URLs, pin lines, and generated pin regions from `tools/holdfast-pin.json`; `check` validates the pin manifest, active and historical retained bundles, and pinned documents. |
+| `holdfast-pin` | host / wsl | [Review, replay and update the HoldFast pin](#holdfast-development-clients). See the [lane reference](generated/command-lanes.md) for operations available on either host. |
 | `witness` | host | `qualify --witness-limit N` enumerates quorums for one through N witnesses. `--max-n` remains an alias for `--witness-limit`. `test --only witness` exercises durable recovery and policy transitions. Both separate honest intersection from availability and selective delivery. |
 | `session-binding` | host | Checks two symbolic attestation/session-binding models, the TLS application binding and the ensemble link session, against replay, parallel-session substitution, unit-substitution, foreign-ensemble-identity and relay cases. Cryptographic and implementation correspondence remain separate obligations. |
 | `assembly-compare` | host | Compares stock compiler assembly under the [reviewed annotation-only contract](../docs/implementation/comparisons/compiler-assembly.md). `LEFT RIGHT --json` reports input and tool identities; equal bytes supply no compiler-campaign verdict. |
@@ -398,19 +399,14 @@ publication. Source inventories bind the implementation each caller uses:
   compositions; every report carries `milestone_acceptance: open` because differential
   agreement does not prove compiler correctness.
 
-The remaining directories under `tools/` hold generated inputs, oracle specifications, and
-standalone harnesses:
+### Generated inputs and standalone tools
 
-- [generated/](generated/): Tracked machine-readable artifacts not authored by hand: the
-  Sail model bundle (`sail-bundle.json`) and its source identity (`sail-source-id.json`),
-  the encoder table (`encoder-table.json`) generated by [`run.py check --fix`](check.py)
-  from that bundle and shipped configurations, the memory-plan placement export
-  (`memory-plan.json`) generated from [proofs/MemoryPlan.v](../proofs/MemoryPlan.v), and
-  the guest-generated [Fiat inclusion headers and manifest](generated/fiat-crypto/)
-  (documented in the [emission record](../docs/implementation/fiat-crypto-emission.md)).
-  These live under `tools/generated/` rather than `model/` because `model/` is marked
-  `-text` in [.gitattributes](../.gitattributes) and tracks its upstream pin cleanly. K-88
-  validates each artifact against its generator or indexed source pin.
+- [generated/](generated/) holds the [Sail bundle](generated/sail_riscv_model.json),
+  [source identity](generated/sail_riscv_sources.json), [encoder table](generated/dialect-table.json),
+  [memory plan](generated/memory-plan.json), [Fiat headers](generated/fiat-crypto/),
+  [lane reference](generated/command-lanes.md) and [proof ledger](generated/proof-ledger.md).
+  The [artifact checks](vos/checks/generated.py) identify the generators and
+  verification commands. [K-106](vos/checks/ledger.py) checks the ledger separately.
 - [oracle-specs/](oracle-specs/): JSON specifications for `run.py oracle`, declaring the
   Sail sources to compile, parameters, input domains, harness calls, and output format.
 - [cheri-equiv/](cheri-equiv/README.md): Authored Sail schedule and independent
@@ -450,7 +446,7 @@ check verdicts:
   model's JSON-with-comments configurations; and [trace.py](vos/trace.py) parses and
   compares executor commit traces.
 - **Sail bundle and model readers:** [sailbundle.py](vos/sailbundle.py) indexes the
-  typechecked AST bundle emitted by Sail (`tools/generated/sail-bundle.json`);
+  [typechecked Sail bundle](generated/sail_riscv_model.json).
   [sailexpr.py](vos/sailexpr.py) evaluates AST expressions; [encdec.py](vos/encdec.py)
   joins `encdec` and `assembly` clauses; and [freezeschema.py](vos/freezeschema.py) owns
   the [freeze measurement §4](../docs/implementation/contracts/freeze-measurement.md#4-the-emitter-provenance-schema)
@@ -496,12 +492,9 @@ check verdicts:
   generation, socket transport, seeded defects, and shrinking, and
   [rtltrace.py](vos/rtltrace.py) adapts the RTL harness's retirement frames through
   `rvfi.py` into [trace.py](vos/trace.py).
-- **Check modules:** Individual check rules live in [vos/checks/](vos/checks/), one module
-  per rule group (`counts` splits its per-artifact helpers across `counts_*.py` beside
-  [counts.py](vos/checks/counts.py) while remaining a single registered group in
-  `GROUPS` and [check-rules.md](check-rules.md)).
-
-[check-registry.json](check-registry.json) owns each rule's required metadata and reach class. [check-rules.md](check-rules.md) presents its generated registry and reach views. The driver binds the definitions to executable groups and requires a clean group to report every declared rule; K-00 checks the definitions, reported coverage and generated bytes. The meaning of a claim and the correctness of its reach classification remain review judgments.
+- [Check modules](vos/checks/) implement the [registered rules](check-rules.md#the-rules).
+  The [authoring guide](#adding-a-rule-to-the-checker) covers metadata, generated
+  views and mutation tests.
 
 The prerequisite declarations have host-readable checks as well. `device-registers
 emit` generates Gallina accessors, SystemVerilog constants and the
@@ -567,7 +560,35 @@ The [TFLM demo](vos/cli/memory_planner.py#run) passes its guest output directory
 
 ### HoldFast development clients
 
-Run `holdfast-pin replay` once in the integration lane. For a combined
+Use `holdfast-pin status` to compare the [pin](holdfast-pin.json) with the
+local checkout, including ancestry, licenses, the Menhir fork and affected
+inputs. `check` validates the pin, retained bundles and pinned documents.
+`sync` updates pinned links and generated summaries.
+
+#### Replay and publication
+
+Run `holdfast-pin replay` once in the integration lane. It runs the Q35 native
+handoff, Q25ba packet and Q25bb copy-service checks in parallel in the guest.
+Unchanged packet and copy inputs can reuse verified results. Use `--fresh`
+to rerun them. Outputs go to `out/holdfast-pin-staging/`. To replay
+[Q35d Stage 0](../docs/assurance/machine-logic-breakdown.md#q35d-stage-0)
+at its recorded model revision, use `stage0 --term <absolute-guest-directory>`
+with the private strict candidate. Results go to `out/q35d-stage0/`.
+
+`publish` retains the staged outputs, advances the pin, synchronizes
+documents, runs `check`, cleans up staging and lists `paths_to_stage`.
+`update` runs both replay and publication.
+
+#### Pilot and Clight inputs
+
+A fresh Q25ba run prepares HoldFast against the previous full replay revision.
+The [pilot reader](vos/holdfast_pilot.py#verify) checks both source inventories
+and binds the portable handoff, decision proof, clients, slot proof and Rocq
+projection to that review. Observer builds use the contained Q39 switch under
+the FreeHold build root unless `HOLDFAST_Q39_SWITCH` selects another location.
+The [typed manifests](vos/holdfast_pin.py) bind the absolute compiler path.
+
+For a combined
 HoldFast `prepare-freehold --with-replays --base <previous-full-revision>`
 build, preserve the output and its original run directories. Pass
 `--prepared-pilot <output>/review --prepared-replays-sha256 <reviewed-digest>`
@@ -618,6 +639,27 @@ joint proof report. The specialized proof uses the exact observed function
 bodies and dispatcher. It still requires successful memory preparation.
 The installed compiler and caller need separate evidence.
 
+The [Clight checks](vos/holdfast_clight.py) compare the retained dump,
+compiler, memory evidence, proof assumptions and refusal controls with the
+same decision. See the checks for the [checksum call](vos/holdfast_clight_read.py#verify_read),
+[caller](vos/holdfast_clight_caller.py#verify_caller),
+[loop](vos/holdfast_clight_loop.py#verify_loop),
+[decision](vos/holdfast_clight_decision.py#verify_decision),
+[framing](vos/holdfast_clight_framing.py#verify_framing),
+[rejection paths](vos/holdfast_clight_reject.py#verify_rejections) and
+[complete instance](vos/holdfast_clight_instance.py#verify_instance).
+The [history reader](vos/holdfast_packet_history.py#verify) replays retired
+instructions across all exits. External call premises remain open.
+
+#### Protected packet package
+
+`packet-package` checks the standalone component's guards, transfers, frame
+bounds, stack saves, returns, scalar profile and translated `FirstClass`
+placement. It excludes raw entry exports. With `--compose-dir` it can build
+a fixed package and ELF. After a successful active check retain the staged
+`packet-package.json`, `verification.json` and `recipe.json` with the
+[call layout](../interfaces/holdfast-packet-call.json) as `call-layout.json`.
+
 When composing the active packet package, pass `--active-q25ba`,
 `--protected-dir <original-run>`, `--compose-dir out/<package>`,
 `--encoding-table <holdfast-checkout>/tools/generated/dialect-table.json`,
@@ -643,6 +685,19 @@ run. Repeat `--staging <manifest>` on one `holdfast-pin publish` command.
 The manifests must cover each scope once and agree on the current pin,
 target, licensing, Menhir fork and live replay driver. Use `--keep-staging`
 to preserve the directory after successful publication.
+
+#### Native IR checks
+
+Use `native-ir --holdfast <checkout>` for a fresh Q25dd comparison of both
+export formats, their inputs and the projected Rocq terms. Checks cover
+bounded loops, acyclic calls, borrows, frame slots and write authority.
+The [slot controls](vos/holdfast_native_slots.py) include invalid spans,
+reclamation, publication order and missing permissions. The command stages
+IR and execution records under `out/holdfast-native-ir/`. To recheck the
+exports and projections, pass the reported `native_work` directory to
+`native-ir --ir-dir <guest-directory>`. Both modes run the
+[bounded interpreter](vos/holdfast_native_execution.py) against packet
+observations and the [frozen copy caller](vos/holdfast_native_copy.py#copy_trial).
 
 After publication, `holdfast-pin native-ir --prepared-pilot <guest-directory>`
 reads both schema 2 clients, the slot proof report and the projected
@@ -716,6 +771,24 @@ and copy workloads.
   fixture owns the reader identities and its barrier and sweep sequence.
   It rejects duplicate, fabricated and wrong-holder closes and checks that
   a stale close cannot release a reader after the slot is reused.
+
+#### Offline readiness
+
+`readiness` compares Q25ba, Q25bb and Q35 toolchain and profile identities,
+Q35 handoffs, the Q35d reduction, copy-service bindings, packet metadata and
+native observations with the active pin. A stale selection needs a refresh.
+It reports outstanding producer and hosted checks with `primetime_ready: false`.
+
+For `readiness --portable-bundle <directory>`, provide matching lowered C,
+preprocessed input, Clight, assembly, ELF and normalized protected traces.
+The [frontend checks](vos/holdfast_frontend.py) compare loan exits, proof
+erasure and [guarded additions](vos/holdfast_frontend.py#verify_lowering)
+with the source and [producer inventory](vos/holdfast_handoff_census.py).
+The [scalar control](vos/holdfast_cold_branch.py) requires rejection of
+a single changed instruction even when Sail observations agree. The
+[first-slice comparison](vos/holdfast_packet_memory.py) checks ordered arena
+accesses and checksum calls against the retained execution. Proof replay
+and verification of ELF and CAS bytes require the original inputs.
 
 Offline `holdfast-pin readiness` reconstructs these expectations from the
 local source and pool model and checks the retained reports and transcript
@@ -959,82 +1032,78 @@ require a current lock before dispatch so the validation tools are ready.
 Children inherit the environment. Read-only gates write only ignored
 environments and caches.
 
-Run these examples from the checkout root or pass the script's absolute path.
-The script locates its checkout and uses it as the WSL working directory.
+### Local examples
+
+Use the examples that match your change under the
+[local check schedule](#check-scheduling-during-fan-out).
+The script can also run by absolute path and locates its own checkout.
 
 ```console
-$ python tools/run.py help                       # every command, and the lane it runs in
-$ python tools/check.py                          # checker feedback after a coherent document batch
-$ python tools/run.py check --fix                # integrator: arithmetic repair alone
-$ python tools/run.py selftest --rule K-110      # focused mutation feedback for the changed rule
-$ python tools/run.py typecheck                  # the tools against their own discipline
-$ python tools/run.py test --only test_lanes     # focused behavioral feedback for an affected module
+$ python tools/run.py help
+$ python tools/run.py test --only test_lanes
+$ python tools/run.py selftest --rule K-110     # requires a clean checker baseline
 $ python tools/run.py blast --field spatial_safety
-$ python tools/quarantine/gate.py                # the deferred instruments, off the wave
-$ python tools/run.py coread                     # the pairs owed a reading
-$ python tools/run.py coread --show R-15-073c    # one pair, side against side
-$ python tools/run.py coread --show --all        # every pending pair, in one read
-$ python tools/run.py coread --where R-15-073c   # both sides as file:line sites
-$ python tools/run.py coread --bless R-15-073c   # the reading recorded
-$ python tools/run.py view                       # the two documents woven, for reading
-$ python tools/run.py rtl provenance             # the absences, and what binds each
-$ python tools/run.py rtl filelist               # the curated arm's file list, and its substitutions
-$ python tools/run.py testrig protocol           # the RVFI-DII wire, against the commit trace
-$ python tools/run.py oracle list                # the oracle specs, and how large each is
-$ python tools/run.py oracle emit --spec keccak  # the Sail harness one spec implies
+$ python tools/run.py coread                    # list pending pairs
+$ python tools/run.py coread --show R-15-073c   # read both texts
+$ python tools/run.py coread --show --all       # read all pending pairs
+$ python tools/run.py coread --where R-15-073c  # locate both texts
+$ python tools/run.py coread --bless R-15-073c  # record agreement after review
+$ python tools/run.py view                      # read the spec with its register entries
+$ python tools/run.py rtl provenance
+$ python tools/run.py rtl filelist
+$ python tools/run.py testrig protocol
+$ python tools/run.py oracle list
+$ python tools/run.py oracle emit --spec keccak
 $ python tools/run.py seed list --file model/model/core/cap_common.sail
-$ python tools/run.py ring emit                  # the ring contract's generated artifact
-$ python tools/run.py ring check                 # and the tracked one held against it
+$ python tools/run.py ring emit                 # regenerate the ring contract
+$ python tools/run.py ring check                # compare against the tracked contract
 ```
 
-On Windows the runner announces when it launches a command in WSL. Within WSL,
-use `python3 tools/run.py <command>`. Choose focused commands for local feedback.
-`model build` runs the full bundled CTest suite and is reserved for
-[Guest CI](ci/README.md). QuickChick switch checks run on the
-[hosted instrument route](ci/README.md#instrument-switch-route).
+Use [Guest CI](ci/README.md) for `model build` and its bundled CTest suite.
+QuickChick switch checks use the [hosted instrument route](ci/README.md#instrument-switch-route).
 
 ```console
 $ python tools/run.py provision --check          # report the state of every prerequisite
 $ python tools/run.py provision --only gate      # probe host-gate prerequisites
 $ python tools/run.py model typecheck
 $ python tools/run.py model bundle               # regenerate the model's own bundle
-$ python tools/run.py model bundle --check       # and hold the tracked one against it
+$ python tools/run.py model bundle --check       # verify the tracked bundle
 $ python tools/run.py model rocq                 # the canonical Rocq term and its identity
 $ python tools/run.py model lane                 # where this checkout builds
-$ python tools/run.py model wait                 # and its verdict when it lands
+$ python tools/run.py model wait                 # wait for the build verdict
 $ python tools/run.py model oracle
-$ python tools/run.py model corpus
-$ python tools/run.py model corpus --refresh
+$ python tools/run.py model corpus cap-memory
 $ python tools/run.py model devicetree
 $ python tools/run.py model reference
 $ python tools/run.py model trace-diff --corpus --min-matching-records 67
 $ python tools/run.py rtl install                # verified release in the project toolchain prefix
-$ python tools/run.py rtl lint                   # this repository's own RTL, alone
-$ python tools/run.py rtl vectors                # the model's own answers, as text
-$ python tools/run.py rtl crosscheck             # and the RTL reproducing them
+$ python tools/run.py rtl lint                   # lint authored RTL
+$ python tools/run.py rtl vectors                # generate Sail reference vectors
+$ python tools/run.py rtl crosscheck             # compare RTL against those vectors
 $ python tools/run.py rtl elaborate --background
-$ python tools/run.py rtl wait                   # and the structures it removed
+$ python tools/run.py rtl wait                   # read the elaboration verdict
 $ python tools/run.py testrig handshake          # the emulator, over RVFI-DII
 $ python tools/run.py testrig run --seeds 100 --defect none
 $ python tools/run.py testrig run --defect tag-dropped --shrink
-$ python tools/run.py testrig bridge             # both dialects, one run
+$ python tools/run.py testrig bridge             # compare packets and traces
 $ python tools/run.py testrig gpr-probe --controls  # framed writes from the staged scalar register file
 $ python tools/run.py oracle vectors --spec capformat
-$ python tools/run.py quickchick vectors         # the Gallina front's answers
-$ python tools/run.py quickchick freeze          # the freeze's model, stated twice
+$ python tools/run.py quickchick vectors         # enumerate Gallina test vectors
+$ python tools/run.py quickchick freeze          # compare freeze models
 $ python tools/run.py seed coq --sample 20
 $ python tools/run.py seed sail --spec keccak --sample 14
 ```
 
-There is no `-d` on the `wsl` invocation `run.py` makes: it uses WSL's default distribution carrying the toolchain. No release number or distribution name is enforced by the tools. The [current host status](wsl-migration.md#current-host-status) records the migrated host's selection. `wsl --install` can change the default, so check `wsl -l -v` after installing another distribution and use `wsl --set-default <distribution-name>` to select the intended toolchain installation.
+The dispatcher uses WSL's default distribution. After installing another
+distribution, check `wsl -l -v` and use `wsl --set-default <distribution-name>`
+to select the toolchain installation. The tools require no specific distribution.
+[Current host configuration](wsl-migration.md#current-host-status)
 
 `rtl elaborate` retains its curated and stock Verilator diagnostics in
 `rtl-elaborate/curated.log` and `rtl-elaborate/baseline.log` under the native
 lane root. The curated arm fails on width truncation and expansion in authored
 RTL or on changed lines of staged imports. The [RTL lane in Guest CI](ci/README.md)
 checks standalone RTL and the model comparison without this imported-core step.
-
-The entry-point spellings differ by OS. Use `python` on Windows; the `python3` app-execution alias may not launch an interpreter. Use `python3` in Ubuntu, where a bare `python` is not guaranteed. [PEP 394](https://peps.python.org/pep-0394/) gives the guest spelling, which the shebangs and WSL launcher retain. The [installation guidance](#running-them) supplies a compatible interpreter; after bootstrap, both lanes use it in their managed environment.
 
 `run.py model build` writes its complete hosted run to a log. Its
 `--background` form detaches and returns the log location. Use `run.py model wait`
@@ -1543,13 +1612,11 @@ Keep the generated cache out of Git.
 
 ## Worktree isolation during fan-out
 
-The parent creates a dedicated worktree for each **writing** worker and any
-worker running builds or mutating tools (including nested writers). Read-only
-scouts and reviewers can inspect a clean, quiescent checkout (such as clean
-`main` before integration edits begin, or a committed, stopped worker checkout)
-without creating a worktree, provided they write nothing and run no gates or
-builds; provision a dedicated worktree for a reader only if its target checkout
-is concurrently mutated. Any host or guest Git that opens the repository must be
+Give each writer and each worker running builds or mutating tools a separate
+worktree. This includes nested workers. Read-only reviewers may share a
+clean, idle checkout while no one modifies it. They run no gates or builds.
+
+Any host or guest Git that opens the repository must be
 2.53 or newer. The command finds the primary checkout with
 `git worktree list --porcelain -z`, creates lanes under its `.worktrees/` and
 uses `--relative-paths` with
@@ -1636,24 +1703,12 @@ Run independent checks concurrently only with stable inputs and sufficient
 CPU and memory. Cap workers with `selftest --jobs N` and `test --jobs N`.
 Keep selftest sandboxes private and respect build, proof and oracle locks.
 
-The integrator closes the batch in one pass:
-
-1. Run `python tools/run.py fanout complete <batch> --worktree <path> ...` from
-   clean `main` to initialize, merge committed lanes, run `check --fix`, run
-   changed-surface precompletion checks in parallel, freeze recommended CI scope,
-   and retire eligible lanes.
-2. If conflicts, shared edits, co-reads, or findings stop `complete`, resolve
-   them in **one post-merge vetting and `coread` pass** on `main`, inspect
-   `git status --short --untracked-files=all` and intended diffs, track new
-   deliverables by path, and resume with `python tools/run.py fanout finish <batch>`
-   (passing `--path` / `--message` for explicit integrator commits). Repeat
-   `check --fix` only if authored inputs change again.
-3. Do not re-run a worker's disjoint focused unit test on `main` when the merge
-   was clean and no other lane or integrator edit touched its inputs. Re-run a
-   focused check on `main` only when lanes overlapped, a conflict was resolved,
-   or acceptance requires a local joined check outside Host/Guest CI. Complete
-   the handoff for unchanged or refreshed inputs.
-   [Validation handoff](../AGENTS.md#tool-execution-and-validation) · [Guest CI](ci/README.md)
+The integrator follows the [batch procedure](fanout.md#usage). Resolve shared
+edits, findings and co-reads together on `main`. Review status and diffs,
+stage only the intended files and resume the same batch after repairs.
+Repeat a worker's focused check only if inputs overlap, conflict resolution
+changed them or acceptance requires a joined check outside CI.
+[Validation handoff](../AGENTS.md#tool-execution-and-validation)
 
 Follow the item's acceptance predicate and landing tier. Reserve the checkout
 exclusively throughout `seed properties`. [Landing tiers](../PLAN.md#checklist-conventions)
@@ -1687,9 +1742,9 @@ rejects unexpected skips as well as failures on either platform.
 `--rule` and `--only` cannot narrow a shard. A partition count larger than its
 mutation or module population is refused.
 
-`gate --fix` runs the checker in repair mode before starting the validation wave.
-If that pass completes, the fresh checker verdict reflects the repaired tree.
-A repair pass that crashes or times out stops the validation wave.
+`gate --fix` runs repair before validation. A crash or timeout stops the run.
+The fresh checker verdict covers the repaired tree. Repair cannot be combined
+with `--shard` or `--unpartitioned`.
 
 The selftest copies the working tree into its sandboxes, so finish edits before
 it starts. The baseline, repair passes and any mutation whose group depends on
@@ -2269,7 +2324,7 @@ A rule that reads an enumeration supplies a member count to the floors group, un
 
 A **quarantined** rule keeps the same three parts inside [quarantine/](quarantine/): the check under [quarantine/checks/](quarantine/checks/), the row in [quarantine/check-rules.md](quarantine/check-rules.md), and the mutant in [quarantine/gate.py](quarantine/gate.py). See [quarantine/README.md](quarantine/README.md) for the deferral criteria and un-quarantine conditions.
 
-Before the integrated batch lands, typecheck and the checker must both be green.
-Host CI supplies those verdicts; document-only lanes do not need separate typecheck
-runs. Use [the check schedule](#check-scheduling-during-fan-out) for feedback during
-authoring and for the remaining landing gates.
+For a new rule, Host CI supplies the checker and typecheck verdicts. Follow
+the [local check schedule](#check-scheduling-during-fan-out) during authoring
+and [record the hosted checks](../AGENTS.md#tool-execution-and-validation)
+at handoff. Document-only lanes need no separate typecheck.

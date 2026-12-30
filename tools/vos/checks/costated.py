@@ -1,11 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check facts co-stated across multiple requirement/prose sites (`K-68`).
+"""Check registered literals shared across several co-read pairs (K-68).
 
-While `K-61` checks each requirement entry against the prose bookmark its `Trace:`
-cites, `K-68` checks facts stated across *multiple* entries or documents (`COSTATED`).
-Each entry in `COSTATED` lists `(site, expected_literal)` pairs; if any site stops
-carrying its literal, `K-68` reports the moved site alongside its sibling sites so they
-can be updated together. `K-68` is never auto-repaired.
+K-61 checks each pair independently. Report a changed site alongside its
+siblings so the reviewer can resolve the discrepancy across pairs.
 """
 
 from typing import TYPE_CHECKING

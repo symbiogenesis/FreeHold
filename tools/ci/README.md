@@ -142,10 +142,8 @@ current tree's contents. The proofs lane and the separate
 [performance workflow](../../.github/workflows/guardrail-performance.yml)
 fetch historical contents for comparisons.
 
-The local handoff freezes an advisory comparison with the local
-`refs/remotes/<remote>/main`. It records the settled revision, base, changed
-paths and recommended scope. The tracking ref can be stale.
-[Fan-out selection and preparation](../fanout.md#usage)
+For the local comparison base, preparation checks and overrides, see
+[fan-out validation](../fanout.md#merge-and-validation).
 
 Manual Host CI dispatches and replans select full validation. Manual Guest CI
 defaults to `lanes: all`. To narrow an ordinary dispatch, pass a nonempty,
@@ -154,9 +152,9 @@ runs, planning-job reruns, `cold: true` and a proof-reading base select all
 guest lanes. **Re-run all jobs** reruns planning. **Re-run failed jobs** can
 reuse the prior plan.
 
-Use `fanout init --full-ci` when acceptance requires full host and guest
-validation, including changes to CI selection itself. Complete every separately
-required acceptance check and requirement/prose co-read.
+Pass `--full-ci` to `fanout complete` or `fanout init` when acceptance requires
+full validation, including changes to CI selection. Separate acceptance checks
+and requirement reviews still apply.
 
 ## Running it
 
@@ -668,25 +666,25 @@ to search from one minute before the recorded request. It checks the workflow
 path, timestamp and title nonce across the returned pages. Recovery requires
 one matching run and a complete search within the pagination limit.
 
-The optional `dispatch --revision-from HEAD` convenience resolves a local Git ref
-to a full lowercase commit SHA, displays it and journals the exact value sent.
-`--revision` keeps literal inputs for hosted refusal qualification; `--resume`
-recovers the existing journal without posting. These selectors are mutually exclusive.
-[The plan job](instrument_route.py) retains every hosted input and ancestry check.
+Use `dispatch --revision-from HEAD` to resolve, display and record a full
+local commit SHA. Use `--revision` for literal input, including refusal tests.
+These options and `--resume` are mutually exclusive.
 
-The plan job runs
-[instrument_route.py](instrument_route.py) from the dispatching commit before any
-requested revision is checked out and uploads `plan.json`, each check's verdict and
-reason, under `always()`. It refuses a plan whose checkout is not the dispatching
-commit; a ref other than `main`; an empty `revision`, or one that is not a full
-lowercase commit on `main`; a `base_revision` that is not a full lowercase commit, or
-not a proper ancestor of `revision`; a `sample` outside 1 to 20 or written with a sign
-or a leading zero; a `build` other than `install` or `recipe`; a revision whose
-quickchick.py declares no `RECIPE` where `build` is `recipe`, or no `INSTALL` where it
-is `install`; and a `base_revision` whose quickchick.py declares no `INSTALL`, each
-declaration a non-empty tuple or list of steps, read from that revision's source
-without running it. A refused plan starts no later job. Inputs reach a step only
-through its environment, and later jobs read only the values the plan validated.
+The [planner](instrument_route.py) runs at the dispatching commit before
+checking out either requested revision. It uploads `plan.json` with a verdict
+and reason for each check, including on refusal. It requires the following.
+
+- The checkout matches the dispatching commit on `main`.
+- `revision` is a full lowercase SHA on `main`. If supplied, `base_revision`
+  is a full lowercase SHA of a proper ancestor.
+- `sample` is an unsigned integer from 1 to 20 without leading zeros.
+- `build` is `install` or `recipe`. The selected revision declares the
+  corresponding `INSTALL` or `RECIPE` in `quickchick.py`. A supplied base
+  declares `INSTALL`. Each declaration is a nonempty list or tuple of steps.
+
+The planner reads declarations without running the target sources. A refusal
+stops all later jobs. Steps receive inputs through their environment, and
+later jobs use only validated values.
 
 **Jobs.** Every job runs the route's own files ([instrument-switches.yml](../../.github/workflows/instrument-switches.yml),
 [bootstrap_instrument.py](bootstrap_instrument.py), `instrument_route.py`, and

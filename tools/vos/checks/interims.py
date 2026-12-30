@@ -1,19 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check citations of interim non-Coq proof anchors against `R-05-022`'s consumer lists (`K-93`).
+"""Check interim proof dependencies against the consumer lists in R-05-022 (K-114).
 
-`R-05-022` books two interim non-Coq anchors—`F*/Z3` (for `libcrux`/`HACL*`) and
-`EasyCrypt`'s `Why3`/`SMT`—and maintains an explicit consumer list for each (`R-05-022a`,
-`R-17-046`). `K-93` checks those lists in both directions across all tracked files
-outside `EXCLUDED`:
-- Every occurrence of a lineage token in `TOKENS` on an admission surface must either
-  fall under an anchor listed as a consumer in `R-05-022` or match a line fragment
-  declared in `NON_PREMISE`.
-- Every consumer listed in `R-05-022`, every exclusion in `EXCLUDED`, and every
-  declaration and line fragment in `NON_PREMISE` must match at least one live site.
-
-Lineages are matched by prover/library/tool names (`TOKENS`) rather than generic solver
-names (`Z3`, `Why3`). Archived records and native gzip evidence are
-decompressed before scanning. `K-93` is never auto-repaired.
+Use lineage names because unrelated tools share solvers. A matching line must
+belong to a listed consumer or have an explicit reason for excluding it.
+Require a current match for every consumer, exclusion and exception.
 """
 
 import re
@@ -51,15 +41,11 @@ ANCHORED = (REGISTER, PLAN, LOG, RECORD)
 
 @dataclass(frozen=True)
 class Token:
-    """One lineage name, how it is found, and the interim it belongs to.
+    """Describe a lineage token and its lexical boundaries.
 
-    `folded` searches the ASCII case-folded bytes, for a name code spells as an
-    identifier as well as prose does. `tail` is what may not follow the name: nothing
-    for `prefix`, a letter or digit for `word`, and for `star` a word character or a
-    second star, which after an unescaped `F*` is Markdown's bold closing. `refuse`
-    names the letters, case-folded, that may not follow a `prefix` name, which is how
-    Jasmin's tools are read and the word *jasmine* is not. `name` is the canonical
-    spelling, which the unit tests hold each token to finding.
+    ASCII folding covers identifier variants. The tail policy distinguishes
+    a word from a prefix or star suffix. Exclusions prevent a prefix such as
+    Jasmin from also matching jasmine.
     """
 
     name: str
@@ -105,9 +91,7 @@ _SENSITIVE_NONASCII = tuple(
 _FOLDED_NEEDLES = tuple(tok.needle for tok in TOKENS if tok.folded)
 _FOLDED_TRIE = literalsearch.compile_bytes_trie(_FOLDED_NEEDLES)
 
-# The classes of tracked file that admit nothing, each with the reason. A row ending in
-# `/` is a directory and excludes every path under it; any other row is one exact path.
-# A path no row excludes is an admission surface, so a new file is read by default.
+# Scan new files by default. A trailing slash excludes a directory tree.
 _SURVEY = "a survey read ahead of any item; what it surveys is admitted at the item"
 _CHECKER = ("the checker, its selftest, its tests and its registry, which spell the "
             "lineages to classify or seed them and decide admission rather than carry "
@@ -163,11 +147,7 @@ EXCLUDED: dict[str, str] = {
     "tools/check-registry.json": _CHECKER,
 }
 
-# The one exclusion narrower than a path: the pin entry of a machine-written environment
-# snapshot, in the JSON the two evidence directories retain. Retained evidence is a
-# validation record and is read, but a snapshot's digest map spells each gitlink as
-# `"upstream/<path>": "gitlink:<commit>"`, as many times as the snapshot was taken, so
-# no fragment could name one such line apart from its twin.
+# Ignore machine-generated gitlink entries repeated across environment snapshots.
 SNAPSHOT_DIRS = ("docs/implementation/retained-evidence/",
                  "docs/assurance/sail-assistance-evidence/")
 SNAPSHOT_PIN_RE = re.compile(r'\s*"upstream/[^"\s]+": "gitlink:[0-9a-f]{40}",?\s*')
@@ -201,9 +181,7 @@ class NonPremise:
     fragments: tuple[str, ...]
 
 
-# Every anchor on an admission surface that cites a lineage and rides nothing, keyed by
-# path and anchor, "" being a file read as one anchor. Each reason says what the named
-# lines' citations are; none of them cites an interim's verdict as a premise.
+# Keys identify the file and anchor. An empty anchor covers the whole file.
 NON_PREMISE: dict[tuple[str, str], NonPremise] = {
     (PLAN, "Proof inspection and host tools"): NonPremise(
         (FSTAR,), "a proposed SMT proof-interface experiment migrated from the upstream "

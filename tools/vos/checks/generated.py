@@ -1,33 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""generated: check every generated artifact against its generator and owners (K-88).
+"""Check generated artifacts in [dependency order](#GENERATED) for K-88.
 
-Every artifact listed in [`GENERATED`](#GENERATED) must be tracked in the Git index and
-match its generator and owning inputs:
-- **`host` rows**: the generator runs in Python on the host; K-88 compares the working
-  tree's bytes directly against the generator's output, and `--fix` rewrites drifted
-  files in `ctx.fixed`.
-- **`guest` rows**: the generator requires the WSL guest toolchain (such as Sail, the
-  contained C compiler, Fiat-Crypto, or the `upstream/mocha` checkout). On the host,
-  K-88 checks the working tree against the Git index and verifies host-readable
-  provenance:
-  - Sail bundle ([vos/sailbundle.py](../sailbundle.py)): complete project source
-    SHA-256 identity, recorded owner MD5 digests, and canonical library root locations.
-    When `--fix` is set and the indexed bundle's owner digests are still current,
-    `--fix` restores the indexed bytes.
-  - Fiat-Crypto ([fiat_crypto_emit.py](../../fiat_crypto_emit.py)): indexed Fiat gitlink,
-    recipe/output sets, driver SHA-256, archive digests, and raw/wrapped header hashes.
-  - Staged boot signature and boot-chain streams ([vos/boot_crypto_target.py](../boot_crypto_target.py),
-    [vos/boot_chain.py](../boot_chain.py)): manifest hashes, headers, dialect, frame
-    sums, bound sources, and §9.13 freeze.
-  - Device-register RTL package ([vos/device_regs.py](../device_regs.py)): indexed
-    `upstream/mocha` gitlink revision stamp, modeled block bounds, and UART constant format.
-- **`external` rows**: finite replay receipts ([vos/matrix_identity.py](../matrix_identity.py))
-  whose external inputs are not redistributed; the host checks indexed receipt bytes
-  and source/checker hashes without re-running the external inputs.
-
-This group runs first in [`GROUPS`](__init__.py#GROUPS) and stores the settled Sail
-bundle in `ctx.shared["bundle"]` and its owner count in `ctx.shared["bundle_owners"]`
-for downstream groups.
+Host emitters reproduce bytes. Guest and external inspectors check the index
+and available provenance. The [group order](__init__.py#GROUPS) lets later
+checks use the Sail bundle selected here, including any repair.
 """
 
 import hashlib
@@ -116,14 +92,7 @@ def _boot_inspection(ctx: Context) -> boot_chain.HistoricalInspection:
 
 
 def _signature_row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
-    """Hold one staged signature stream member to its index, and the set to its manifest.
-
-    The contained compiler that writes these files is provisioned on one native lane
-    and never here, so `boot_crypto_target.staged` decides what this lane can: every
-    stream against its manifest's hash, header, dialect and frame sum, and the manifest's
-    bound sources and include-search listings against this checkout. The set is read
-    once per run and its refusal reported at its first row. No repair restages.
-    """
+    """Check each staged signature stream against the index and inspect the manifest once."""
     out = Reading(findings=[], fixed=[])
     try:
         if staged is None or (ctx.root / row.path).read_bytes() != staged:
@@ -148,19 +117,11 @@ CHAIN_PATHS = tuple(f"{boot_chain.STAGED}/{name}" for name in boot_chain.STAGED_
 
 
 def _chain_row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
-    """Hold one staged chain member to its index, and the set to its manifest and freeze.
+    """Check the [staged boot chain](../../../docs/implementation/contracts/boot-handoff.md#914-hosted-execution).
 
-    The target chain's staging (the boot-handoff contract's section 9.14) is written where
-    the contained compiler is, once the lanes that compose the chain have landed, so
-    until then the directory is absent from the index and the working tree alike. That
-    one state, every member absent, is admitted while `boot_chain.STAGED_REQUIRED` is
-    false and is named in this rule's own `ok` line rather than passed over; a member
-    the index or the tree lacks while another is present is a finding, and so is
-    absence once the staging commit has set that flag. A present set is decided as far
-    as this lane can by `boot_chain.staged`: every member against its manifest, the
-    bound sources and include listings against this checkout, each image's header, the
-    recorded OpenSSL verdicts and section 9.13's freeze with M7.1f's manifest. The
-    composers' re-derivation of the payloads is `chain-verify`'s. No repair restages.
+    Optional staging permits a wholly absent set. A partial set always fails.
+    The host checks recorded inputs and verdicts. Payload reconstruction
+    requires `chain-verify` on the compiler lane.
     """
     out = Reading(findings=[], fixed=[])
     if "chain_staging" not in ctx.shared:
@@ -191,13 +152,7 @@ def _chain_row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
 
 
 def _fiat_row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
-    """Bind all Fiat receipt members and this artifact to their reviewed bytes.
-
-    Missing, malformed or incomplete owner records refuse here. The native command
-    reruns the recorded binary; the host checks its recipe/wrapper, indexed source
-    pin and recorded raw/wrapped hashes. It cannot attest how a binary was built.
-    No repair restores old code over a changed recipe or invents a new run receipt.
-    """
+    """Check the indexed Fiat pin, recipe and output hashes. Native replay checks generation."""
     out = Reading(findings=[], fixed=[])
     missing = sorted({*fiat.ARTIFACTS, fiat.EMITTER} - ctx.corpus.indexed)
     if missing:
@@ -245,15 +200,9 @@ def _math_evidence_emit(root: Path, bundle: sailbundle.Bundle | None) -> str:
 
 
 def _device_regs_row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
-    """Hold the device-register package to its index, its owners and the Mocha gitlink.
+    """Check the package against the index, Mocha revision and modeled block bounds.
 
-    The UART owners sit behind a gitlink no hosted gate populates, so the UART values
-    are decided by the row's checker in a populated guest. This lane decides every other
-    byte: the bytes against the index, the owner commit the stamp records, whole, against
-    the commit the index carries, and the package against what the generator renders from
-    the modeled geometry bounds, that stamp and the package's own UART lines,
-    which must be the generator's UART declarations in its order and form with only their
-    values open. No repair: each answer is a regeneration from a checkout at the gitlink.
+    Only the guest with the Mocha checkout can verify UART values.
     """
     out = Reading(findings=[], fixed=[])
     if staged is None:
@@ -414,17 +363,10 @@ def _source_bindings_emit(relative: str,
 
 @dataclass(frozen=True)
 class Row:
-    """One generated artifact: what it is, what writes it, and what it is written from.
+    """Declare an artifact, its inputs, generator and verification command.
 
-    `lane` is the whole of what makes this table honest on two machines. A `host` row's
-    generator can be run at this gate and its byte identity is decided here outright; a
-    `guest` row's cannot, so this gate decides the index and the owners and names the
-    command that decides the rest. A row is never silently skipped for its lane.
-
-    Host rows name a text emitter or an artifact emitted from shared inputs.
-    Guest rows use the generator on their declared lane. An `external` row holds
-    a replay receipt whose pinned inputs are intentionally not redistributed.
-    Its inspector checks source and result identities without rerunning those inputs.
+    Host rows use an emitter or a shared projection. Other rows use an
+    inspector when generation needs guest tools or external inputs.
     """
 
     path: str
@@ -437,8 +379,7 @@ class Row:
     projection: str | None = None
 
 
-# The generated artifacts, one row each. Adding one is a row here and nothing else: the
-# reading below is over the table rather than over any particular member of it.
+# Add a drift mutant for each new reader. Earlier outputs can feed later rows.
 GENERATED: tuple[Row, ...] = (
     Row(path=sailbundle.BUNDLE,
         generator="run.py model bundle",
@@ -598,14 +539,9 @@ class Reading:
 
 def _owners(ctx: Context, row: Row, bundle: sailbundle.Bundle,
             bundle_bytes: bytes) -> tuple[int, list[str]]:
-    """The artifact's own record of what it was emitted from, against this checkout.
+    """Validate the project's source identity, recorded MD5s and canonical library paths.
 
-    The complete project source identity and the bundle's recorded MD5 entries are
-    held against this checkout. The library's sources are not here, so what is held is
-    the precondition: `library_owners` raises on a key outside the canonical root, and that
-    raise is this rule's finding rather than this rule's crash. The files the compiler
-    carries inside itself are neither, and only the guest half's byte comparison holds
-    their digests.
+    The guest comparison covers installed and compiler-embedded library bytes.
     """
     findings: list[str] = []
     source_count = 0
@@ -642,21 +578,7 @@ def _owners(ctx: Context, row: Row, bundle: sailbundle.Bundle,
 
 def _host_row(ctx: Context, row: Row, bundle: sailbundle.Bundle | None,
               project: Projection | None = None) -> Reading:
-    """A row whose generator runs here, held against what that generator writes now.
-
-    This is what the table's `lane` column is *for*, and it is a stronger reading than
-    the guest row's rather than a cheaper one. The guest row decides the index and the
-    owners and names the command that decides the rest, because its emitter is Sail and
-    Sail is not on this lane. This generator is pure host Python over an artifact the
-    row above has already settled, so the whole of K-88's one sentence is decided here:
-    the bytes in the working tree are the bytes the generator writes, or they are a
-    finding and `--fix` replaces them.
-
-    Fail-closed on the input, on K-75's ground: a row whose generator cannot
-    read what it is a function of decides nothing about the artifact and says so here
-    rather than passing over it. The emitter raising is what says that, so a row that
-    needs the bundle and a row that needs only a configuration fail the same way.
-    """
+    """Compare host output with a fresh emission. Generation errors prevent repair."""
     out = Reading(findings=[], fixed=[])
     on_disk = ctx.root / row.path
     working = on_disk.read_bytes() if on_disk.is_file() else None
@@ -699,19 +621,7 @@ def _host_row(ctx: Context, row: Row, bundle: sailbundle.Bundle | None,
 
 
 def _row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
-    """One row of the table, decided as far as this lane can decide it.
-
-    **The artifact handed forward is the working tree's**, which is the same choice the
-    corpus makes about every document it reads: the index says what is *tracked* and the
-    working tree says what it *says*, so the checker decides about the tree as it stands
-    and a rule downstream reports about the file a person is looking at. The index is
-    read for the one question it owns, whether the artifact has drifted from the bytes
-    the generator last wrote, and for the repair that answers it.
-
-    The one exception is that repair, and it is the reason this group runs first: where
-    `--fix` writes the staged bytes back, what goes forward is what the run just wrote,
-    so the same run does not report counts taken from the defect it has repaired.
-    """
+    """Read the working Sail bundle, passing any repaired version to later checks."""
     out = Reading(findings=[], fixed=[])
     if staged is None:
         out.findings.append(
@@ -747,14 +657,7 @@ def _row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
 
 
 def _repair(ctx: Context, row: Row, staged: bytes, out: Reading) -> None:
-    """Write the staged bytes back, where the staged bytes are still the model's.
-
-    Guarded rather than unconditional, because restoring a stale blob over a fresh
-    regeneration would be the repair undoing the generator. So the index's own copy is
-    parsed and held against the sources *it* records, and where that disagrees this
-    reports and rewrites nothing: the repair for a stale artifact is the emitter's, and
-    the emitter is not on this lane.
-    """
+    """Restore the staged bundle only if its own source records still match."""
     if not ctx.fix:
         return
     try:

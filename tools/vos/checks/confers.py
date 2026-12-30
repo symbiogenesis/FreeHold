@@ -1,18 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check conferral-closed enumerations and their vocabulary agendas (`K-18`..`K-23`, `K-45`, `K-73`).
+"""Compare membership declarations with the crown-jewel, fail-closed and
+RoT-fresh lists in both directions.
 
-Three sets in the register are closed by conferral (each member requirement asserts
-membership and one collector enumerates them):
-- Crown-jewel specifications (`K-18`, `K-19`), collected in
-  [docs/assurance/crown-jewels.md](../../../docs/assurance/crown-jewels.md) (`R-17-016`).
-- Fail-closed refusals (`K-20`, `K-21`), collected by the `R-17-030` seam entries.
-- RoT-fresh state (`K-22`, `K-73`), collected in `R-10-013`'s prose enumeration.
-
-Because conferral only checks agreement between conferring entries and their collector,
-`K-23` sweeps requirement bodies for each judgment's vocabulary (`AGENDAS`): every
-matching entry must confer, be collected, or have an explicit ruling or disposition
-recorded here. `K-45` verifies that every recorded ruling and disposition still matches
-a live requirement that carries the vocabulary.
+Matching lists can still omit an obligation. K-23 scans requirement bodies
+for relevant vocabulary. K-45 catches obsolete exceptions to that scan.
 """
 
 import re

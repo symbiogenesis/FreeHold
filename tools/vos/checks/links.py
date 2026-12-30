@@ -1,13 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""links: validate Markdown links, source-comment references, and license paths (K-12, K-80).
-
-- **K-12**: Validates Markdown document links via offline Lychee ([vos/lychee.py](../lychee.py))
-  and source-comment/docstring references via [vos/source_refs.py](../source_refs.py),
-  requiring targets to belong to the Git index and fragments to resolve to headings,
-  anchors, or supported source declarations.
-- **K-80**: Checks that every license file path listed in the redistributed and
-  fetched-at-build-time tables of [THIRD-PARTY.md](../../../THIRD-PARTY.md) is tracked
-  in the Git index.
+"""Resolve local document and [source references](../source_refs.py#findings)
+offline (K-12). Check indexed license paths even in plain code spans (K-80).
 """
 
 import subprocess
@@ -27,11 +20,7 @@ if TYPE_CHECKING:
 
 HEADING = "=== links: every cross-reference against what it points at ==="
 
-# The two tables of THIRD-PARTY.md whose last column names where a component's terms
-# arrive. The other tables on that page are deliberately out of reach: the submodule
-# table names terms without naming a file this tree carries, and the read-ahead tables
-# name a file inside an upstream nothing here tracks, which is what "read ahead"
-# means.
+# Only these tables locate license texts shipped in this tree.
 THIRD_PARTY = "THIRD-PARTY.md"
 LICENCE_TABLES = ("Vendored, and redistributed here", "Fetched at build time")
 LICENCE_COLUMN = "License text"

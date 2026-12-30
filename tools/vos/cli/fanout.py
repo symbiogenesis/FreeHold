@@ -42,10 +42,9 @@ class Batch(BaseBatch):
 
 
 def _reading_base(root: Path, value: str | None) -> str | None:
-    """The reading base `init` fixes: a commit main's head descends from, or None.
+    """Accept the initial main commit or any ancestor as a proof comparison base.
 
-    Every revision the batch settles descends from main's head at init, so it descends
-    from this commit too; `finish` refuses to settle the commit itself.
+    The final revision must be a strict descendant of the base.
     """
     if value is None:
         return None
@@ -63,7 +62,7 @@ def _reading_base(root: Path, value: str | None) -> str | None:
 
 
 def _reading_settled(root: Path, state: Batch, revision: str) -> None:
-    """Refuse a revision Guest CI's dispatch check would refuse beside the reading base."""
+    """Require the same strict ancestry as Guest CI."""
     base = state.get("reading_base")
     if base is None:
         return

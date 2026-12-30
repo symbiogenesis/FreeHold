@@ -1,15 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""coread: check that every requirement entry and its cited prose have been co-read (K-61).
+"""Compare the [co-read ledger](../../co-read.json) with
+[current digests](../coread.py#current) for K-61.
 
-While [`traces`](traces.py#run) checks that trace bookmarks resolve, K-61 checks
-the [co-read ledger](../../co-read.json) against [current digests](../coread.py#current) to ensure that
-every live requirement and the prose span under its trace bookmark match the digests
-recorded when they were last read together (R-05-151a).
-
-When either side changes, K-61 reports which side moved (`the prose behind it`, `the
-entry`, or both). Use `python tools/run.py coread --show <id>` to inspect both sides and
-`python tools/run.py coread --bless <id>` to record agreement. K-61 is never repaired by
-`--fix`.
+Only a [joint review](../../../AGENTS.md#before-editing-a-document)
+can resolve changed entries or prose.
 """
 
 from typing import TYPE_CHECKING
