@@ -632,6 +632,9 @@ Safe client's mapped claims. Pass the reviewed copy source with
 `--copy-source` to check the reported byte ranges and the opcodes at
 their origins. Include the linked build with `--client-build` to check
 the client's own claims against the proof units for its locked imports.
+Supply the emitted files with `--client-bundle` to compare the prelude,
+unit order, namespaces and mapped Gallina definitions with that build
+and the local declarations.
 Repeat the comparison at each join. The previous bytecode
 locks fail even when the exported declarations agree.
 HoldFast owns proof replay and source navigation. Keep this development
@@ -646,7 +649,9 @@ producers. Both clients still need installed-image evidence.
 
 The [packet input check](tools/vos/holdfast_q25ba.py#validate_packet_inputs)
 matches the assembler pin in HoldFast's Git inventory to the exact
-[FreeHold pin](tools/cheriasm-pin.json). It checks the external files
+[reviewed assembler pin](tools/holdfast/packet-cheriasm-pin.json).
+FreeHold tracks its [own assembler](tools/cheriasm-pin.json) separately.
+The reader checks the external files
 against that pin and the encoding table and ordinary sources against the
 committed inventory. A tracked copy of the external package fails the check.
 
@@ -677,8 +682,17 @@ of every projected function and matches the ordered access digests to
 the packet and copy trials. The [optimizer reader](tools/vos/holdfast_native_opt.py#observe)
 checks both exports through loop expansion, scalar specialization and
 inlining. A wider mask exposes an out-of-range index and must retain
-the guard. The proofs' evaluation depths and measured target costs
-remain separate.
+the guard. The [resource reader](tools/vos/holdfast_native_resources.py#verify)
+checks the optimized call graph against the spill and private storage
+peaks. Derive each register span from the register operands in the
+checked packet and service projections before and after renaming.
+Reject missing functions and substituted register positions, and keep
+immediates, slot numbers and callee identifiers out of the spans.
+Exercise both assignments with `run.py test --only test_holdfast_native_ir`.
+Charge each suspended caller's saves and register overflow.
+Reconstruct statement bounds for both packet capacities and the staged
+copy loop. Bind the other service bounds to the reviewed certificate.
+Measure target cycles and physical stack use separately.
 The [helper histories](tools/vos/holdfast_native_history.py#exercise)
 check writes visible before a bounds trap as well as successful returns.
 For a loan conflict or a physical address outside memory, check that the
@@ -686,8 +700,7 @@ rejected access leaves exactly the preceding byte effects visible.
 The [service checks](tools/vos/holdfast_native_copy.py#service_checks)
 compare live request scans and a staged round trip across cursor wrap,
 including an overwrite of the original source. Establish general
-termination and refinement, then measure
-physical stack use separately from the IR frame bounds.
+termination and refinement.
 Q25dh needs the checked IR interpretation and qualified Q35p/Q35b inputs
 before proving native selection and linkage. Keep the direct backend and
 verified bootstrap on the [resident route](docs/implementation/comparisons/resident-backend-distribution.md#7-resident-route-decision)
@@ -845,6 +858,14 @@ The [proof projection](tools/vos/holdfast_packet_execution.py#_roundtrip_subject
 binds those boundaries to the linked caller, its initialization stores
 and the validator transcript. The interrupted executions in the proof
 depend on the switcher premises. The Sail runs are uninterrupted.
+The [callback order checks](tools/vos/holdfast_packet_execution.py#_handoff_subjects)
+bind each transcript to the refusal or validator proof. The
+[reader and owner probes](tools/vos/holdfast_packet_loans.py#exercise)
+interpret the linked routines on copies of the resumed state. Check
+payload reads, both bounds and write denial. Clear both readers' registers
+on close and reject owner access while a reader remains. After release,
+test each destination store against the exact byte and tag changes.
+These probes extend the local replay beyond the recorded Sail calls.
 
 Across calls the [reader session](tools/vos/holdfast_packet_execution.py#_session)
 checks sharing, stale handles and refusal to replace a live view. An empty

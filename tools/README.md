@@ -618,8 +618,16 @@ bodies and dispatcher. It still requires successful memory preparation.
 The installed compiler and caller need separate evidence.
 
 When composing the active packet package, pass `--active-q25ba`,
-`--protected-dir <original-run>`, `--compose-dir out/<package>` and
-`--encoding-table <holdfast-checkout>/tools/generated/dialect-table.json`.
+`--protected-dir <original-run>`, `--compose-dir out/<package>`,
+`--encoding-table <holdfast-checkout>/tools/generated/dialect-table.json`,
+`--history-dir <all-exits-run>` and `--simulator <sail_riscv_sim>`
+in the guest. Use the original run directories from the reviewed handoff
+and history report. The [placement check](vos/holdfast_packet_placement.py#projection)
+runs every exit at the primary and translated bases. The defaults keep
+the checked code clear of the fixture caller and its data. Each normalized
+trace must match the original through exit after translating code addresses
+and the entry derivation. The receipt keeps the digests. Offline readiness
+reconstructs them from the original logs without executing the simulator.
 The [encoding comparison](vos/holdfast_packet_encoding.py#projection)
 checks each linked word, including unexecuted branches, against the two
 projects' tables. It checks the instruction, operand layout, resolved
@@ -668,7 +676,11 @@ check the proof reports and run the bounded interpreter. Reusing a report
 provides no new proof execution.
 
 The current inventory includes the output of `holdfast-parser check-native-opt`
-in `native-opt.json`. Earlier receipts predate that report.
+in `native-opt.json`. The [resource check](vos/holdfast_native_resources.py#verify)
+uses the frame proofs, register spans and inlining decisions to check
+spill and private storage peaks. It checks statement counts at both
+packet capacities and binds the copy service to its own work bounds.
+These are IR quantities. Earlier receipts predate the allocation checks.
 Fresh qualifications request `--frames-output` for each schema 2 client.
 The [native reader](vos/holdfast_native_ir.py#verify_active) checks the
 canonical annotated and erased bytes embedded in the frame proofs against

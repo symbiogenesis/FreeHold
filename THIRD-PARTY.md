@@ -427,8 +427,11 @@ Both pins nest `logsem/machine_utils` at the head of its `cerise` branch, and [G
 
 The [pilot plan](PLAN.md#sequencing) pins the external HoldFast first-slice
 harness, its packet-validator binding and Clight checkers, the copy-service
-trial driver, the Stage 0 exporter and its packet, slot and payload proof
-replays.
+trial driver, the Stage 0 exporter and its packet, slot, payload and
+allocation proof replays. FreeHold retains the resource observations and
+digests of the linked interface files and translated packet executions.
+The linked proof units and relocated executables stay in native build
+storage or temporary directories.
 The pilot review index records the changed source digests and binds the
 portable handoff to the proof reports and native exports.
 The bounded pool checker and the optional interface mapping and proof
@@ -444,8 +447,7 @@ optionally compiles [the pinned resource laws](https://github.com/symbiogenesis/
 in temporary native storage. FreeHold distributes the client only.
 That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/64253b0ca177639fab60051a8e3f04486b571e96/REUSE.toml)
 assigns Apache-2.0 to the tools and examples. The license texts match the
-previous pilot revision. The licensing policy file now has the same
-Apache-2.0 assignment as the other tool configuration. FreeHold checks each
+previous pilot revision, as does the license manifest. FreeHold checks each
 assembler input in the packet receipt against the [CheriAsm pin from the
 reviewed HoldFast revision](tools/holdfast/packet-cheriasm-pin.json).
 The assembler sources stay in the external toolchain. FreeHold can update

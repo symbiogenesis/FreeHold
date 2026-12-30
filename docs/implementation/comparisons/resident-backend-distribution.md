@@ -217,7 +217,18 @@ matches every `SlotIndex` argument to the source, including the produced
 and consumed ring cursors. With a mask of 63 the index fits the ring.
 With a mask of 127, input 64 reaches the fallback and the guard and
 call must remain. The proof requires sufficient evaluation depth for
-both programs. The measurements cover IR frames only.
+both programs.
+
+The [allocation reader](../../../tools/vos/holdfast_native_resources.py#verify)
+checks the placement of scalar and capability slots. It derives each
+frame's local spill space from the certified slot bounds and follows
+the heaviest active call chain before and after inlining. For each
+register assignment it charges both overflow and live caller saves.
+The [packet work calculation](../../../tools/vos/holdfast_native_resources.py#_packet_visits)
+counts framed statements, loop tests and joins at both capacities.
+FreeHold also reconstructs the staged prefix loop and checks the other
+service visit bounds against the reviewed certificate. Physical stack
+consumption and target latency still require target measurements.
 
 The [authority proof](https://github.com/symbiogenesis/HoldFast/blob/64253b0ca177639fab60051a8e3f04486b571e96/docs/extensions/unified-source-contract.md#stage-0-authority-and-byte-histories)
 assumes an inventory of entering roots and initialized bytes. The
