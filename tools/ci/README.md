@@ -677,7 +677,7 @@ and reason for each check, including on refusal. It requires the following.
 - The checkout matches the dispatching commit on `main`.
 - `revision` is a full lowercase SHA on `main`. If supplied, `base_revision`
   is a full lowercase SHA of a proper ancestor.
-- `sample` is an unsigned integer from 1 to 20 without leading zeros.
+- The planner rejects a `sample` outside 1 to 20 or written with a sign or leading zero.
 - `build` is `install` or `recipe`. The selected revision declares the
   corresponding `INSTALL` or `RECIPE` in `quickchick.py`. A supplied base
   declares `INSTALL`. Each declaration is a nonempty list or tuple of steps.
