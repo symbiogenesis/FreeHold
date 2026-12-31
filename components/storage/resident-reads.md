@@ -674,10 +674,18 @@ The [controller replay](../../tools/vos/storage_resident_publication.py#run)
 on Sail completed 70 writes and 16 flushes. Native recovery of all 45
 readbacks preserved the original version. At the two points between
 primary updates the system and user volumes recovered generations 3 and 2,
-then 4 and 3. The protected clients passed all 12 selection cases. Only
+then 4 and 3. In the original selection run, only
 the system client admitted generation 3 when its primary completed first.
 Both clients refused it after deletion.
 [Two-volume publication replay and protected checkpoint selection on Sail](../../docs/implementation/retained-evidence/q44-publication-20261231/manifest.json), SHA256 `77018d7148f3ce685eb82c3706cea9934d5551e6b28234819c8cc38c64bfc787`.
+
+The extended Sail run passed all 16 selection cases. During deletion,
+both clients selected their mirrors until the system primary completed.
+The system client then refused generation 3 while the user client still
+selected its mirror. With both deletion records complete, all four copies
+authenticated and both clients refused generation 3 in either copy order.
+Native recovery also selected generation 4 from both exchanged mirrors.
+[Recovery while the two checkpoint copies disagree on deletion](../../docs/implementation/retained-evidence/q44-deletion-20261231/manifest.json), SHA256 `67f32ea70286fdeb15324c38aca408d6b1906e093cf59b724c05aa3d22ae3e23`.
 
 ### Physical sweep of both resident service allocations
 
