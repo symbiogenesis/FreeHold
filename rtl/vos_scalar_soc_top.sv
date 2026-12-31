@@ -11,7 +11,7 @@ module vos_scalar_soc_top
   parameter int unsigned WriteSteps = 1,
   parameter int unsigned FlushSteps = 1,
   parameter int unsigned TimerDivider = 1,
-  parameter int unsigned WatchdogEarly = 1, WatchdogLate = 2,
+  parameter int unsigned RotHart = 65536, WatchdogEarly = 1, WatchdogLate = 2,
   parameter logic [63:0] Base = VosRevocationBase,
   parameter int unsigned Rows = 8,
   parameter int unsigned Depth = 4,
@@ -24,9 +24,22 @@ module vos_scalar_soc_top
   output logic rot_fail_stop_o,
   output logic drained_o, wbuffer_empty_o,
 
-  // RoT-side commands, draw and reset are local to the slow clock.
-  input logic rot_clk_i, rot_reset_i, rot_arm_i, rot_pet_i, rot_entropy_valid_i,
-  input logic [63:0] rot_response_i, rot_entropy_i,
+  // [RoT-only MMIO](../docs/hardware/platform-device-contracts.md#watchdog-register-port)
+  // The management port, draw and reset are local to the slow clock.
+  input logic rot_clk_i, rot_reset_i, rot_entropy_valid_i,
+  input logic [63:0] rot_entropy_i,
+  input logic rot_req_valid_i,
+  output logic rot_req_ready_o,
+  input logic [15:0] rot_req_hart_i,
+  input logic [63:0] rot_req_addr_i, rot_req_data_i,
+  input logic [4:0] rot_req_bytes_i,
+  input logic [7:0] rot_req_strb_i,
+  input logic rot_req_authorized_i, rot_req_ordinary_i, rot_req_write_i, rot_req_fetch_i, rot_req_tag_i,
+  input logic rot_rsp_ready_i,
+  output logic rot_rsp_valid_o, rot_rsp_error_o,
+  output logic [63:0] rot_rsp_data_o,
+  // Observation only.
+  output logic rot_route_o, rot_arm_o, rot_pet_o,
   output logic [63:0] rot_ticks_o, rot_challenge_o,
   output logic rot_bite_o,
 
@@ -131,10 +144,17 @@ module vos_scalar_soc_top
   assign rot_fail_stop_o = fail_stop_i || stopped_q;
 
   // Keep the combinational inhibit on the scalar side of the crossing.
-  vos_rot_watchdog #(.Early(WatchdogEarly), .Late(WatchdogLate)) watchdog (
+  vos_rot_watchdog #(.RotHart(RotHart), .Early(WatchdogEarly), .Late(WatchdogLate)) watchdog (
     .clk_i(rot_clk_i), .reset_i(rot_reset_i), .scalar_stop_i(stopped_q),
-    .arm_i(rot_arm_i), .pet_i(rot_pet_i), .entropy_valid_i(rot_entropy_valid_i),
-    .response_i(rot_response_i), .entropy_i(rot_entropy_i),
+    .entropy_valid_i(rot_entropy_valid_i), .entropy_i(rot_entropy_i),
+    .req_valid_i(rot_req_valid_i), .req_ready_o(rot_req_ready_o), .req_hart_i(rot_req_hart_i),
+    .req_addr_i(rot_req_addr_i), .req_data_i(rot_req_data_i), .req_bytes_i(rot_req_bytes_i),
+    .req_strb_i(rot_req_strb_i), .req_authorized_i(rot_req_authorized_i),
+    .req_ordinary_i(rot_req_ordinary_i), .req_write_i(rot_req_write_i),
+    .req_fetch_i(rot_req_fetch_i), .req_tag_i(rot_req_tag_i),
+    .rsp_ready_i(rot_rsp_ready_i), .rsp_valid_o(rot_rsp_valid_o),
+    .rsp_error_o(rot_rsp_error_o), .rsp_data_o(rot_rsp_data_o),
+    .route_o(rot_route_o), .arm_o(rot_arm_o), .pet_o(rot_pet_o),
     .ticks_o(rot_ticks_o), .challenge_o(rot_challenge_o), .bite_o(rot_bite_o)
   );
 

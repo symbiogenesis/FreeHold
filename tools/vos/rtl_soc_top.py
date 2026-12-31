@@ -6,7 +6,27 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from vos import device_registers, device_regs, env, sailbundle, socmap
+from vos import config, coreclass, device_registers, device_regs, env, sailbundle, socmap
+
+
+def watchdog_hart(root: Path) -> int:
+    """Resolve the sole management ID from the [roster](../../model/model/core/core_class.sail#core_roster_lookup)."""
+    roster = config.value(root / socmap.COMPOSITION, "platform", "core_roster")
+    if not isinstance(roster, list):
+        raise ValueError("missing watchdog hart roster")
+    by_id: dict[int, str] = {}
+    for entry in roster:
+        hart = entry.get("hartid") if isinstance(entry, dict) else None
+        name = entry.get("class") if isinstance(entry, dict) else None
+        if (not isinstance(hart, int) or isinstance(hart, bool) or not 0 <= hart < 1 << 16
+                or hart in by_id or not isinstance(name, str)
+                or name not in {f"CoreClass_{token}" for token in coreclass.CLASSES}):
+            raise ValueError("invalid or duplicate watchdog hart roster entry")
+        by_id[hart] = name
+    management = [hart for hart, name in by_id.items() if name == "CoreClass_RoT"]
+    if len(management) != 1:
+        raise ValueError("expected exactly one watchdog management hart")
+    return management[0]
 
 
 def run_mutations(root: Path, binary: str, sources: tuple[str, ...], flags: tuple[str, ...],
@@ -32,9 +52,17 @@ def run_mutations(root: Path, binary: str, sources: tuple[str, ...], flags: tupl
         ("bite_lost", "rtl/vos_rot_watchdog.sv",
          "if (stop_sync_q[1] ||", "if (1'b0 ||"),
         ("challenge_reused", "rtl/vos_rot_watchdog.sv",
-         "challenge_o <= next_challenge;", "if (arm_i) challenge_o <= next_challenge;"),
+         "challenge_o <= next_challenge;", "if (arm_o) challenge_o <= next_challenge;"),
         ("window_short", "rtl/vos_rot_watchdog.sv",
          "ticks_o >= 64'(Early)", "ticks_o > 64'(Early)"),
+        ("watchdog_holder", "rtl/vos_rot_watchdog.sv",
+         "32'(req_hart_i) == RotHart", "1'b1"),
+        ("watchdog_grant", "rtl/vos_rot_watchdog.sv",
+         "&& req_authorized_i &&", "&& 1'b1 &&"),
+        ("watchdog_decode", "rtl/vos_rot_watchdog.sv",
+         "WATCHDOG_TICKS_OFFSET: read_data = ticks_o;", "WATCHDOG_TICKS_OFFSET: read_data = challenge_o;"),
+        ("watchdog_stall", "rtl/vos_rot_watchdog.sv",
+         "req_valid_i && req_ready_o", "req_valid_i && !reset_i"),
         (
             "dtb_hit_forced_true",
             "rtl/vos_scalar_soc_top.sv",
@@ -97,6 +125,10 @@ def run_mutations(root: Path, binary: str, sources: tuple[str, ...], flags: tupl
                       "stop_block": "block progress during stop",
                       "stop_sync": "bypassed slow-clock synchronizer",
                       "bite_lost": "lost synchronized stop",
+                      "watchdog_holder": "watchdog access refusal",
+                      "watchdog_grant": "watchdog access refusal",
+                      "watchdog_decode": "watchdog register data",
+                      "watchdog_stall": "watchdog reissued during stall",
                       "challenge_reused": "stale watchdog challenge",
                       "window_short": "refused in-window pet"}.get(name, "a missing ROM word must fail")
             if ran.returncode != 1 or ran.stderr.strip() != f"FAIL vos_scalar_soc_top: {reason}":

@@ -317,10 +317,11 @@ controls for a skipped synchronizer stage, a lost bite, a stale challenge
 and an incorrect window. Under `rtl scalar-run --memory --traps`, follow
 the late store, nested fault and fence timeout through the same bite.
 
-The benches supply synchronized local resets, RoT commands and entropy
-results directly. The installed MMIO and holder checks, entropy source,
-schedule-derived window, physical clock separation and synchronizer
-qualification, die-wide reset and boot-counted recovery remain open.
+The benches supply synchronized local resets and entropy results. The
+[watchdog register port](#watchdog-register-port) checks management
+requests. The installed holder and fabric, entropy source, schedule-derived
+window, physical clock separation and synchronizer qualification,
+die-wide reset and boot-counted recovery remain open.
 These digital tests establish no fixed crossing time.
 
 On 2026-12-30 at `5a4a8a264`, Verilator 5.054 exercised the

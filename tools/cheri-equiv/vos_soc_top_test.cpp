@@ -7,6 +7,9 @@ namespace {
 constexpr unsigned Okay = 0, SlaveError = 2, DecodeError = 3;
 constexpr uint64_t DtbWord0 = 0xfeedface00001001ULL;
 constexpr uint64_t DtbWord1 = 0x0123456789abcdefULL;
+// Independent [load](../../model/model/sys/platform.sail#watchdog_load)
+// and [store](../../model/model/sys/platform.sail#watchdog_store) expectations.
+constexpr uint64_t Nonce = 0, Ticks = 8, Pet = 16, Bitten = 24, Early = 32, Late = 40, Arm = 48;
 
 struct req {
   uint64_t addr;
@@ -35,6 +38,8 @@ class soc_bench {
   uint64_t dtb_base;
   std::span<const uint8_t> rom;
   unsigned id = 0;
+  uint64_t wdt_base = 0;
+  unsigned management = 0;
 
   void tick() { adapter.advance(false, false); }
 
@@ -48,27 +53,57 @@ class soc_bench {
 
   void reset_watchdog() {
     rtl.rot_reset_i = true;
+    rtl.eval();
+    check(!rtl.rot_req_ready_o && !rtl.rot_rsp_valid_o && !rtl.rot_route_o &&
+          !rtl.rot_arm_o && !rtl.rot_pet_o, "watchdog traffic during reset");
     slow();
     rtl.rot_reset_i = false;
-    check(!rtl.rot_bite_o && !rtl.rot_ticks_o && !rtl.rot_challenge_o, "watchdog reset");
+    rtl.rot_req_valid_i = false;
+    rtl.rot_rsp_ready_i = true;
+    rtl.eval();
+    check(!rtl.rot_bite_o && !rtl.rot_ticks_o && !rtl.rot_challenge_o &&
+          !rtl.rot_rsp_valid_o && !rtl.rot_rsp_data_o, "watchdog reset");
+  }
+
+  void present(req r, unsigned hart) {
+    rtl.rot_req_hart_i = hart;
+    rtl.rot_req_valid_i = true;
+    rtl.rot_req_addr_i = wdt_base + r.addr;
+    rtl.rot_req_write_i = r.write;
+    rtl.rot_req_data_i = r.data;
+    rtl.rot_req_bytes_i = 1u << r.size;
+    rtl.rot_req_strb_i = r.strb;
+    rtl.rot_req_ordinary_i = r.ordinary;
+    rtl.rot_req_authorized_i = r.auth;
+    rtl.rot_req_fetch_i = r.fetch;
+    rtl.rot_req_tag_i = r.tag;
+    rtl.eval();
+  }
+
+  void transfer(req r, unsigned hart, bool routed, bool permitted, uint64_t expected = 0) {
+    present(r, hart);
+    check(rtl.rot_req_ready_o && rtl.rot_route_o == routed, "watchdog route");
+    check(rtl.rot_arm_o == (permitted && r.write && r.addr == Arm)
+          && rtl.rot_pet_o == (permitted && r.write && r.addr == Pet), "watchdog command strobe");
+    slow();
+    rtl.rot_req_valid_i = false;
+    rtl.eval();
+    check(rtl.rot_rsp_valid_o && rtl.rot_rsp_error_o == !permitted, "watchdog access refusal");
+    check(rtl.rot_rsp_data_o == expected, "watchdog register data");
   }
 
   void arm(uint64_t challenge) {
     rtl.rot_entropy_i = challenge;
-    rtl.rot_entropy_valid_i = rtl.rot_arm_i = true;
-    slow();
-    rtl.rot_arm_i = false;
+    rtl.rot_entropy_valid_i = true;
+    transfer({Arm, true, ~challenge}, management, true, true);
     check(!rtl.rot_bite_o && rtl.rot_ticks_o == 0
           && rtl.rot_challenge_o == (challenge ? challenge : UINT64_MAX), "watchdog arming");
   }
 
   void pet(uint64_t response, uint64_t draw, bool valid = true) {
-    rtl.rot_pet_i = true;
-    rtl.rot_response_i = response;
     rtl.rot_entropy_valid_i = valid;
     rtl.rot_entropy_i = draw;
-    slow();
-    rtl.rot_pet_i = false;
+    transfer({Pet, true, response}, management, true, true);
   }
 
   void advance_watchdog(uint64_t ticks) {
@@ -87,9 +122,10 @@ class soc_bench {
     reset();
     for (int i = 0; i < 3; ++i) slow();
     pet(1, 2);
-    rtl.rot_arm_i = true;
-    slow();
-    rtl.rot_arm_i = false;
+    transfer({Arm, true}, management, true, true);
+    transfer({Bitten}, management, true, true, 1);
+    transfer({Nonce}, management, true, true);
+    transfer({Ticks}, management, true, true, ticks);
     check(rtl.rot_bite_o && !rtl.rot_challenge_o && rtl.rot_ticks_o == ticks, "watchdog bite cleared");
     reset_watchdog();
   }
@@ -223,15 +259,101 @@ public:
     rtl.r_ready_i = true;
     rtl.tx_ready_i = true;
     rtl.fail_stop_i = false;
-    rtl.rot_clk_i = rtl.rot_arm_i = rtl.rot_pet_i = false;
+    rtl.rot_clk_i = rtl.rot_req_valid_i = false;
     reset();
     reset_watchdog();
   }
 
   void close() { check(image.close(), "block image close failed"); }
 
-  void watchdog(uint64_t early, uint64_t late) {
+  void watchdog(uint64_t early, uint64_t late, unsigned hart, uint64_t base, uint64_t size) {
+    wdt_base = base;
+    management = hart;
     constexpr uint64_t First = 0xa0f1, Second = 0xc9d2;
+    arm(First);
+    transfer({Nonce}, hart, true, true, First);
+    transfer({Ticks}, hart, true, true, 1);
+    transfer({Early}, hart, true, true, early);
+    transfer({Late}, hart, true, true, late);
+    transfer({Bitten}, hart, true, true);
+
+    // The application port has no route to the management registers,
+    // even with a full AXI grant and a challenge outstanding.
+    for (uint64_t reg : {Nonce, Ticks, Pet, Bitten, Early, Late, Arm}) {
+      for (bool write : {false, true}) {
+        const auto reply = xfer({base + reg, write, First});
+        check(reply.resp == SlaveError && !reply.data && !reply.tag, "scalar watchdog access");
+      }
+    }
+
+    // Check denied requests against live state and the advancing counter.
+    auto refuse = [&](req r, unsigned source, bool mapped = true) {
+      if (rtl.rot_ticks_o == late) arm(First);
+      const auto ticks = rtl.rot_ticks_o;
+      transfer(r, source, mapped, false);
+      check(rtl.rot_ticks_o == ticks + 1 && rtl.rot_challenge_o == First && !rtl.rot_bite_o,
+            "refused watchdog access changed the window");
+    };
+    for (unsigned source = 0; source <= UINT16_MAX; ++source) {
+      if (source != hart) refuse({Nonce}, source);
+    }
+    for (const req r : {req{Nonce}, req{Arm, true}, req{Pet, true, First}}) {
+      refuse(r, hart ^ 1);
+      auto changed = r;
+      changed.auth = false;
+      refuse(changed, hart);
+      changed = r;
+      changed.ordinary = false;
+      refuse(changed, hart, false);
+      changed = r;
+      changed.fetch = true;
+      refuse(changed, hart, false);
+      for (unsigned size_code : {0, 1, 2, 4}) {
+        changed = r;
+        changed.size = size_code;
+        refuse(changed, hart);
+      }
+      if (r.write) {
+        changed = r;
+        changed.tag = true;
+        refuse(changed, hart);
+        changed = r;
+        for (unsigned mask = 0; mask < 255; ++mask) {
+          changed.strb = mask;
+          refuse(changed, hart);
+        }
+      }
+    }
+    for (uint64_t offset = 0; offset < size; ++offset) {
+      const bool mapped = offset <= size - 8;
+      if (offset != Nonce && offset != Ticks && offset != Bitten && offset != Early && offset != Late)
+        refuse({offset}, hart, mapped);
+      if (offset != Arm && offset != Pet) refuse({offset, true}, hart, mapped);
+    }
+    for (uint64_t offset : {size, uint64_t{1} << 63, f.uart - base}) refuse({offset}, hart, false);
+
+    // Hold a following command against a stalled reply. The first
+    // transaction takes effect once, and the watchdog still expires.
+    arm(First);
+    transfer({Nonce}, hart, true, true, First);
+    rtl.rot_rsp_ready_i = false;
+    present({Arm, true}, hart);
+    for (uint64_t t = 1; t <= late; ++t) {
+      check(!rtl.rot_req_ready_o && !rtl.rot_arm_o && !rtl.rot_route_o, "watchdog reissued during stall");
+      slow();
+      check(rtl.rot_rsp_valid_o && rtl.rot_rsp_data_o == First && !rtl.rot_rsp_error_o
+            && rtl.rot_ticks_o == t + 1 && rtl.rot_bite_o == (t == late), "watchdog stalled snapshot");
+    }
+    reset_watchdog();
+    arm(First);
+    rtl.rot_rsp_ready_i = false;
+    present({Pet, true, First}, hart);
+    slow();
+    check(!rtl.rot_bite_o && rtl.rot_ticks_o == 1 && rtl.rot_rsp_valid_o &&
+          !rtl.rot_rsp_error_o && !rtl.rot_rsp_data_o, "stalled watchdog command repeated");
+    reset_watchdog();
+    std::cout << "ok watchdog MMIO: hart " << hart << " of 65536 IDs, " << size
+              << " aperture offsets, grant, register directions, scalar refusal, stall and reset\n";
     arm(First);
     advance_watchdog(early - 1);
     pet(First, Second);
@@ -272,9 +394,8 @@ public:
       else tick();
       rtl.fail_stop_i = false;
       // An arm at the first sampling edge cannot mask the stop.
-      rtl.rot_arm_i = phase <= 0;
-      slow();
-      rtl.rot_arm_i = false;
+      if (phase <= 0) transfer({Arm, true}, hart, true, true);
+      else slow();
       slow();
       check(!rtl.rot_bite_o, "bypassed slow-clock synchronizer");
       const auto elapsed = rtl.rot_ticks_o;
@@ -282,9 +403,8 @@ public:
         check(elapsed >= early && elapsed <= late, "pet collision outside watchdog window");
         pet(First, Second);
       } else {
-        rtl.rot_arm_i = phase == 0;
-        slow();
-        rtl.rot_arm_i = false;
+        if (phase == 0) transfer({Arm, true}, hart, true, true);
+        else slow();
       }
       check(rtl.rot_bite_o, "lost synchronized stop");
       check_bite(elapsed);
@@ -587,19 +707,22 @@ public:
 
 int main(int argc, char **argv) {
   try {
-    check(argc == 21 || argc == 22, "missing soc-top composition");
+    check(argc == 24 || argc == 25, "missing soc-top composition");
     const auto f = port_fixture(argv);
     const auto path = std::filesystem::path(argv[1]) / "soc-top.img";
     const uint64_t clint = std::stoull(argv[16]);
     const uint64_t early = std::stoull(argv[17]);
     const uint64_t late = std::stoull(argv[18]);
-    const uint64_t dtb_base = std::stoull(argv[19]);
-    const uint64_t dtb_end = std::stoull(argv[20]);
+    const unsigned hart = std::stoul(argv[19]);
+    const uint64_t watchdog = std::stoull(argv[20]);
+    const uint64_t size = std::stoull(argv[21]);
+    const uint64_t dtb_base = std::stoull(argv[22]);
+    const uint64_t dtb_end = std::stoull(argv[23]);
     std::vector<uint8_t> rom;
-    if (argc == 22) {
+    if (argc == 25) {
       check(dtb_end > dtb_base && dtb_end - dtb_base <= 65536 && (dtb_end - dtb_base) % 8 == 0,
             "invalid composed DTB window");
-      std::ifstream stream(argv[21], std::ios::binary);
+      std::ifstream stream(argv[24], std::ios::binary);
       check(stream.good(), "missing DTB");
       rom.assign(std::istreambuf_iterator<char>(stream), {});
       check(!stream.bad() && !rom.empty() && rom.size() <= dtb_end - dtb_base, "invalid DTB length");
@@ -613,7 +736,7 @@ int main(int argc, char **argv) {
       soc_bench b(path, f, dtb_base, rom);
       b.run_phase1(incoming);
       b.stop_transactions(clint);
-      b.watchdog(early, late);
+      b.watchdog(early, late, hart, watchdog, size);
       b.close();
     }
     std::ranges::copy(incoming, expected.end() - width);

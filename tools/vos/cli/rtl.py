@@ -655,13 +655,17 @@ def _soc_top_inputs(root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
     clint = config.integer(root / socmap.COMPOSITION, "platform", "clint", "base")
     if clint is None:
         raise ValueError("missing CLINT base for the scalar stop campaign")
+    hart = rtl_soc_top.watchdog_hart(root)
+    base = config.integer(root / socmap.COMPOSITION, "platform", "watchdog", "base")
+    size = config.integer(root / socmap.COMPOSITION, "platform", "watchdog", "size")
     early = config.integer(root / socmap.COMPOSITION, "platform", "watchdog", "early_ticks")
     late = config.integer(root / socmap.COMPOSITION, "platform", "watchdog", "late_ticks")
     if (config.value(root / socmap.COMPOSITION, "platform", "watchdog", "supported") is not True
+            or base is None or base < 0 or base % 8 or size is None or size < 56
             or early is None or late is None or not 0 < early < late < 1 << 32):
         raise ValueError("missing or invalid windowed watchdog")
-    flags += (f"-GWatchdogEarly={early}", f"-GWatchdogLate={late}")
-    return flags, (*args, str(clint), str(early), str(late), *_dtb_window(root))
+    flags += (f"-GRotHart={hart}", f"-GWatchdogEarly={early}", f"-GWatchdogLate={late}")
+    return flags, (*args, str(clint), str(early), str(late), str(hart), str(base), str(size), *_dtb_window(root))
 
 
 def cmd_soc_io_compare(options: argparse.Namespace) -> int:
@@ -1108,7 +1112,8 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
     """Identify the selected trees, curated sources and ABI of the simulated core."""
     owners = (*sources, socmap.ARTIFACT, FORMAT_PACKAGE, ADAPTER_PACKAGE, WIDTH_PACKAGE, provenance.CONFIG,
               *FLAT_PORT.placed, rtl_width.REGISTRY, "tools/vos/rtl_width.py",
-              "tools/vos/cli/rtl.py", "tools/vos/rtl_execution.py", "tools/vos/rtltrace.py",
+              "tools/vos/cli/rtl.py", "tools/vos/rtl_soc_top.py", "tools/vos/coreclass.py",
+              "tools/vos/rtl_execution.py", "tools/vos/rtltrace.py",
               "tools/vos/capability_traffic.py", "tools/vos/capability_observer.py",
               "tools/vos/io_compare.py", "tools/vos/block_authority.py",
               *assembly_sources.INPUTS, "tools/vos/bmc.py", "tools/vos/bmc_vectors.py",
