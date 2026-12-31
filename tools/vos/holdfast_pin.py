@@ -769,8 +769,9 @@ def _sync_document_text(
     escaped_url = re.escape(repo_url)
 
     def replace(match: re.Match[str]) -> str:
-        prefix, ref = match.groups()
-        return prefix + revision if ref == "main" or _HEX40_RE.fullmatch(ref) else match[0]
+        url = match.group()
+        prefix, _, ref = url.rpartition("/")
+        return f"{prefix}/{revision}" if ref == "main" or _HEX40_RE.fullmatch(ref) else url
 
     updated = _document_urls(repo_url).sub(replace, text)
     if rel == "PLAN.md":

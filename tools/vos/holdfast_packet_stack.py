@@ -145,6 +145,8 @@ class PhysicalStack:
                 require("cjalr", [0, 1, 0])
                 self.frames.pop()
                 self.released = current.outer
+            case _:
+                raise ValueError(f"unknown packet stack phase {current.phase}")
 
     def finish(self, machine: _Execution) -> None:
         if (not self.published or machine.pc != _HOST_STORE + 4 or asm.DATA_BASE in machine.tags

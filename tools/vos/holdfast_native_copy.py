@@ -398,7 +398,7 @@ def _denials(
                [*prefix, *((changed, f) for f in caller_fields[:i + 1])])
     # Overlap one byte in each orientation. Put the third span outside both.
     for left, right in ((0, 1), (1, 0), (0, 2), (2, 0), (1, 2), (2, 1)):
-        spans = [_META, stage, caller]
+        spans: list[execution.Span] = [_META, stage, caller]
         spans[left] = replace(spans[left], base=0)
         spans[right] = replace(spans[right], base=spans[left].length - 1)
         last = 3 - left - right

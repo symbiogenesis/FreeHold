@@ -107,7 +107,8 @@ def _same_holder() -> None:
     *continued, write, reclaim, drained = holdfast_pool.specs(revision=revision)
     ensure(continued == prior, "previous reader histories changed")
     prefix = prior[-1]["steps"]
-    shared = prefix + [
+    shared = [
+        *prefix,
         {"kind": "alloc", "data": [14]},
         {"kind": "borrow_reader", "label": "alice_first", "handle": [0, 0, 2]},
         {"kind": "borrow_reader", "label": "alice_second", "handle": [0, 0, 2]},

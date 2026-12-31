@@ -91,7 +91,7 @@ def _scan() -> None:
     calls = dict.fromkeys(("DecodeSlotState", "ReadU32", "SlotIndex", "RingOccupancy"), 1)
     frames = {fn: {"callees": {}} for fn in calls}
     frames["HasLiveRequestId"] = {"callees": calls}
-    spans = dict.fromkeys(frames, [7, 7])
+    spans = {fn: [7, 7] for fn in frames}
     bounds = {fn: {"frames": 1 + int(fn == "HasLiveRequestId"), "int_slots": 1, "cap_slots": 0}
               for fn in frames}
     for optimized, invocations in ((False, 1 + 3 * 64), (True, 2 * 64)):

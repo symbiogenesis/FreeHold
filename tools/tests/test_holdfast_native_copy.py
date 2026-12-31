@@ -205,7 +205,7 @@ def _stale_refill() -> None:
     retired: dict[int, bytes] = {}
     for call in copy._interleaved():
         if call.name == "Take" and call.accepted:
-            previous = retired.get(call.request)
+            previous = retired.get(call.request, b"")
             if previous and call.payload and previous[0] != call.payload[0]:
                 break
             retired[call.request] = call.payload

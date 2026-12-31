@@ -42,9 +42,11 @@ def _limits(
         return counts[name]
 
     def visit(node: str | Term, caller: str) -> int:
-        if isinstance(node, str):
-            raise ValueError("expected a projected statement")
-        op, args = node
+        match node:
+            case str():
+                raise ValueError(f"expected a projected statement, got atom {node!r}")
+            case _:
+                op, args = node
         if op in ("IRRead", "IRWrite", "IRValAssign", "IRFailExit", "IRNop", "IRCap", "IRSpillCap"):
             return step
         if op in ("scan_step", "copy_prefix"):
