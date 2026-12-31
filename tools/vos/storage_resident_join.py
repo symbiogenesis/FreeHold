@@ -216,8 +216,10 @@ def _edge(client: copy_activation.Controller, edge: str, *, authenticated: bool 
              "cgettag x7, c11", "bnez x7, refuse", "ld x7, 16(c31)", "bne x11, x7, refuse",
              "li x6, 32"]
     if edge == "verify":
-        lines += ["cgettag x7, c13", "bnez x7, refuse", f"li x7, {storage_resident_tree.CHECKPOINT}",
-                  "bne x13, x7, refuse", *_narrow(12, "x13", 2), *_narrow(14, "x6", 2)]
+        lines += ["cgettag x7, c13", "bnez x7, refuse"]
+        for size in storage_resident_tree.CHECKPOINT_SIZES.values():
+            lines += [f"li x7, {size}", "beq x13, x7, verify_length_ok"]
+        lines += ["j refuse", "verify_length_ok:", *_narrow(12, "x13", 2), *_narrow(14, "x6", 2)]
     elif edge == "open":
         lines += ["cgettag x7, c13", "bnez x7, refuse", "li x6, 39", f"li x7, {storage_resident_tree.OPEN_REQUEST}",
                   "beq x13, x7, open_length_ok", f"li x7, {storage_resident_tree.NODE_REQUEST}", "bne x13, x7, refuse",
@@ -675,7 +677,7 @@ class Observer:
         if name in (_DIGEST, _VERIFY, _OPEN):
             widths = (39, 164)
             if self.product.trees:
-                widths = {_VERIFY: (storage_resident_tree.CHECKPOINT,),
+                widths = {_VERIFY: tuple(storage_resident_tree.CHECKPOINT_SIZES.values()),
                           _OPEN: (storage_resident_tree.OPEN_REQUEST, storage_resident_tree.NODE_REQUEST),
                           _DIGEST: (*widths, storage_resident_tree.BLOCK)}[name]
             tag, self.digest_bytes = self.registers[13]
@@ -955,15 +957,16 @@ class PairedObserver(Observer):
         if not self.product.device or len(self.copies) == 2:
             super()._verified_checkpoint()
             return
-        size = storage_resident_tree.CHECKPOINT
         offset = len(self.copies) * storage_resident_tree.CHECKPOINT_SPAN
         start = self.snapshot_addresses[self.slot] + offset
         volume = self.product.trees[self.slot][-storage_resident_tree.VOLUME:]
         at = storage_resident_tree.CHECKPOINT_SECTOR * storage_resident_tree.SECTOR + offset
+        generation = int.from_bytes(volume[at + 32:at + 40], "little")
+        size = storage_resident_tree.CHECKPOINT_SIZES.get(generation, storage_resident_tree.CHECKPOINT)
         payload, mac = volume[at:at + size], volume[at + size:at + size + 32]
         key = self.slot * 384 + 88
         valid = hmac.digest(self.keys[key:key + 32], payload, "sha256") == mac
-        if (self.input_address != start or self.output_address != start + size or
+        if (self.digest_bytes != size or self.input_address != start or self.output_address != start + size or
                 self.payload != dict(enumerate(payload)) or self.reply != dict(enumerate(mac)) or
                 self.registers[10] != (0, int(valid))):
             raise ValueError("checkpoint copy grant, bytes or verdict mismatch")

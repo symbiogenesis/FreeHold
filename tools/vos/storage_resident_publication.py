@@ -242,6 +242,27 @@ def recover(binary: Path, medium: bytes, expected: tuple[int, int], reservation:
         raise ValueError(f"native readback recovery disagrees with the generation transition: {result.stderr!r}")
 
 
+def _probes(cuts: list[Cut], images: list[bytes]) -> dict[str, tuple[bytes, tuple[int, int]]]:
+    """Include both primary transitions before the new home leaves and mirrors are installed."""
+    first = next(i for i, cut in enumerate(cuts) if cut.generations == (3, 2))
+    published = next(i for i, cut in enumerate(cuts) if cut.reservation == 4) - 1
+    deletion = next(i for i, cut in enumerate(cuts) if cut.generations == (4, 3))
+    # Exchange the two complete slots while keeping all other bytes fixed.
+    reversed_copies = bytearray(images[deletion + 1])
+    for base in (0, VOLUME):
+        at = base + CHECKPOINT_SECTOR * SECTOR
+        mid, end = at + CHECKPOINT_SPAN, at + 2 * CHECKPOINT_SPAN
+        reversed_copies[at:end] = reversed_copies[mid:end] + reversed_copies[at:mid]
+    probes = {name: (images[i], cuts[i].generations) for name, i in (
+        ("partial-primary", first - 1), ("one-primary", first), ("before-home", first + 2),
+        ("partial-mirror", published - 2), ("partial-deletion", deletion - 1),
+        ("one-deletion", deletion), ("both-deletions", deletion + 1))}
+    probes["mirrored-deletions"] = bytes(reversed_copies), cuts[deletion + 1].generations
+    probes["deleted"] = images[-1], cuts[-1].generations
+    probes["published"] = images[published], cuts[published].generations
+    return probes
+
+
 def run(work: Path, simulator: Path, profile: Path, trees: tuple[bytes, ...],
         producer: str) -> tuple[dict[str, Any], dict[str, tuple[bytes, tuple[int, int]]]]:
     """Reuse one controller execution for all prefixes, reopening each from cold state."""
@@ -277,15 +298,10 @@ def run(work: Path, simulator: Path, profile: Path, trees: tuple[bytes, ...],
         prefixes.append({"commands": [op[0] if op is not None else "flush" for op in cut.commands],
                          "reserved": cut.reservation, "recovered": list(cut.generations),
                          "readback_sha256": receipts.digest_bytes(medium)})
+    probes = _probes(cuts, images)
+    recover(binary, *probes["mirrored-deletions"], 4)
     if receipts.digest(binary) != producer:
         raise ValueError("changed native recovery executable")
-    # Select one readback on each side of the primary transition, including
-    # active redo before either copy of the new home leaf has been written.
-    first = next(i for i, cut in enumerate(cuts) if cut.generations == (3, 2))
-    published = next(i for i, cut in enumerate(cuts) if cut.reservation == 4) - 1
-    probes = {name: (images[i], cuts[i].generations) for name, i in (
-        ("partial-primary", first - 1), ("one-primary", first), ("before-home", first + 2),
-        ("partial-mirror", published - 2), ("deleted", len(cuts) - 1), ("published", published))}
     return {"elf_sha256": identity, "trace_digest": digest.hexdigest(), "htif_exit": 0,
             "profile_sha256": receipts.digest_bytes(config), "native_reopen": True,
             "native_export_sha256": [receipts.digest_bytes(raw) for raw in exports], "prefixes": prefixes}, probes
