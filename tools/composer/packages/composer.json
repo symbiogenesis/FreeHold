@@ -20,7 +20,7 @@
     },
     {
       "path": "tools/cheriasm-pin.json",
-      "sha256": "0f906db8daeac69799220a1ca3daae8aa0b1c00a88039aedae34d3fb813246b6"
+      "sha256": "cb3d4fcd893b7cea28cf8492b09aa31b441fd0894c693092dcae9dfb406a196e"
     },
     {
       "path": "tools/cheriasm/__init__.py",
@@ -232,7 +232,7 @@
     },
     {
       "path": "tools/vos/composition_copy_install.py",
-      "sha256": "8de3423d7ca07a578d9b584b86451450c5226896fc7fff3dff4da5daf375e303"
+      "sha256": "f7b3f2ee69161eb1b293492a245e9d449deb8ca0bea8515f70ceaff5fad8d30a"
     },
     {
       "path": "tools/vos/composition_copy_member.py",

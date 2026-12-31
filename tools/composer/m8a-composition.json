@@ -28,7 +28,7 @@
         },
         {
           "path": "tools/cheriasm-pin.json",
-          "sha256": "0f906db8daeac69799220a1ca3daae8aa0b1c00a88039aedae34d3fb813246b6"
+          "sha256": "cb3d4fcd893b7cea28cf8492b09aa31b441fd0894c693092dcae9dfb406a196e"
         },
         {
           "path": "tools/cheriasm/__init__.py",
@@ -193,7 +193,7 @@
         },
         {
           "path": "tools/cheriasm-pin.json",
-          "sha256": "0f906db8daeac69799220a1ca3daae8aa0b1c00a88039aedae34d3fb813246b6"
+          "sha256": "cb3d4fcd893b7cea28cf8492b09aa31b441fd0894c693092dcae9dfb406a196e"
         },
         {
           "path": "tools/cheriasm/__init__.py",
@@ -578,7 +578,7 @@
         },
         {
           "path": "tools/cheriasm-pin.json",
-          "sha256": "0f906db8daeac69799220a1ca3daae8aa0b1c00a88039aedae34d3fb813246b6"
+          "sha256": "cb3d4fcd893b7cea28cf8492b09aa31b441fd0894c693092dcae9dfb406a196e"
         },
         {
           "path": "tools/cheriasm/__init__.py",
@@ -1099,7 +1099,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "cbd21f5ee200510c5ac3eb03a5ff61ce1cfe8844924440cd4bdcd861b3ac2141"
+        "sha256": "82cec8998503222f49bd25e27cad2a94d43903dc04896c4001ae22655e5b40b3"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -1134,7 +1134,7 @@
         },
         {
           "path": "tools/cheriasm-pin.json",
-          "sha256": "0f906db8daeac69799220a1ca3daae8aa0b1c00a88039aedae34d3fb813246b6"
+          "sha256": "cb3d4fcd893b7cea28cf8492b09aa31b441fd0894c693092dcae9dfb406a196e"
         },
         {
           "path": "tools/cheriasm/__init__.py",
@@ -1346,7 +1346,7 @@
         },
         {
           "path": "tools/vos/composition_copy_install.py",
-          "sha256": "8de3423d7ca07a578d9b584b86451450c5226896fc7fff3dff4da5daf375e303"
+          "sha256": "f7b3f2ee69161eb1b293492a245e9d449deb8ca0bea8515f70ceaff5fad8d30a"
         },
         {
           "path": "tools/vos/composition_copy_member.py",
@@ -1631,7 +1631,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "c3d3bb3e0f1174e73a910b6e40eb3e6267e6837e126fa62603c8ea1c4459934f"
+        "sha256": "11ad4d5ba7dbc7f0a499d913491286e4ff1bd5dbba3167141b59abccf833aad8"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1666,7 +1666,7 @@
         },
         {
           "path": "tools/cheriasm-pin.json",
-          "sha256": "0f906db8daeac69799220a1ca3daae8aa0b1c00a88039aedae34d3fb813246b6"
+          "sha256": "cb3d4fcd893b7cea28cf8492b09aa31b441fd0894c693092dcae9dfb406a196e"
         },
         {
           "path": "tools/cheriasm/__init__.py",
@@ -1903,7 +1903,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "9fc112471c4076b05c1c876509ebcee4fca50a4349847dd6ab0989b51bb52896"
+        "sha256": "150d355ec678db1536386bd03d244b073bee32e39ba63b1590a41585b1b6ab8b"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
