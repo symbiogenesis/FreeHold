@@ -59,7 +59,14 @@ def verify_frames(frames: Mapping[str, Any]) -> None:
     _check_calls({name: frames[name]["callees"] for name in reached})
 
 
-def verify_projection(projection: bytes, slots: bytes) -> None:
+def mask_reuse(calls: Mapping[str, Mapping[str, int]]) -> dict[str, bool]:
+    """A changed SlotIndex body invalidates the provider and the callers that inlined it."""
+    if calls.keys() != set(FRAME_FUNCTIONS) or calls["ViewValid"] != {"RingOccupancy": 1}:
+        raise ValueError("incomplete service reuse graph")
+    return {name: name != "SlotIndex" and "SlotIndex" not in targets for name, targets in calls.items()}
+
+
+def verify_projection(projection: bytes, slots: bytes, *, reuse: Mapping[str, object] | None = None) -> None:
     """Read the exact projected call indices and result registers before leaving native storage."""
     if not slots or not projection.startswith(slots + b"\n"):
         raise ValueError("service proof embeds a different slot projection")
@@ -93,3 +100,12 @@ def verify_projection(projection: bytes, slots: bytes) -> None:
     if table != "| _ => ([], IRUnknownOp id, 0)\nend.\n":
         raise ValueError("unexpected service dispatch fallback")
     _check_calls(calls)
+    if reuse is not None:
+        # The independent ViewValid frame sits outside the dispatcher.
+        view = [line for line in lines if line.startswith("Definition emitted_ViewValid ")]
+        if len(view) != 1 or re.findall(r"\bIRCall ([0-9]+) ", view[0]) != [str(FUNCTIONS.index("RingOccupancy"))]:
+            raise ValueError("invalid ViewValid projection for service reuse")
+        calls["ViewValid"] = Counter({"RingOccupancy": 1})
+        expected = mask_reuse(calls)
+        if reuse.keys() != expected.keys() or any(reuse[fn] is not decision for fn, decision in expected.items()):
+            raise ValueError("projected service reuse after SlotIndex mask change differs")

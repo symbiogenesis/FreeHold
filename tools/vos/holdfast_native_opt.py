@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from copy import deepcopy
 from typing import Any, Final
 
-from vos import holdfast_native_resources
+from vos import holdfast_native_resources, holdfast_native_service
 from vos.holdfast_native_execution import Machine
 from vos.receipts import digest_bytes
 
@@ -18,9 +18,17 @@ SOURCES: Final = (
     "tools/toolchain/native_stage0_pipeline.py",
 )
 ALLOCATION_SOURCES: Final = tuple(f"tools/rocq/native_stage0_{unit}.v" for unit in holdfast_native_resources.UNITS)
+WINDOW_SOURCES: Final = tuple(f"tools/rocq/{unit}.v" for unit in (
+    "packet_guard_words", "packet_image_flow", "packet_caller_words", "packet_steps",
+    "native_stage0_window", "native_stage0_return", "native_stage0_reuse",
+))
 _ARGUMENTS: Final = {
     "HasLiveRequestId": "wireIdx", "CanSubmit": "ring.Produced", "Submit": "ring.Produced",
     "CanTake": "ring.Consumed", "Take": "ring.Consumed",
+}
+_OCCUPANCY: Final = {
+    "ViewValid": "produced, consumed",
+    **dict.fromkeys(("InitGeneration", "HasLiveRequestId", "CanSubmit", "CanTake"), "ring.Produced, ring.Consumed"),
 }
 
 
@@ -62,49 +70,66 @@ def _widen(program: Row, source: bytes) -> tuple[Row, bytes]:
     return changed, wider
 
 
-def _decision(mask: int) -> Row:
-    raw = 64 & mask
+def _decision(mask: int, *, incremental: bool = False) -> Row:
     safe = mask < 64
-    return {
+    result: Row = {
         "capacity": 64, "mask": mask, "decision": "eliminated" if safe else "retained",
         "call_decision": "inlined" if safe else "retained",
-        "index_64": {"raw": raw, "guard": raw < 64, "result": raw if raw < 64 else 0},
+    }
+    for index in ((64, 65) if incremental else (64,)):
+        raw = index & mask
+        result[f"index_{index}"] = {"raw": raw, "guard": raw < 64, "result": raw if raw < 64 else 0}
+    return result
+
+
+def _site(source: bytes, node: Row, text: str) -> Row:
+    start, end = node["span"]
+    if not 0 <= start < end <= len(source) or source[start:end] != text.encode():
+        raise ValueError(f"native optimizer site differs from source: {text}")
+    return {"site_id": node["site_id"], "span": node["span"]}
+
+
+def _provider(program: Row, name: str) -> Row:
+    function, = [item for item in program["functions"] if item["name"] == name]
+    return {
+        "declaration": f"{program['module']}.{name}", "dispatch_id": holdfast_native_service.FUNCTIONS.index(name),
+        "frame_sha256": digest_bytes(_canonical(function["frame"])),
+        "signature_sha256": digest_bytes(_canonical([function["parameters"], function["result_type"]])),
     }
 
 
-def _index(program: Row, source: bytes, mask: int) -> Row:
-    """Match every call to its actual operand and exercise both guard outcomes."""
-    functions = {item["name"]: item for item in program["functions"]}
-    binding, branch, _ = functions["SlotIndex"]["frame"]["body"]["stmts"]
+def _calls(program: Row, source: bytes, target: str, arguments: Mapping[str, str]) -> list[Row]:
     calls: list[Row] = []
 
-    def site(node: Row, text: str) -> Row:
-        start, end = node["span"]
-        if not 0 <= start < end <= len(source) or source[start:end] != text.encode():
-            raise ValueError("SlotIndex site differs from source")
-        return {"site_id": node["site_id"], "span": node["span"]}
+    def operand(argument: Row) -> str:
+        if argument["op"] == "var" and isinstance(argument["name"], str):
+            return argument["name"]
+        if argument["op"] == "read_field" and argument["target"]["op"] == "var":
+            return f"{argument['target']['name']}.{argument['field']}"
+        raise ValueError(f"unexpected {target} operand")
 
     def collect(name: str, node: object) -> None:
         if isinstance(node, dict):
-            if node.get("op") == "call_static" and node["callee"] == "SlotIndex":
-                argument, = node["args"]
-                if argument["op"] == "var":
-                    operand = argument["name"]
-                elif argument["op"] == "read_field" and argument["target"]["op"] == "var":
-                    operand = f"{argument['target']['name']}.{argument['field']}"
-                else:
-                    raise ValueError("unexpected SlotIndex operand")
-                _check(operand, _ARGUMENTS.get(name), "SlotIndex operand")
-                calls.append({"function": name, **site(node, f"SlotIndex({operand})")})
+            if node.get("op") == "call_static" and node["callee"] == target:
+                args = ", ".join(map(operand, node["args"]))
+                _check(args, arguments.get(name), f"{target} operand")
+                calls.append({"function": name, **_site(source, node, f"{target}({args})")})
             for value in node.values():
                 collect(name, value)
         elif isinstance(node, list):
             for item in node:
                 collect(name, item)
 
-    for name, function in functions.items():
-        collect(name, function["frame"])
-    _check([call["function"] for call in calls], list(_ARGUMENTS), "SlotIndex callers")
+    for function in program["functions"]:
+        collect(function["name"], function["frame"])
+    _check([call["function"] for call in calls], list(arguments), f"{target} callers")
+    return calls
+
+
+def _index(program: Row, source: bytes, mask: int, *, incremental: bool = False) -> Row:
+    """Match every call to its actual operand and exercise both guard outcomes."""
+    functions = {item["name"]: item for item in program["functions"]}
+    binding, branch, _ = functions["SlotIndex"]["frame"]["body"]["stmts"]
     # Both masks discard every bit above the low seven. The first index
     # outside the queue distinguishes the wider checked and unchecked paths.
     for index in range(128):
@@ -113,9 +138,12 @@ def _index(program: Row, source: bytes, mask: int) -> Row:
         result = machine.call("SlotIndex", index)
         _check((result, machine.events), (raw if raw < 64 else 0, []), f"SlotIndex({index})")
     return {
-        **_decision(mask), "source_sha256": digest_bytes(source), "ir_sha256": digest_bytes(_canonical(program)),
-        "mask_expression": site(binding["expr"], f"index & {mask}u32"),
-        "guard": site(branch["cond"], "raw < CAPACITY"), "calls": calls,
+        **_decision(mask, incremental=incremental),
+        **({"provider": _provider(program, "SlotIndex")} if incremental else {}),
+        "source_sha256": digest_bytes(source), "ir_sha256": digest_bytes(_canonical(program)),
+        "mask_expression": _site(source, binding["expr"], f"index & {mask}u32"),
+        "guard": _site(source, branch["cond"], "raw < CAPACITY"),
+        "calls": _calls(program, source, "SlotIndex", _ARGUMENTS),
     }
 
 
@@ -131,6 +159,11 @@ _ALLOCATION_EFFECTS: Final = {
     "first_slice": "fda1fd0a719680a8445446d02a2c4c37d4518e56d08391dd6f6df3feded5b4f4",
     "copy_service": "95dfebde3acaa15b4e6859c33670b38274f4ce960a029b8ad76ac9b674a349fc",
 }
+_WINDOW_REPORT: Final = "f63ac2d2d30ec7f95a416252d04fe82793333e12c20b028275db1691398c09e7"
+_WINDOW_EFFECTS: Final = {
+    "first_slice": "cb8dc2fb7e1d5107883ee21e9904d72c74232f080793374b0b051552cc333298",
+    "copy_service": "db82e346957b6acbcc0c22bd297340a01af3f1a8c80d8cf49fee9abb68178d85",
+}
 _PIPELINE: Final = (
     "StagePass.guarded", "StagePass.budget", "StageLoops.traces", "StageLoops.verified", "StageLoops.controls",
     "StageSpecialize.learned", "StageSpecialize.traces", "StageSpecialize.peak_unchanged", "StageSpecialize.verified",
@@ -145,16 +178,32 @@ _CLIENT_THEOREMS: Final = (
 )
 
 
-def observe(report: Row, program: Row, source: bytes, *, allocations: Mapping[str, Row] | None) -> Row:
+def observe(
+    report: Row, program: Row, source: bytes, *, allocations: Mapping[str, Row] | None, windows: bool = False,
+) -> Row:
     """Check both SlotIndex projections and live spill declarations before stripping source locations."""
     digest = digest_bytes(_canonical(report))
-    _check(digest, _REPORT if allocations is None else _ALLOCATION_REPORT, "qualification digest")
+    expected = _WINDOW_REPORT if windows else _ALLOCATION_REPORT if allocations is not None else _REPORT
+    _check(digest, expected, "qualification digest")
     translation = report["translation_validation"]
     probes = translation["probes"]
     service = probes["copy_service"]["pipeline"]
     try:
-        original = _index(program, source, 63)
-        wide = _index(*_widen(program, source), 127)
+        original = _index(program, source, 63, incremental=windows)
+        changed, wider = _widen(program, source)
+        wide = _index(changed, wider, 127, incremental=windows)
+        incremental: Row = {}
+        if windows:
+            occupancy = _provider(program, "RingOccupancy")
+            _check(_provider(changed, "RingOccupancy"), occupancy, "unchanged occupancy provider")
+            _check(service["ring_occupancy"], {
+                "provider": occupancy, "calls": _calls(program, source, "RingOccupancy", _OCCUPANCY),
+            }, "RingOccupancy projection")
+            providers = [original["provider"], wide["provider"], occupancy]
+            incremental = {
+                "providers_sha256": digest_bytes(_canonical(providers)),
+                "reuse_after_mask_change": service["reuse_after_mask_change"],
+            }
     except (KeyError, TypeError, IndexError, AttributeError) as error:
         raise ValueError(f"malformed SlotIndex program: {error}") from error
     _check(service["slot_index"], [original, wide], "SlotIndex projections")
@@ -178,9 +227,11 @@ def observe(report: Row, program: Row, source: bytes, *, allocations: Mapping[st
         "checksum_offsets": probes["first_slice"]["pipeline"]["checksum_offsets"],
         "checksum_guards": probes["first_slice"]["pipeline"]["checksum_guards"],
         "view_valid_frame_peak": service["view_valid_frame_peak"],
-        **({"resources": holdfast_native_resources.observe(probes, allocations)} if allocations is not None else {}),
+        **incremental,
+        **({"resources": holdfast_native_resources.observe(probes, allocations, windows=windows)}
+           if allocations is not None else {}),
         "slot_index": [
-            {**_decision(row["mask"]),
+            {**_decision(row["mask"], incremental=windows),
              "source_sha256": row["source_sha256"], "ir_sha256": row["ir_sha256"],
              "callers": [call["function"] for call in row["calls"]]}
             for row in service["slot_index"]
@@ -190,24 +241,37 @@ def observe(report: Row, program: Row, source: bytes, *, allocations: Mapping[st
 
 def verify(
     observation: object, sources: Mapping[str, str], proofs: Row, clients: Mapping[str, Row], call_frames: Row,
-    *, allocated: bool,
+    *, allocated: bool, windows: bool = False,
 ) -> Row:
     """Reconstruct the two proof subjects from the independently checked exports and graph."""
     frames = call_frames["copy_service"]
     callers = {name: frame["callees"]["SlotIndex"] for name, frame in frames.items() if "SlotIndex" in frame["callees"]}
     _check(callers, dict.fromkeys(_ARGUMENTS, 1), "SlotIndex static calls")
-    effects = _ALLOCATION_EFFECTS if allocated else _EFFECTS
-    report = _ALLOCATION_REPORT if allocated else _REPORT
+    effects = _WINDOW_EFFECTS if windows else _ALLOCATION_EFFECTS if allocated else _EFFECTS
+    report = _WINDOW_REPORT if windows else _ALLOCATION_REPORT if allocated else _REPORT
     units = [f"native_stage0_{unit}.v" for unit in _UNITS]
     theorems = list(_PIPELINE)
-    summary = {}
+    summary: Row = {}
+    incremental: Row = {}
+    if windows:
+        graph = {name: row["callees"] for name, row in frames.items()}
+        occupancy = {name: row["RingOccupancy"] for name, row in graph.items() if "RingOccupancy" in row}
+        _check(occupancy, dict.fromkeys(_OCCUPANCY, 1), "RingOccupancy static calls")
+        incremental = {
+            "providers_sha256": "ee31688515d64dc04dafdc0344c4308ba638faa46c2ecf9bcce81a41820c114e",
+            "reuse_after_mask_change": holdfast_native_service.mask_reuse(graph),
+        }
     if allocated:
         units.extend(path.removeprefix("tools/rocq/") for path in ALLOCATION_SOURCES)
-        theorems.extend(holdfast_native_resources.THEOREMS)
+        if windows:
+            units.extend(path.removeprefix("tools/rocq/") for path in WINDOW_SOURCES)
+        theorems.extend(holdfast_native_resources.WINDOW_THEOREMS if windows else holdfast_native_resources.THEOREMS)
         if not isinstance(observation, dict):
             raise ValueError("native optimizer translation validation requires an object")
         observation = dict(observation)
-        summary["resources"] = holdfast_native_resources.verify(observation.pop("resources", None), call_frames, proofs)
+        summary["resources"] = holdfast_native_resources.verify(
+            observation.pop("resources", None), call_frames, proofs, windows=windows,
+        )
     theorems.extend(_CLIENT_THEOREMS)
     expected_clients = {}
     for name, kind, module, depth in (
@@ -232,7 +296,13 @@ def verify(
             },
         }
     peak = proofs["service"]["frames"]["static_frame_bounds"]["ViewValid"]["frames"]
+    decisions = [_decision(mask, incremental=windows) for mask in (63, 127)]
+    wide_ir = ("38d4adf9064d85282b6650d2d06706f2126ff562db3fbc9406b9d67459de4a37" if windows else
+               "f565396c0fce760aafe5fcfd5bbd5159fa5c0ec1e515b8c010526e6435ae44ea")
+    wide_source = ("a098915a5f6c02551dbdd771bbaedc67ed89c193e3d7ed58e3f0f56699e6c78e" if windows else
+                   "dba90336c2b5f4f54c234f32c22908dc51e0d0145d44242213ea54ec5a5a3954")
     _check(observation, {
+        **incremental,
         "report_sha256": report, "scope": "holdfast-native-stage0-opt-v1", "accepted": True,
         "rocq_verified": True, "axioms": [], "production_admission": False,
         "translation_verified": True, "proof_sha256": sources["tools/rocq/native_stage0_opt_clients.v"],
@@ -240,15 +310,13 @@ def verify(
         "pipeline_theorems": theorems, "clients": expected_clients,
         "checksum_offsets": list(range(4, 8)), "checksum_guards": 4, "view_valid_frame_peak": [peak, 1],
         "slot_index": [
-            {**_decision(63), "callers": list(_ARGUMENTS), "ir_sha256": clients["copy_service"]["erased_ir_sha256"],
+            {**decisions[0], "callers": list(_ARGUMENTS), "ir_sha256": clients["copy_service"]["erased_ir_sha256"],
              "source_sha256": sources["examples/copy_service.hf"]},
-            {**_decision(127), "callers": list(_ARGUMENTS),
-             "ir_sha256": "f565396c0fce760aafe5fcfd5bbd5159fa5c0ec1e515b8c010526e6435ae44ea",
-             "source_sha256": "dba90336c2b5f4f54c234f32c22908dc51e0d0145d44242213ea54ec5a5a3954"},
+            {**decisions[1], "callers": list(_ARGUMENTS), "ir_sha256": wide_ir, "source_sha256": wide_source},
         ],
     }, "translation validation")
     return {
         **summary, "report_sha256": report, "pipeline_theorems": len(theorems), "view_valid_frame_peak": [peak, 1],
-        "slot_index_callers": sorted(callers), "slot_index_decisions": [_decision(mask) for mask in (63, 127)],
+        **incremental, "slot_index_callers": sorted(callers), "slot_index_decisions": decisions,
         "checksum_offsets": list(range(4, 8)), "production_admission": False,
     }
