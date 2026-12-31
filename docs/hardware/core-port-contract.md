@@ -251,6 +251,8 @@ With a built Sail simulator, select any combination of these comparisons.
   the interior cursor after publication, clears the bitmap and exits.
   Sail runs that same derived ELF to supply the retirement reference.
   Repeat it across the [scheduled grants and store controls](#scheduled-stores-and-platform-devices).
+  Check [scalar fence retirement](#scalar-fence-retirement) on the full
+  memory-model member and a tagged store and load program.
 * `--devices` compares reads of the DTB reservation, UART traffic and
   block transfers with Sail and checks the [physical effects](#scheduled-stores-and-platform-devices).
 * `--models` runs the operands from the
@@ -682,7 +684,8 @@ allows forwarding. Count from the first valid fence at the commit head
 through the retirement edge. Require `fence.t` to take exactly the
 [C-class budget](../../model/config/verifiedos.json) with empty and occupied
 queues. Withhold service past the deadline and require a latched stop
-without retirement. Detect an early completion and a missing drain.
+without retirement. Resume service and check [queue containment](platform-device-contracts.md#holding-the-scalar-write-queue-after-a-stop)
+through a core-only reset. Detect an early completion and a missing drain.
 These checks cover the development core. The production slot bound,
 cross-hart ordering and flush-set refinement remain open.
 

@@ -9,6 +9,7 @@ from tests.harness import TOOLS, Case, ensure
 from vos import (
     asm,
     capability_observer,
+    config,
     dialect,
     image,
     receipts,
@@ -139,6 +140,75 @@ def _fence_decisions() -> None:
     assembler = asm.Assembler(execution._fence_source(), "fence-stores.s")
     _, symbols, _ = assembler.assemble()
     ensure(symbols["scratch"][1] == symbols["tohost"][1] + 8, "separate tagged granule")
+
+
+def _fence_replay() -> None:
+    path = TOOLS.parent / "docs/implementation/retained-evidence/r1b-fences-20261230/fences.json.gz"
+    report = json.loads(gzip.decompress(retained_evidence.read_record(path)))
+    budget = config.integer(TOOLS.parent / "model/config/verifiedos.json", "timing", "switch", "c",
+                            "fence_t_cycles")
+    if budget is None or budget < 3:
+        raise AssertionError("missing temporal fence budget")
+    memory = (TOOLS.parent / "corpus/memory-model.s").read_text(encoding="utf-8")
+    for name, source in (("memory-model", memory), ("fence-stores", execution._fence_source())):
+        sections, symbols, entry = asm.Assembler(source, f"{name}.s").assemble()
+        bank = report["runs"][f"{name}-bank"]
+        frame = ("\n".join(bank["frame"]) + "\n").encode("ascii")
+        golden = rtltrace.decode_v2(frame).records
+        program = execution.Program(name, image.elf_bytes(sections, symbols, entry),
+                                    symbols["tohost"][1], symbols["halt"][1], golden)
+        for route, age in (("bank", 0), ("delayed", 8), ("deadline", budget - 2)):
+            arm = report["runs"][f"{name}-{route}"]
+            wire = ("\n".join(arm["frame"]) + "\n").encode("ascii")
+            ensure(trace.CommitDigest(golden).hexdigest() == arm["reference_sha256"], "changed reference")
+            ensure(receipts.digest_bytes(program.elf) == arm["elf_sha256"], "changed fence ELF")
+            ensure(receipts.digest_bytes(wire) == arm["frame_sha256"], "changed fence frame")
+            log = "\n".join(arm["bus"])
+            capture = execution._capture(program, log, wire, age != 0)
+            execution._check_fences(program, capture, budget, age)
+            for index, row in enumerate(capture.timing):
+                prefix, suffix = capture.timing[:index], capture.timing[index + 1:]
+                identity = row.rsplit(" ", 1)[0]
+                changes = [(), (row, row), (f"{identity} 0",)]
+                if identity.endswith(" 0000400F"):
+                    changes.extend((f"{identity} {budget + delta}",) for delta in (-1, 1))
+                elif name == "fence-stores" and age:
+                    changes.append((f"{identity} {age + 1}",))
+                for change in changes:
+                    try:
+                        changed = replace(capture, timing=prefix + change + suffix)
+                        execution._check_fences(program, changed, budget, age)
+                    except ValueError:
+                        continue
+                    raise AssertionError(f"changed drain accepted at {row!r}")
+            if name == "fence-stores":
+                for row in arm["bus"]:
+                    if row.startswith("F ") and row.upper().endswith(" 0000400F"):
+                        broken = log.replace(row, f"{row}\n{row}", 1)
+                    elif row.startswith("L "):
+                        fields = row.split()
+                        fields[3] = str(1 - int(fields[3]))
+                        broken = log.replace(row, " ".join(fields), 1)
+                    else:
+                        continue
+                    try:
+                        execution._capture(program, broken, wire, age != 0)
+                    except ValueError:
+                        continue
+                    raise AssertionError(f"changed fetch or forwarding accepted at {row!r}")
+        if name == "fence-stores":
+            stop = report["fail_stop"]["starve"]
+            wire = ("\n".join(stop["frame"]) + "\n").encode("ascii")
+            log = "\n".join(stop["bus"])
+            prefix_records, pc, events = execution._stop_prefix(program, "starve")
+            events.append(f"STOP FENCE {pc} {budget}")
+            execution._check_stop(prefix_records, pc, events, log, wire)
+            for broken in (log.replace("STOP FENCE", "STOP LATE"), log + "\n" + events[1]):
+                try:
+                    execution._check_stop(prefix_records, pc, events, broken, wire)
+                except ValueError:
+                    continue
+                raise AssertionError("changed fence timeout accepted")
 
 
 def _displacements() -> None:
@@ -534,6 +604,7 @@ def _fail_stop() -> None:
 def cases() -> list[Case]:
     return [Case("observed-bus-and-load-controls", _observations),
             Case("ordinary-and-temporal-fence-decisions", _fence_decisions),
+            Case("fence-delays-and-starvation", _fence_replay),
             Case("static-prediction-displacements", _displacements),
             Case("static-prediction-replay", _prediction_replay),
             Case("synchronous-trap-replay", _trap_replay),
