@@ -548,6 +548,120 @@ vos_router_status vos_router_rescan_finish(
     return VOS_ROUTER_OK;
 }
 
+static int same_digest(const vos_member_digest *a, const vos_member_digest *b)
+{
+    for (size_t i = 0U; i < sizeof(a->bytes); ++i) {
+        if (a->bytes[i] != b->bytes[i]) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int same_member(const vos_member_key *a, const vos_member_key *b)
+{
+    return a->ordinal == b->ordinal && a->type == b->type
+        && a->package_version == b->package_version
+        && same_digest(&a->content, &b->content) && same_digest(&a->edge, &b->edge);
+}
+
+vos_router_status vos_router_member_at(
+    const vos_member_view *view, size_t ordinal, vos_member_info *out)
+{
+    if (view == NULL || out == NULL || view->projection == NULL || view->route == NULL
+        || view->session == NULL || !vos_router_composition_valid(view->composition)) {
+        return VOS_ROUTER_ERR_INVALID;
+    }
+    const vos_member_projection *p = view->projection;
+    const vos_member_route *route = view->route;
+    const vos_router_session *session = view->session;
+    if (find_live_session(view->composition, session, 1U, session->id) == NULL
+        || !vos_router_cap_derivable(&session->cap, &p->source)
+        || p->source.rights != VOS_MEMBER_READ || route->rights != VOS_MEMBER_READ
+        || route->input_type != p->type) {
+        return VOS_ROUTER_ERR_DENIED;
+    }
+    if (p->size > view->input_limit || p->count > view->composition->result_bound
+        || route->limit == 0U || route->limit > view->output_limit) {
+        return VOS_ROUTER_ERR_CAPACITY;
+    }
+    if (p->members == NULL || p->bytes == NULL || ordinal >= p->count) {
+        return VOS_ROUTER_ERR_INVALID;
+    }
+    const vos_member_record *member = &p->members[ordinal];
+    if (member->offset > p->size || member->length > p->size - member->offset
+        || member->label_size > VOS_MEMBER_LABEL) {
+        return VOS_ROUTER_ERR_INVALID;
+    }
+    if (member->type != route->output_type) {
+        return VOS_ROUTER_ERR_DENIED;
+    }
+    if (member->length > route->limit) {
+        return VOS_ROUTER_ERR_CAPACITY;
+    }
+    *out = (vos_member_info){
+        .selection = {
+            .key = {
+                .content = p->content, .edge = route->edge,
+                .package_version = route->package_version,
+                .type = member->type, .ordinal = ordinal
+            },
+            .object = p->source.object, .version = p->version, .session = session->id,
+            .epoch = session->epoch, .domain = p->source.domain, .space = p->source.space
+        },
+        .count = p->count, .length = member->length, .label_size = member->label_size
+    };
+    for (size_t i = 0U; i < member->label_size; ++i) {
+        out->label[i] = member->label[i];
+    }
+    return VOS_ROUTER_OK;
+}
+
+vos_router_status vos_router_member_read(
+    const vos_member_view *view, const vos_member_selection *selection,
+    vos_member_cache *cache, uint8_t *bytes, size_t capacity, size_t *length)
+{
+    if (selection == NULL || cache == NULL || cache->bytes == NULL
+        || bytes == NULL || length == NULL) {
+        return VOS_ROUTER_ERR_INVALID;
+    }
+    vos_member_info info = {0};
+    const vos_router_status status = vos_router_member_at(view, selection->key.ordinal, &info);
+    if (status != VOS_ROUTER_OK) {
+        return status;
+    }
+    const vos_member_selection *current = &info.selection;
+    if (selection->session != current->session || selection->epoch != current->epoch
+        || selection->domain != current->domain || selection->space != current->space
+        || selection->object != current->object || selection->version != current->version
+        || !same_member(&selection->key, &current->key)) {
+        return VOS_ROUTER_ERR_DENIED;
+    }
+    if (cache->domain != current->domain) {
+        return VOS_ROUTER_ERR_CROSS_DOMAIN;
+    }
+    if (info.length > capacity || info.length > cache->capacity) {
+        return VOS_ROUTER_ERR_CAPACITY;
+    }
+    if (cache->valid == 0U || !same_member(&cache->key, &current->key)) {
+        const vos_member_projection *p = view->projection;
+        const size_t offset = p->members[current->key.ordinal].offset;
+        for (size_t i = 0U; i < info.length; ++i) {
+            cache->bytes[i] = p->bytes[offset + i];
+        }
+        cache->key = current->key;
+        cache->length = info.length;
+        cache->valid = 1U;
+    } else if (cache->length != info.length) {
+        return VOS_ROUTER_ERR_INVALID;
+    }
+    for (size_t i = 0U; i < info.length; ++i) {
+        bytes[i] = cache->bytes[i];
+    }
+    *length = info.length;
+    return VOS_ROUTER_OK;
+}
+
 /* --- Credential handles (CredentialHandles.v) --- */
 
 static int policy_valid(const vos_cred_policy *policy)

@@ -219,6 +219,96 @@ vos_router_status vos_router_rescan_finish(
     const vos_router_session *session, const vos_router_view *view,
     uint64_t position, vos_router_obj_cap *results, size_t capacity, size_t *count);
 
+/* [Structured object views](../../../docs/implementation/contracts/service-authoring.md#browsing-a-structured-object)
+ * The owner holds the authenticated projection and reviewed conversion immutable.
+ * Only metadata and the selected byte span leave the router. */
+#define VOS_MEMBER_LABEL 64U
+#define VOS_MEMBER_READ 1U
+
+typedef struct {
+    uint8_t bytes[32];
+} vos_member_digest;
+
+typedef struct {
+    size_t offset;
+    size_t length;
+    uint32_t type;
+    uint8_t label_size;
+    uint8_t label[VOS_MEMBER_LABEL];
+} vos_member_record;
+
+typedef struct {
+    vos_router_obj_cap source;
+    uint64_t version;
+    vos_member_digest content;
+    uint32_t type;
+    const uint8_t *bytes;
+    size_t size;
+    const vos_member_record *members;
+    size_t count;
+} vos_member_projection;
+
+typedef struct {
+    vos_member_digest edge;
+    uint64_t package_version;
+    uint32_t input_type;
+    uint32_t output_type;
+    uint32_t rights;
+    size_t limit;
+} vos_member_route;
+
+typedef struct {
+    const vos_router_composition *composition;
+    const vos_router_session *session;
+    const vos_member_projection *projection;
+    const vos_member_route *route;
+    size_t input_limit;
+    size_t output_limit;
+} vos_member_view;
+
+typedef struct {
+    vos_member_digest content;
+    vos_member_digest edge;
+    uint64_t package_version;
+    uint32_t type;
+    size_t ordinal;
+} vos_member_key;
+
+typedef struct {
+    vos_member_key key;
+    uint64_t object;
+    uint64_t version;
+    uint32_t session;
+    uint32_t epoch;
+    uint32_t domain;
+    uint32_t space;
+} vos_member_selection;
+
+typedef struct {
+    vos_member_selection selection;
+    size_t count;
+    size_t length;
+    uint8_t label_size;
+    uint8_t label[VOS_MEMBER_LABEL];
+} vos_member_info;
+
+/* Private to a single domain. Cache, projection and output storage are disjoint. */
+typedef struct {
+    uint32_t domain;
+    uint8_t *bytes;
+    size_t capacity;
+    size_t length;
+    vos_member_key key;
+    uint8_t valid;
+} vos_member_cache;
+
+vos_router_status vos_router_member_at(
+    const vos_member_view *view, size_t ordinal, vos_member_info *out);
+
+vos_router_status vos_router_member_read(
+    const vos_member_view *view, const vos_member_selection *selection,
+    vos_member_cache *cache, uint8_t *bytes, size_t capacity, size_t *length);
+
 /* --- Sealed 7-binding credential handles (CredentialHandles.v) --- */
 
 typedef struct {
