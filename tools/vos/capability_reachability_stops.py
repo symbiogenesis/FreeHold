@@ -14,6 +14,7 @@ from vos import (
     lifecycle_target,
     receipts,
     roster_grants,
+    roster_holders,
     roster_rebuild,
     roster_stops,
 )
@@ -207,4 +208,5 @@ def retained(root: Path) -> dict[str, Any]:
             "complete_authority": False, "current_execution": False, "source": source,
             "image_sha256": capture["boot"]["image_sha256"], "trace_digest": capture["boot"]["trace_digest"],
             "simulator_sha256": capture["simulator_sha256"], "policy": {k: asdict(v) for k, v in policy.allowed.items()},
-            "contexts": _contexts(schedule, states, policy.storage_handler), "walks": walks}
+            "contexts": _contexts(schedule, states, policy.storage_handler),
+            "holders": roster_holders.compare(schedule, states), "walks": walks}

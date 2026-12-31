@@ -1,5 +1,10 @@
 # Exact holders of the installed restart grants
 
+Run `python tools/run.py capability-reachability --supervisor`.
+The `holders` section uses the same manifest-checked capture and ordered
+states as the supervisor walk. Each stop lists the physical addresses
+and register indices for each issued word.
+
 Q49b-vi takes the complete ordered [scalar stops](../../assurance/proof-reuse/hardware.md#stopped-scalar-authority-on-the-signed-development-image)
 and the installation schedule from the same signed development replay.
 The caller verifies the retained evidence and checks each stop. For each

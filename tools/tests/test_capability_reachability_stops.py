@@ -14,6 +14,10 @@ def _walks() -> None:
     result = supervisor.retained(TOOLS.parent.resolve())
     ensure(result["complete_authority"] is False and result["current_execution"] is False, "scope changed")
     walks = result["walks"]
+    holders = result["holders"]
+    ensure([row["order"] for row in holders["stops"]] == [row["order"] for row in result["contexts"]]
+           and holders["handoff_complete"] is False and holders["complete_authority"] is False,
+           "holder comparison differs from stopped context coverage")
     contexts = result["contexts"]
     for row in contexts[-2:]:
         ensure(row["tagged"] == {"supervisor_stack": 23, "saved_clear": 11, "restore_context": 5}
