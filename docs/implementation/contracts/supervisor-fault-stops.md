@@ -1,0 +1,31 @@
+# Supervisor fault stops
+
+Q49b-vii extends the [read-only grant checks](../../assurance/proof-reuse/hardware.md#read-only-supervisor-grants-across-restart)
+with [stopped scalar state](../../assurance/proof-reuse/hardware.md#stopped-scalar-authority-on-the-signed-development-image).
+Run `python tools/run.py boot probe-supervisor-grants --build BUILD --authority-stops`
+with a focused emulator. Preserve ordinary mode.
+
+## Acceptance
+
+For both supervisor read-only grants on every acknowledgment visit, derive
+the refused store order from the retained direct-kernel dispatch order and
+the checked supervisor path. Select the instructions immediately before
+the store executes and at the trap vector before its first instruction.
+Require adjacent orders. Check the full observations against the ordinary
+diagnostics including the tested image, read values, trap cause, operand,
+kernel cleanup, HTIF failure, events, console and trace digest.
+
+At each stop compare the complete merged register file, trap bank and
+tagged RAM with committed effects from reset. Independently check the
+installed supervisor grants, trap authority, PCC, next PCC, MEPCC,
+registers used by the diagnostic and the complete revocation bitmap.
+Only the expected trap transition may change authority. Preserve all
+general registers, tagged RAM words and bitmap words across the refused
+instruction. Require no store effect in the trace. Retain the observations
+with the ordinary diagnostic and emulator identities.
+
+The controls must reject a shifted stop, different grant, trap authority,
+saved PC, bitmap or RAM tag and any drift from the ordinary result. These
+unsigned images enter the kernel directly. The stopped tag scan omits
+untagged data bytes. This comparison covers neither signed boot nor a
+complete installed authority or production verdict.
