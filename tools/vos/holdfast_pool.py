@@ -204,6 +204,35 @@ def _trials(revision: str) -> list[tuple[Record, Record]]:
         if readers.active or owned != initial or pool.memory[new.base] != 13:
             raise ValueError("retained copy, reused backing or reader balance differs")
         record("ElasticSecondDrain")
+        if holdfast_handoff_census.requires_packet_verdict(revision):
+            third = allocate(4, [14])
+            if third.slot != old.slot or third.serial in (old.serial, new.serial):
+                raise ValueError("expected a third lifetime in the drained slot")
+            current = [0, third.slot, 2]
+            first = readers.borrow(third, "alice")
+            step("borrow_reader", label="alice_first", handle=current)
+            second = readers.borrow(third, "alice")
+            step("borrow_reader", label="alice_second", handle=current)
+            readers.close("alice", first)
+            step("end_reader", label="alice_first_close", handle=current)
+            refuse(lambda: readers.close("alice", first), "no matching reader")
+            refuse(lambda: readers.close("alice", again), "no matching reader")
+            refuse(lambda: readers.write(third, 15), "live reader")
+            record("ElasticSameHolderWrite", "ErrNotQuiescent", f"slot {third.slot} still has readers or references",
+                   kind="write", handle=current, data=[15])
+            pool.release(third)
+            step("release", handle=current)
+            refuse(lambda: readers.drain(third), "live reader")
+            record("ElasticSameHolderReclaim", "ErrNotQuiescent",
+                   f"quiescence gate blocked reclaim of slot {third.slot} (readers={readers.count(third)}, has_ref=False)",
+                   kind="reclaim", slot_idx=third.slot)
+            readers.close("alice", second)
+            step("end_reader", label="alice_second_close", handle=current)
+            readers.drain(third)
+            step("reclaim", slot_idx=third.slot)
+            if readers.active or owned != initial or pool.memory[third.base] != 14:
+                raise ValueError("last borrow did not release the preserved backing")
+            record("ElasticSameHolderDrained")
     return trials
 
 

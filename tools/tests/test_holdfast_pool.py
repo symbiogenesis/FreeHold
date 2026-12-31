@@ -14,7 +14,7 @@ _OLD = holdfast_handoff_census.PACKET_EXECUTION_REVISION
 _CURRENT = holdfast_handoff_census.SENTRY_REVISION
 
 
-def _reports(*, extended: bool = False) -> list[dict[str, Any]]:
+def _reports(*, extended: bool = False, same_holder: bool = False) -> list[dict[str, Any]]:
     def usage(live: int, occupied: int, retired: int) -> dict[str, int]:
         return {"live_payload": live, "pool_payload": live - 3, "occupied_backing": occupied,
                 "quarantined_backing": retired}
@@ -34,6 +34,13 @@ def _reports(*, extended: bool = False) -> list[dict[str, Any]]:
             ("ElasticStaleClose", "ErrStaleGeneration", "stale generation handle gen=0, slot gen=1", usage(5, 32, 0)),
             ("ElasticReaderBlocksWrite", "ErrNotQuiescent", "slot 0 still has readers or references", usage(5, 32, 0)),
             ("ElasticSecondDrain", None, "", usage(4, 16, 0)),
+        ])
+    if same_holder:
+        cases.extend([
+            ("ElasticSameHolderWrite", "ErrNotQuiescent", "slot 0 still has readers or references", usage(5, 32, 0)),
+            ("ElasticSameHolderReclaim", "ErrNotQuiescent",
+             "quiescence gate blocked reclaim of slot 0 (readers=1, has_ref=False)", usage(4, 32, 16)),
+            ("ElasticSameHolderDrained", None, "", usage(4, 16, 0)),
         ])
     return [{
         "name": name, "module_name": "BoundedPoolTrace_" + name, "accepted": True,
@@ -94,6 +101,35 @@ def _reused_reader() -> None:
     holdfast_pool.verify(_reports(extended=True), revision=_CURRENT)
 
 
+def _same_holder() -> None:
+    revision = holdfast_handoff_census.VERDICT_REVISION
+    prior = holdfast_pool.specs(revision=holdfast_handoff_census.SCHEDULE_REVISION)
+    *continued, write, reclaim, drained = holdfast_pool.specs(revision=revision)
+    ensure(continued == prior, "previous reader histories changed")
+    prefix = prior[-1]["steps"]
+    shared = prefix + [
+        {"kind": "alloc", "data": [14]},
+        {"kind": "borrow_reader", "label": "alice_first", "handle": [0, 0, 2]},
+        {"kind": "borrow_reader", "label": "alice_second", "handle": [0, 0, 2]},
+        {"kind": "end_reader", "label": "alice_first_close", "handle": [0, 0, 2]},
+    ]
+    released = [*shared, {"kind": "release", "handle": [0, 0, 2]}]
+    ensure(write["steps"] == [*shared, {"kind": "write", "handle": [0, 0, 2], "data": [15],
+                                         "label": "ElasticSameHolderWrite"}], "write before final close")
+    ensure(reclaim["steps"] == [*released, {"kind": "reclaim", "slot_idx": 0, "label": "ElasticSameHolderReclaim"}],
+           "reclaim before final close")
+    ensure(drained["steps"] == [*released, {"kind": "end_reader", "label": "alice_second_close", "handle": [0, 0, 2]},
+                                {"kind": "reclaim", "slot_idx": 0}], "final reader did not survive quarantine")
+    reports = _reports(extended=True, same_holder=True)
+    holdfast_pool.verify(reports, revision=revision)
+    for altered in (reports[:-3], [*reports[:-2], reports[-1], reports[-2]]):
+        try:
+            holdfast_pool.verify(altered, revision=revision)
+        except ValueError:
+            continue
+        raise AssertionError("accepted missing or reordered same-holder results")
+
+
 def _corruptions() -> None:
     original = _reports(extended=True)
 
@@ -126,4 +162,5 @@ def cases() -> list[Case]:
     return [Case("holdfast-elastic-pool-histories", _projection),
             Case("holdfast-elastic-pool-authority", _close_authority),
             Case("holdfast-elastic-pool-reused-reader", _reused_reader),
+            Case("holdfast-elastic-pool-same-holder", _same_holder),
             Case("holdfast-elastic-pool-corruptions", _corruptions)]
