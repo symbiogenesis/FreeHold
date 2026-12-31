@@ -42,9 +42,9 @@
       "current_text_bytes": 12988,
       "previous_retired": 15512,
       "previous_text_bytes": 12896,
-      "receipt_sha256": "e5add275239b36cef21dc7d26341857bd7b6fa5b12cb18d35856e264606c1618"
+      "receipt_sha256": "51f1f890f29ab7fde4673686c788e2c6263ae8926a53da09a593b292e832d275"
     },
-    "receipt_sha256": "42ee331dfeb5801754bab20efd96798fdb5bf191e4f707c7746debd9d3167041",
+    "receipt_sha256": "dfc904a111bcdc81d735eef13f9902fdc22564294f58d62563675625d4db3dc3",
     "revised_adapter_target_replay": {
       "compcert_replayed": true,
       "footprint_assembly_sha256": "1b72495117f32a431cee44f11944d0ad574f3681a6834b4b8c650b91cf8d4bfe",
@@ -85,10 +85,10 @@
     "caller_object_sha256": "32d596116c711261bbd445467b6c123b85a7c980b6d81fc0edaf7137147909c0",
     "independent_stale_provider_lock_log_sha256": "402dd89f04b9e7dd02299a0efb14ffdb8e27d325eccb13e58e3a3b3ccd1bd77c",
     "provider_lock_sha256": {
-      "original": "9d8fa067a1ff8c754aa21ad9aa5a90184d5b45765a0d9155b4da8f158afac670",
-      "reordered": "7bc4b9b29944a8ba2716d4717a8989eba6e88eab1645b57aa25a30fff783a9c1"
+      "original": "c8255e745bc457a4cd13e3a44d066e3de1f1937fd631056484cf7031bb4774bd",
+      "reordered": "1845f363ebe767bba8741e69d175c818606adabf9758cd2c69181afb89aebdb1"
     },
-    "receipt_sha256": "22dc448186734dd6d32af80a828754a4119099e4bdcd9414c3bc3862e356983b"
+    "receipt_sha256": "05a2d368f4ae7f2fe18477dab9477ed0c1173a566ad542fdd3e2eef03e07761e"
   },
   "holdfast_revision": "5827a8ad6316ac664ce3914f09631a470ecb8733",
   "holdfast_toolchain_tree": "4106bbfaafd081dffd5707430221da15266d5e13",
@@ -117,5 +117,5 @@
     "tools/toolchain/cli/holdfast_copy_trial.py": "04636ff1d27396aa6999cc075163ff3e8aadb18639da2b15c80ea7f48c107df2",
     "tools/toolchain/hashing.py": "2dfd8149abc8dae56dc5c51f4ac1be0951862e09b49f1ada28b6320dfbbb11cc"
   },
-  "verifiedos_validation_revision": "f26105ede56ee4339717d96400c384c7e47b4927"
+  "verifiedos_validation_revision": "8ecb33589b22ccfc56369856e478696e6b558b68"
 }

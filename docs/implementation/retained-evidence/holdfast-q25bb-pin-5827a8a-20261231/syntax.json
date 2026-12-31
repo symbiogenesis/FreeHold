@@ -19,11 +19,11 @@
   "format": "verifiedos-copy-package-native-syntax-control-1",
   "production_admission": false,
   "returncode": 0,
-  "root": "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fh-hf-5827-join",
+  "root": "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fh-hf-5827-copy",
   "scope": "strict native C syntax only",
   "source_record_sha256": "3c4659f0af6a44c3892aa39a2a39b2806eee05dc48d7c2b8171d49371648cff2",
   "stderr": "",
   "stdout": "",
   "target_emission": false,
-  "working_directory": "/root/build/lane-fh-hf-5827-join/support/q25bb/work/syntax/copy-package-syntax-k0rlal27"
+  "working_directory": "/root/build/lane-fh-hf-5827-pin/q25bb/work/syntax/copy-package-syntax-3u9n051_"
 }

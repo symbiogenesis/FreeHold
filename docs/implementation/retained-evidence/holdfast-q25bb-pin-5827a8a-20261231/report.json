@@ -30,9 +30,9 @@
     }
   },
   "compiler_sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
-  "controls_sha256": "a9bce3acee22eea9c3dffa9a06972feaa82fb72e1653fb01c18b75884af2fb0c",
+  "controls_sha256": "52b35bd53ceaa7a09a224210689959392b4381d84987a5a87a5b27718df11903",
   "elf_sha256": "a1598ed8877f6ffd51efdd95e50da0eb5d39b5b4a9373922dc2916e921a2c87f",
-  "envelope_sha256": "06986323da84b4e7a3d296688346fc60261396f7d1bf01b52eae531f09cda25f",
+  "envelope_sha256": "d775cb59f25c7d44dae67a1fc585e0dbe65f729f5ee6ff6bd9f1f3fa186c7345",
   "frozen_members": {
     "compiled C": {
       "bytes": 4808,
@@ -60,7 +60,7 @@
   "production_admission": false,
   "profile_sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
   "qualified_producer": false,
-  "raw_log_sha256": "86f28bdc6c1b3056ebbe1fcf9737645d20430425eea5e1baac6a98575387cb03",
+  "raw_log_sha256": "a95700fc05e632efc2ff05fba67aa05b000c0c56b623f2e5ae5970ec95b99ede",
   "scope": "Q25bb purecap HoldFast client end-to-end target execution against frozen 498127d6 copy-service",
   "simulator_sha256": "dae7008727781fe22368c8a1dbaa7c387e33af10a3e2613ef6c23fcbec11560f",
   "trace_records": 9490563,

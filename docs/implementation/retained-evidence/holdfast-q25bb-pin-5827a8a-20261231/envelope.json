@@ -3793,7 +3793,7 @@
   "prepared_source_sha256": "3c4659f0af6a44c3892aa39a2a39b2806eee05dc48d7c2b8171d49371648cff2",
   "production_admission": false,
   "qualified_producer": false,
-  "raw_log_sha256": "86f28bdc6c1b3056ebbe1fcf9737645d20430425eea5e1baac6a98575387cb03",
+  "raw_log_sha256": "a95700fc05e632efc2ff05fba67aa05b000c0c56b623f2e5ae5970ec95b99ede",
   "runtime_code": 0,
   "runtime_verdict": "pass",
   "scope": "Q25bb purecap HoldFast client execution envelope against frozen 498127d6 copy-service",
