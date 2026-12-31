@@ -1,0 +1,2157 @@
+{
+  "bootstrap_device_reads": true,
+  "build_receipt_sha256": "aa3bb8b93bc7b7c27be04c88592bb6460f47530e16a4dfe0c32d0fe034e7192d",
+  "cases": [
+    {
+      "case": "delayed",
+      "detected_by": "stored alias check",
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "cdd2bc3f977c65da884e30dbfe9254c7e3c1c25ebc8ba8f77d8359d972d78dda",
+      "elf_sha256": "7c82c8346b76d5be88274d553536e0e0066c08b6453145a01ccf5285263aab49",
+      "htif_exit": 92,
+      "live_digests": 78,
+      "owner_source_sha256": "efe4359e35f0f5d1a71252af435c385c5d51959fc829423966a71e55275a35ed",
+      "retired": 114623064,
+      "sweep": {
+        "cleared_tags": 12,
+        "reused_services": [],
+        "scanned_bytes": 1139776,
+        "zeroed_bytes": 0
+      },
+      "trace_digest": "33aebb044262d1c8a17e39fc448008f6c004d2a6803cea74e7da14e52842954f",
+      "windows": [
+        {
+          "authentication": [
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              false
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              false
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ]
+          ],
+          "calls": {
+            "vos_crypto_core_domain_binding": 12,
+            "vos_crypto_core_keyed_digest": 18,
+            "vos_crypto_core_verify_commit_mac": 6,
+            "vos_resident_begin": 6,
+            "vos_resident_complete": 6,
+            "vos_storage_typed_lookup": 6,
+            "vos_storage_typed_verify_resident_pio": 6,
+            "vos_storage_typed_verify_retained_pio": 0,
+            "vos_typed_tree_lookup": 6
+          },
+          "close_order": 51965675,
+          "common_stores": 0,
+          "extent_open_verdicts": [
+            false,
+            true
+          ],
+          "lifecycle_calls": {
+            "admit": 5,
+            "begin": 12,
+            "close": 2,
+            "complete": 21,
+            "crash": 1,
+            "generation": 1,
+            "grants": 4,
+            "publish": 1,
+            "renew": 3,
+            "replace": 1,
+            "retire": 1,
+            "retire_predecessor": 1
+          },
+          "node_open_verdicts": [
+            false,
+            true
+          ],
+          "open_order": 45752257,
+          "payload_bytes": 79,
+          "predecessor_bytes": 0,
+          "prefixes": [
+            {
+              "bytes_written": {
+                "client_stack": 27722,
+                "crypto_stack": 1069272,
+                "private": 96,
+                "reply": 79,
+                "switch": 4608
+              },
+              "payload_bytes": 77,
+              "reads": 2,
+              "stores": {
+                "client_stack": 9343,
+                "crypto_stack": 179888,
+                "private": 14,
+                "reply": 79,
+                "switch": 576
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 55420,
+                "crypto_stack": 2138544,
+                "private": 192,
+                "reply": 83,
+                "switch": 9216
+              },
+              "payload_bytes": 79,
+              "reads": 4,
+              "stores": {
+                "client_stack": 18682,
+                "crypto_stack": 359776,
+                "private": 28,
+                "reply": 83,
+                "switch": 1152
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 83114,
+                "crypto_stack": 3207816,
+                "private": 288,
+                "reply": 85,
+                "switch": 13824
+              },
+              "payload_bytes": 79,
+              "reads": 6,
+              "stores": {
+                "client_stack": 28020,
+                "crypto_stack": 539664,
+                "private": 42,
+                "reply": 85,
+                "switch": 1728
+              }
+            }
+          ],
+          "private_stores": 42,
+          "replacement_bytes": 38,
+          "replacement_calls": [
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  1,
+                  5212353620883633512
+                ],
+                [
+                  0,
+                  81985529216486895
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  5214042470735708312
+                ],
+                [
+                  1,
+                  5214042470735710616
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  1,
+                  5212353620883633632
+                ],
+                [
+                  0,
+                  81985529216486894
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  5214042470735708520
+                ],
+                [
+                  1,
+                  5214042470735710616
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  1,
+                  5212353620883633632
+                ],
+                [
+                  0,
+                  81985529216486895
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  5214042470735708312
+                ],
+                [
+                  1,
+                  5214042470735710616
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  1,
+                  5212353620883633512
+                ],
+                [
+                  0,
+                  81985529216486895
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  5214042470735708520
+                ],
+                [
+                  1,
+                  5214042470735710616
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_grants",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  0,
+                  2
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  1,
+                  5212353620883633512
+                ],
+                [
+                  0,
+                  81985529216486895
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  5214042470735708312
+                ],
+                [
+                  1,
+                  5214042470735710616
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  1,
+                  5212353620883633632
+                ],
+                [
+                  0,
+                  81985529216486895
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  5214042470735708520
+                ],
+                [
+                  1,
+                  5214042470735710616
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_grants",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  0,
+                  3
+                ]
+              ],
+              48
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  1,
+                  5212353620883633512
+                ],
+                [
+                  0,
+                  81985529216486895
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  5214042470735708312
+                ],
+                [
+                  1,
+                  5214042470735710616
+                ]
+              ],
+              49
+            ]
+          ],
+          "slot": 0
+        },
+        {
+          "authentication": [
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              false
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              false
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ]
+          ],
+          "calls": {
+            "vos_crypto_core_domain_binding": 12,
+            "vos_crypto_core_keyed_digest": 18,
+            "vos_crypto_core_verify_commit_mac": 6,
+            "vos_resident_begin": 6,
+            "vos_resident_complete": 6,
+            "vos_storage_typed_lookup": 6,
+            "vos_storage_typed_verify_resident_pio": 6,
+            "vos_storage_typed_verify_retained_pio": 0,
+            "vos_typed_tree_lookup": 6
+          },
+          "close_order": 108191420,
+          "common_stores": 0,
+          "extent_open_verdicts": [
+            false,
+            true
+          ],
+          "lifecycle_calls": {
+            "admit": 5,
+            "begin": 12,
+            "close": 2,
+            "complete": 21,
+            "crash": 1,
+            "grants": 4,
+            "publish": 1,
+            "renew": 3,
+            "replace": 1,
+            "retire": 1,
+            "retire_predecessor": 1
+          },
+          "node_open_verdicts": [
+            false,
+            true
+          ],
+          "open_order": 101978320,
+          "payload_bytes": 79,
+          "predecessor_bytes": 38,
+          "prefixes": [
+            {
+              "bytes_written": {
+                "client_stack": 27722,
+                "crypto_stack": 1069272,
+                "private": 96,
+                "reply": 79,
+                "switch": 4608
+              },
+              "payload_bytes": 77,
+              "reads": 2,
+              "stores": {
+                "client_stack": 9343,
+                "crypto_stack": 179888,
+                "private": 14,
+                "reply": 79,
+                "switch": 576
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 55420,
+                "crypto_stack": 2138544,
+                "private": 192,
+                "reply": 83,
+                "switch": 9216
+              },
+              "payload_bytes": 79,
+              "reads": 4,
+              "stores": {
+                "client_stack": 18682,
+                "crypto_stack": 359776,
+                "private": 28,
+                "reply": 83,
+                "switch": 1152
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 83114,
+                "crypto_stack": 3207816,
+                "private": 288,
+                "reply": 85,
+                "switch": 13824
+              },
+              "payload_bytes": 79,
+              "reads": 6,
+              "stores": {
+                "client_stack": 28020,
+                "crypto_stack": 539664,
+                "private": 42,
+                "reply": 85,
+                "switch": 1728
+              }
+            }
+          ],
+          "private_stores": 42,
+          "replacement_bytes": 38,
+          "replacement_calls": [
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  1,
+                  5212353620884682088
+                ],
+                [
+                  0,
+                  18364758544493064720
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  5214323945712427160
+                ],
+                [
+                  1,
+                  5214323945712429464
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  1,
+                  5212353620884682208
+                ],
+                [
+                  0,
+                  18364758544493064721
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  5214323945712427368
+                ],
+                [
+                  1,
+                  5214323945712429464
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  1,
+                  5212353620884682208
+                ],
+                [
+                  0,
+                  18364758544493064720
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  5214323945712427160
+                ],
+                [
+                  1,
+                  5214323945712429464
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  1,
+                  5212353620884682088
+                ],
+                [
+                  0,
+                  18364758544493064720
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  5214323945712427368
+                ],
+                [
+                  1,
+                  5214323945712429464
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_grants",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  0,
+                  2
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  1,
+                  5212353620884682088
+                ],
+                [
+                  0,
+                  18364758544493064720
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  5214323945712427160
+                ],
+                [
+                  1,
+                  5214323945712429464
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  1,
+                  5212353620884682208
+                ],
+                [
+                  0,
+                  18364758544493064720
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  5214323945712427368
+                ],
+                [
+                  1,
+                  5214323945712429464
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_grants",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  0,
+                  3
+                ]
+              ],
+              48
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  1,
+                  5212353620884682088
+                ],
+                [
+                  0,
+                  18364758544493064720
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  5214323945712427160
+                ],
+                [
+                  1,
+                  5214323945712429464
+                ]
+              ],
+              49
+            ]
+          ],
+          "slot": 1
+        }
+      ]
+    },
+    {
+      "case": "clean",
+      "detected_by": null,
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "cdd2bc3f977c65da884e30dbfe9254c7e3c1c25ebc8ba8f77d8359d972d78dda",
+      "elf_sha256": "200d0fe8ec87a3422bc6e5c370820a2dcfe6f31355497706b07d7f8c57c9650e",
+      "htif_exit": 0,
+      "live_digests": 78,
+      "owner_source_sha256": "efe4359e35f0f5d1a71252af435c385c5d51959fc829423966a71e55275a35ed",
+      "retired": 114664094,
+      "sweep": {
+        "cleared_tags": 14,
+        "reused_services": [
+          2147516416,
+          2147524608
+        ],
+        "scanned_bytes": 1664064,
+        "zeroed_bytes": 16384
+      },
+      "trace_digest": "e40a1e88cca09189c51569d7ca736acabb85f668e02a1e2ec732f5e385191445",
+      "windows": [
+        {
+          "authentication": [
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              false
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              false
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ]
+          ],
+          "calls": {
+            "vos_crypto_core_domain_binding": 12,
+            "vos_crypto_core_keyed_digest": 18,
+            "vos_crypto_core_verify_commit_mac": 6,
+            "vos_resident_begin": 6,
+            "vos_resident_complete": 6,
+            "vos_storage_typed_lookup": 6,
+            "vos_storage_typed_verify_resident_pio": 6,
+            "vos_storage_typed_verify_retained_pio": 0,
+            "vos_typed_tree_lookup": 6
+          },
+          "close_order": 51965675,
+          "common_stores": 0,
+          "extent_open_verdicts": [
+            false,
+            true
+          ],
+          "lifecycle_calls": {
+            "admit": 5,
+            "begin": 12,
+            "close": 2,
+            "complete": 21,
+            "crash": 1,
+            "generation": 1,
+            "grants": 4,
+            "publish": 1,
+            "renew": 3,
+            "replace": 1,
+            "retire": 1,
+            "retire_predecessor": 1
+          },
+          "node_open_verdicts": [
+            false,
+            true
+          ],
+          "open_order": 45752257,
+          "payload_bytes": 79,
+          "predecessor_bytes": 0,
+          "prefixes": [
+            {
+              "bytes_written": {
+                "client_stack": 27722,
+                "crypto_stack": 1069272,
+                "private": 96,
+                "reply": 79,
+                "switch": 4608
+              },
+              "payload_bytes": 77,
+              "reads": 2,
+              "stores": {
+                "client_stack": 9343,
+                "crypto_stack": 179888,
+                "private": 14,
+                "reply": 79,
+                "switch": 576
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 55420,
+                "crypto_stack": 2138544,
+                "private": 192,
+                "reply": 83,
+                "switch": 9216
+              },
+              "payload_bytes": 79,
+              "reads": 4,
+              "stores": {
+                "client_stack": 18682,
+                "crypto_stack": 359776,
+                "private": 28,
+                "reply": 83,
+                "switch": 1152
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 83114,
+                "crypto_stack": 3207816,
+                "private": 288,
+                "reply": 85,
+                "switch": 13824
+              },
+              "payload_bytes": 79,
+              "reads": 6,
+              "stores": {
+                "client_stack": 28020,
+                "crypto_stack": 539664,
+                "private": 42,
+                "reply": 85,
+                "switch": 1728
+              }
+            }
+          ],
+          "private_stores": 42,
+          "replacement_bytes": 38,
+          "replacement_calls": [
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  1,
+                  5212353620883633512
+                ],
+                [
+                  0,
+                  81985529216486895
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  5214042470735708312
+                ],
+                [
+                  1,
+                  5214042470735710616
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  1,
+                  5212353620883633632
+                ],
+                [
+                  0,
+                  81985529216486894
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  5214042470735708520
+                ],
+                [
+                  1,
+                  5214042470735710616
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  1,
+                  5212353620883633632
+                ],
+                [
+                  0,
+                  81985529216486895
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  5214042470735708312
+                ],
+                [
+                  1,
+                  5214042470735710616
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  1,
+                  5212353620883633512
+                ],
+                [
+                  0,
+                  81985529216486895
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  5214042470735708520
+                ],
+                [
+                  1,
+                  5214042470735710616
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_grants",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  0,
+                  2
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  1,
+                  5212353620883633512
+                ],
+                [
+                  0,
+                  81985529216486895
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  5214042470735708312
+                ],
+                [
+                  1,
+                  5214042470735710616
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  1,
+                  5212353620883633632
+                ],
+                [
+                  0,
+                  81985529216486895
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  5214042470735708520
+                ],
+                [
+                  1,
+                  5214042470735710616
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_grants",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  0,
+                  3
+                ]
+              ],
+              48
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620883633752
+                ],
+                [
+                  1,
+                  5212353620883633512
+                ],
+                [
+                  0,
+                  81985529216486895
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  5214042470735708312
+                ],
+                [
+                  1,
+                  5214042470735710616
+                ]
+              ],
+              49
+            ]
+          ],
+          "slot": 0
+        },
+        {
+          "authentication": [
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              false
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              false
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ]
+          ],
+          "calls": {
+            "vos_crypto_core_domain_binding": 12,
+            "vos_crypto_core_keyed_digest": 18,
+            "vos_crypto_core_verify_commit_mac": 6,
+            "vos_resident_begin": 6,
+            "vos_resident_complete": 6,
+            "vos_storage_typed_lookup": 6,
+            "vos_storage_typed_verify_resident_pio": 6,
+            "vos_storage_typed_verify_retained_pio": 0,
+            "vos_typed_tree_lookup": 6
+          },
+          "close_order": 108191420,
+          "common_stores": 0,
+          "extent_open_verdicts": [
+            false,
+            true
+          ],
+          "lifecycle_calls": {
+            "admit": 5,
+            "begin": 12,
+            "close": 2,
+            "complete": 21,
+            "crash": 1,
+            "grants": 4,
+            "publish": 1,
+            "renew": 3,
+            "replace": 1,
+            "retire": 1,
+            "retire_predecessor": 1
+          },
+          "node_open_verdicts": [
+            false,
+            true
+          ],
+          "open_order": 101978320,
+          "payload_bytes": 79,
+          "predecessor_bytes": 38,
+          "prefixes": [
+            {
+              "bytes_written": {
+                "client_stack": 27722,
+                "crypto_stack": 1069272,
+                "private": 96,
+                "reply": 79,
+                "switch": 4608
+              },
+              "payload_bytes": 77,
+              "reads": 2,
+              "stores": {
+                "client_stack": 9343,
+                "crypto_stack": 179888,
+                "private": 14,
+                "reply": 79,
+                "switch": 576
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 55420,
+                "crypto_stack": 2138544,
+                "private": 192,
+                "reply": 83,
+                "switch": 9216
+              },
+              "payload_bytes": 79,
+              "reads": 4,
+              "stores": {
+                "client_stack": 18682,
+                "crypto_stack": 359776,
+                "private": 28,
+                "reply": 83,
+                "switch": 1152
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 83114,
+                "crypto_stack": 3207816,
+                "private": 288,
+                "reply": 85,
+                "switch": 13824
+              },
+              "payload_bytes": 79,
+              "reads": 6,
+              "stores": {
+                "client_stack": 28020,
+                "crypto_stack": 539664,
+                "private": 42,
+                "reply": 85,
+                "switch": 1728
+              }
+            }
+          ],
+          "private_stores": 42,
+          "replacement_bytes": 38,
+          "replacement_calls": [
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  1,
+                  5212353620884682088
+                ],
+                [
+                  0,
+                  18364758544493064720
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  5214323945712427160
+                ],
+                [
+                  1,
+                  5214323945712429464
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  1,
+                  5212353620884682208
+                ],
+                [
+                  0,
+                  18364758544493064721
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  5214323945712427368
+                ],
+                [
+                  1,
+                  5214323945712429464
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  1,
+                  5212353620884682208
+                ],
+                [
+                  0,
+                  18364758544493064720
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  5214323945712427160
+                ],
+                [
+                  1,
+                  5214323945712429464
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  1,
+                  5212353620884682088
+                ],
+                [
+                  0,
+                  18364758544493064720
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  5214323945712427368
+                ],
+                [
+                  1,
+                  5214323945712429464
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_grants",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  0,
+                  2
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  1,
+                  5212353620884682088
+                ],
+                [
+                  0,
+                  18364758544493064720
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  5214323945712427160
+                ],
+                [
+                  1,
+                  5214323945712429464
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  1,
+                  5212353620884682208
+                ],
+                [
+                  0,
+                  18364758544493064720
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  5214323945712427368
+                ],
+                [
+                  1,
+                  5214323945712429464
+                ]
+              ],
+              10
+            ],
+            [
+              "vos_resident_grants",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  0,
+                  3
+                ]
+              ],
+              48
+            ],
+            [
+              "vos_resident_complete",
+              [
+                [
+                  1,
+                  5212353620884682328
+                ],
+                [
+                  1,
+                  5212353620884682088
+                ],
+                [
+                  0,
+                  18364758544493064720
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  5214323945712427160
+                ],
+                [
+                  1,
+                  5214323945712429464
+                ]
+              ],
+              49
+            ]
+          ],
+          "slot": 1
+        }
+      ]
+    }
+  ],
+  "compiler": {
+    "build_receipt": "present",
+    "compiler_sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+    "kind": "fresh clean build with post-compilation pre-query seal and fresh complete kernel audit",
+    "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+    "source_count": 571,
+    "toolchain": {
+      "lock_sha256": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+      "menhir": {
+        "executable_sha256": "2f76189c74d9628b13f5970fa51b662f535c3b90fe8777243f048ccea5e3be16",
+        "package": "menhir",
+        "reported_version": "menhir, version 20260209",
+        "version": "20260209"
+      },
+      "ocaml": {
+        "executable_sha256": "8cdaa808b53af2d8bcefecc51d632ca65babd1c0318798aa3fea77ea91d0cf95",
+        "package": "ocaml-base-compiler",
+        "reported_version": "4.14.4",
+        "version": "4.14.4"
+      },
+      "prover": {
+        "executable_sha256": "ef64deb234272eaf236610d0e8f30978d682e9fc4daf1dce4349ed6c2256f404",
+        "package": "rocq-core",
+        "reported_version": "The Rocq Prover, version 9.3.0\ncompiled with OCaml 4.14.4",
+        "version": "9.3.0"
+      }
+    }
+  },
+  "inputs": {
+    "components/storage/host/resident_sweep.c": "d551c056cb26113faf725a585f8e6b08309e78ddec55f15a922f3e1d333e3db4",
+    "components/storage/host/resident_sweep.h": "52c5f58b3349385f1aa0da6092c163912773df9df593ae3dbf8bb1d02c8db727",
+    "components/storage/host/resident_write_guard.h": "bef18fa67c7039477ce9d0bffc076ac8cb61c49edf2b322f52350b0466d75f5b",
+    "components/storage/host/typed_device.c": "356a4a6dc6dfdadaf603b50b3e23cba8b45bc194816e7006d48756ee275d5984",
+    "components/storage/include/vos_crypto_client.h": "65883932ff10de5d345e79ac833258190e0b8bf31bbe2ac2b0a5fd62be1d9f1f",
+    "components/storage/include/vos_crypto_core.h": "a06212b32adcd25a405fdca0d8f5dcc6386f9d43d9b9617c2c77afd7ddc5b480",
+    "components/storage/include/vos_crypto_erase.h": "220fd462b9367e1ac1be65d166c7298362161d6da42cefc2dab19f85199d191c",
+    "components/storage/include/vos_node_image.h": "0c9bd066a3e2f42eec2b38b4b6f59c535a795b2216bc4102410ae7ec24270359",
+    "components/storage/include/vos_resident_reads.h": "5eb163b72ad502ee2fcfef16be0f8497ee8dbcc7374693fa96038bfd764d3615",
+    "components/storage/include/vos_resident_scalar.h": "1066192700ec93a79ccee7f66e4cf20420655b4921f97b727a2d76d852dfd7a2",
+    "components/storage/include/vos_storage_integrity.h": "380221b3b1b2da0257f09a968ecc1def40f4f7726784b17add8fcda6e162e5dd",
+    "components/storage/include/vos_storage_pio.h": "9c5647e209c1e14869cfb39127fc1fdc851b29ea386d354f7f4197641da0e132",
+    "components/storage/include/vos_storage_publish.h": "f60200ea6a993fc9c5d080c3b8ba855b902e1da6e99529c16396a37ad74b215e",
+    "components/storage/include/vos_storage_typed_pio.h": "2a1bf823a38386aa9ef25e69b3b193f1a0d5e26ec13398e1694744748526ff93",
+    "components/storage/include/vos_storage_wire.h": "1f0f3b972fa854c653a9b6324968bc487ba9fa58b81446f1ac5d6f4464405d21",
+    "components/storage/include/vos_tree_image.h": "19a78534dc3d9d40cf9f26cee7c67d580014543909b1979bbcb3ab4327319c06",
+    "components/storage/include/vos_tree_update.h": "2075969ec56e2d72864f4bafad8a1b97dfe30ec61426554f8149a84977a5dc0b",
+    "components/storage/include/vos_typed_entry.h": "73e7c0753a988247ec187a7410586928a1e83fa3024f0d02c68186ed47050728",
+    "components/storage/include/vos_typed_tree.h": "622c3134083580fa312dc8599358a987495addcbd577bfd1c66822b684346fbb",
+    "components/storage/src/crypto_core.c": "f59603a65415a2cc4ea782c9bd257d99b860fa66c8f46b35439c1c33ec5f2db4",
+    "components/storage/src/node_image.c": "e8c19eb3c069bd332c593e7548714e937a5a9f944a9e4cf5bd5efb8088105b70",
+    "components/storage/src/resident_reads.c": "02bcb63d61c07db43aae8fd1daa2d7a8928f16aac20603a84ecbc2a0c60daf38",
+    "components/storage/src/resident_scalar.c": "10286ffc7037507eac81eca01bab79945fd0bf1e3fe573fedbfc8932dc2e286b",
+    "components/storage/src/storage_pio.c": "f709581006ce724ded53c9546bd7ff03063cd8d6b234dae20f07d95c0c0f6883",
+    "components/storage/src/storage_publish.c": "62826346704492a4f2ce15f427193f6d25a0df62291a4ee23d723083a84814ac",
+    "components/storage/src/storage_typed_device.c": "50481268fef12b60693350767366a63a8a123ea5a019607daf8ed31940ccd291",
+    "components/storage/src/storage_typed_pio.c": "123934c4b9b7dfe22d25feea9d038f1021f3b79345ee3a4a5f6409e59f49b955",
+    "components/storage/src/tree_image.c": "7494dcdfb771d6d33a8627d44d359d6d780cd6109bea146be5fab8b52609c97e",
+    "components/storage/src/tree_update.c": "8c662a630bd5727508a0f5c12e41b38fe25a7d405ad5256faf8beb057a9211f3",
+    "components/storage/src/typed_entry.c": "1115cc55b271e35abd0a83270c1b70ef08f12f40be31e9bca6eb56d5fc71faab",
+    "components/storage/src/typed_tree.c": "8b5c0205f6507e0b62b5f8faee7bfef867270b7968ba20f49b57c9338a606006",
+    "components/storage/test/resident_exchange.h": "b5e3ce3abf54397a2e40c833fd9a75f09853dd7c9f694a1f766f92f361eeb1dd",
+    "components/storage/test/resident_imports.s": "d21da2842ec86d7b96cc1f33038f9f02808d8aaf9ab57c393da802c92f371541",
+    "components/storage/test/resident_open.h": "9bf2997bd86493b7c917941810712d7ce9e3131f5ddcca6cbfa665164a89ebb8",
+    "components/storage/test/resident_open_target.c": "98a599292e3ace6b6933b758547acbd0d2aa33eaa8141bfedc83f7b1d498d276",
+    "components/storage/test/resident_pio_target.c": "19182fb39d4e8bfe8fb7d29ee9d9840e99b6ee8145f379f4ffb6293524a43bf1",
+    "components/storage/test/resident_traffic_target.c": "4b14f4d14321433284bb4f9d84ceed4864062b77d835f7a367ac9a7b746f305d",
+    "components/storage/test/resident_tree_target.c": "212a7d3213996015f708185fa806f401b3c2b0ab72d446f63ddcbbe235ba793b",
+    "components/storage/test/resident_verify_import.s": "2b4c86eba73ad2151724cc324d12f5d77d3cf88a3fccbafcf50bdea3bd2e685b",
+    "components/supervisor/include/vos_context_layout.h": "321964764103d0f48fedad126547e9f3d3af4a148efce43a89cae18a34776dc6",
+    "components/supervisor/include/vos_supervisor.h": "9b21363299a00b5b872db57922ac0b49bdf7d4d72b20b726fc0ca5c15b7a3c28",
+    "components/supervisor/include/vos_supervisor_context.h": "100d8d0744e7596f8cc91d86af6c583687cd55e1a667d02776317ed03a402799",
+    "components/supervisor/include/vos_supervisor_effects.h": "d4788e16aa95049351527f631b040f5dd5c97986d82a52ff075e19954b5ec1cd",
+    "components/supervisor/src/effects.c": "9d3210b48773ac08218e761e48abbca5e1d9e4507cb40e37074090e72c5cb375",
+    "components/supervisor/src/manifest.c": "825bf58cb0c62d82a4e56dcea8156ab65212dbeef41d7085751a47d08421630d",
+    "components/supervisor/src/supervisor.c": "a571613c4b13de70b2b513658446b19a5f15884eb305fc06584b35f06e877d66",
+    "docs/implementation/evidence/q39-20261203/contained-compiler.lock": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+    "docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/composition.json": "b8ef9ecb39a5488332f20e9e1932e77ec66247b372c950995e4e99515c9c6111",
+    "docs/implementation/retained-evidence/m53d-q44-typed-resident-exchange-20261224/crypto.json": "9f8f19f5f49a08206e8d7befa4b1be7e3dc68b02e4a68587e56dea4271424a06",
+    "docs/implementation/retained-evidence/m53d-q44-typed-resident-exchange-20261224/manifest.json": "5ecab0738114b5d3d4b6698b0acfe3cddbf8203172b707c079ec0301136af191",
+    "kernel/include/vos_copy_loan.h": "ad3d491b7c445e20317ed165f2ca67f9f67543a80d0b127c57054a9a965d16f3",
+    "kernel/include/vos_effects.h": "eac8a5f3bc0c54ad88beafecc984def2f658a635c9a8175a1e52c5ce16a266f4",
+    "kernel/include/vos_elastic_exec.h": "d7a05fd626ad7ca962f990d12597ea2d4d62b5a59278cc5ae1176e1c930fed3b",
+    "kernel/include/vos_handoff.h": "93e92e98ca5270a2da8c2f6959a3e74c51d60341afae34576abce808289cfe58",
+    "kernel/include/vos_kernel.h": "ed1c0d71d198d501501340b6c9f38e3f5e5b1e59c2384abe5d20621fd474d908",
+    "kernel/include/vos_lifecycle.h": "99dbdb2c4d4a36e62183e28e2d5987831de3618213900f3b5b0251e2e6327554",
+    "kernel/include/vos_platform.h": "23eeb34f4c6c239391dbec8a304a9eb0af0aa4b55153b633b523478bfcbaf2b0",
+    "kernel/include/vos_target.h": "14c38d70509fd999b8e4376cd7db7ef992ab4d2c2b4b49b9f63cd844ff3a5429",
+    "kernel/src/context.c": "59e83c46ddf3dfed6b03c328ea2aaa05c0ae1694bf90dc2b97bd9cd7f137b5f3",
+    "kernel/src/effects.c": "8dcae5d0ad78dc2670cbd435f8a717c4a2a6d1f32a9699c45d85fdb69b5c7fa3",
+    "model/config/verifiedos.json": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+    "model/model/core/cap_format.sail": "15bdd637318720551243d0f7a94d60e57870abe4bca6d5c5b099c3e24d92766a",
+    "tools/cheriasm-pin.json": "6d2cf1efa32dbfcabe48452fa2c267485a38fde1c35a775e71c413bb3b95e090",
+    "tools/cheriasm/__init__.py": "711be8f0d23065a27d2f029d886b0f7618eafdc5534b4a1906b4642200de52a7",
+    "tools/cheriasm/__main__.py": "8a8137d7e142aa4ea2489323dc44604db6eb24de60783d08c8e9f6a96af582d7",
+    "tools/cheriasm/_encoding.py": "185d22eda530fbfa0bbe4b6d1a7a2da25a86343cc00017acaf7ef5cc17f06d8d",
+    "tools/cheriasm/asm.py": "566ca060965bdbacad996c06b8457807d0b0d96e28cf3da76ae83b53210c6ff6",
+    "tools/cheriasm/dialect.py": "0e0284af290109ae0b0dae2d4753f48743e5f0cfe50efd2c66249e2ce422355c",
+    "tools/cheriasm/image.py": "92fe823183f10798a8e6cda667220069906e97900cd5d11b297aeaf0e45accd3",
+    "tools/cheriasm/pin.py": "a3fc0b9da9249d7c0b76c4e57ed9c8c377656d11298578fcf4589fc56021c7d9",
+    "tools/cheriasm/py.typed": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "tools/generated/dialect-table.json": "1ee4e6d6bd072110987cfb65ad5f39b5a619a1f0c7866cf2aa84f54375387c04",
+    "tools/vos/asm.py": "8f793214b3d2d7d526c2f10bf0a1eabf64dc6a24c0596f0bdcb969e889ce451f",
+    "tools/vos/assembly_sources.py": "a7f1bd81d3f6485f0d33e5f8b79c44a7ed393e471d63abfddb869f04ca155d2f",
+    "tools/vos/cheriasm_pin.py": "c1e48635287f3bb061fb0005f72272db8f68b30643d15a4b94fd098bd1ec1cff",
+    "tools/vos/compiler_diff.py": "839cbc3d6da2ba7ddc966f4f5d2966239c11c07d7c25d0dee98749a13a6f1502",
+    "tools/vos/composition_packet.py": "13a32d8700d9d350aebce7d02ae6f836b68b090834f159fc2af0510420ffc71a",
+    "tools/vos/copy_activation.py": "9021935d3da28dfb674db846f44514ce00f24d45dc877cdcdb6c71f8bab86ae8",
+    "tools/vos/copy_switch.py": "737a3dfec2c0af1baf717776593fa72de16d2c002ed4106a788fa82c2da478d6",
+    "tools/vos/dialect.py": "39dd9ce58d3fe9691e9812434e49942389e8c8d60d197c30b5f871b5ae4ded44",
+    "tools/vos/holdfast_packet_caller.py": "53a61b40231fac438e6c87b3190203c5651557d7fa015a32b8feb1008f6eff3e",
+    "tools/vos/image.py": "511cf99c411258eb6235f9d8cead617fb53c4d27d22acdf8a5182a7a260618ea",
+    "tools/vos/kernel_target.py": "e2d9feead45c98ac2f2cf4cb0274feb988c9b41d65d88c43ec1b92416d67af23",
+    "tools/vos/storage_resident_controls.py": "d3331e159cc15e94dec5c535bfc104cb3e824c694e5411add1bee49f7ac57117",
+    "tools/vos/storage_resident_join.py": "e087311bab6a2d72404fc33325c4e59472e7a6c6e8c1a6641dc8309c6f517b12",
+    "tools/vos/storage_resident_pio.py": "c407ca7256be8c5c9a74a500b56bf3f61a2bb2e52597d3c9ce01b3cc47879d49",
+    "tools/vos/storage_resident_tree.py": "fb573230d8855a9cd3796924265e38aae3f3eb6bc3959e1107d6ae07cbfa6d5d",
+    "tools/vos/storage_target_join.py": "07f85e50ec192517509f021ef823118cbd0c469e28d993f78e9f82a802fadfbe",
+    "tools/vos/trace.py": "f84a585a1f18ec3d3370a5e66d41dc879deb934ad7fdf579f370693d82f65594"
+  },
+  "native": {
+    "cc_sha256": "5b06a5b85cab901e2af3e8f351a6d4e8e6a93af24797bd8c01e5391ac6b4e63b",
+    "export_sha256": "00caa333461ea9b126dc165f81b79c2f8a2b3778709e04babeebd1b0fc01d3cb",
+    "publisher_sha256": "9b0e6c2db8e08958cebf97cfd24cfee5ef94ad280dca68dba9e0c18441e994fa"
+  },
+  "native_successor_lookup": false,
+  "production_admission": false,
+  "protected_extent_open": true,
+  "protected_node_open": true,
+  "retained_q39_lock": true,
+  "scope": "paired readers through physical reuse of both service grants with device reads, protected checkpoint, root and extent opening and target typed lookup",
+  "simulator_sha256": "19ee4a49582a569f524e26f9970f9d80d69428d779e7e802b319f928e27dbc42",
+  "target_device_open": false,
+  "tree_sha256": [
+    "a5ac670dee924197a0dc8a635276a0ef4b5a9902d1b4bb054d6b6d503769b7e2",
+    "f32e97e55dea7e1aa6c2274ceb0682a57b8c71d2b7094fdfacbc9b2941613abb"
+  ]
+}

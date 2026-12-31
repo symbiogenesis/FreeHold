@@ -482,8 +482,9 @@ user typed store left aliases live. The switcher stopped at HTIF 92
 before zeroing or reusing either allocation.
 [Authenticated typed-tree replay and physical reuse on both volumes](../../docs/implementation/retained-evidence/q44-resident-tree-20261228/manifest.json), SHA256 `8bddad2a3f77579ca61f0b601dbc973bc7111f48769f9f2865113d97edc4e6a6`.
 
-The native side publishes the transaction and supplies the admission
-records and pinned predecessor. The test uses public fixture keys, adapted
+The native side publishes the transaction and supplies the pinned predecessor.
+The [current client](#overlapping-reads-across-replacement) constructs the
+successor admission on target. The test uses public fixture keys, adapted
 assembly imports and the single-hart switcher. The signed development
 roster continues to use its original storage client.
 
@@ -561,6 +562,44 @@ PIO service still needs full device reopen, recovery and publication
 under kernel authority. General trees, production key installation,
 refinement, complete holder and writer coverage and scheduled reclamation
 remain open.
+
+### Overlapping reads across replacement
+
+Run the [authenticated client](#authenticated-successor-lookup-on-purecap)
+with `--reclaim` to compare this workload through the
+[physical sweep](#physical-sweep-of-both-resident-service-allocations).
+For the successor, the [loader](../../tools/vos/storage_resident_join.py#_tree_inputs)
+supplies only the expected generation and typed key. Each
+[target client](test/resident_traffic_target.c) derives the payload digest
+from the opened bytes and constructs the resident root with the
+[PIO receipt code](src/storage_typed_pio.c). Before publication the
+[observer](../../tools/vos/storage_resident_join.py#PairedObserver)
+checks the protected calls against the independent native payload, digest,
+serialized receipt and root.
+
+The predecessor owner now holds two outstanding reads over the same
+38-byte interval. The first begins before replacement and the second
+afterward. Their sequence numbers match. The observer follows the two
+handles, receipt addresses, caller domains, grant changes and reply
+stores in order. A wrong domain, either exchange of receipts or loss
+of the old grant must leave the destination untouched. While the old
+grant is absent the new holder must receive the successor bytes.
+Restoring the grant permits the original user read to complete with its
+pinned predecessor. The system read must still refuse after the generation
+change. These reads run outside the fixed-reservation traffic windows.
+
+On Sail both fresh holders received their replacement suffix and only
+the older user read returned its original bytes. Both runs matched on
+device reads and resident observations. The full sweep allowed reuse of both allocations.
+Omitting the user store stopped both releases before zeroing. All seven
+[checkpoint cases](#selection-between-durable-checkpoint-copies) passed
+without supplied successor digests or roots.
+[Protected admissions and overlapping reads on both Sail volumes](../../docs/implementation/retained-evidence/q44-replacement-20261230/manifest.json), SHA256 `48ee59a511ad28bc0a7858bb5a58220b12a7981f811b4eb414a03594e8f3f4f4`.
+
+The fixture retains the old admission and uses a single leaf per volume.
+The [resident-read contract](../../docs/implementation/contracts/resident-object-reads.md#qualification-and-controls)
+still requires the installed owner, writer and holder coverage and
+retirement under the kernel schedule.
 
 ### Selection between durable checkpoint copies
 

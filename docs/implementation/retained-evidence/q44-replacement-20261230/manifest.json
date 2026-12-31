@@ -1,0 +1,16 @@
+{
+  "files": {
+    "paired.json": {
+      "bytes": 57906,
+      "encoding": "identity",
+      "path": "paired.json",
+      "sha256": "c80e5476e1fe94a1fd05f199c0c996fd3ca1fcda73920037cd3c9bc14a08d010"
+    },
+    "selection.json": {
+      "bytes": 20757,
+      "encoding": "identity",
+      "path": "selection.json",
+      "sha256": "6be00fc49e1d51532ef17f63de6fbfaf0c4c50dd7e704f2cc732a8f7543960a4"
+    }
+  }
+}
