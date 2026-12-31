@@ -387,6 +387,16 @@ _COPY_ARITHMETIC: Final = {
 }
 
 
+def copy_position(offset: int) -> tuple[int, int]:
+    """Map each original byte boundary past the two postconditions and count inserted lines."""
+    # RingOccupancy adds two lines. InitGeneration adds one more.
+    if offset >= 5582:
+        return offset + 253, 3
+    if offset >= 1152:
+        return offset + 145, 2
+    return offset, 0
+
+
 def _copy(example: Record, lowered: Record, *, runtime_arithmetic: bool) -> int:
     for key in ("module", "source_sha256", "syntax_sha256", "gallina_sha256"):
         _match(example["source_package"][key], lowered[key], f"copy source package {key}")
@@ -395,9 +405,13 @@ def _copy(example: Record, lowered: Record, *, runtime_arithmetic: bool) -> int:
     sites = [row for row in lowered["operation_receipts"] if row["holdfast_op"] in _COPY_OPERATIONS]
     families = _COPY_OPERATIONS.keys() - {_ADD} if runtime_arithmetic else _COPY_OPERATIONS.keys()
     _match(sorted({row["holdfast_op"] for row in sites}), sorted(families), "copy operation families")
+    arithmetic = _COPY_ARITHMETIC
+    if lowered["source_sha256"] == holdfast_handoff_census.SCHEDULE_SOURCES["examples/copy_service.hf"]:
+        arithmetic = {(copy_position(start)[0], copy_position(end)[0]): op
+                      for (start, end), op in _COPY_ARITHMETIC.items()}
     if runtime_arithmetic:
         _match([row["span"] for row in sites if row["holdfast_op"] == "usize"],
-               [list(span) for span in _COPY_ARITHMETIC], "copy arithmetic inventory")
+               [list(span) for span in arithmetic], "copy arithmetic inventory")
     expected = []
     for site in sites:
         operation = site["holdfast_op"]
@@ -405,7 +419,7 @@ def _copy(example: Record, lowered: Record, *, runtime_arithmetic: bool) -> int:
         if runtime_arithmetic and operation == _COPY_SHIFT_RIGHT:
             symbol = primitive
         if runtime_arithmetic and operation == "usize":
-            operator = _COPY_ARITHMETIC[tuple(site["span"])]
+            operator = arithmetic[tuple(site["span"])]
             if operator == "+":
                 obligation = "representable_sum_in_range"
         _match((site["rocq_theorem"], site["c_symbol"]), (theorem, symbol), "copy primitive or theorem")

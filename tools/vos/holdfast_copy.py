@@ -26,6 +26,20 @@ _QUALIFICATION_SHA: Final = "3bc4665a2c9a3888780331bb08705caff66b13608dc559b9789
 _BASELINE_API_SHA: Final = "a76dab37ca467caeb6f2da3ef007d02edc43715922f33133126d9514da37d2d7"
 _STALE: Final = "stale package lock: inputs for copy-service@original changed"
 _VARIANTS: Final = ("original", "reordered")
+POSTCONDITION_REVISIONS: Final = (holdfast_handoff_census.HANDOFF_REVISION, holdfast_handoff_census.SCHEDULE_REVISION)
+_POSTCONDITION_BASE: Final = "holdfast-q25bb-pin-fd5e173-20261229"
+_POSTCONDITION_BASE_SHA: Final = "3503cda0be56c846f346d4e6e8a9e16efb0543b794d58da293a7fccb2bc99b4d"
+# The rewritten table keeps the eight decision thresholds and allocation rules.
+ACCOUNTING_TEXT: Final = {
+    "previous_sha256": "8a0668eea0befe0cbdcf0aa2cff98b78895ffd01e188ccf010b44b62725c9736",
+    "current_sha256": "d0d0d644d658c1ff2d6ec84de47a41839dfd4cdce3d4afc4b20fa175436659ae",
+}
+NATIVE_OBSERVATIONS: Final = (
+    "wire-wrap", "payload-limits", "view-bounds", "zero-generation-refused", "submitted",
+    "busy-renewal-refused", "short-buffer-refused", "refusal-preserved-outputs", "retry-succeeded",
+    "staged-snapshot-delivered", "destination-suffix-preserved", "drained-renewal-succeeded",
+)
+POSTCONDITION_CLAIMS: Final = 113
 _RENAME_REVISION: Final = holdfast_handoff_census.RECONSTRUCTION_REVISION
 _ORDERED_LOWERING_REVISION: Final = holdfast_handoff_census.PACKET_SUCCESS_REVISION
 _ORDERED_LOWERING_MENHIR: Final = (
@@ -98,10 +112,36 @@ def _digest(value: object, label: str) -> str:
     return value
 
 
-def _reviewed(name: str, digest: str) -> Document:
-    raw = read_record(find_root() / holdfast_pin.EVIDENCE_REL / _REFERENCE / name)
+def _reviewed(name: str, digest: str, *, bundle: str = _REFERENCE) -> Document:
+    raw = read_record(find_root() / holdfast_pin.EVIDENCE_REL / bundle / name)
     _equal(_sha(raw), digest, "reviewed " + name)
     return json.loads(raw, object_pairs_hook=unique_object)
+
+
+def postcondition_receipt() -> Document:
+    """Reconstruct the new lowering from the earlier executable operations and two source insertions."""
+    reference = _reviewed("holdfast-qualification.json", _POSTCONDITION_BASE_SHA, bundle=_POSTCONDITION_BASE)
+    lowered: Document = reference["source_example"]["lowered_receipt"]
+    lowered.update(
+        source_sha256=holdfast_handoff_census.SCHEDULE_SOURCES["examples/copy_service.hf"],
+        syntax_sha256="49b4fdce3179a5cb039282edad223797a3fd26b854a0b2ae4398a93bbeb01294",
+        gallina_sha256=holdfast_handoff_census.COPY_POSTCONDITIONS_GALLINA,
+        source_map_sha256="e02fec4ebb043e2201edb89bb45f49950a9ffa40f3ab2bf67105f8d36836cae5",
+    )
+    for field in ("erased_proof_sites", "executable_signatures", "operation_receipts", "resolved_calls"):
+        for site in lowered[field]:
+            if "source_line" in site:
+                site["source_line"] += holdfast_frontend.copy_position(site["span"][0])[1]
+            for key in ("span", "callee_span"):
+                if key in site:
+                    site[key] = [holdfast_frontend.copy_position(offset)[0] for offset in site[key]]
+    return lowered
+
+
+def native_results() -> Document:
+    """Require each monitored copy operation exactly once in each successful C11 run."""
+    return {opt: {"stdout": "", "stdout_sha256": _sha(b""), "returncode": 0,
+                  "observation_counts": dict.fromkeys(NATIVE_OBSERVATIONS, 1)} for opt in ("-O0", "-O2")}
 
 
 def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> Document:
@@ -222,6 +262,12 @@ def _evolution(qualified: Document, comparison: Document, producer: Document) ->
     if holdfast_handoff_census.handoff_project(comparison["holdfast_revision"]) == "freehold":
         pending = effects["pending_external_producers"]
         pending["Q25aq"] = pending["Q25aq"].replace("VerifiedOS", "FreeHold")
+    if holdfast_handoff_census.requires_packet_schedule(comparison["holdfast_revision"]):
+        expected["overlapping_sibling_refused"] = (
+            "module 'OverlappingProbe': cannot prove Span slice loan 'src' is disjoint from argument 4. "
+            "argument 3 'in src' at 9:43 uses arena[0..2), argument 4 'ref dst' at 9:51 uses arena[1..3), "
+            "overlapping bytes arena[1..2)"
+        )
     effects["lock_sha256"] = graph["lock_sha256"] = candidate
     for module in modules.values():
         for declaration in module["declarations"]:
@@ -239,9 +285,10 @@ def _evolution(qualified: Document, comparison: Document, producer: Document) ->
     }
 
 
-def _packages(
+def check_packages(
     cases: Document, qualified: Document, comparison: Document, closure: Mapping[str, Any], digest: str,
 ) -> int:
+    """Check the complete C11 observations, kernel claims and overlap diagnostic against reviewed inputs."""
     example = qualified["source_example"]
     source = _digest(closure["examples/copy_service.hf"], "copy service")
     lowered = example["lowered_receipt"]
@@ -252,7 +299,7 @@ def _packages(
                (module, source, gallina), "qualified source and lowering")
     _equal((example["rocq_replayed"], example["rocq_axioms"]), (True, []), "copy source proof")
     empty = {"stdout": "", "stdout_sha256": _sha(b""), "returncode": 0}
-    native = {
+    native: Document = {
         "kind": "native", "endpoint": "native-c11-observation", "name": "copy-service-observations",
         "source_sha256": source, "lowering_receipt": lowered,
         "harness_sha256": _digest(closure["examples/copy_service_cases/observations.c"], "package harness"),
@@ -274,6 +321,16 @@ def _packages(
                   "message": "cannot prove Span slice loan 'src' is disjoint from argument 2"}
     if holdfast_handoff_census.uses_mapped_frontend(comparison["holdfast_revision"]):
         diagnostic["rule"] = "loan.span-argument-disjointness"
+    summary: Document = {"receipt_sha256": digest, "kernel_assumptions": []}
+    if holdfast_handoff_census.requires_packet_schedule(comparison["holdfast_revision"]):
+        _equal(lowered, postcondition_receipt(), "postcondition lowering")
+        native["required_observations"] = summary["required_observations"] = list(NATIVE_OBSERVATIONS)
+        native["observations"]["optimizations"] = native_results()
+        proof["checked_claims"] = POSTCONDITION_CLAIMS
+        diagnostic["message"] = (
+            "cannot prove Span slice loan 'src' is disjoint from argument 2. argument 1 'in src' at 15:26 "
+            "uses arena[0..2), argument 2 'ref dst' at 15:34 uses arena[1..3), overlapping bytes arena[1..2)"
+        )
     refusal = {
         "name": "overlapping-spans", "endpoint": "source-diagnostic", "kind": "reject",
         "source_sha256": _digest(closure["examples/copy_service_cases/overlapping.hf"], "overlap case"),
@@ -282,8 +339,7 @@ def _packages(
     _equal(cases, {"cases": [native, proof, refusal], "schema": 1, "listed": False,
                    "manifest_sha256": _digest(closure["examples/copy_service.cases.toml"], "package manifest")},
            "package observations, replay or refusal")
-    _equal(comparison["holdfast_package_cases"], {"receipt_sha256": digest, "kernel_assumptions": [],
-                                                  "checked_claims": proof["checked_claims"]},
+    _equal(comparison["holdfast_package_cases"], summary | {"checked_claims": proof["checked_claims"]},
            "package receipt summary")
     return int(cases["cases"][1]["checked_claims"])
 
@@ -314,11 +370,28 @@ def _provider_sources(comparison: Document, packet: Document, reference: Documen
             provider.update(identities, linked_call_destinations={
                 name: [_ORDERED_LOWERING_DESTINATIONS[name]] * len(calls) for name, calls in destinations.items()
             })
+    if holdfast_handoff_census.requires_packet_schedule(revision):
+        previous = {key: original[key] for key in previous}
+        original.update(
+            source_sha256=holdfast_handoff_census.SCHEDULE_SOURCES["examples/copy_service.hf"],
+            gallina_sha256=holdfast_handoff_census.COPY_POSTCONDITIONS_GALLINA,
+        )
+        reference["providers"]["reordered"].update(
+            source_sha256="5b4afb010016ed06a07320034ad705a83fb3305e72fb6193e75d3298b4fdf776",
+            gallina_sha256="b8d04080d6cffe3cf1eae324f9d8ed940fc5044e3cc3386fe733ba91bacaa6c5",
+        )
     summary = comparison["holdfast_local_qualification"]
     expected: Document
+    if revision == holdfast_handoff_census.SCHEDULE_REVISION:
+        _equal(comparison["previous_holdfast_revision"], holdfast_handoff_census.HANDOFF_REVISION,
+               "copy postcondition baseline")
+        _equal(comparison["accounting_threshold_section_changes"], ACCOUNTING_TEXT, "accounting thresholds")
+        if "unchanged_accounting_threshold_section_sha256" in comparison:
+            raise ValueError("q25bb changed accounting text marked unchanged")
     if revision == _RENAME_REVISION:
         _equal(comparison["previous_holdfast_revision"], holdfast_handoff_census.REVIEWED_REVISION,
                "provider rename baseline")
+    if revision in (_RENAME_REVISION, holdfast_handoff_census.SCHEDULE_REVISION):
         expected = {"source_example_changes": {
             f"copy_service.{key}": {"previous_sha256": digest, "current_sha256": original[key]}
             for key, digest in previous.items()
@@ -339,7 +412,7 @@ def _verify(
            "local qualification")
     _equal((comparison["installed_entry"], comparison["production_admission"], comparison["trial_acceptance"],
             comparison["qualified_producer"]), (None, False, False, False), "comparison scope")
-    claims = _packages(documents["package-cases.json"], qualified, comparison, closure, digests["package-cases.json"])
+    claims = check_packages(documents["package-cases.json"], qualified, comparison, closure, digests["package-cases.json"])
     reference = _reviewed("retained-native-caller.json", _CALLER_SHA)
     _provider_sources(comparison, documents["packet-qualification"], reference)
     producer = _producer(documents["packet-qualification"], closure, documents["original.lock"])
