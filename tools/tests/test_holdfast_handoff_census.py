@@ -300,7 +300,17 @@ def _roundtrip_census() -> None:
     example["source_sha256"] = closure["examples/copy_service.hf"]
     example["gallina_sha256"] = census.COPY_POSTCONDITIONS_GALLINA
     example["live_id_binding"]["laws_sha256"] = closure["tools/rocq/copy_service_laws.v"]
-    for revision in (census.SCHEDULE_REVISION, "1" * 40):
+    ensure(not census.requires_packet_verdict(census.SCHEDULE_REVISION), "schedule predates physical verdicts")
+    census.validate_handoff_census(handoff)
+    handoff["git_revision"] = census.VERDICT_REVISION
+    reject("unreviewed source_closure")
+    closure.update(census.VERDICT_SOURCES)
+    for entry in producers.values():
+        entry["module_sha256"] = closure[entry["module_path"]]
+        for sibling in entry["optional_sibling_modules"]:
+            entry["optional_sibling_modules"][sibling] = closure[sibling]
+    for revision in (census.VERDICT_REVISION, "1" * 40):
+        ensure(census.requires_packet_verdict(revision), "new pins require physical verdicts")
         ensure(census.requires_packet_schedule(revision), "new pins require packet schedules")
         ensure(census.requires_packet_handoff(revision), "new pins require callback and placement proofs")
         handoff["git_revision"] = revision
@@ -314,9 +324,11 @@ def _roundtrip_census() -> None:
         del siblings[sibling]
         reject("Q25aw optional_sibling_modules")
         siblings[sibling] = closure[sibling]
-    for path, digest in census.SCHEDULE_SOURCES.items():
-        if digest != census.HANDOFF_SOURCES.get(path) or digest != census.ROUNDTRIP_SOURCES.get(path):
-            prior = census.HANDOFF_SOURCES.get(path)
+    for path, digest in census.VERDICT_SOURCES.items():
+        if any(digest != tier.get(path) for tier in (
+            census.SCHEDULE_SOURCES, census.HANDOFF_SOURCES, census.ROUNDTRIP_SOURCES,
+        )):
+            prior = census.SCHEDULE_SOURCES.get(path)
             closure[path] = prior if prior is not None and prior != digest else "1" * 64
             reject(f"unreviewed source_closure input {path}")
             closure[path] = digest
@@ -326,16 +338,16 @@ def _roundtrip_census() -> None:
                  "tools/rocq/native_stage0_specialize.v", "tools/rocq/native_stage0_pipeline.v"):
         closure[path] = "1" * 64
         reject(f"unreviewed source_closure input {path}")
-        closure[path] = census.SCHEDULE_SOURCES[path]
+        closure[path] = census.VERDICT_SOURCES[path]
     for entry in handoff["local_producers"].values():
         path = entry["module_path"]
         closure[path] = entry["module_sha256"] = "1" * 64
         reject(f"unreviewed source_closure input {path}")
-        closure[path] = entry["module_sha256"] = census.SCHEDULE_SOURCES[path]
+        closure[path] = entry["module_sha256"] = census.VERDICT_SOURCES[path]
         for sibling in entry["optional_sibling_modules"]:
             closure[sibling] = entry["optional_sibling_modules"][sibling] = "1" * 64
             reject(f"unreviewed source_closure input {sibling}")
-            closure[sibling] = entry["optional_sibling_modules"][sibling] = census.SCHEDULE_SOURCES[sibling]
+            closure[sibling] = entry["optional_sibling_modules"][sibling] = census.VERDICT_SOURCES[sibling]
 
 
 def _native_export_transition() -> None:

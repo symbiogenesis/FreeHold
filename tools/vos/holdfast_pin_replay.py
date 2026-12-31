@@ -1723,7 +1723,8 @@ def _q25ba_reuse_check(
                      holdfast_handoff_census.requires_packet_sentry,
                      holdfast_handoff_census.requires_packet_roundtrip,
                      holdfast_handoff_census.requires_packet_handoff,
-                     holdfast_handoff_census.requires_packet_schedule):
+                     holdfast_handoff_census.requires_packet_schedule,
+                     holdfast_handoff_census.requires_packet_verdict):
         if requires(target_revision) and not requires(baseline_rev):
             return None
     if not _git_is_ancestor(source, baseline_rev, target_revision):
