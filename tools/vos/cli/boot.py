@@ -215,7 +215,8 @@ def cmd_replay_roster_grants(args: argparse.Namespace) -> int:
     try:
         root, lane = corpus.find_root(), env.load().lane_root
         if probe:
-            record = roster_permissions.run(root, lane, args.build, args.build_source)
+            record = roster_permissions.run(root, lane, args.build, args.build_source,
+                                            authority_stops=args.authority_stops)
         else:
             record = roster_grants.run(root, lane, args.build, args.build_source,
                                        load_refusals=args.load_refusals, authority_stops=args.authority_stops)
@@ -483,6 +484,8 @@ def main(argv: list[str] | None = None) -> int:
                             help="observe the installed capability slots on a new replay of the signed roster")
     permissions = sub.add_parser("probe-supervisor-grants", suggest_on_error=True,
                                  help="check read-only supervisor grants on unsigned direct kernel tests")
+    permissions.add_argument("--authority-stops", action="store_true",
+                             help="compare scalar state before each refused store and at trap entry")
     for command in (grants, permissions):
         command.add_argument("--build", type=Path, required=True, help="focused simulator output directory")
         command.add_argument("--build-source", type=Path, help="original checkout for a shared simulator")
