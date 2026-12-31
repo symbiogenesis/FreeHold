@@ -382,9 +382,29 @@ The [selector check](../vos/tal_copy_origins.py#_selector) also compares
 the exact return for each declared operation and a symbolic input for
 all remaining values. It permits that symbol only in copies and equality
 comparisons that cannot split the remaining class. The result for that
-class must be zero. The reader checks the caller's operation load from
-the saved slot. Matching the original request through to that slot remains
-separate from checking the helper's result.
+class must be zero.
+
+The [submission check](../../docs/implementation/contracts/production-admission.md#request-identity-through-the-copy-guards)
+follows the request number, operation, extent and length from the ABI or
+current batch element. Only the matching operation and length may reach
+the selector and comparison. The reader also checks the operation count
+and source extent tests. The batch latch drops the previous request's
+field identities and payload pointers. The slot stores must use the
+request number and the length that passed both bounds.
+
+The [staging reader](../vos/tal_copy_induction.py#check_staging) recognizes
+the compiled source and destination checks and the transfer from source
+byte `i` to destination byte `i`. It checks both return values. The take
+path must supply the caller's capacity and destination and return length
+and request fields from slot metadata. These checks assume valid live
+extents and stable inputs.
+
+For [take](../../docs/implementation/contracts/production-admission.md#the-acquired-take-slot-and-its-capacity-guard),
+the single consumed cursor supplies every slot index. The mask and stride
+must match the installed ring. The unsigned capacity test must compare the
+length in that slot with the caller's capacity. Only the successful edge
+can establish the capacity fact required at the staging call. This leaves
+queue membership, the producer's slot selection and publication order open.
 
 ## Detached argument records
 
@@ -397,8 +417,9 @@ these blocks and their outgoing edges. The outer return has no successor.
 Each entry records differences from the first incoming state or the initial
 ABI. A count precedes strictly increasing location indices, each shifted
 left one bit. Registers use their number and stack byte offset `-n` uses
-`31+n`. A clear low bit removes a fact. A set bit widens a constant or
-bounded index or length to a public scalar of the same width. No change may invent
+`31+n`. A clear low bit removes a fact. A set bit widens a constant,
+bounded index, length or identified public field to a public scalar of
+the same width. No change may invent
 a pointer, forget a secret's classification while keeping its value, or
 refer to a missing location.
 

@@ -155,6 +155,94 @@ def _lengths() -> None:
         _refused(partial(trial.check, (pc, op, args)), "unbounded slot length store")
 
 
+def _requests() -> None:
+    trial = _Trial(copy_replay._load(TOOLS.parent, {}), "upper")
+    batch = "vos_copy_submit_batch"
+    # Substitute every other initialized scalar of the same width.
+    for op, reg, offset, choices, reason in (
+        ("lwu", 12, 4, (0, 8), "slot request identity"),
+        ("lwu", 13, 8, (0, 4), "original request operation"),
+        ("ld", 15, 24, (32,), "original request extent"),
+        ("ld", 16, 32, (24,), "original request length"),
+    ):
+        pc = trial.site(op, (reg, offset, 5), after=batch)
+        for wrong in choices:
+            _refused(partial(trial.check, (pc, op, [reg, wrong, 5])), reason)
+
+    submit = "vos_copy_submit"
+    compare = trial.site("sltu", (10, 15, 14))
+    request = trial.site("sw", (15, 0, 14))
+    limit = compare - 44
+    publish = request + 144
+    ensure(trial.words[limit].args == (31, 0, len(trial.config.payloads))
+           and trial.words[publish].args == (11, 0, 10), "expected the submit guard and length store")
+    for pc, op, args, reason in (
+        (trial.site("sw", (12, 36, 2), after=submit), "sw", [13, 36, 2], "slot request identity"),
+        (trial.site("sw", (13, 40, 2), after=submit), "sw", [12, 40, 2], "original request operation"),
+        (trial.site("sd", (15, 56, 2), after=submit), "sd", [16, 56, 2], "original request extent"),
+        (trial.site("sd", (16, 64, 2), after=submit), "sd", [15, 64, 2], "original request length"),
+        (compare, "sltu", [10, 14, 15], "incorrect copy request guard"),
+        (compare + 16, "beq", list(trial.words[compare + 16].args), "bypassed copy request guard"),
+        (limit, "addiw", [31, 0, len(trial.config.payloads) + 1], "incorrect copy request guard"),
+        (request, "sw", [0, 0, 14], "slot request identity"),
+        (publish - 4, "addi", [11, 0, 0], "slot length differs"),
+        (publish - 48, "ld", [14, 32, 2], "staging extent differs"),
+        (publish, "addi", [0, 0, 0], "missing request or length store"),
+    ):
+        _refused(partial(trial.check, (pc, op, args)), reason)
+
+
+def _delivery() -> None:
+    trial = _Trial(copy_replay._load(TOOLS.parent, {}), "lower")
+    load = trial.site("lbu", (15, 0, 15))
+    enter = max(pc for pc, w in trial.words.items() if pc < load and w.op == "cmove" and w.args[1] == 2)
+    _, take = (pc for pc, w in trial.words.items() if w.op == "cjal" and w.args == (1, enter))
+    # A different bounded byte index still satisfies the range check.
+    # The loop must transfer the byte at the current index on both sides.
+    for offset, reg in ((-20, 15), (-8, 11)):
+        _refused(partial(trial.check, (load + offset, "andi", [reg, 5, 7])), "staging byte transfer")
+    for pc, op, args, reason in (
+        (enter + 24, "bltu", [15, 13, trial.words[enter + 24].args[-1]], "staging checks"),
+        (enter + 36, "sltu", [11, 13, 11], "staging checks"),
+        (enter + 56, "addiw", [10, 0, 1], "refusal result"),
+        (load + 8, "addi", [0, 0, 0], "staging byte transfer"),
+        (load + 24, "addiw", [10, 0, 0], "success result"),
+        (take - 68, "addi", [11, 0, 16], "delivery staging arguments"),
+        (take - 24, "ld", [13, 32, 2], "delivery staging arguments"),
+        (take + 32, "sd", [0, 0, 11], "delivery length origin"),
+        (take + 60, "addi", [trial.words[take + 60].args[0], 0, 8], "delivery request origin"),
+        (take + 72, "sw", [0, 0, 12], "delivery request origin"),
+        (take + 72, "addi", [0, 0, 0], "missing delivery metadata"),
+    ):
+        _refused(partial(trial.check, (pc, op, args)), reason)
+
+
+def _take_guard() -> None:
+    trial = _Trial(copy_replay._load(TOOLS.parent, {}), "upper")
+    take = trial.entries["vos_copy_take"]
+    stage = trial.site("lbu", (15, 0, 15))
+    enter = max(pc for pc, w in trial.words.items() if pc < stage and w.op == "cmove" and w.args[1] == 2)
+    _, call = (pc for pc, w in trial.words.items() if w.op == "cjal" and w.args == (1, enter))
+    mask, = (pc for pc, w in trial.words.items() if call - 512 < pc < call and w.op == "andi"
+             and w.args[-1] == trial.config.capacity - 1)
+    compared, = (pc for pc, w in trial.words.items() if mask < pc < call and w.op == "sltu"
+                 and w.args == (14, 15, 13))
+    gate = compared + 16
+    for pc, op, args, reason in (
+        (take + 28, "lbu", [6, 0, 10], "acquired tail"),
+        (take + 24, "lbu", [5, 1, 10], "one initial tail"),
+        (take + 40, "sw", [5, 28, 2], "acquired tail"),
+        (mask - 12, "addi", [10, 0, 0], "acquired tail"),
+        (mask, "andi", [10, 12, trial.config.capacity // 2 - 1], "acquired tail"),
+        (mask + 16, "addi", [11, 11, 16], "ring offset"),
+        (compared - 8, "addi", [14, 0, 128], "capacity comparison operands"),
+        (compared, "sltu", [14, 13, 15], "take capacity guard"),
+        (compared + 8, "addiw", [14, 0, 0], "take capacity guard"),
+        (gate, "beq", [0, 0, trial.words[gate].args[-1]], "take capacity guard"),
+    ):
+        _refused(partial(trial.check, (pc, op, args)), reason)
+
+
 def _spills() -> None:
     trial = _Trial(copy_replay._load(TOOLS.parent, {}), "lower")
     atomics = [(pc, word) for pc, word in trial.words.items() if word.op == "amoswap.w.aqrl"]
@@ -176,6 +264,9 @@ def _spills() -> None:
 
 def cases() -> list[Case]:
     return [Case("all public copy branches at both placements", _coverage),
+            Case("submission and batch request identity through guards and writes", _requests),
+            Case("byte transfer, guard directions and delivery metadata", _delivery),
+            Case("acquired take cursor and caller capacity guard", _take_guard),
             Case("helper limits, submit guards, staged lengths and every slot writer", _lengths),
             Case("rebound batch, device and return operands", _adapters),
             Case("changed private signal origin and overlapping writes", _spills),

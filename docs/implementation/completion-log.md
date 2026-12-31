@@ -4723,6 +4723,30 @@ fault cuts, holder checks and measured releases for an unaffected peer.
 
 Landed: Tier A.
 
+<a id="m71b-ii-f-exercise-kernel-refusal-of-malformed-installed-supervisor-policies"></a>
+
+#### M7.1b-ii-f · Exercise kernel refusal of malformed installed supervisor policies
+
+**Archived estimate** · M7 · 0.25 h actual · agent-parallel
+
+On 2026-12-30 at `eff57879f`, the [kernel policy controls](../../components/supervisor/README.md#kernel-refusal-of-malformed-policies)
+changed one word per case in the read-only manifest of the rebuilt
+development payload. The Q39 compiler reproduced all 2,616,008 bytes.
+On focused Sail all 44 cases across 39 fields reached the changed read
+and refused initialization before dispatch. The adapter cleared the
+private root slot, MTDC and the remaining registers except for the
+failure word and the bounded HTIF grant. Exit code 1 took 302 to 1,083
+retired instructions. Both host cases and the six member and rebuild
+cases passed. [Kernel policy refusals and rebuilt development members](retained-evidence/m71b-policy-20261230/manifest.json), SHA256 `669d8bdba4d75328b61c16940c44be6eb6945c4b919727084138d428505777e3`.
+
+The controls entered the kernel directly with unsigned policies. The
+[separate signature checks](../../components/supervisor/README.md#signed-scalar-image-handoff)
+cover the matching development payload. Authenticated roster startup
+and the remaining lifecycle checks stay with M7.1b-ii-b. No separate
+prior estimate.
+
+Landed: Tier A.
+
 <a id="m71d-i-emit-the-scalar-package-graph-and-qualified-standalone-copy-product"></a>
 
 #### M7.1d-i · Emit the scalar package graph and qualified standalone copy product
@@ -5010,6 +5034,29 @@ wiring and removal of excess authority. The merged rebuild at `568606bae`
 using CheriAsm `81102de` matched the same signed payload and produced
 member export SHA256 `64567b814663b5cf1f516681d08deea100bb2dc20e14720d143c97bf01354c80`.
 All 18 roster checks passed on the combined sources. No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="m71d-ii-o-clear-privileged-copies-at-scalar-dispatch-and-refusal"></a>
+
+#### M7.1d-ii-o · Clear privileged copies at scalar dispatch and refusal
+
+On 2026-12-30 the [adapter cleanup](../../tools/composer/README.md#exporting-the-complete-development-roster)
+at `032b86a4d` and the [grant replay](../../tools/composer/README.md#observing-installed-grants-through-restart)
+matched 38 events and commit digest `abed90c121d07480` over 10,753,259
+retirements. Each of the four private slots held a tagged root or sentry,
+supplied its final load and received a null store before transfer. In
+the separate unsigned storage refusal, both live registers cleared at
+order 37,440 before HTIF 91 at order 37,443. The target verifier accepted
+the signed payload and refused the changed signature and snapshot.
+
+The [shared rebuild](#m71b-ii-f-exercise-kernel-refusal-of-malformed-installed-supervisor-policies)
+at `eff57879f` matched that payload and all four sites. The focused
+cleanup and member cases passed with changed clears, loads, branches
+and failure exits. The production root distribution and independent
+stopped-state inventory remain open. No prior estimate or complete
+agent-parallel interval survives for the original implementation.
+Actual time is unavailable.
 
 Landed: Tier A.
 
@@ -5779,6 +5826,41 @@ resumed grants and held the store through a core-only reset.
 
 No separate prior estimate. R1c-ii-b retains watchdog delivery, other
 outstanding traffic, platform sequencing and whole-system elaboration.
+
+Landed: Tier A.
+
+<a id="r1c-ii-h-contain-outstanding-scalar-bus-and-device-effects-after-a-stop"></a>
+
+#### R1c-ii-h · Contain outstanding scalar bus and device effects after a stop
+
+**Archived estimate** · RTL · 0.13 h actual · agent-parallel
+
+On 2026-12-30 at `b056865c4`, [the scalar stop latch](../hardware/platform-device-contracts.md#containing-scalar-bus-and-device-effects)
+held outstanding bus and device work through a core-only reset. The
+scalar bus and AXI shim simulations and both host controls passed.
+The SoC bench detected all 11 compiled mutations. The independent
+time counter continued. The platform still owes system reset sequencing
+and installed device authority. No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="r1c-ii-i-deliver-the-scalar-stop-to-the-root-of-trust-watchdog"></a>
+
+#### R1c-ii-i · Deliver the scalar stop to the root-of-trust watchdog
+
+**Archived estimate** · RTL · 0.15 h actual · agent-parallel
+
+On 2026-12-30 at `5a4a8a264`, [the slow-clock receiver](../hardware/platform-device-contracts.md#scalar-stop-delivery-to-the-root-of-trust)
+latched a watchdog reset request on the live scalar stop. The focused
+Verilator 5.054 comparison with Sail covered two nested faults, a late
+store failure, a fence timeout and 64 phases each of timer replies
+and scheduled revocation. The extended SoC bench detected all 15
+compiled mutations. [Scalar watchdog comparison](retained-evidence/r1c-watchdog-20261230/manifest.json), SHA256 `8f236ea2537a6e433f7ab3adbf8120d51ff0e7fb721eb94237ee3650cdeec3d5`.
+
+The bench drove root-of-trust inputs with test bounds. Installed MMIO
+and authority, physical clock crossing, reset and recovery remain open.
+Existing CSR latch and cache adapter warnings preclude a clean lint
+claim. No separate prior estimate.
 
 Landed: Tier A.
 

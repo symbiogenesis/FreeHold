@@ -457,6 +457,61 @@ comparison, a substituted or clobbered length and a write that breaks the
 slot invariant. Keep arbitrary private entries, external grant compliance,
 concurrent mutation and R-05-107 proof evidence outside this check.
 
+### Request identity through the copy guards
+
+M7.1r extends the [length check](#length-bounds-in-the-installed-copy-service)
+to the arguments of each submission. Follow the request number, operation,
+source, extent and length from the public registers or the current batch
+element through the compiled spills, calls and control-flow joins. Check
+the operation range, the unsigned extent comparison and the selector on
+the original inputs. Require the checked length at staging and at the slot
+length store, the original extent and source at staging and the original
+request number at the slot write. Discard these identities when the batch
+advances. Assume stable caller inputs and the existing disjointness contract.
+
+Check both placements and the signed detached certificate. Change individual
+fields to other initialized fields of the same width, bypass or reverse a
+guard and change the stored request or length. Require refusal even where
+the substituted value is public and in range. These checks concern the
+arguments at the observed instruction sites on all normal control paths.
+Slot selection, generation agreement and publication order need separate
+evidence.
+
+### Staging and delivery in the compiled copy loop
+
+M7.1s checks the shared staging routine reached by submission, batch and
+take. Use the [private counter checks](#private-loop-counters) and the
+decoded direct calls. Require the unsigned source and destination checks
+before the loop, a unit step, one byte load and one matching store at the
+same index per iteration, and the correct success and refusal results.
+For take, check the caller's destination and capacity at the call and
+the slot length and request origins at the output stores.
+
+Use both placements and signed detached replay. Refuse reversed tests,
+changed results, a shifted index, a skipped or redirected byte transfer,
+substituted capacity and public metadata from the wrong field. Keep the
+assumptions about slot validity, stability and live external extents.
+This check does not prove the caller selected the right slot or acted on
+the routine's result. Production admission still needs the full judgment.
+
+### The acquired take slot and its capacity guard
+
+M7.1t connects the [delivery operands](#staging-and-delivery-in-the-compiled-copy-loop)
+to the consumed cursor. Follow the single tail sample in the take adapter,
+its spill, the capacity mask and slot stride. Require every slot address
+on that path to use the same index. At the caller's admission branch
+require an unsigned comparison of the selected slot length with the
+original destination capacity. Only the successful edge may authorize
+that capacity at the staging call. Keep the valid ring, stable slot and
+disjoint grant premises. The producer and the concurrency proof own
+membership and availability of that slot.
+
+Require both compiled placements and signed detached replay. Refuse
+substitution of the head for the tail, a smaller in-range mask, an
+altered stride, a reversed comparison, a bypassed branch, a substituted
+capacity and a changed short-circuit refusal. This check does not
+establish the other lifecycle guards or the timing of publication.
+
 ## Offline CIC consumer
 
 Select **the bounded Gallina PCUIC checker evaluated at composition time**
