@@ -899,6 +899,16 @@ or late clear, a replaced spill and an unexpected trap grant. A surviving
 copy rules out an empty inventory. Raw storage alone cannot decide whether
 the scheduler can resume an old continuation or a device is quiescent.
 
+The `contexts` section of `capability-reachability --supervisor` gives
+the [observed counts and remaining words](../../../tools/vos/capability_reachability_stops.py#_contexts).
+Retirement cleared both frames and MEPCC before the last old register
+clear. Stack tags remained until the next dispatch setup. After the last
+timer visit, both frames and the stack still held tagged words at entry
+to the storage and copy switchers. Storage replaced the trap vector
+and cleared MEPCC before entering copy. The switchers receive the
+development data root. Their own cleared transfer slots give no basis
+for assuming an empty supervisor context.
+
 ### Snapshot comparison
 
 The synthetic composition schema selects the comparison. Version 1 checks

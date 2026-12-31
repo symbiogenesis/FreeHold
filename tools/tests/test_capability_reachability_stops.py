@@ -14,6 +14,11 @@ def _walks() -> None:
     result = supervisor.retained(TOOLS.parent.resolve())
     ensure(result["complete_authority"] is False and result["current_execution"] is False, "scope changed")
     walks = result["walks"]
+    contexts = result["contexts"]
+    for row in contexts[-2:]:
+        ensure(row["tagged"] == {"supervisor_stack": 23, "saved_clear": 11, "restore_context": 5}
+               and sum(map(len, row["remaining"].values())) == 39, "wrong privileged transfer inventory")
+    ensure([row["mepcc"][0] for row in contexts[-2:]] == [1, 0], "missed storage MEPCC clear")
     ensure([w["phase"] for w in walks] == ["dispatch", "interrupt"] * 6, "missing walk")
     for w in walks[::2]:
         ensure({path["path"] for path in w["paths"]} == {(key,) for key in ("c2", "c10", "c11", "c12", "pcc")}
@@ -79,6 +84,36 @@ def _controls() -> None:
         _refuse(partial(policy.walk, _change(dispatch, 1, schedule.grants["mepcc"]), False), "unknown or ambiguous")
 
 
+def _lifetime() -> None:
+    schedule, policy, capture, _ = supervisor._inputs(TOOLS.parent.resolve())
+    states = [roster_stops.read(row["capture"], schedule.words) for row in capture["authority_stops"]]
+    indices = {stop.label: i for i, stop in enumerate(schedule.stops.values())}
+    dispatch = states[indices["dispatch"]]
+    regs = list(dispatch.registers)
+    regs[13] = (0, 2)
+    _refuse(partial(schedule.check, replace(dispatch, registers=tuple(regs)), None), "wrong supervisor grant")
+
+    def check(label: str, changed: roster_stops.State, reason: str) -> None:
+        altered = states.copy()
+        altered[indices[label]] = changed
+        _refuse(partial(supervisor._contexts, schedule, altered, policy.storage_handler), reason)
+
+    slot = schedule.symbols["saved_clear"] + 8 * 32
+    before, cleared = (states[indices[label]] for label in ("fresh", "clear"))
+    old = before.tagged.copy()
+    del old[slot]
+    check("fresh", replace(before, tagged=old), "saved_clear")
+    check("clear", replace(cleared, tagged=cleared.tagged | {slot: before.tagged[slot]}), "saved_clear")
+    for label in ("storage", "copy"):
+        transfer = states[indices[label]]
+        stack = policy.allowed["c2"].bounds
+        address = next(a for a in transfer.tagged if stack[0] <= a < stack[1])
+        check(label, replace(transfer, tagged=transfer.tagged | {address: schedule.old}), "supervisor_stack")
+        check(label, _change(transfer, 34, schedule.entry), "MTCC")
+        check(label, _change(transfer, 36, schedule.entry), "MEPCC")
+
+
 def cases() -> list[Case]:
     return [Case("the signed replay covers each supervisor dispatch, interruption and save", _walks),
-            Case("retained copies distinguish revoked loads, live aliases and misplaced grants", _controls)]
+            Case("retained copies distinguish revoked loads, live aliases and misplaced grants", _controls),
+            Case("tagged frames and spills persist until their observed clears", _lifetime)]

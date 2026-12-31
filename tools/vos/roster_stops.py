@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
 from vos import holdfast_packet_caller as packing
-from vos import kernel_restore, lifecycle_target
+from vos import kernel_restore, lifecycle_target, supervisor_context
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -114,6 +114,11 @@ class Schedule:
         self.old, self.fresh = old["bits"], fresh["bits"]
         self.publication = old["order"] + 1
         self.interrupts = {t["order"] + 1: t["pc"] for t in life["traps"]}
+        # [Dispatch policy](scalar_wiring.py#_Wiring.supervisor) clears the final visit's policy.
+        phase = supervisor_context.ACK.index("PHASE")
+        flags = [1, *(0 if ack["words"][0] == 3 else 1 if ack["words"][phase] == 0 else 2
+                      for ack in life["acknowledgments"])]
+        self.policy = dict(zip(life["entries"], flags, strict=True))
         observations = report["observations"]
         self.privileged = observations["privileged_slots"]
 
@@ -175,9 +180,12 @@ class Schedule:
                     if base <= addr < base + kernel_restore.CONTEXT_BYTES}
 
         if label == "dispatch":
-            live = {i: bits for i, (tag, bits) in enumerate(regs[:32]) if tag}
             expected = {i: self.grants[f"c{i}"] for i in (2, 10, 11, 12)}
-            if (live != expected or regs[32] != (1, self.entry) or regs[36] != (1, self.grants["mepcc"])
+            initial = [_NULL] * 32
+            for index, bits in expected.items():
+                initial[index] = (1, bits)
+            initial[13] = (0, self.policy[order])
+            if (regs[:32] != tuple(initial) or regs[32] != (1, self.entry) or regs[36] != (1, self.grants["mepcc"])
                     or frame("restore_context") != {**expected, 32: self.grants["mepcc"]} or frame("saved_clear")):
                 raise ValueError(f"wrong supervisor grant or saved context at {order}")
             stack = self.symbols["supervisor_stack"]

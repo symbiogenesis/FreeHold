@@ -8,7 +8,10 @@ from vos import (
     boot_handoff,
     composer,
     composition_copy,
+    dialect,
     jsonc,
+    kernel_restore,
+    lifecycle_target,
     receipts,
     roster_grants,
     roster_rebuild,
@@ -35,7 +38,8 @@ _CURSOR: Final = (1 << 36) - 1
 class Supervisor:
     """Recognize exact issued objects with an in-bounds or one-past cursor."""
 
-    def __init__(self, inventory: dict[str, Any], plane: dict[str, Any]) -> None:
+    def __init__(self, inventory: dict[str, Any], plane: dict[str, Any], storage_handler: int) -> None:
+        self.storage_handler = storage_handler
         self.region = plane["interval_base"]
         self.allowed: dict[str, reach.Interval] = {}
         self.catalog: dict[tuple[int, int], reach.Capability] = {}
@@ -130,21 +134,72 @@ def _inputs(root: Path) -> tuple[roster_stops.Schedule, Supervisor, dict[str, An
     if receipts.digest_bytes(composer.canonical_bytes(profile)) != capture["configuration_sha256"]:
         raise ValueError("scalar stop profile changed")
     schedule = roster_stops.Schedule(replay.report, lifecycle, prior["observations"], plane)
-    policy = Supervisor(inventory, plane)
+    # [The installed storage vector](roster_wiring.py#storage_sites) begins with
+    # the unique instruction selecting the trap failure code.
+    switch, = [s for s in replay.layout.sections if s.name == ".storage.switch"]
+    failure = dialect.encode("addiw", [10, 0, 111], 0).to_bytes(4, "little")
+    vector, = [switch.addr + i for i in range(0, len(switch.data), 4) if switch.data[i:i + 4] == failure]
+    handler = roster_grants._packed({"base": switch.addr, "bytes": len(switch.data), "cursor": vector,
+                                     "mask": 0x9ca, "sealed": False}, direct=True)
+    policy = Supervisor(inventory, plane, handler)
     composition_copy._stable(inputs)
     return schedule, policy, capture, source
+
+
+def _contexts(schedule: roster_stops.Schedule, states: list[roster_stops.State],
+              storage_handler: int) -> list[dict[str, Any]]:
+    """Check the [tag lifetimes](../../docs/assurance/proof-reuse/hardware.md#supervisor-state-at-privileged-transfers)
+    after each state's local grant checks.
+    """
+    regions = {"saved_clear": kernel_restore.CONTEXT_BYTES, "restore_context": kernel_restore.CONTEXT_BYTES,
+               "supervisor_stack": lifecycle_target.STACK}
+    expected: dict[str, dict[int, int]] = {name: {} for name in regions}
+    entry: roster_stops.Word = (0, 0)
+    rows = []
+    for (order, stop), state in zip(schedule.stops.items(), states, strict=True):
+        if order != state.order:
+            raise ValueError("wrong context stop order")
+        phase = stop.label
+        for name, size in regions.items():
+            start = schedule.symbols[name]
+            words = {a: w for a, w in state.tagged.items() if start <= a < start + size}
+            if phase == "dispatch" or (phase == "interrupt" and name == "supervisor_stack") or (
+                    phase == "saved" and name == "saved_clear"):
+                expected[name] = words
+            elif phase == "clear" and name != "supervisor_stack":
+                expected[name] = {}
+            if words != expected[name]:
+                raise ValueError(f"unexpected change to {name} at {order}")
+        if phase in ("dispatch", "interrupt"):
+            entry = state.registers[36]
+        elif phase in ("clear", "copy"):
+            entry = (0, 0)
+        if phase not in ("reset", "kernel") and state.registers[36] != entry:
+            raise ValueError(f"unexpected MEPCC at {order}")
+        if phase in ("storage", "copy"):
+            handler = schedule.handler if phase == "storage" else storage_handler
+            if state.registers[34] != (1, handler):
+                raise ValueError(f"unexpected MTCC at {order}")
+        row: dict[str, Any] = {"order": order, "stage": phase, "mepcc": state.registers[36],
+                               "tagged": {k: len(v) for k, v in expected.items()}}
+        if phase in ("storage", "copy"):
+            row["remaining"] = {k: sorted(v.items()) for k, v in expected.items()}
+        rows.append(row)
+    return rows
 
 
 def retained(root: Path) -> dict[str, Any]:
     schedule, policy, capture, source = _inputs(root)
     previous = None
     walks = []
+    states = []
     for (order, stop), row in zip(schedule.stops.items(), capture["authority_stops"], strict=True):
         state = roster_stops.read(row["capture"], schedule.words)
         if (state.order != order or row["order"] != order or row["pc"] != state.pc
                 or row["stage"] != stop.label or row["tagged_words"] != len(state.tagged)):
             raise ValueError("inconsistent stopped state")
         schedule.check(state, previous)
+        states.append(state)
         if stop.label in ("dispatch", "interrupt"):
             walks.append(policy.walk(state, stop.label == "interrupt"))
         previous = state if stop.label == "interrupt" else None
@@ -152,4 +207,4 @@ def retained(root: Path) -> dict[str, Any]:
             "complete_authority": False, "current_execution": False, "source": source,
             "image_sha256": capture["boot"]["image_sha256"], "trace_digest": capture["boot"]["trace_digest"],
             "simulator_sha256": capture["simulator_sha256"], "policy": {k: asdict(v) for k, v in policy.allowed.items()},
-            "walks": walks}
+            "contexts": _contexts(schedule, states, policy.storage_handler), "walks": walks}
