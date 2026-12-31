@@ -26,6 +26,7 @@ from vos import (
     holdfast_native_slots,
     holdfast_native_work,
     holdfast_pin,
+    holdfast_stream,
 )
 from vos.jsonutil import unique_object
 from vos.retained_evidence import read_record
@@ -1477,6 +1478,8 @@ def _execute(
             )
             detected[name] = EXPECTED_ENTRY_MISMATCHES[name]
         boundaries: dict[str, object] = {}
+        if holdfast_handoff_census.requires_packet_schedule(inputs["holdfast_revision"]):
+            boundaries["packet_stream"] = holdfast_stream.exercise(programs["first_slice"])
         if inputs["holdfast_revision"] not in _PRE_BOUNDARY_EXECUTION:
             boundaries["packet_boundary_cases"] = holdfast_native_execution.packet_boundary_checks(programs["first_slice"])
             service = programs["copy_service"]
@@ -1724,6 +1727,8 @@ def verify_retained_execution(
     digest, calls, controls = _packet_inputs(inputs, qmanifest, qfiles)
     # The previous export stopped before reading metadata. Only schema 2 carries executable arms.
     boundaries: dict[str, object] = {}
+    if holdfast_handoff_census.requires_packet_schedule(inputs["holdfast_revision"]):
+        boundaries["packet_stream"] = holdfast_stream.expected()
     schema2 = holdfast_handoff_census.requires_native_v2(inputs["holdfast_revision"])
     if schema2:
         boundaries["copy_transitions"] = holdfast_native_execution.COPY_TRANSITION_CASES
@@ -1774,6 +1779,7 @@ def verify_retained_execution(
     if holdfast_handoff_census.requires_packet_execution(inputs["holdfast_revision"]):
         _equal(execution["static_frame_bounds"], _proof_bounds(observations["client_proofs"]), "executed frame maxima")
     return {"revision": route["revision"], "execution_manifest_sha256": expected_manifest_sha256,
+            **({"packet_stream": boundaries["packet_stream"]} if "packet_stream" in boundaries else {}),
             **({"copy_slots": boundaries["copy_slots"]} if "copy_slots" in boundaries else {}),
             **({"copy_service": boundaries["copy_service"]} if "copy_service" in boundaries else {}),
             **({"client_histories": boundaries["client_histories"]} if "client_histories" in boundaries else {}),

@@ -1171,6 +1171,13 @@ def _route_selection_and_joined_readiness() -> None:
                     ensure({"q25dd_optimizer_translation", "q25ba_packet_encoding_comparison"}
                            <= set(scorecard["ready_locally"]), "missing optimizer or instruction table comparison")
                 if holdfast_handoff_census.requires_packet_handoff(pin["revision"]):
+                    if holdfast_handoff_census.requires_packet_schedule(pin["revision"]):
+                        ensure({"q25dd_successive_packets", "q25dd_caller_saves_and_reuse"}
+                               <= set(scorecard["ready_locally"]), "missing stream or incremental proof checks")
+                        stream = executed["packet_stream"]
+                        ensure(stream["accepted"] == stream["closed_views"] > stream["empty_views"] > 0
+                               and stream["refused"] > 0 and stream["tail_comparisons"] > 0,
+                               "missing view, prefix or refusal checks")
                     ensure({"q25dd_native_placement_and_work_bounds", "q25ba_translated_sail_trace_digests"}
                            <= set(scorecard["ready_locally"]), "missing allocation or translated Sail comparisons")
                     package = joined["packet_package"]
