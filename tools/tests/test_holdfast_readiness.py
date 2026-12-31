@@ -224,6 +224,9 @@ def _live_pin_readiness_passes() -> None:
                    <= set(scorecard["ready_locally"]), "missing sentry, assembler or reader checks")
         if holdfast_handoff_census.requires_packet_handoff(pin["revision"]):
             ensure("q25ba_callback_handoff" in scorecard["ready_locally"], "missing callback handoff")
+        if holdfast_handoff_census.requires_packet_schedule(pin["revision"]):
+            ensure({"q25ba_callback_schedule", "q25at_successive_packets"} <= set(scorecard["ready_locally"]),
+                   "missing schedule or successive packet checks")
         if holdfast_handoff_census.requires_packet_roundtrip(pin["revision"]):
             ensure({"q25ba_caller_roundtrip", "q25ba_external_assembler_inputs"}
                    <= set(scorecard["ready_locally"]), "missing caller or external assembler checks")
@@ -755,6 +758,12 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         sentry_required = holdfast_handoff_census.requires_packet_sentry
         roundtrip_required = holdfast_handoff_census.requires_packet_roundtrip
         handoff_required = holdfast_handoff_census.requires_packet_handoff
+        schedule_required = holdfast_handoff_census.requires_packet_schedule
+        if orig_rev == holdfast_handoff_census.HANDOFF_REVISION:
+            _expect_readiness_error(
+                "active pin requires packet schedules",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale callback handoff",
+            )
         if orig_rev == holdfast_handoff_census.ROUNDTRIP_REVISION:
             _expect_readiness_error(
                 "active pin requires the callback and restart handoff",
@@ -826,6 +835,8 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                 lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet Clight replay",
             )
         with (
+            patch.object(holdfast_handoff_census, "requires_packet_schedule",
+                         lambda rev: schedule_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_handoff",
                          lambda rev: handoff_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_roundtrip",
@@ -2347,6 +2358,20 @@ def _packet_reconstruction_refusals() -> None:
         holdfast_readiness.verify_handoff_payload(handoff, expected_revision=revision)
 
     verify(original)
+    if holdfast_handoff_census.requires_packet_schedule(revision):
+        for field, theorem in (
+            ("package_theorems", "binding_successive_packets"),
+            ("reconstruction_theorems", "PacketResources.Stream.prefix_independence"),
+            ("reconstruction_theorems", "PacketResources.Stream.successive_packets"),
+            ("reconstruction_theorems", "PacketResources.Stream.stream_controls"),
+        ):
+            altered = deepcopy(original)
+            altered["rocq"][field].remove(theorem)
+            _expect_readiness_error(field, lambda candidate=altered: verify(candidate), theorem)
+        altered = deepcopy(original)
+        previous = holdfast_readiness._PACKET_STORED_BINDING
+        altered["rocq"]["binding_sha256"] = altered["rocq"]["unit_sha256"]["PacketAuthoredBinding.v"] = previous
+        _expect_readiness_error("reviewed byte parser", lambda: verify(altered), "pre-stream binding")
     if holdfast_handoff_census.requires_clight(revision):
         for field, theorem in (
             ("package_theorems", "binding_erased_resources"),

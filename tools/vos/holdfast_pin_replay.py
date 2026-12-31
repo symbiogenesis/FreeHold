@@ -235,6 +235,10 @@ _INDEXED_PARSER_DIGESTS: Final = {
     name: (current, "c999865297ec0c4fa6a0b792274149d37b1116d1f853f4262239bacff36eeff4" if name == "parser.ml" else current)
     for name, (_, current) in _NAMED_PARSER_DIGESTS.items()
 }
+_SCHEDULE_PARSER_DIGESTS: Final = {
+    name: (current, "a33dd1f639dcd9765e02ebe198ad1ce233a1863483ada252afbd85c985137234" if name == "lexer.ml" else current)
+    for name, (_, current) in _INDEXED_PARSER_DIGESTS.items()
+}
 _DIAGNOSTIC_ELABORATOR_PATH: Final = "tools/toolchain/__init__.py"
 _DIAGNOSTIC_ELABORATOR_DIGESTS: Final = (
     "643122eaa796eba4bc0e42c9c63d423b35d3276ee7dbf503bf9922cf4151a4b7",
@@ -499,6 +503,7 @@ def _check_generated_parser_digests(
         _LOOP_REVISIONS: _LOOP_PARSER_DIGESTS,
         _NAMED_REVISIONS: _NAMED_PARSER_DIGESTS,
         _INDEXED_REVISIONS: _INDEXED_PARSER_DIGESTS,
+        (holdfast_handoff_census.HANDOFF_REVISION, holdfast_handoff_census.SCHEDULE_REVISION): _SCHEDULE_PARSER_DIGESTS,
     }.get(revisions)
     if expected is not None:
         for name, pair in expected.items():
@@ -1697,7 +1702,8 @@ def _q25ba_reuse_check(
                      holdfast_handoff_census.requires_packet_execution,
                      holdfast_handoff_census.requires_packet_sentry,
                      holdfast_handoff_census.requires_packet_roundtrip,
-                     holdfast_handoff_census.requires_packet_handoff):
+                     holdfast_handoff_census.requires_packet_handoff,
+                     holdfast_handoff_census.requires_packet_schedule):
         if requires(target_revision) and not requires(baseline_rev):
             return None
     if not _git_is_ancestor(source, baseline_rev, target_revision):

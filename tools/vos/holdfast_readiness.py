@@ -299,6 +299,25 @@ _PACKET_STORED_THEOREMS: Final = {
         "PacketResultStorage.read_view_descriptor", "PacketResultStorage.stored_result", "PacketResultStorage.result_controls",
     ),
 }
+
+
+def _stream_inventory(field: str, after: str, *added: str) -> tuple[str, ...]:
+    names = _PACKET_STORED_THEOREMS[field]
+    at = names.index(after) + 1
+    return (*names[:at], *added, *names[at:])
+
+
+_PACKET_STREAM_THEOREMS: Final = {
+    **_PACKET_STORED_THEOREMS,
+    "package_theorems": _stream_inventory(
+        "package_theorems", "binding_resource_restoration", "binding_successive_packets",
+    ),
+    "reconstruction_theorems": _stream_inventory(
+        "reconstruction_theorems", "PacketResources.resource_controls", "PacketResources.Stream.prefix_independence",
+        "PacketResources.Stream.successive_packets", "PacketResources.Stream.stream_controls",
+    ),
+}
+_PACKET_STREAM_BINDING: Final = "afa0fcfe29526ece9a970b742db15dbe52ef613c098d736f0f18e3723b71c0e2"
 _PACKET_STORED_BINDING: Final = "e9c29bf29f00df65167782d0e23aaa997c042827cbbe956fe209a9443500493b"
 _PACKET_SPAN_BINDING: Final = "d41c2f34727edbc8619785a2077a8b195d9c0d108f065423bc2c9cc16dd2610f"
 _PACKET_RECONSTRUCTION_BINDING: Final = "37caa1d9eee066e1ad6b66045750ef3790b260db08d5021f55f5fd8cc7f07802"
@@ -1257,7 +1276,9 @@ def _verify_packet_file(core: Mapping[str, Any], rocq: Mapping[str, Any], revisi
     """Recover all top-level intervals from the exact FirstSlice source, including its outcome definitions."""
     reconstruct = holdfast_handoff_census.requires_packet_reconstruction(revision)
     theorems = _PACKET_RECONSTRUCTION_THEOREMS if reconstruct else _PACKET_FILE_THEOREMS
-    if holdfast_handoff_census.requires_rejections(revision):
+    if holdfast_handoff_census.requires_packet_schedule(revision):
+        theorems = _PACKET_STREAM_THEOREMS
+    elif holdfast_handoff_census.requires_rejections(revision):
         theorems = _PACKET_STORED_THEOREMS
     elif holdfast_handoff_census.requires_clight(revision):
         theorems = _PACKET_SPAN_THEOREMS
@@ -1375,7 +1396,9 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
         _verify_packet_guard_inputs(core, package)
         if reconstruct:
             binding = _PACKET_RECONSTRUCTION_BINDING
-            if holdfast_handoff_census.requires_rejections(revision):
+            if holdfast_handoff_census.requires_packet_schedule(revision):
+                binding = _PACKET_STREAM_BINDING
+            elif holdfast_handoff_census.requires_rejections(revision):
                 binding = _PACKET_STORED_BINDING
             elif holdfast_handoff_census.requires_clight(revision):
                 binding = _PACKET_SPAN_BINDING
@@ -2911,6 +2934,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if (holdfast_handoff_census.requires_packet_handoff(revision)
             and not holdfast_handoff_census.requires_packet_handoff(q25ba_rev)):
         raise ReadinessError("q25ba: the active pin requires the callback and restart handoff")
+    if (holdfast_handoff_census.requires_packet_schedule(revision)
+            and not holdfast_handoff_census.requires_packet_schedule(q25ba_rev)):
+        raise ReadinessError("q25ba: the active pin requires packet schedules and successive packet laws")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -3250,6 +3276,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.extend(("q25ba_caller_roundtrip", "q25ba_external_assembler_inputs"))
             if holdfast_handoff_census.requires_packet_handoff(q25ba_rev):
                 ready_locally.append("q25ba_callback_handoff")
+            if holdfast_handoff_census.requires_packet_schedule(q25ba_rev):
+                ready_locally.extend(("q25ba_callback_schedule", "q25at_successive_packets"))
         if "development_clients" in readiness_audits:
             ready_locally.extend(("indexed_staging_host_accesses", "q25bx_elastic_pool_histories"))
             if holdfast_handoff_census.requires_packet_sentry(q25ba_rev):

@@ -909,6 +909,18 @@ def _diagnostic_parser_and_client_transition() -> None:
             continue
         raise AssertionError("accepted unreviewed indexed lending parser transition")
 
+    base, tip = holdfast_handoff_census.HANDOFF_REVISION, holdfast_handoff_census.SCHEDULE_REVISION
+    scheduled = {name: pair[1] for name, pair in holdfast_pin_replay._SCHEDULE_PARSER_DIGESTS.items()}
+    ensure(set(parser_check(base, tip, indexed, scheduled)) == {"lexer.ml"}, "reviewed lexer update refused")
+    for revision, old, changed in (("0" * 40, indexed, scheduled), (tip, indexed, indexed),
+                                   *((tip, indexed | {key: "0" * 64}, scheduled) for key in indexed),
+                                   *((tip, indexed, scheduled | {key: "0" * 64}) for key in indexed)):
+        try:
+            parser_check(base, revision, old, changed)
+        except ValueError:
+            continue
+        raise AssertionError("accepted unreviewed lexer or parser change")
+
     path = holdfast_pin_replay._DIAGNOSTIC_ELABORATOR_PATH
     old_digest, new_digest = holdfast_pin_replay._DIAGNOSTIC_ELABORATOR_DIGESTS
     old_closure = dict.fromkeys(holdfast_pin_replay._Q25BB_CLIENT_CLOSURE, "0" * 64)
