@@ -514,7 +514,9 @@ commands, behavioral tests and type checks prepare the dependency on first
 use. They fetch that commit from GitHub into a temporary bare repository,
 verify the Git objects and publish the package under `out/arenaplan/<commit>/`.
 Later runs check that directory offline. An unexpected or altered source
-stops the command. The package needs no build, PyPI release or submodule.
+stops the command. This pin is the last revision that runs the Python
+planner and JSON CLI directly from source. Later revisions require a native
+extension and then replace the planner with a single-pool interval API.
 
 Fan-out completion sets `VOS_ARENAPLAN_OFFLINE=1` for its local preparation
 checks. Before the first such check on a revision, run
@@ -557,7 +559,7 @@ and update pinned source links in the [planner guide](../docs/implementation/por
 and related contracts. Review the [two-stack evidence](../docs/background/math-evidence-contract.md)
 against changed sources and refresh their identities before regenerating the view.
 
-ArenaPlan supplies the [native interfaces](https://github.com/symbiogenesis/ArenaPlan/tree/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/native).
+ArenaPlan supplies the [native interfaces](https://github.com/symbiogenesis/ArenaPlan/tree/46470a0f549370f586ac1cb3cab9f5631783d16f/arenaplan/native).
 FreeHold builds them in the guest lane. The [candidate command](../docs/implementation/static-memory/candidates.md)
 uses the [idealloc pin](memory-planner/idealloc.json) and [Cargo override](memory-planner/idealloc.Cargo.lock).
 The [certificate command](../docs/implementation/static-memory/certificates.md)

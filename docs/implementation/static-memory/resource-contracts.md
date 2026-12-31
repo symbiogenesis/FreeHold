@@ -7,10 +7,10 @@ lexical release to safe reuse. It is a host analysis of an admitted contract.
 Source completeness, compiler preservation, hardware behavior and real elapsed
 bounds remain separate proof obligations. No requirement is discharged here.
 
-ArenaPlan's [resource analysis](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/resources.py) uses the
-[bounded contract interpreter](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/contracts.py).
+ArenaPlan's [resource analysis](https://github.com/symbiogenesis/ArenaPlan/blob/46470a0f549370f586ac1cb3cab9f5631783d16f/arenaplan/resources.py) uses the
+[bounded contract interpreter](https://github.com/symbiogenesis/ArenaPlan/blob/46470a0f549370f586ac1cb3cab9f5631783d16f/arenaplan/contracts.py).
 ArenaPlan emits HoldFast clients for its
-[resource model](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/proofs/MemoryPlannerResources.hf).
+[resource model](https://github.com/symbiogenesis/ArenaPlan/blob/46470a0f549370f586ac1cb3cab9f5631783d16f/arenaplan/proofs/MemoryPlannerResources.hf).
 FreeHold separately checks the registered Rocq models
 [MemoryPlannerResources.v](../../../proofs/MemoryPlannerResources.v) and
 [MemoryPlannerContracts.v](../../../proofs/MemoryPlannerContracts.v).
@@ -110,7 +110,7 @@ the supplied budget and refuses an invalid resource contract. The
 and omit the retired `rocq_source` field. The client binds input and report
 digests and checks each pool's backing, each meter's finite credit trace and
 each release's deadline sum. Refusal must omit both fields. The
-[replay command](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/docs/contracts.md#replay-the-holdfast-models)
+[replay command](https://github.com/symbiogenesis/ArenaPlan/blob/46470a0f549370f586ac1cb3cab9f5631783d16f/docs/contracts.md#replay-the-holdfast-models)
 checks the generated obligations with the kernel. The extractor's choice of
 events remains an assumption. This optional host output leaves target
 execution unchanged.
