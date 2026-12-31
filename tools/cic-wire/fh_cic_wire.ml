@@ -1031,7 +1031,7 @@ let scope_controls load ds env ty proof =
 
 (* A second closure uses the first theorem as an opaque dependency, and
    reaches both addition and transitivity through real global references. *)
-let opaque_controls fixture load =
+let opaque_controls fixture load ds0 ty0 body0 =
   let target = locate "ProofSupport.nat_leb_add_mono" in
   let root = Global.lookup_constant target in
   strict root.const_typing_flags;
@@ -1040,6 +1040,9 @@ let opaque_controls fixture load =
   let ds,levels = closure proposition proof in
   let globals,edges = universes levels in
   let universe = write_universes (globals,edges) in
+  (* The smaller export still typechecks with these extra named levels. *)
+  let extra = write_environment ds0 universe None in
+  replay (load (fixture "extra-levels" (assemble extra ty0 body0)));
   let ty = term_bytes ds proposition and body = term_bytes ds proof in
   let encode ds = assemble (write_environment ds universe None) ty body in
   let wire = fixture "monotone" (encode ds) in
@@ -1103,7 +1106,7 @@ let inspect storage =
     let hash = digest s in fun cost -> decode cost hash s in
   let load s = committed s (limits ()) in
   let original = committed wire in
-  let opaque = opaque_controls fixture load in
+  let opaque = opaque_controls fixture load ds ty body in
   let cost = limits () in
   let export = original cost in
   require (Array.for_all2 same_declaration ds export.declarations &&
@@ -1112,6 +1115,19 @@ let inspect storage =
            write_environment export.declarations export.universe None = env) "round trip";
   let env0 = prefix export in
   check env0 export.proposition export.proof;
+  (* Exchange independent families, remapping all references. This remains
+     a valid prefix for the kernel but violates full-export postorder. *)
+  let permuted = Array.copy ds in
+  let eq = family_slot ds "eq_refl" and bool = family_slot ds "true" in
+  permuted.(eq) <- ds.(bool);
+  permuted.(bool) <- ds.(eq);
+  let reordered = assemble (write_environment permuted universe None)
+      (term_bytes permuted proposition) (term_bytes permuted proof) in
+  let other = load (fixture "reordered" reordered) in
+  replay other;
+  require (other.environment <> export.environment &&
+           Constr.equal other.proposition proposition && Constr.equal other.proof proof)
+    "reordered export";
   family_controls fixture load ds universe ty body;
   scope_controls load ds env ty proof;
   if storage <> Materialized then begin

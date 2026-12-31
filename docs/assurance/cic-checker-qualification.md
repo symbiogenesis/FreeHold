@@ -327,7 +327,8 @@ The command leaves the proof workspace and receipt untouched. It prints
 the SHA-256 build identity over the switch name and hashes of the proof,
 plugin, independent checker, credit client and driver sources, Rocq and OCaml
 compiler executables, standalone checker executable and compiled proof object.
-It also prints BLAKE2b-256 identities for both envelopes, both environments
+It also prints BLAKE2b-256 identities for the original and sealed envelopes
+and their environments, the [larger proof export](#independent-serialization-and-opaque-dependencies)
 and the complete set of named control inputs.
 Regenerate in the pinned switch to inspect the current bytes and charges.
 
@@ -335,10 +336,10 @@ The `FreeHold-CIC-native/2` diagnostic envelope frames the build identity,
 environment commitment, ordered declarations with projected universe
 constraints, proposition and proof. Strings use length-prefixed bytes.
 Lengths, tags and indices use minimal unsigned base-128 integers. The
-postfix reader uses an explicit operand stack. Each reader compares decoded
-declarations, proposition and proof with the compiled source and checks
-exact re-encoding. The independent input to decoding consists of the bytes
-and expected build and envelope identities.
+postfix reader uses an explicit operand stack. Each native reader compares
+decoded declarations, proposition and proof with the compiled source and
+checks exact re-encoding. The independent reader receives only the bytes
+and expected identities.
 
 The proof contains dependent elimination and reaches structural recursion.
 The control changes only the availability of `Nat.leb` for conversion.
@@ -353,15 +354,16 @@ and malformed frames, operands, references and declarations.
 #### Isolated prefix replay
 
 The [driver](../../tools/vos/cic_wire.py#_isolated) starts a second Rocq
-process with `-noinit` and loads only the plugin. It passes the original
-and sealed envelope digests separately from the files. Replay checks that
-every decoded global is absent from the process environment, rebuilds both
-prefixes from an empty kernel environment and returns their digests to the
-driver. Only the availability of `Corelib.Init.Nat.leb` may differ. For both
+process with `-noinit` and loads only the plugin. It passes the original,
+sealed and addition proof digests separately from the files. Replay checks
+that every decoded global is absent from the process environment, rebuilds
+each prefix from an empty kernel environment and returns the identities to
+the driver. Only the availability of `Corelib.Init.Nat.leb` may differ
+between the first two inputs. For both
 the native default `indices_matter=true` and the selected profile's
 `indices_matter=false`, the process requires the original and restored
-proofs to pass and the sealed proof to fail at conversion. A successful
-command reports `isolated=passed`. Both files stay in the private trial
+proofs and the addition proof to pass and the sealed proof to fail at
+conversion. A successful command reports `isolated=passed`. The files stay in the private trial
 directory until cleanup.
 
 The format admits unaliased file-qualified names, global universe levels
@@ -446,7 +448,7 @@ charges remains a separate obligation.
 
 The same command builds a [standalone OCaml checker](../../tools/cic-wire/bounded.ml)
 with the standard library alone. The [driver](../../tools/vos/cic_wire.py#_independent)
-passes the build, control set and original and sealed envelope commitments
+passes the build, control set and each full envelope commitment
 separately from the files. The checker compares the sorted names and digests
 of its fixtures with the exporter's commitment. All three native readers
 must agree on that commitment. No inferred types, reduction traces or
@@ -475,8 +477,10 @@ constructor parameter, a negative recursive occurrence, inconsistent
 levels, noncanonical integers, frame and operand errors, and changed
 commitments.
 
-`judgment_prefix` charges decoding and validation of the environment and
-decoding of the proposition and proof. `judgment_pass` charges one check of
+`judgment_parse` charges decoding and validation of the environment and
+decoding of the proposition and proof. `judgment_serialize` charges
+reconstruction and comparison of the bytes. `judgment_prefix` adds those
+two charges. `judgment_pass` charges one check of
 the proposition and proof. `judgment_work` includes the prefix and two
 passes under one ledger. `judgment_arena` counts abstract bytes including
 intermediate terms and `judgment_stack` counts peak operand slots or
@@ -484,14 +488,17 @@ judgment depth. `judgment_sealed` charges the sealed run through refusal.
 Each fixture must reproduce its result at and above measured demand.
 Reducing any used limit by one must fail on that resource. Two runs
 sharing a ledger must refuse when one work unit short in the second run.
-The optional credit client also instantiates `paid_trial` on the independent
-prefix and both passes and checks its assumptions and kernel verdict.
+The `opaque_` fields report the corresponding successful charges for the
+addition proof and its own prefix. The optional credit client instantiates
+`paid_trial` separately for each independent prefix and its two passes.
+It checks the native assumptions and kernel verdicts of those instances.
 
 **M6.2b-0a remains open.** This fragment restricts global universes to
-independent levels strictly above `Set`, fixes the family schemas and
-supports equality's template through its type argument. It omits general
+levels strictly above `Set` with non-strict comparisons among those levels.
+It fixes the family schemas and supports equality's template through its
+type argument. It omits general
 universe graphs, arbitrary inductives, function eta and nested recursion.
-The native oracle retains the canonical ordering and re-encoding checks.
+Both the native oracle and the standalone checker reconstruct the bytes.
 The abstract ledger excludes OCaml runtime overhead and concrete wiping.
 M6.2b-0a-ii still needs replay under the locked switch, serializer and
 environment correspondence to PCUIC, proven cost coverage and the
@@ -502,15 +509,27 @@ still needs those proofs and bindings before it can apply this account.
 
 #### Independent serialization and opaque dependencies
 
-For M6.2b-0a-ii, require the [standalone checker](../../tools/cic-wire/bounded.ml)
-to serialize its own decoded declarations, proposition and proof under the
-same cumulative limits. Reconstruct the entire envelope from those values
-and the expected build identity. Recover binder names, case styles,
-constructor references, application spines, template defaults, opacity and
-sealing. Regenerate the environment commitment. Require byte equality before
-the final judgment, including on the sealed input. Refuse reordered levels
-and constraints even when the environment commitment matches. Test a
-changed decoded value and a limit exhausted during serialization.
+The [standalone checker](../../tools/cic-wire/bounded.ml) serializes its
+decoded declarations, proposition and proof under the same cumulative
+limits. The writer fills a single bounded output buffer backwards. It emits
+each postfix header before the children in reverse order and computes each
+length from the space used. It recovers n-ary applications from the left
+edges of the binary application tree. Only the expected build identity,
+buffer size and decoded values enter this writer. It recovers binder names,
+case styles, constructor references, template defaults, opacity and sealing
+and computes a fresh commitment over the reconstructed environment.
+The checker requires byte equality before the final judgment, including
+on the sealed input. Changing a decoded binder name or seal bit must fail
+the comparison. Exhaustion during reconstruction also refuses the proof.
+
+Global levels use descending ordinal order, breaking ties by the library
+path read from its final component back to the first. `Set` comes last.
+Constraints use ascending relation, left and right level order. Reversing
+either order must fail even with a fresh environment commitment. Before
+forming the transitive closure of the non-strict comparisons the checker
+prepays the full cubic loop and reserves the square matrix. Withholding
+these comparisons makes the addition proof fail conversion. The native
+kernel and the standalone checker must agree on that refusal.
 
 Recompute the exact declaration order of each full export from its
 proposition and proof. Follow all dependencies in first-use order, visiting

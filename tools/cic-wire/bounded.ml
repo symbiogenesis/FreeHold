@@ -41,7 +41,7 @@ let below graph a b = match a,b with
   | Type (u,i),Type (v,j) ->
     if u = v then i <= j
     else if u = 0 then i <= j+1
-    else v > 0 && i <= j && graph.reachable.(u-1).(v-1)
+    else u > 0 && v > 0 && i <= j && graph.reachable.(u-1).(v-1)
 
 type family = Nat | Bool | Equality | Truth | Absurd
 type op =
@@ -150,7 +150,8 @@ let universes r = frame r (fun () ->
         | None -> "Set"
         | Some (dp,id) ->
           if i > 0 then begin
-            let prev,uid = Option.get names.(i-1) in
+            let prev,uid = match names.(i-1) with
+              | Some predecessor -> predecessor | None -> refuse "universe order" in
             let key path =
               prepay r.c (3 * String.length path) (64 * String.length path);
               List.rev (String.split_on_char '.' path) in
@@ -579,6 +580,48 @@ let digest s = Digest.BLAKE256.to_hex (Digest.BLAKE256.string s)
 let max_size = 1048576
 let format = "FreeHold-CIC-native/2"
 
+let family_slot env tag =
+  prepay env.cost (Array.length env.slots) 0;
+  match Array.find_index (function Family p -> p.tag = tag | _ -> false) env.slots with
+  | Some i -> i | None -> refuse "missing family"
+
+(* Backward references establish availability. A full export also owes
+   exact first-use postorder, including opaque dependencies. Enter before
+   walking a family so constructor occurrences can refer to the family. *)
+let closure env ty proof =
+  let c = env.cost in
+  let seen = vector c (Array.length env.slots) (fun _ -> false) in
+  let levels = vector c (Array.length env.graph.levels)
+      (fun i -> env.graph.names.(i) = None) in
+  let next = ref 0 in
+  let rec visit depth t =
+    enter c depth;
+    (match t.op with
+     | Global i -> dependency (depth+1) i
+     | Case f | Ind f | Make (f,_) -> dependency (depth+1) (family_slot env f)
+     | Sort (Type (u,_)) when u > 0 -> levels.(u-1) <- true
+     | _ -> ());
+    Array.iter (visit (depth+1)) t.args
+  and dependency depth i =
+    enter c depth;
+    if not seen.(i) then begin
+      seen.(i) <- true;
+      let term = visit (depth+1) in
+      (match env.slots.(i) with
+       | Definition d -> term d.ty; term d.body
+       | Family p ->
+         Option.iter (fun level -> levels.(level) <- true) p.default;
+         term p.shape;
+         Array.iter (fun (_,ctor) -> term ctor) p.ctors
+       | _ -> refuse "incomplete prefix");
+      require (i = !next) "declaration order";
+      incr next
+    end in
+  visit 1 ty; visit 1 proof;
+  require (!next = Array.length seen) "unused declaration";
+  prepay c (Array.length levels) 0;
+  require (Array.for_all Fun.id levels) "unused level"
+
 (* Write from the end of one bounded buffer. Postfix headers come first
    in this traversal, then their children in reverse order. Frame lengths
    and the prefix digest become known before their fields are emitted.
@@ -617,10 +660,7 @@ let serialize env build size ty proof =
     sequence (function
         | None -> uint 0
         | Some (dp,id) -> uint id; text dp; uint 1) graph.names in
-  let slot tag =
-    prepay c (Array.length env.slots) 0;
-    match Array.find_index (function Family p -> p.tag = tag | _ -> false) env.slots with
-    | Some i -> uint i | None -> refuse "missing family" in
+  let slot tag = uint (family_slot env tag) in
   let sort = function
     | Prop -> uint 0
     | Type (0,0) -> uint 1
@@ -695,7 +735,9 @@ let reconstruct env build wire ty proof =
   prepay env.cost size 0;
   require (output = wire) "re-encoding"
 
-let parse c build expected wire =
+type coverage = Full_export | Shared_prefix
+
+let parse scope c build expected wire =
   let n = String.length wire in
   require (n <= max_size) "envelope";
   prepay c n n;
@@ -712,15 +754,16 @@ let parse c build expected wire =
   let ty = read () in
   let proof = read () in
   require (r.pos = n) "trailing";
+  if scope = Full_export then closure env ty proof;
   env,ty,proof
 
-let decode c build expected wire =
-  let env,ty,proof = parse c build expected wire in
+let decode scope c build expected wire =
+  let env,ty,proof = parse scope c build expected wire in
   reconstruct env build wire ty proof;
   env,ty,proof
 
-let judgment c build expected wire =
-  let env,ty,proof = decode c build expected wire in
+let judgment scope c build expected wire =
+  let env,ty,proof = decode scope c build expected wire in
   check env ty proof
 
 (* A fixture verdict cannot become the reason for its own rejection.
@@ -760,7 +803,7 @@ let read name = In_channel.with_open_bin (name ^ ".cic") (fun ch ->
 (* Measure the parse and writer separately. One unit below their joint
    demand has to reach reconstruction and fail before proof checking. *)
 let serialization_controls build original wire =
-  let parse c = parse c build original wire in
+  let parse c = parse Full_export c build original wire in
   let parsed = measure (fun c -> ignore (parse c)) "ok" in
   let joint = measure (fun c ->
       let env,ty,value = parse c in
@@ -794,7 +837,7 @@ let phases build identity bytes cost =
   (* Check the proposition and proof twice in one validated prefix. These
      phase readings instantiate the same credit theorem as the probes. *)
   let repeated c =
-    let env,ty,value = decode c build identity bytes in
+    let env,ty,value = decode Full_export c build identity bytes in
     let start = c.spent in
     check env ty value;
     let first = c.spent in
@@ -813,20 +856,26 @@ let controls build controls_digest original sealed opaque_identity =
     cases := (name ^ "=" ^ digest bytes) :: !cases;
     bytes in
   let original_bytes = fixture "original" in
-  let trial bytes expected reason =
-    measure (fun c -> judgment c build expected bytes) reason in
+  let trial ?(scope=Full_export) bytes expected reason =
+    measure (fun c -> judgment scope c build expected bytes) reason in
   let cost = trial original_bytes original "ok" in
   let refusal = trial (fixture "sealed") sealed "conversion" in
   let restored = trial (read "original") original "ok" in
   require (restored = cost) "restoration";
   let primary = phases build original original_bytes cost in
-  let check name reason =
+  let check ?(scope=Full_export) name reason =
     let bytes = fixture name in
-    try ignore (trial bytes (digest bytes) reason)
+    try ignore (trial ~scope bytes (digest bytes) reason)
     with Failure error -> failwith (name ^ ": " ^ error) in
-  List.iter (fun name -> check name "ok") ["apply";"refl";"identity";"simple"];
-  List.iter (fun name -> check name "result type") ["swap-refl";"swap-trans"];
-  check "ill-typed" "conversion";
+  let probe name reason = check ~scope:Shared_prefix name reason in
+  List.iter (fun name -> probe name "ok") ["apply";"refl";"simple"];
+  List.iter (fun name -> probe name "result type") ["swap-refl";"swap-trans"];
+  probe "ill-typed" "conversion";
+  let identity = fixture "identity" in
+  ignore (trial ~scope:Shared_prefix identity (digest identity) "ok");
+  ignore (trial identity (digest identity) "unused declaration");
+  check "reordered" "declaration order";
+  check "extra-levels" "unused level";
   check "sealed-body" "declaration type";
   let monotone = fixture "monotone" in
   let opaque = trial monotone opaque_identity "ok" in
@@ -847,7 +896,7 @@ let controls build controls_digest original sealed opaque_identity =
   require (digest (String.concat "\n" (List.sort String.compare !cases)) = controls_digest)
     "control population";
   ignore (trial original_bytes sealed "commitment");
-  ignore (measure (fun c -> judgment c "" original original_bytes) "build");
+  ignore (measure (fun c -> judgment Full_export c "" original original_bytes) "build");
   let malformed bytes reason = ignore (trial bytes (digest bytes) reason) in
   malformed (original_bytes ^ "\000") "trailing";
   malformed (String.sub original_bytes 0 (String.length original_bytes - 1)) "truncated";
