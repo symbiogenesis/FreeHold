@@ -663,6 +663,38 @@ extra endpoint or retained payload. Check reuse of the same number across
 restart, missing events and reordered observations. Generalize to each
 installed interface as actual captures arrive.
 
+```console
+python tools/run.py ring-measurement --replay-recovery --timeline
+python tools/run.py ring-measurement --replay-installed --timeline
+python tools/run.py ring-measurement --replay-recovery --timeline --json > out/recovery.json
+python tools/run.py ring-measurement --replay-recovery --timeline --compare out/recovery.json
+```
+
+The [viewer](../../../tools/vos/ipc_timeline.py#project) runs after the
+selected measurement succeeds. In the [scheduled case](#scheduled-recovery-measurement),
+follow request 7 in session 11 through retirement and one `peer_restarted`
+result. Generation two reuses the number. The client refuses the old descriptor
+and delayed reply before the new notification. Positions are instruction
+orders. The [installed case](#installed-development-activity) numbers public
+effects across the three copy calls starting at one. It records the decision
+to request a wakeup and the terminal store. It supplies neither a session
+number nor a notification count or client result. Its earlier supervisor
+retirement does not belong to this request.
+
+The display uses the operation ordinal fixed by the [scheduled caller](../../../tools/vos/copy_partition.py#entry)
+or checked by the [installed activation reader](../../../tools/vos/roster_copy.py#inspect).
+The [declaration](../../../interfaces/ring-reference.json) must match the
+captured digest. A changed scheduled caller leaves the operation unknown.
+The operation names describe copy requests only. The display omits data
+values and keeps roster acceptance open.
+
+Supply a prior JSON timeline for the same mode and interface to
+`--compare`. It compares request identities and ordered observations,
+reporting the first difference by one-based request and event position.
+Exit 0 means a match, 1 a difference and 2 malformed input. The saved display
+serves only as a comparison target. Both modes recheck the retained evidence.
+[Timeline controls](../../../tools/tests/test_ipc_timeline.py)
+
 #### Scheduled recovery measurement
 
 Use the [scheduled client](../../../components/supervisor/README.md#client-observation-across-target-recovery)

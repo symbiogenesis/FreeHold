@@ -18,6 +18,7 @@ from vos import (
     kernel_target,
     lifecycle_target,
     python_dependencies,
+    ring,
     scalar_join,
     supervisor,
     supervisor_manifest,
@@ -154,6 +155,14 @@ def _timeline(observed: dict[str, Any], retired: int, clocks: dict[str, Any]) ->
         take(service, "generation", generation)
         return start
 
+    def identity(prefix: str, expected_generation: int) -> dict[str, int]:
+        session = take(client, f"{prefix}-session")
+        generation = take(client, f"{prefix}-generation")
+        request = take(client, f"{prefix}-request")
+        if (session, generation, request) != (11, expected_generation, 7):
+            raise ValueError(f"scheduled {prefix} client identity differs")
+        return {"session": session, "generation": generation, "request_id": request}
+
     def sample(label: str, queued: int) -> int:
         take(timer, f"wait-{label}", 1)
         interrupt = take(timer, "timer", 1)
@@ -173,9 +182,7 @@ def _timeline(observed: dict[str, Any], retired: int, clocks: dict[str, Any]) ->
     enter(1)
     old = {"publication": take(service, "publish-request-7", 123), "fault": take(service, "fault", 28)}
     take(client, "entry", 1)
-    take(client, "old-session", 11)
-    take(client, "old-generation", 1)
-    take(client, "old-request", 7)
+    old_id = identity("old", 1)
     take(client, "saved-byte", 123)
     old["acquisition"] = take(client, "acquired", 1)
     take(client, "return", 1)
@@ -189,14 +196,12 @@ def _timeline(observed: dict[str, Any], retired: int, clocks: dict[str, Any]) ->
     old["empty_timer"] = sample("empty", 0)
     take(client, "entry", 2)
     old["retirement_result"] = take(client, "retirement-result", 2)
-    take(client, "repeat-retirement-result", 0)
+    repeat = take(client, "repeat-retirement-result", 0)
     take(client, "return", 2)
     take(timer, "resume-empty", 1)
     fresh = {"publication": take(service, "publish-request-7", 124), "live_timer": sample("live", 1)}
     take(client, "entry", 2)
-    take(client, "fresh-session", 11)
-    take(client, "fresh-generation", 2)
-    take(client, "fresh-request", 7)
+    fresh_id = identity("fresh", 2)
     fresh["stale_refusal"] = take(client, "stale-result", 0)
     fresh["delayed_refusal"] = take(client, "delayed-result", 0)
     take(client, "return", 3)
@@ -205,16 +210,19 @@ def _timeline(observed: dict[str, Any], retired: int, clocks: dict[str, Any]) ->
     fresh["payload"] = take(service, "payload", 124)
     fresh["terminal"] = take(service, "terminal", 1)
     take(service, "read-result", 124)
-    take(service, "fault", 28)
+    fresh["post_terminal_fault"] = take(service, "fault", 28)
     take(client, "entry", 2)
     fresh["delivered_byte"] = take(client, "delivered-byte", 124)
     fresh["delivery_result"] = take(client, "delivery-result", 1)
-    take(client, "duplicate-result", 0)
+    duplicate = take(client, "duplicate-result", 0)
     take(client, "return", 4)
     if any(list(stream) for stream in (service, client, timer)):
         raise ValueError("extra scheduled events")
     clocks["sample_interval"] = clocks["live_sample"] - clocks["empty_sample"]
-    return {"interrupted": _response(old), "fresh": _response(fresh), "sampled_occupancy": [0, 1]}
+    # Refusal probes after the response lie outside the measured latency.
+    return {"interrupted": {**_response(old), "identity": old_id, "repeat_refusal": repeat},
+            "fresh": {**_response(fresh), "identity": fresh_id, "duplicate_refusal": duplicate},
+            "sampled_occupancy": [0, 1]}
 
 
 def _measure(root: Path, report: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
@@ -237,6 +245,8 @@ def _measure(root: Path, report: dict[str, Any], payload: dict[str, Any]) -> dic
     clocks = _schedule(observed, report["bound"], payload["policy"], scalar)
     timeline = _timeline(observed, _natural(case["boot_observation"]["retired"], "retired instructions"), clocks)
     return {"image_sha256": scalar.image_sha256, "trace_sha256": scalar.trace_sha256,
+            "declaration_sha256": report["sources"][ring.DECLARATION],
+            "caller_sha256": report["sources"]["tools/vos/copy_partition.py"],
             "external": report["external"], "manifest_binding": binding, "grants": resources,
             "logical_ticks": clocks, **timeline}
 
