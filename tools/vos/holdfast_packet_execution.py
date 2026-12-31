@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 CALLER_BYTES: Final = 320
 FRAME_BOUND: Final = CALLER_BYTES + 240
+INSTRUCTION_LIMIT: Final = 2000
 _CASES: Final = (*PACKET_CASES, "truncated")
 _NAMES: Final = tuple(name.replace("-", "_") for name in _CASES)
 # The reviewed projections apply to one set of development images. In a live replay
@@ -45,6 +46,10 @@ _SCHEDULE_GENERATED: Final = {
     **_HANDOFF_GENERATED,
     "ObservedPacket.v": "685619be00a995448945da5128166c066ddd05a40f5618ae105ddb9d00259c05",
     "ExecutedPacket.v": "02cea1273fbfc5328ba412396e6d3cfc061d37d5aa50de226374995b2663c65f",
+}
+_VERDICT_GENERATED: Final = {
+    **_SCHEDULE_GENERATED,
+    "ExecutedPacket.v": "04e8c5a6831bd047fb4b049908b9d20d00555471526ddfbc77367f5d151a525f",
 }
 _FLOW_UNITS: Final = (
     "span_layout", "entry_exclusion", "entry_bridge", "guard_words", "image_flow",
@@ -98,7 +103,7 @@ def _caller() -> list[str]:
     return refs
 
 
-def _execution(*, sentry: bool, roundtrip: bool, handoff: bool, schedule: bool) -> list[str]:
+def _execution(*, sentry: bool, roundtrip: bool, handoff: bool, schedule: bool, verdict: bool) -> list[str]:
     refs = [
         *_laws("PacketSteps", "sound compose"),
         *_laws("PacketExecution", "evaluated object_byte evidence to_memory no_metadata"),
@@ -162,6 +167,15 @@ def _execution(*, sentry: bool, roundtrip: bool, handoff: bool, schedule: bool) 
     if schedule:
         refs.extend(_laws("PacketSchedule", "charge insert remove count progress recover scheduled "
                                            "handoff refusal serial decision compose link"))
+    if verdict:
+        refs.extend((
+            *_laws("PacketProgress", "switched replay progress across validator refusal"),
+            *_laws("PacketTransport", "advance finish preserve transfer bounded delayed divergent aborted"),
+            *_laws("PacketControl", "instruction fetched sentry preservation prefixes arguments certify"),
+            *_laws("PacketResumedControl", "recover carry"),
+            *_laws("PacketPhysicalStack", "certify cursor reload recover restore prefixes"),
+            *_laws("PacketVerdict", "save_window load_window scrub_window switch schedule retire publication"),
+        ))
     refs.extend(_laws("PacketInterruption", "suspend_prefix every_cut"))
     for name in _NAMES:
         if sentry:
@@ -172,6 +186,8 @@ def _execution(*, sentry: bool, roundtrip: bool, handoff: bool, schedule: bool) 
             refs.append(f"ExecutedPacket.order_{name}")
         if schedule:
             refs.append(f"ExecutedPacket.schedule_{name}")
+        if verdict:
+            refs.extend(_per_case("ExecutedPacket", name, "progress control resumed_control physical verdict"))
         if name != "truncated":
             refs.extend(_per_case("ExecutedPacket", name,
                                   "view confined private reuse readers dispatch lifetime scratch interrupted"))
@@ -265,6 +281,41 @@ def _schedule_subject(key: str) -> bytes:
         f"  startup_{key} CallerPacket.switch_{key} execution_{key} funded_{key}\n"
         f"  access_{key} footprint_{key}). Qed."
     ).encode("ascii")
+
+
+def _verdict_subjects(key: str) -> tuple[str, ...]:
+    """The final host store follows the protected prefix on both routes."""
+    image = f"LinkedPacket.image_{key}"
+    frames = f"LinkedPacket.frames_{key} {FRAME_BOUND}"
+    verified = f"LinkedPacket.verified_{key}"
+    before_store = f"(Nat.pred (length transcript_{key}))"
+    entered = key != "truncated"
+    args = f"ReviewedPacket.call_{key}" if entered else "CallerPacket.truncated_args"
+    if entered:
+        progress = (
+            f"Theorem progress_{key} : PacketProgress.served reader (tl owner) erased_run {image}\n"
+            f"  transcript_{key} {args} ReviewedPacket.stores_{key} ReviewedPacket.trace_{key}.\n"
+            f"Proof. exact (PacketProgress.validator _ _ _ _ _ _ _ _ schedule_{key}). Qed."
+        )
+    else:
+        progress = (
+            f"Theorem progress_{key} : PacketProgress.rejected {image} transcript_{key}\n"
+            f"  {args} CallerPacket.truncated_stores.\n"
+            f"Proof. exact (PacketProgress.refusal _ _ _ _ schedule_{key}). Qed."
+        )
+    return (
+        progress,
+        f"Theorem control_{key} : PacketControl.confined {args} {image} {frames}.\n"
+        f"Proof.\n  apply (PacketControl.certify _ _ _ _ {INSTRUCTION_LIMIT}); [exact (proj1 {verified})|\n"
+        f"    |exact checked_sentry_{key}|exact (proj1 (proj2 {verified}))|]; vm_compute; reflexivity.\nQed.",
+        f"Theorem resumed_control_{key} : PacketResumedControl.confined {args} {image}\n"
+        f"  {frames} {str(entered).lower()}.\n"
+        f"Proof. apply (PacketResumedControl.carry _ _ _ _ _ control_{key}). vm_compute. reflexivity. Qed.",
+        f"Theorem physical_{key} : PacketPhysicalStack.safe {image} {frames} {before_store}.\n"
+        "Proof. apply PacketPhysicalStack.prefixes. vm_compute. reflexivity. Qed.",
+        f"Theorem verdict_{key} : PacketVerdict.complete {image} {before_store}.\n"
+        f"Proof. exact (PacketVerdict.publication _ _ _ _ physical_{key}). Qed.",
+    )
 
 
 def _histories(*, schedule: bool) -> list[str]:
@@ -398,12 +449,15 @@ class Linked:
     roundtrip: bool = False
     handoff: bool = False
     schedule: bool = False
+    verdict: bool = False
     words: dict[str, int] = field(default_factory=dict, init=False)
     indirect: dict[str, int] = field(default_factory=dict, init=False)
     units: dict[str, bytes] = field(default_factory=dict, init=False)
 
     @property
     def generated(self) -> dict[str, str]:
+        if self.verdict:
+            return _VERDICT_GENERATED
         if self.schedule:
             return _SCHEDULE_GENERATED
         if self.handoff:
@@ -413,6 +467,8 @@ class Linked:
         return _SENTRY_GENERATED if self.sentry else _GENERATED
 
     def __post_init__(self) -> None:
+        if self.verdict and not self.schedule:
+            raise ValueError("packet verdict requires the callback schedule")
         if self.schedule and not self.handoff:
             raise ValueError("packet schedule requires the checked handoff")
         if self.handoff and not self.roundtrip:
@@ -442,6 +498,8 @@ class Linked:
             raise ValueError(f"{key} linked packet transcript differs")
         if self.schedule and source.count(_schedule_subject(key)) != 1:
             raise ValueError(f"{key} packet schedule projection differs")
+        if self.verdict and any(source.count(s.encode("ascii")) != 1 for s in _verdict_subjects(key)):
+            raise ValueError(f"{key} packet progress, control, stack or verdict projection differs")
 
     def observe(self, name: str, executable: image.ExecutableImage | None, size: int, grants: list[str],
                 records: list[str], registers: list[int]) -> None:
@@ -494,7 +552,10 @@ class Linked:
             units += ("abi", "handoff", "restart", "callback", "callback_privacy", "callback_context", "callback_order")
         if self.schedule:
             units += ("schedule",)
-        execution = _execution(sentry=self.sentry, roundtrip=self.roundtrip, handoff=self.handoff, schedule=self.schedule)
+        if self.verdict:
+            units += ("progress", "transport", "control", "resumed_control", "physical_stack", "verdict")
+        execution = _execution(sentry=self.sentry, roundtrip=self.roundtrip, handoff=self.handoff,
+                               schedule=self.schedule, verdict=self.verdict)
         return {
             "axioms": [], "rocq_verified": True,
             "theorems": [*_histories(schedule=self.schedule), *flow, *_caller(), *execution],
