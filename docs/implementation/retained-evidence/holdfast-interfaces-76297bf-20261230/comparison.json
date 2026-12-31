@@ -1,0 +1,106 @@
+{
+  "checked_copy_origins": {
+    "CAPACITY": [
+      279,
+      284
+    ],
+    "INDEX_SPAN": [
+      316,
+      322
+    ],
+    "LIMIT_FLUSH": [
+      579,
+      585
+    ],
+    "LIMIT_POLL_STATUS": [
+      677,
+      683
+    ],
+    "LIMIT_QUERY_GEOMETRY": [
+      629,
+      636
+    ],
+    "LIMIT_READ_EXTENT": [
+      484,
+      493
+    ],
+    "LIMIT_WRITE_EXTENT": [
+      535,
+      544
+    ],
+    "MAX_BATCH": [
+      353,
+      357
+    ],
+    "MAX_PAYLOAD": [
+      434,
+      443
+    ],
+    "OPERATION_COUNT": [
+      394,
+      398
+    ],
+    "SlotIndex": [
+      1713,
+      1726
+    ]
+  },
+  "client": {
+    "checked_bundle_sha256": {
+      "HoldFastPreludeV1.v": "05b27a6c7c40568053cb019d5eb583c7df997503f6d325680d5a19272103cbf3",
+      "HoldFastUnit_10a1e04002c9674d9320c1711ddf5535626ad7a34c5c67065b0cc5d7a2ad9c86.v": "07ed675691860a5c31d2b492185492764ae66f2769ee11bbd8a68ea720f20efd",
+      "HoldFastUnit_3c30eee6c46a42610999a3c62a04d6c5fa87a97334dfcd2b0c91d93561c2b3e8.v": "8cbbcc200952a8231dc5b086b17f6585de2b6f2ea24c5103061d31c5ffbe09cc",
+      "HoldFastUnit_8ac4e376b5bc8363adc1ddb6ac85b314634eed58e3f1f3bffc5872d76f53c0ae.v": "3278b3618ce9280c1f181990aba4d84c2e8e61fa8d52a7d2010229354543a26d",
+      "HoldFastUnit_fe0cc2ce455d8df0f0c9bdf9a945cdfaa1ee9d3378436602c23998be3e900402.v": "ce779fa9bccaa8c0329b7f038bf991168d0f76c9aa450eda83f5770a808530c6"
+    },
+    "checked_client_gallina_sha256": "07ed675691860a5c31d2b492185492764ae66f2769ee11bbd8a68ea720f20efd",
+    "claims": 85,
+    "instance": "8f04ae214c3584f39cf8c363a29d0b9fa81ff16c30cb557200ca032a58deb212",
+    "reported_kernel_proofs": [
+      "Boundaries",
+      "Slot"
+    ]
+  },
+  "files_sha256": {
+    "freehold/v1/device-registers.json": "32a09b40ff22d17f991064487f6cfb619a724cc968f3a9035675f2449290438c",
+    "freehold/v1/holdfast-package.toml": "da6b2cebf5a13a7a8cd0edd3069a6c1a7168be15e2a3e4cc6fe7c9dc482345cb",
+    "freehold/v1/holdfast-packet-call.json": "75de0e4f2531e678deca358708e4e086984c332f37082b444369d1f864c382b0",
+    "freehold/v1/ring-reference.json": "96e0d8fc6993846ba43ea85d497132bf4852181a3a48800ba3a94d8c95cd74f0"
+  },
+  "frontend_sha256": "96801109f6f4a048f9c51f1a5b417dd974f016c81fe7fb9b57c57e4ade08a057",
+  "inputs_sha256": {
+    "interfaces/device-registers.json": "32a09b40ff22d17f991064487f6cfb619a724cc968f3a9035675f2449290438c",
+    "interfaces/device-registers.schema.json": "e5a8fbed06a10fab0ea7b636a8034b3018f545c77dc540eae4da318c57d7f26f",
+    "interfaces/holdfast-packet-call.json": "75de0e4f2531e678deca358708e4e086984c332f37082b444369d1f864c382b0",
+    "interfaces/ring-reference.json": "96e0d8fc6993846ba43ea85d497132bf4852181a3a48800ba3a94d8c95cd74f0",
+    "model/config/verifiedos.json": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+    "model/model/sys/block_device.sail": "ff9547494a6289a465a47fe6ad73c3227bf44740c1b5996d55f0745b630703c6",
+    "model/model/sys/platform.sail": "ee0d440a1598404d9b45153e8921cce3c568ed9ce7e4301cf360583ac19b40fb",
+    "model/model/sys/rot.sail": "c2ca68ce1577f5a2822a7a45c5f94012ff4ae1984fdde4a20aba6eec6a976bef",
+    "model/model/sys/uart.sail": "dd449a3caa7460840a10dd31675cae41289de69eb9584fdfc7479adfe51177ad",
+    "model/model/sys/uart_regs.sail": "88ae9c3a42a769acd6405ac00828e6fddbb88021eba56177950e17a28252d1b3",
+    "out/hf762-review/copy_service.hf": "1f89990759f24146a54f180fa31cd7b5b0ddd8f76e5af8ea7451953c51b6f620",
+    "out/hf762-review/interfaces-report.json": "3edfb4162195e4341a4264ccf942969ef2d16b614b00fd8f061bedbde707ea83",
+    "out/hf762-review/interfaces.lock": "9a77047fb37c066b77ce63fab77a55215bbb9f6d215d5788fd04574c643c2722",
+    "out/hf762-review/review-assurance.json": "40180b5961f5518600470271329d534c07c618cd5341f52c929b02872e275f4a",
+    "out/hf762-review/review-build.json": "15d0da789c988ab9be80c5f0f171306311fea66473169603edaa1ffc204464c9",
+    "out/hf762-review/review-bundle.json": "8f0ecf8d7802f70865a7a8b109a2fb56654eaf0db254236f958bbcdb28865e32",
+    "out/hf762-review/review.lock": "0f698dd48a5ed07f2184fc2f191dadbd48499aa7a551ef3e05b7b679d1fefa78",
+    "tools/generated/sail_riscv_model.json": "87dc258c4555a4c9599ccb190f317c13f1e704963cedeeb7c4984b350dbec886"
+  },
+  "instance": "6264cb8c9504c5c52d69ca248cb8c3d3a2aa2fb4ed93f95bb4e0b5d8e8454207",
+  "mapped_sha256": {
+    "FreeHold.Packet": "b10f4f69b8010d6dcfc9bf414fa7a30bcecc2906c980ed1ad027e052bc248a7c",
+    "FreeHold.Registers": "6172298afcb543c6bb0e6437a1304b728da209fadbf555732002a44bd6839ffc",
+    "FreeHold.Ring": "61e62d87636bdf0074a5e2747704a449b715a51cab24062b5bb84496318ca423"
+  },
+  "reported_claims": [
+    "copy_bounds",
+    "slot_modulo",
+    "block_direction",
+    "packet_extent"
+  ],
+  "scope": "offline interface consistency",
+  "status": "compared",
+  "workspace": "out/hf762-interfaces"
+}

@@ -1,0 +1,44 @@
+{
+  "build_order": [
+    "FreeHold.Registers",
+    "FreeHold.Packet",
+    "FreeHold.Ring",
+    "Review.Interfaces"
+  ],
+  "lock_sha256": "0f698dd48a5ed07f2184fc2f191dadbd48499aa7a551ef3e05b7b679d1fefa78",
+  "modules": {
+    "FreeHold.Packet": {
+      "dependencies": [],
+      "file": "HoldFastUnit_3c30eee6c46a42610999a3c62a04d6c5fa87a97334dfcd2b0c91d93561c2b3e8.v",
+      "gallina_sha256": "8cbbcc200952a8231dc5b086b17f6585de2b6f2ea24c5103061d31c5ffbe09cc",
+      "instance": "6264cb8c9504c5c52d69ca248cb8c3d3a2aa2fb4ed93f95bb4e0b5d8e8454207",
+      "source_sha256": "b10f4f69b8010d6dcfc9bf414fa7a30bcecc2906c980ed1ad027e052bc248a7c"
+    },
+    "FreeHold.Registers": {
+      "dependencies": [],
+      "file": "HoldFastUnit_fe0cc2ce455d8df0f0c9bdf9a945cdfaa1ee9d3378436602c23998be3e900402.v",
+      "gallina_sha256": "ce779fa9bccaa8c0329b7f038bf991168d0f76c9aa450eda83f5770a808530c6",
+      "instance": "6264cb8c9504c5c52d69ca248cb8c3d3a2aa2fb4ed93f95bb4e0b5d8e8454207",
+      "source_sha256": "6172298afcb543c6bb0e6437a1304b728da209fadbf555732002a44bd6839ffc"
+    },
+    "FreeHold.Ring": {
+      "dependencies": [],
+      "file": "HoldFastUnit_8ac4e376b5bc8363adc1ddb6ac85b314634eed58e3f1f3bffc5872d76f53c0ae.v",
+      "gallina_sha256": "3278b3618ce9280c1f181990aba4d84c2e8e61fa8d52a7d2010229354543a26d",
+      "instance": "6264cb8c9504c5c52d69ca248cb8c3d3a2aa2fb4ed93f95bb4e0b5d8e8454207",
+      "source_sha256": "61e62d87636bdf0074a5e2747704a449b715a51cab24062b5bb84496318ca423"
+    },
+    "Review.Interfaces": {
+      "dependencies": [
+        "FreeHold.Packet",
+        "FreeHold.Registers",
+        "FreeHold.Ring"
+      ],
+      "file": "HoldFastUnit_10a1e04002c9674d9320c1711ddf5535626ad7a34c5c67065b0cc5d7a2ad9c86.v",
+      "gallina_sha256": "07ed675691860a5c31d2b492185492764ae66f2769ee11bbd8a68ea720f20efd",
+      "instance": "8f04ae214c3584f39cf8c363a29d0b9fa81ff16c30cb557200ca032a58deb212",
+      "source_sha256": "55bf86fab33529ba803420b5ac3a6ff255dccf0728fc8ca2e2253069c1eeaad3"
+    }
+  },
+  "status": "elaborated"
+}
