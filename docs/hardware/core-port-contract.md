@@ -692,9 +692,8 @@ trap controls also passed.
 [Live scalar timer and wait comparison](../implementation/retained-evidence/r1b-wakeup-20261229/manifest.json), SHA256 `7b6f8c3d92081a9a5d59057638cba60dfb2e8b7bbbf97f84e91397ffcab269a5`.
 
 These intervals cover timer wake with the fixture's grants. The
-[complete residency bound](../spec.md#r-07-040) still needs faults
-during pending device operations, every service phase and the installed
-executive.
+[access fault comparison](#timer-expiry-during-a-faulting-data-access)
+measures delivery during stalled error replies.
 
 ### Scalar fence retirement
 
@@ -736,8 +735,7 @@ must interrupt the next instruction one clock later. The
 [comparison](../../tools/vos/rtl_execution.py#_check_responses) matches
 the entire architectural trace against Sail and checks the acceptance,
 expiry, response, trap and first handler retirement clocks separately.
-These delays cover only the testbench's successful timer writes. Faulting
-transactions, other devices and the production schedule remain open.
+These delays cover only the testbench's successful timer writes.
 
 At `9d9b808c2` on 2026-12-30, `rtl scalar-run --traps` under Verilator
 5.054 matched 6,876 Sail records for the 380 rejected counter accesses.
@@ -766,6 +764,22 @@ expiry, reply, synchronous entry and return, interrupt and first handler
 retirement separately on RTL. The [residency bound](../spec.md#r-07-040)
 still requires the installed executive, other outstanding operations
 and the production schedule.
+
+At `4e15fff58` on 2026-12-31, Verilator 5.054 matched 658 Sail records
+over 314 retirements for each of 64 delays. The
+[program](../../tools/vos/rtl_execution.py#_timer_fault_source) resets the
+counter and arms a five-tick threshold before each access. Sail expires
+during synchronous handling. On RTL the [bench](../../tools/cheri-equiv/vos_scalar_core_tb.sv)
+holds the failing reply until the comparator fires, then delays delivery
+by zero through 63 clocks. A direct store traps on the reply edge. A
+load takes two more clocks, with the read channel blocking the fetch of
+its successor before expiry. Across 640 faults, the longest delays from
+expiry were 65 clocks to the fault, 173 to timer entry and 190 to first
+timer handler retirement. Forcing the pending bit low during a stall
+tripped the monitor. The [replay](../../tools/tests/test_rtl_execution.py#_timer_fault_replay)
+checks both handlers, the saved enable bit and fault address and all
+timing markers.
+[Scalar fault and timer comparison](../implementation/retained-evidence/r1b-timer-faults-20261231/manifest.json), SHA256 `177f5c76d1ba009e2db54f6c7b668e0ee25dbfc956bd0996655e3277b8539927`.
 
 ## What stays owed at the boundary
 
