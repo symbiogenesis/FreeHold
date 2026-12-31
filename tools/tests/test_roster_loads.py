@@ -1,27 +1,42 @@
 # SPDX-License-Identifier: Apache-2.0
 """Controls for the [installed load campaign](../vos/roster_loads.py#run)."""
 
-from dataclasses import replace
+import tempfile
+from collections.abc import Callable
+from dataclasses import asdict, replace
 from functools import partial
+from pathlib import Path
 from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
 from tests.test_roster_rebuild import _refuse
 from vos import authenticated_kernel_boot as handoff
-from vos import boot, image, roster_loads, roster_rebuild
+from vos import boot, composition_copy, image, receipts, roster_loads, roster_rebuild
 
 
 def _images() -> None:
     root = TOOLS.parent
     replay = roster_rebuild._replay(root, {})
-    inspected = replay.bootstrap(root)["paths"]["trace"]
+    paths = replay.bootstrap(root)["paths"]
+    inspected = paths["trace"]
     code = bytes.fromhex(inspected["text_hex"])
     cuts = roster_loads._cuts(replay.layout, code)
+    evidence, _ = composition_copy._retained_report(
+        root, {}, "docs/implementation/retained-evidence/m71a-installed-loads-20261231/report.json",
+        "92af3ed4f13db1ae19a3869a3e200a1b91de447d44539b40c9a63e61e39a9344")
+    checked = evidence["load_refusals"]
+    ensure(evidence["boot"] == replay.report["expected"] and evidence["htif_exit"] == 0
+           and checked["successful_comparison"] == replay.report["observations"]["comparison"]
+           and checked["comparison_sha256"] == inspected["text_sha256"]
+           and checked["signature_wrapper_sha256"] == paths["verification"]["image_sha256"]
+           and checked["target_signature_executed"] is False, "load controls require the original boot")
     ensure({cut.width for cut in cuts} == {1, 8}, "missing byte or word comparison")
     ensure(cuts[-1].compared_bytes == inspected["compared_bytes"]
            and cuts[-1].read_pairs == inspected["read_pairs"], "incomplete load coverage")
-    for section, cut in zip(replay.layout.sections, cuts, strict=True):
+    for section, cut, recorded in zip(replay.layout.sections, cuts, checked["cases"], strict=True):
         changed = roster_loads.variant(replay, code, cut)
+        ensure(recorded["htif_exit"] == 93 and recorded["image_sha256"] == receipts.digest_bytes(changed)
+               and asdict(cut).items() <= recorded.items(), "wrong refusal site or physical image")
         loads = image.read_fixed_loads(changed)
         installed = next(s for s in loads.segments if s.address == section.addr)
         ensure(cut.section == section.name and cut.changed_address == section.addr + len(section.data) - 1
@@ -33,6 +48,23 @@ def _images() -> None:
                   handoff._flip_load(replay.traced, cuts[1].base)):
         with patch.object(handoff, "_flip_load", return_value=other):
             _refuse(partial(roster_loads.variant, replay, code, cuts[0]), "image change")
+
+    def drift(command: list[str], console: Path, entries: dict[int, str], tohost: int, _timeout: float, *,
+              cwd: Path, strict_trace: bool, image_word: Callable[[int], int | None],
+              line_observer: Callable[[str], None]) -> boot.Observation:
+        ensure(strict_trace and "--trace-commit" in command and entries == {handoff.ENTRY: "compare"}
+               and tohost == replay.layout.tohost and callable(line_observer)
+               and image_word(handoff.ENTRY) is not None and image_word(replay.layout.entry) is None,
+               "run must check every issued instruction against the comparator alone")
+        staged = Path(command[-1])
+        ensure(staged.parent == console.parent == cwd and staged.read_bytes() == handoff._flip_load(
+            replay.traced, cuts[0].base), "unexpected staged image")
+        staged.write_bytes(replay.traced)
+        return boot.Observation(boot.Projection([], 0, 0, "", None, None, b"", [], None), b"", 1, False, 0)
+
+    with tempfile.TemporaryDirectory() as temporary, patch.object(boot, "boot_image", side_effect=drift):
+        lane = Path(temporary)
+        _refuse(partial(roster_loads.run, root, lane, lane / "simulator", b"{}", replay), "inputs changed")
 
 
 def _refusal() -> None:

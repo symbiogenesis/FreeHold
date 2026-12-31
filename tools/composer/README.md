@@ -1066,6 +1066,13 @@ skipped read, substituted reference, additional store or execution outside
 the comparator fails the test. Bind each observation to its image and
 check the simulator and inputs again before reporting.
 
+At `4306ed045` the successful replay reproduced the recorded digests and
+grant observations. Each of the 25 changed images stopped before kernel
+entry. The handler graph and copy client ended with a byte comparison.
+The other loads ended with an eight-byte comparison. The final copy-service
+control exercised the complete read sequence before refusal.
+[Installed-load refusals on focused Sail](../../docs/implementation/retained-evidence/m71a-installed-loads-20261231/manifest.json), SHA256 `92af3ed4f13db1ae19a3869a3e200a1b91de447d44539b40c9a63e61e39a9344`.
+
 This check exercises the installed bytes under development reset authority.
 The separate target run owns signature verification. The measured RoT
 chain, final roster and production root distribution remain open.
