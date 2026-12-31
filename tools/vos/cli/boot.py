@@ -462,7 +462,7 @@ def main(argv: list[str] | None = None) -> int:
     resident.add_argument("--authenticated", action="store_true",
                           help="replay Q39 with real typed lookup, checkpoint and leaf controls")
     resident.add_argument("--checkpoint-recovery", action="store_true",
-                          help="stop the authenticated client after testing both durable checkpoint copies")
+                          help="check durable copies and read committed redo on both volumes")
     probe = sub.add_parser("probe-roster", suggest_on_error=True,
                            help="capture and replay a signed scalar development image on focused Sail")
     probe.add_argument("--build", type=Path, required=True, help="focused simulator output directory")
