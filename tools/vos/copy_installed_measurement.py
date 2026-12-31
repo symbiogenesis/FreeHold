@@ -69,7 +69,7 @@ def _lifecycle(report: dict[str, Any]) -> dict[str, Any]:
             "swept_bytes": None, "quarantine_peak_bytes": None, "reservation_verdict": "unmeasured"}
 
 
-def _queue(observed: dict[str, Any], config: copy_service.Config) -> dict[str, Any]:
+def _queue(observed: dict[str, Any], config: copy_service.Config, stack_bytes: int) -> dict[str, Any]:
     """Count public effects after the installed activation reader checked every address."""
     calls = observed["calls"]
     initial, submit, take = (call["public_effects"] for call in calls)
@@ -79,6 +79,11 @@ def _queue(observed: dict[str, Any], config: copy_service.Config) -> dict[str, A
     head = tail = 0
     for call in calls:
         effects = call["public_effects"]
+        counters = (call["capability_loads"], call["capability_stores"], call["stack_displacement_bytes"])
+        if any(type(value) is not int or value < 0 for value in counters):
+            raise ValueError("invalid copy call counter")
+        if call["stack_displacement_bytes"] > stack_bytes:
+            raise ValueError("copy displacement exceeds the installed service stack")
         totals[call["entry"]] = {"public_effects": len(effects),
                                  "public_read_bytes": sum(width for op, _, width, _ in effects if op == "R"),
                                  "public_write_bytes": sum(width for op, _, width, _ in effects if op == "W"),
@@ -100,6 +105,8 @@ def _queue(observed: dict[str, Any], config: copy_service.Config) -> dict[str, A
             or take[-1][:3] != ["W", base + 1, 1] or take[-1][3] != head):
         raise ValueError("installed copy publication, wake decision or terminal differs")
     return {"calls": totals, "queue_after_call": occupancy, "queue_high_water": max(occupancy),
+            "public_bytes_exclude": ["stack accesses", "ordinary reads of the first 40 ring bytes"],
+            "service_stack_bytes": stack_bytes,
             "capacity": config.capacity, "generation": initial[3][3], "request": take[5][3],
             "payload_bytes": take[4][3], "delivered_byte": take[3][3], "wake_requested": bool(submit[-1][3]),
             "terminal_store": take[-1], "notification_count": None, "batch_size": None,
@@ -142,8 +149,9 @@ def _measure(replay: roster_rebuild.Replay, config: copy_service.Config) -> dict
             or exports["_start"] != report["entries"]["copy-service"]):
         raise ValueError("installed copy body differs")
     observed = report["observations"]["copy"]
-    roster_copy.inspect(layout.sections, exports, layout.tohost, config, observed)
-    return {"allocation": _lifecycle(report), "ring": _queue(observed, config),
+    activation = roster_copy.inspect(layout.sections, exports, layout.tohost, config, observed)
+    stack, = (grant for grant in activation["grants"] if grant["role"] == "service_stack")
+    return {"allocation": _lifecycle(report), "ring": _queue(observed, config, stack["bytes"]),
             "protected_traffic": _traffic(report["observations"]["resident"]),
             "copy_text_sha256": structure["text_sha256"], "image_sha256": report["expected"]["image_sha256"],
             "trace_digest": report["expected"]["trace_digest"], "payload_sha256": digest_bytes(replay.payload),

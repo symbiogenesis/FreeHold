@@ -34,6 +34,9 @@ def _installed() -> None:
            and queue["activation_cost"] is None and queue["batch_size"] is None,
            "wrong installed request, queue depth or implied costs")
     calls = queue["calls"]
+    ensure(queue["public_bytes_exclude"] == ["stack accesses", "ordinary reads of the first 40 ring bytes"]
+           and all(0 <= call["stack_displacement_bytes"] <= queue["service_stack_bytes"]
+                   for call in calls.values()), "wrong public effect scope or stack limit")
     traffic = report["protected_traffic"]
     ensure(traffic["window_payload_bytes"] == 232 and traffic["window_digests"] == 16
            and traffic["other_digests"] == 14 and traffic["window_domain_queries"] == 10
@@ -55,6 +58,10 @@ def _controls() -> None:
             (("copy", "calls", 2, "public_effects", 5, 3), 8, "public_effects"),
             (("copy", "calls", 2, "public_effects", 9, 3), 0, "public_effects"),
             (("copy", "calls", 2, "outcome"), "fault", "outcome"),
+            (("copy", "calls", 1, "capability_stores"), False, "call counter"),
+            (("copy", "calls", 2, "capability_loads"), -1, "call counter"),
+            (("copy", "calls", 0, "stack_displacement_bytes"), -1, "call counter"),
+            (("copy", "calls", 1, "stack_displacement_bytes"), 1 << 32, "service stack"),
             (("lifecycle", "requests", 2, "words", 1), 1, "request"),
             (("lifecycle", "acknowledgments", 2, "owned_zero"), False, "acknowledgment"),
             (("lifecycle", "acknowledgments", 3, "words", 6), 1, "snapshot"),
