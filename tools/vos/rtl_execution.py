@@ -449,16 +449,27 @@ class Capture:
     wire: bytes
     samples: list[capability_observer.Sample]
     timing: tuple[str, ...] = ()
+    terminal: bytes = b""
 
 
 def _capture(program: Program, log: str, wire: bytes, forwarded: bool, phase: int | None = None) -> Capture:
     timing: tuple[str, ...] = ()
+    terminal = bytearray()
+    if program.name == "gallina-hello":
+        lines = log.upper().splitlines()
+        for index, line in enumerate(lines):
+            if line.startswith("H "):
+                if (len(line) != 4 or index < 2 or lines[index - 1] != f"B {program.tohost:016X}"
+                        or not lines[index - 2].startswith(f"W {program.tohost:016X} 8 0 01010000000000")):
+                    raise ValueError("unpaired terminal observation")
+                terminal.extend(bytes.fromhex(line[2:]))
+        log = "\n".join(line for line in lines if not line.startswith("H "))
     if program.name in ("wakeup", "responses", "timer-faults"):
         timing = tuple(line for line in log.splitlines() if line.startswith("Q "))
         log = "\n".join(line for line in log.splitlines() if not line.startswith("Q "))
     elif program.name in ("memory-model", "fence-stores"):
         timing = tuple(line.upper() for line in log.splitlines() if line.startswith("G "))
-    return Capture(wire, _observations(program, log, forwarded, phase), timing)
+    return Capture(wire, _observations(program, log, forwarded, phase), timing, bytes(terminal))
 
 
 def _check_control(program: Program, baseline: Capture, changed: Capture, fault: str, order: int) -> str:
@@ -518,7 +529,8 @@ def _sail(lane: env.Environment, output: Path, name: str, assembler: asm.Assembl
     status, detail, records = model._run_member(lane, lane.profile, elf, 30)
     if status != "PASS" or records is None or executable != elf.read_bytes():
         raise ValueError(f"{name}: Sail execution failed {detail}")
-    return Program(name, executable, symbols["tohost"][1], symbols["halt"][1], records)
+    halt = "__vos_halt" if name == "gallina-hello" else "halt"
+    return Program(name, executable, symbols["tohost"][1], symbols[halt][1], records)
 
 
 def _member(lane: env.Environment, output: Path, name: str) -> Program:
@@ -530,6 +542,33 @@ def _member(lane: env.Environment, output: Path, name: str) -> Program:
             or member.checks != differential.count_checks(source)):
         raise ValueError(f"{name}: Sail manifest disagreement")
     return program
+
+
+def _client_output(program: Program, terminal: bytes) -> None:
+    """Bind the Sail terminal log to every HTIF store, including the final exit."""
+    prefix = f"W {program.tohost:016X} "
+    writes = [row for row in program.golden if row.startswith(prefix)]
+    expected = [f"{prefix}8 0 01010000000000{value:02X}" for value in terminal]
+    expected.append(f"{prefix}8 0 0000000000000001")
+    if not terminal or writes != expected or program.golden[-1] != expected[-1]:
+        raise ValueError("terminal bytes disagree with HTIF writes")
+
+
+def _client_controls(binary: Path, output: Path, program: Program, baseline: Capture) -> dict[str, str]:
+    """Require each observation control to keep the exact successful execution."""
+    controls = {}
+    for mode, expected in (("omit_byte", baseline.terminal[1:]),
+                           ("change_byte", bytes([baseline.terminal[0] ^ 1]) + baseline.terminal[1:])):
+        changed = _simulate(binary, output / mode, program, False, "+client", f"+{mode}")
+        if changed != replace(baseline, terminal=expected):
+            raise ValueError(f"{mode}: changed more or less than the selected terminal observation")
+        try:
+            _client_output(program, changed.terminal)
+        except ValueError:
+            controls[mode] = changed.terminal.hex()
+        else:
+            raise ValueError(f"{mode}: accepted an incorrect terminal observation")
+    return controls
 
 
 def _device_program(lane: env.Environment, output: Path, first: int, limit: int) -> Program:
@@ -1243,7 +1282,7 @@ def _device_controls(binary: Path, output: Path, program: Program) -> dict[str, 
 
 
 def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: bool = False,
-        prediction: bool = False, capabilities: bool = False,
+        prediction: bool = False, capabilities: bool = False, client: bool = False,
         traps: bool = False, device_window: tuple[int, int] | None = None) -> tuple[Path, dict[str, object]]:
     """Compare the selected workloads and seed both kinds of restricted-load failure."""
     binary = work / "obj_dir/scalar-run"
@@ -1295,9 +1334,22 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
     fence_controls = None
     timer_controls = None
     scan = None
-    if integer or memory or models or prediction or capabilities or traps or device_window is not None:
+    client_output = None
+    if integer or memory or models or prediction or capabilities or traps or client or device_window is not None:
         lane = env.load()
         simulator = receipts.digest(lane.simulator)
+        if client:
+            program = _member(lane, output, "gallina-hello")
+            terminal = (output / f"{program.name}.terminal.log").read_bytes()
+            _client_output(program, terminal)
+            capture = _simulate(binary, output / program.name, program, False, "+client")
+            _check_memory(program, capture)
+            _client_output(program, capture.terminal)
+            record(program.name, program, capture, "matched")
+            client_output = {"sail_hex": terminal.hex(), "rtl_hex": capture.terminal.hex(),
+                             "refused_hex": _client_controls(binary, output, program, capture)}
+            print(f"PASS {program.name}: {len(program.golden)} records, {len(capture.samples)} loads, "
+                  f"{len(terminal)} terminal bytes, caught omitted and changed output")
         if device_window is not None:
             program = _device_program(lane, output, *device_window)
             capture = _simulate(binary, output / program.name, program, False)
@@ -1500,5 +1552,5 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
         "reference": _CAPTURE, "report_sha256": receipts.digest(root / _CAPTURE / "report.json"),
         "runs": results, "model_comparison": model_comparison, "prediction_scan": scan,
         "store_controls": store_controls, "device_inputs": device_inputs, "fail_stop": stops,
-        "fence_controls": fence_controls, "timer_controls": timer_controls,
+        "fence_controls": fence_controls, "timer_controls": timer_controls, "client_output": client_output,
     }

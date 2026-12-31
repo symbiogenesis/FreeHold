@@ -1125,7 +1125,7 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
               "corpus/cap-memory.s", "corpus/cap-revoke.s", "corpus/bitmanip.s",
               "corpus/cap-inspect.s", "corpus/cap-derive.s", "corpus/cap-control.s", "corpus/cap-trap.s",
               "corpus/cap-select.s", "corpus/memory-model.s",
-              "corpus/zicond-csr.s")
+              "corpus/zicond-csr.s", "corpus/gallina-hello.s")
     revisions = {name: subprocess.run(["git", "-C", str(root / name), "rev-parse", "HEAD"],
                                       capture_output=True, text=True, check=True).stdout.strip()
                  for name in (".", CORE, PRIM_UPSTREAM)}
@@ -1137,7 +1137,7 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
 def cmd_scalar_run(args: argparse.Namespace) -> int:
     """Run the staged core and the ordered bus together in the lane's simulator."""
     if args.focused_build is not None and not (args.integer or args.memory or args.models or args.prediction
-                                               or args.capabilities or args.traps or args.devices):
+                                               or args.capabilities or args.traps or args.devices or args.client):
         print("FAIL scalar execution: a focused simulator requires a live comparison")
         return 1
     if args.focused_build is None and args.build_source is not None:
@@ -1209,7 +1209,7 @@ def _scalar_run(args: argparse.Namespace) -> int:
     before = focused()
     report, observations = rtl_execution.run(root, work, integer=args.integer, memory=args.memory,
                                              models=args.models, prediction=args.prediction,
-                                             capabilities=args.capabilities, traps=args.traps,
+                                             capabilities=args.capabilities, traps=args.traps, client=args.client,
                                              device_window=(int(device_args[-2]), int(device_args[-1]))
                                              if args.devices else None)
     if before is not None:
@@ -1713,6 +1713,8 @@ def _flags(name: str, sub: argparse.ArgumentParser) -> None:
                          help="compare the scalar core on the SoC top with Sail for DTB, UART and block IO")
         sub.add_argument("--integer", action="store_true",
                          help="also compare base-integer, mul-div and bitmanip against live Sail")
+        sub.add_argument("--client", action="store_true",
+                         help="compare gallina-hello, including HTIF terminal output, against live Sail")
     if name == "install":
         sub.add_argument("--jobs", type=cli.positive_int, metavar="N",
                          help="worker override (default: available CPUs limited by memory)")

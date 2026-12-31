@@ -22,7 +22,8 @@ module vos_scalar_core_tb #(
   `AXI_TYPEDEF_ALL(bus, addr_t, id_t, data_t, strb_t, user_t)
 
   localparam addr_t Base = `VOS_TEST_BASE;
-  localparam int Rows = 1040;
+  // The compiled client adds a 16 KiB stack to the data image.
+  localparam int Rows = 2048;
   localparam int Depth = 16;
   localparam int RowBits = $clog2(Rows);
   addr_t entry, tohost, addr;
@@ -257,6 +258,7 @@ module vos_scalar_core_tb #(
   endtask
 
   logic retired, storing, loading, writing, finish_frame, finished = 0;
+  logic client_run, omit_byte, change_byte, first_byte;
   logic read_pending = 0, branch_pending = 0, forward_run, prediction_run;
   logic [63:0] order = 0, branch_pc, target, next_pc, load_addr;
   logic [31:0] count;
@@ -360,7 +362,12 @@ module vos_scalar_core_tb #(
   assign storing = retired && `STORES.commit_i;
   assign loading = retired && `COMMIT.fu == ariane_pkg::LOAD;
   assign writing = `GPR.vos_gpr_probe.written[0];
-  assign finish_frame = storing && 64'(`HEAD.address) == tohost;
+  // [Terminal writes](../../docs/assurance/rtl-cosimulation-harness.md#52-compiled-client-and-terminal-writes)
+  // precede the success word on the same port.
+  function automatic logic terminal(input data_t word);
+    return client_run && word[63:8] == 56'h0101_0000_0000_00;
+  endfunction
+  assign finish_frame = storing && 64'(`HEAD.address) == tohost && !terminal(`HEAD.data);
   assign next_pc = trapping ? cap_addr_bits(core.trap_vector_base_commit_pcgen) :
                    core.eret ? cap_addr_bits(core.epc_commit_pcgen) :
                    `COMMIT.fu == ariane_pkg::CTRL_FLOW ? target : `COMMIT.pc + 4;
@@ -527,7 +534,11 @@ module vos_scalar_core_tb #(
     data_t waiting_data;
     boot = '0;
     devices = $test$plusargs("devices");
-    cycle_limit = devices ? 1000000 : $test$plusargs("counters") ? 50000 : 5000;
+    client_run = $test$plusargs("client");
+    omit_byte = $test$plusargs("omit_byte");
+    change_byte = $test$plusargs("change_byte");
+    first_byte = 1;
+    cycle_limit = devices ? 1000000 : (client_run || $test$plusargs("counters")) ? 50000 : 5000;
     if (devices) begin
       fd = $fopen("devices.txt", "r");
       if (fd == 0) $fatal(1, "no device inputs");
@@ -942,7 +953,14 @@ module vos_scalar_core_tb #(
         if (mapped_write) $fatal(1, "device response missed retirement");
         if (rsp.b.resp != 0 || rsp.b.id != 3) $fatal(1, "write refused %h", addr);
         $display("B %h", addr);
-        if (addr == tohost) begin
+        if (addr == tohost && (size != 3 || soc.bus.tag_q || soc.bus.addr_q != addr))
+          $fatal(1, "invalid HTIF write");
+        if (addr == tohost && terminal(soc.bus.data_q)) begin
+          if (!(omit_byte && first_byte))
+            $display("H %h", soc.bus.data_q[7:0] ^ {7'd0, change_byte && first_byte});
+          first_byte = 0;
+        end else if (addr == tohost) begin
+          if (soc.bus.data_q != 1) $fatal(1, "unsuccessful HTIF exit");
           if (!finished || read_pending || captured_valid) $fatal(1, "incomplete exit");
           drain = 1;
           tick();
