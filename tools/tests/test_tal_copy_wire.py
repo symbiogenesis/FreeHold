@@ -17,6 +17,7 @@ from vos import (
     tal_copy_checker,
     tal_copy_cost,
     tal_copy_origins,
+    tal_copy_stack,
 )
 from vos import tal_copy_wire as wire
 
@@ -92,6 +93,11 @@ def _signed() -> None:
            "entry prefix omitted")
     flow = result["payload_flow"]
     origins = result["argument_origins"]
+    aliases = result["stack_aliases"]
+    ensure(aliases["blocks"] < result["stack_alias_bytes"]
+           and aliases["edges"] >= aliases["blocks"] and aliases["indirect_sites"] > 0
+           and aliases["contexts"] > aliases["sites"] > 0
+           and aliases["stack_bytes"] <= result["stack_grant_bytes"], "missing stack alias check")
     states = sum(row["blocks"] for row in origins.values())
     ensure(states < result["argument_bytes"] < len(raw) == result["certificate_bytes"] <= wire.MAX_BYTES,
            "missing argument states or incorrect wire size")
@@ -102,6 +108,8 @@ def _signed() -> None:
            "argument analysis omitted entries or the installed prefix")
     ensure(origins["vos_copy_submit_batch"]["branches"] > origins["vos_copy_submit"]["branches"] > 0,
            "expected both the batch and nested submission paths")
+    ensure({key for key, row in origins.items() if row["bounded_staging_contexts"]} ==
+           {"vos_copy_submit", "vos_copy_take", "vos_copy_submit_batch"}, "missing staging length checks")
     ensure(not flow["all_paths_checked"] and list(flow["calls"]) == [
         row["entry"] for row in record["observed_calls"]], "incomplete or overstated payload trial")
     for row in record["observed_calls"]:
@@ -119,12 +127,16 @@ def _signed() -> None:
               patch.object(tal_copy_cost, "propose", side_effect=AssertionError),
               patch.object(tal_copy_origins, "_join", side_effect=AssertionError),
               patch.object(tal_copy_origins, "_changes", side_effect=AssertionError),
+              patch.object(tal_copy_stack, "_meet", side_effect=AssertionError),
+              patch.object(tal_copy_stack, "_changes", side_effect=AssertionError),
               patch.object(encoding_sites, "inspect_text", side_effect=AssertionError),
               patch.object(dialect, "TABLE", {})):
-            with patch.object(tal_copy_origins, "_step", wraps=tal_copy_origins._step) as step:
+            with (patch.object(tal_copy_origins, "_step", wraps=tal_copy_origins._step) as step,
+                  patch.object(tal_copy_stack, "_step", wraps=tal_copy_stack._step) as stack_step):
                 ensure(wire.replay(root, record, saved) == result, "replay differs from producer verdict")
                 ensure(step.call_count == sum(row["contexts"] for row in origins.values()),
                        "detached reader revisited a block")
+                ensure(stack_step.call_count == aliases["contexts"], "detached reader revisited a stack context")
             structure = record["installed_copy_structure"]
             changed = {**record, "installed_copy_structure": {**structure, "entries": {}}}
             _refused(partial(wire.replay, root, changed, saved), "argument coverage")
@@ -133,10 +145,19 @@ def _signed() -> None:
                 changed = {**record, "observed_calls": [{**first, key: first[key] + 1}, *rest]}
                 _refused(partial(wire.replay, root, changed, saved), "symbolic replay disagrees")
             tables = raw[:-result["argument_bytes"]]
+            structural = tables[:-result["stack_alias_bytes"]]
             ensure(raw[len(tables)] == 0, "unexpected projection at installed entry jump")
             remaining = raw[len(tables) + 1:]
             for data, reason in (
                 (raw[:7] + b"\x01" + raw[8:], "version"),
+                (raw[:7] + b"\x02" + raw[8:], "version"),
+                (structural, "truncated"),
+                (structural + b"\x01\x0f", "invalid or unordered stack change"),
+                (structural + b"\x02\x0e\x0e", "invalid or unordered stack change"),
+                (structural + b"\x01\x0d", "only an integer"),
+                (structural + b"\x01\x0c", "unknown initialized stack byte"),
+                (structural + b"\x01\x80\x00", "non-minimal"),
+                (structural + bytes(aliases["blocks"]), ": unjustified stack state"),
                 (raw[:-1], "truncated"),
                 (tables, "truncated"),
                 (raw + b"\x00", "trailing copy argument"),

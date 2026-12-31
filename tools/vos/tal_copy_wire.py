@@ -16,14 +16,16 @@ from vos.receipts import digest, digest_bytes, file_digests
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from vos import tal_copy_stack
+
 MAX_BYTES: Final = 65536
 _BLOCKS: Final = 1024
 _LOOPS: Final = 64
-_MAGIC: Final = b"FH-COPY\x02"
+_MAGIC: Final = b"FH-COPY\x03"
 _KINDS: Final = ("next", "branch", "jump", "call", "return", "guard")
 _ARITY: Final = (1, 2, 1, 2, 0, 0)
 _DECODER: Final = "canonical-rv64-copy-v1"
-_PROFILE: Final = "copy-frames-instructions-and-payload-v4"
+_PROFILE: Final = "copy-frames-instructions-and-payload-v6"
 
 
 def _hash(value: object) -> str:
@@ -237,10 +239,11 @@ def check(home: Installation, data: bytes) -> dict[str, Any]:
 
 
 def _checked(home: Installation, proof: cert.Certificate, plan: cost.Plan,
-             data: bytes, *, require_aliases: bool = False) -> tuple[dict[str, Any], cost.Checked]:
+             data: bytes, *, write_stack: tal_copy_stack.Write | None = None,
+             read_stack: tal_copy_stack.Read | None = None) -> tuple[dict[str, Any], cost.Checked]:
     visits = tuple(n for _, n in home.obligations)
     checked = cost.check(home.text, home.base, dict(home.entries), proof, plan, visits, home.stack_limit,
-                         require_aliases=require_aliases)
+                         write_stack=write_stack, read_stack=read_stack)
     costs = checked.bounds
     return {
         "schema_version": 1, "scope": "installed development copy block and conditional cost certificate",
@@ -267,10 +270,6 @@ def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str,
         with source.open("rb") as stream:
             raw = stream.read(MAX_BYTES + 1)
     proof, plan, reader = _tables(home, raw)
-    result, checked = _checked(home, proof, plan, raw, require_aliases=True)
-    stacks = {key: value["stack_bytes"] for key, value in result["entry_bounds"].items() if key != "_start"}
-    if stacks != record["stack_bounds_bytes"]:
-        raise ValueError("certificate disagrees with the installed per-entry stack analysis")
     offset = reader.offset
     emitted = bytearray()
 
@@ -280,6 +279,16 @@ def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str,
             emitted.extend(_number(change))
         if offset + len(emitted) > MAX_BYTES:
             raise ValueError("copy certificate exceeds byte limit")
+
+    def read_stack(limit: int) -> tuple[int, ...]:
+        return tuple(reader.number(4 * (31 + home.stack_limit) + 2) for _ in reader.count(limit, 1))
+
+    result, checked = _checked(home, proof, plan, raw, write_stack=write if source is None else None,
+                               read_stack=read_stack if source is not None else None)
+    stacks = {key: value["stack_bytes"] for key, value in result["entry_bounds"].items() if key != "_start"}
+    if stacks != record["stack_bounds_bytes"] or checked.aliases is None:
+        raise ValueError("certificate disagrees with the installed per-entry stack analysis")
+    stack_size = reader.offset + len(emitted) - offset
 
     def read(limit: int) -> tuple[int, ...]:
         return tuple(reader.number(2 * (31 + home.stack_limit) + 1) for _ in reader.count(limit, 1))
@@ -291,7 +300,8 @@ def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str,
         raise ValueError("trailing copy argument bytes")
     raw += emitted
     result.update(certificate_bytes=len(raw), certificate_sha256=digest_bytes(raw),
-                  argument_bytes=len(raw) - offset)
+                  stack_aliases=asdict(checked.aliases), stack_alias_bytes=stack_size,
+                  argument_bytes=len(raw) - offset - stack_size)
     expected = record["installed_copy_structure"]["entries"]
     if origins.keys() != expected.keys() or any(
             row["sites"] != expected[name]["reachable_instructions"] for name, row in origins.items()):

@@ -256,9 +256,11 @@ The [alias pass](../vos/tal_copy_stack.py#check) rejects stores through
 borrowed pointers that overlap a live counter or saved limit, including
 from nested calls. The external arguments must exclude the stack.
 
-Staging still assumes a valid payload length even for an incoming slot
-on a take. This [source obligation](../../components/copy-service/src/copy_service.c)
-still needs R-05-107 evidence. A new product needs a new loop review.
+The cost reader retains the staging length premise. The
+[argument reader](#argument-origins-across-branches) checks it on public
+paths under the incoming slot invariant. Arbitrary calls to the private
+routine and R-05-107 proof evidence remain open. A new product needs a
+new loop review.
 
 Run `python tools/run.py test --only test_tal_copy_cost` for the
 [placement and refusal controls](../tests/test_tal_copy_cost.py).
@@ -273,7 +275,7 @@ The [reader](../vos/tal_copy_wire.py#replay) takes that local result and
 the binary certificate separately. The reader needs neither a sender's
 instruction stream nor a search for register states or a cost order.
 
-The format starts with ASCII `FH-COPY`, byte 2 and the eight SHA-256
+The format starts with ASCII `FH-COPY`, byte 3 and the eight SHA-256
 [commitments](../../docs/languages/typed-assembly-language.md#91-the-commitment)
 in [binding order](../vos/tal_copy_wire.py#Installation.binding).
 The installed text has no separate read-only data. The layout binds the
@@ -287,8 +289,9 @@ The [codec](../vos/tal_copy_wire.py#decode) reads three counted structural seque
 Blocks carry a word length, incoming and outgoing register masks, a transfer
 tag and its ordered targets. The loop records give header, latch and visit
 limit. Zero requests structural inference. The third sequence is the
-dependency order. [Argument records](#detached-argument-records) follow
-in signed replay. Locations are word indices from the bound base. Unsigned
+dependency order. [Stack records](#detached-stack-records) and then
+[argument records](#detached-argument-records) follow in signed replay.
+Code positions are word indices from the bound base. Unsigned
 integers use minimal base-128 encoding with the low group first. Masks
 have 32 bits and other numerals at most 64. The reader limits input to
 65,536 bytes, text to 16,384 bytes, blocks to 1,024, edges to two per
@@ -305,9 +308,9 @@ needs the slot decoder, full profile, proof checking and metatheory.
 ## Payload flow on installed calls
 
 Both certificate commands also run the [payload trial](../../docs/implementation/contracts/production-admission.md#payload-flow-through-installed-copy-calls).
-The fourth trial profile binds the interpreter and the
+The sixth trial profile binds the interpreter, stack records and the
 [argument analysis](#argument-origins-across-branches).
-Regenerate earlier certificates for the new argument records.
+Regenerate earlier certificates for the new format.
 
 The [interpreter](../vos/tal_copy_flow.py#Machine) starts from the
 [checked client and switcher](../vos/roster_copy.py#inspect) arguments and
@@ -363,6 +366,26 @@ The first rejected path stops replay. The site count covers possible paths,
 including unexecuted alternatives. Only the separate payload replay checks
 the order and values of the observed effects.
 
+The [length check](../../docs/implementation/contracts/production-admission.md#length-bounds-in-the-installed-copy-service)
+uses the ring declaration's maximum payload. It checks that every return
+of the compiled limit helper writes a literal within that bound. Only the
+successful unsigned comparison can establish the bound on the saved
+submission length. An overlapping write kills the fact. For an incoming
+slot, the reader assumes a valid length and checks that every public
+writer preserves that invariant. The initializer writes zero. Every
+arrival at the staging loop header must justify the length register,
+including after the latch. Each export reports its
+`bounded_staging_contexts`. This check assumes disjoint argument objects
+and no conflicting mutation.
+
+The [selector check](../vos/tal_copy_origins.py#_selector) also compares
+the exact return for each declared operation and a symbolic input for
+all remaining values. It permits that symbol only in copies and equality
+comparisons that cannot split the remaining class. The result for that
+class must be zero. The reader checks the caller's operation load from
+the saved slot. Matching the original request through to that slot remains
+separate from checking the helper's result.
+
 ## Detached argument records
 
 The [reader](../vos/tal_copy_origins.py#check) visits exports in name order
@@ -375,12 +398,41 @@ Each entry records differences from the first incoming state or the initial
 ABI. A count precedes strictly increasing location indices, each shifted
 left one bit. Registers use their number and stack byte offset `-n` uses
 `31+n`. A clear low bit removes a fact. A set bit widens a constant or
-bounded index to a public scalar of the same width. No change may invent
+bounded index or length to a public scalar of the same width. No change may invent
 a pointer, forget a secret's classification while keeping its value, or
 refer to a missing location.
 
 The reader checks every incoming edge against the supplied entry, even
 when it already visited the block. It runs the decoded transfers once per
-context. Only the argument component has this
-[detached replay contract](../../docs/implementation/contracts/production-admission.md#detached-copy-argument-states).
-The stack alias pass still computes its own facts.
+context under the [argument replay contract](../../docs/implementation/contracts/production-admission.md#detached-copy-argument-states).
+
+## Detached stack records
+
+The [stack reader](../vos/tal_copy_stack.py#check) starts at the exported
+routines and the remaining private prologues in increasing address order.
+It checks the signed entry jump separately. It visits blocks in breadth-first
+order, taking fallthrough before a branch target. A call pushes its address.
+A return with a caller resumes at the next word of that caller. The producer
+computes a fixed point. The reader checks each block once per call stack and
+requires every incoming state to justify that block's claims, including
+returns and loop back edges. The traversal allows up to 65,536 instruction
+steps and 32 pending calls.
+
+One record per visited block and call stack gives a count followed by
+strictly increasing changes from the first incoming state. The location is
+the same register or stack index used for [argument records](#detached-argument-records),
+shifted left two bits. The low bits specify the change.
+
+| Low bits | Effect |
+| --- | --- |
+| 0 | Forget initialization of one stack byte. |
+| 1 | Drop a known integer. |
+| 2 | Mark a register or aligned cell in an active frame as a possible stack pointer with unknown bounds. |
+
+An unknown pointer cannot be used as an address or stored outside a private
+spill. Even a predecessor carrying no stack pointer must allow this marker
+when another path supplies one. No incoming pointer can be silently dropped
+at a join. The [controls](../tests/test_tal_copy_stack.py) compare the reader
+with the inference rule on small states and require identical records on both
+compiled placements. The [signed replay](../tests/test_tal_copy_wire.py)
+disables both searches. These checks retain the [stack trial's assumptions](../../docs/implementation/contracts/production-admission.md#detached-stack-argument-states).

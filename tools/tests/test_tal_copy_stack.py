@@ -2,16 +2,19 @@
 """Exercise the [stack argument trial](../admission/README.md#copy-stack-arguments)."""
 
 from functools import partial
+from itertools import product
+from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
 from tests.test_composition_copy import _refused
-from tests.test_tal_copy_certificate import _BASE
+from tests.test_tal_copy_certificate import _BASE, _EXPORTS, _assemble
 from vos import (
     asm,
     copy_activation,
     copy_replay,
     dialect,
     tal_copy_checker,
+    tal_copy_cost,
     tal_copy_decode,
     tal_copy_stack,
 )
@@ -87,9 +90,90 @@ def _installed() -> None:
     ensure(len(results) == 2 and results[0] == results[1], "placement changed stack evidence")
 
 
+def _projections() -> None:
+    """Compare every pair of small distinct byte, register and spill states with the inference meet."""
+    pointer = tal_copy_stack._Pointer(-16, -16, 0)
+    unknown = tal_copy_stack._UNKNOWN
+    states = []
+    for mask, register, cell in product(range(4), (None, 0, 4, pointer, unknown), (None, pointer, unknown)):
+        initialized = frozenset(i - 16 for i in range(2) if mask & (1 << i))
+        values: dict[int, tal_copy_stack._Value] = {0: 0}
+        if register is not None:
+            values[11] = register
+        if cell is not None:
+            values[-16] = cell
+        states.append(tal_copy_stack._State(initialized, values))
+    for left, right in product(states, repeat=2):
+        joint = tal_copy_stack._meet(left, right)
+        ensure(tal_copy_stack._covers(left, right) == (joint == right), "alias order differs from meet")
+        changes = tal_copy_stack._changes(left, joint)
+        recovered = tal_copy_stack._project(left, -32, changes)
+        ensure(recovered == joint and tal_copy_stack._covers(right, recovered), "inconsistent stack projection")
+
+    state = tal_copy_stack._State(frozenset({-16}), {0: 0, -16: pointer, 10: unknown, 11: 4})
+    for changes, reason in (
+        ((4 * 47 + 1,), "only an integer"),
+        ((4 * 10 + 1,), "only an integer"),
+        ((4 * 10 + 2,), "redundant"),
+        ((4 * 11 + 1, 4 * 11 + 2), "unordered"),
+        ((4 * 48 + 2,), "invalid"),
+        ((4 * 71 + 2,), "invalid"),
+        ((4 * 46,), "unknown initialized"),
+    ):
+        _refused(partial(tal_copy_stack._project, state, -32, changes), reason)
+
+
+def _joins() -> None:
+    """Check both kinds of weakening, including a stack pointer absent on the first edge."""
+    text = _assemble(_frame("beq x11, x0, alt\nsd x0, 16(c2)\nj join\nalt:\n"
+                            "cincoffsetimm c12, c2, 16\njoin:\naddi x10, x0, 0"))
+    proof = tal_copy_checker.produce(text, _BASE, _EXPORTS)
+    check = partial(tal_copy_stack.check, tal_copy_decode.extent(text, _BASE), _EXPORTS, 32, blocks=proof.blocks)
+    records: list[tuple[int, ...]] = []
+    coverage = check(write=records.append)
+    changes, = (row for row in records if row)
+    ensure(changes == (4 * 12 + 2, *(4 * n for n in range(40, 48))), "missing alias or byte changes")
+
+    def replay(replacement: tuple[int, ...]) -> tal_copy_stack.Coverage:
+        stream = iter(replacement if row else () for row in records)
+        with patch.object(tal_copy_stack, "_meet", side_effect=AssertionError):
+            return check(read=lambda _limit: next(stream))
+
+    ensure(replay(changes) == coverage, "join replay changed")
+    for i in range(len(changes)):
+        _refused(partial(replay, changes[:i] + changes[i + 1:]), "unjustified stack state")
+
+
+def _detached() -> None:
+    installed = copy_replay._load(TOOLS.parent, {})
+    visits = tuple(tal_copy_cost.premises(installed.config).values())
+    comparisons = []
+    for layout in installed.record["layouts"].values():
+        base, entries = layout["loads"][2]["base"], layout["public_abi_addresses"]
+        proof = tal_copy_checker.produce(installed.body, base, entries)
+        plan = tal_copy_cost.propose(proof, visits)
+        check = partial(tal_copy_cost.check, installed.body, base, entries, proof, plan, visits,
+                        copy_activation.STACK_BYTES)
+        records: list[tuple[int, ...]] = []
+        coverage = check(write_stack=records.append).aliases
+        stream = iter(records)
+        with (patch.object(tal_copy_stack, "_meet", side_effect=AssertionError),
+              patch.object(tal_copy_stack, "_changes", side_effect=AssertionError)):
+            ensure(check(read_stack=lambda _limit, data=stream: next(data)).aliases == coverage,
+                   "detached stack analysis differs from producer")
+            _refused(partial(check, read_stack=lambda _limit: ()), "unjustified stack state")
+        ensure(coverage is not None and len(records) == coverage.blocks and coverage.sites * 4 == len(installed.body)
+               and coverage.contexts > coverage.sites and next(stream, None) is None, "incomplete stack analysis")
+        comparisons.append((records, coverage))
+    ensure(len(comparisons) == 2 and comparisons[0] == comparisons[1], "translated stack records changed")
+
+
 def cases() -> list[Case]:
     return [
         Case("stack byte initialization and address bounds", _bytes),
         Case("nested frame argument lifetimes and effects", _nested),
         Case("both installed copy bodies and changed stack arguments", _installed),
+        Case("stack refinements agree with the finite inference oracle", _projections),
+        Case("all incoming edges justify byte and alias claims", _joins),
+        Case("detached stack replay at both installed placements", _detached),
     ]

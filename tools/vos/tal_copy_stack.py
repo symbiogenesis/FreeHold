@@ -6,9 +6,11 @@ including those loaded through external parameters, must exclude that stack.
 """
 
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from vos import copy_returns
+from vos.tal_copy_certificate import Block
 from vos.tal_copy_decode import Word
 
 
@@ -23,6 +25,8 @@ class _Pointer:
 _UNKNOWN = _Pointer(0, 0, 0)
 type _Value = int | _Pointer | None
 type _Point = tuple[int, tuple[int, ...]]
+type Write = Callable[[tuple[int, ...]], None]
+type Read = Callable[[int], tuple[int, ...]]
 
 
 @dataclass(frozen=True)
@@ -41,6 +45,54 @@ def _meet(a: _State, b: _State) -> _State:
         elif isinstance(left, _Pointer) or isinstance(right, _Pointer):
             combined[key] = _UNKNOWN
     return _State(a.initialized & b.initialized, combined)
+
+
+def _covers(source: _State, target: _State) -> bool:
+    """Losing an integer is safe. Losing a possible stack origin would permit an unchecked access."""
+    return (source.initialized >= target.initialized
+            and all(claim == _UNKNOWN or source.values.get(k) == claim for k, claim in target.values.items())
+            and all(k in target.values for k, v in source.values.items() if isinstance(v, _Pointer)))
+
+
+def _changes(source: _State, target: _State) -> tuple[int, ...]:
+    """Encode [weaker stack facts](../../docs/implementation/contracts/production-admission.md#detached-stack-argument-states)."""
+    if not _covers(source, target):
+        raise ValueError("inconsistent inferred stack state")
+    result = [4 * (31 - byte) for byte in source.initialized - target.initialized]
+    for k in source.values.keys() | target.values.keys():
+        if source.values.get(k) != target.values.get(k):
+            index = k if k >= 0 else 31 - k
+            result.append(4 * index + (2 if k in target.values else 1))
+    return tuple(sorted(result))
+
+
+def _project(source: _State, bottom: int, changes: tuple[int, ...]) -> _State:
+    initialized = set(source.initialized)
+    values = source.values.copy()
+    previous = -1
+    for change in changes:
+        index, action = divmod(change, 4)
+        k = index if index < 32 else 31 - index
+        if (change <= previous or (action == 2 and previous == change - 1)
+                or index < 3 or k < bottom or action == 3
+                or (action and k < 0 and k % 8)):
+            raise ValueError("invalid or unordered stack change")
+        previous = change
+        if action == 0:
+            if k not in initialized:
+                raise ValueError("unknown initialized stack byte")
+            initialized.remove(k)
+        elif action == 1:
+            if not isinstance(values.get(k), int):
+                raise ValueError("only an integer can be dropped from stack facts")
+            del values[k]
+        else:
+            # Another predecessor may carry a pointer even if the first one
+            # did not. Such a join must forbid both dereference and escape.
+            if values.get(k) == _UNKNOWN:
+                raise ValueError("redundant unknown stack alias")
+            values[k] = _UNKNOWN
+    return _State(frozenset(initialized), values)
 
 
 def _step(pc: int, word: Word, state: _State, top: int, frame: int, indirect: set[int]) -> _State:
@@ -116,11 +168,16 @@ class Coverage:
     contexts: int
     indirect_sites: int
     stack_bytes: int
+    blocks: int
+    edges: int
 
 
 def check(code: dict[int, Word], entries: dict[str, int], stack_bytes: int, *,
-          protected: dict[int, frozenset[int]] | None = None) -> Coverage:
+          protected: dict[int, frozenset[int]] | None = None, blocks: tuple[Block, ...] = (),
+          write: Write | None = None, read: Read | None = None) -> Coverage:
     """Use the direct return trial's callee order and frame discipline before tracking aliases."""
+    if write is not None and read is not None:
+        raise ValueError("choose stack replay or emission")
     body = {pc: (word.op, word.args) for pc, word in code.items() if word.op != "ebreak"}
     exports = entries.copy()
     # A roster prefix jumps directly to an already exported routine. Its
@@ -133,49 +190,101 @@ def check(code: dict[int, Word], entries: dict[str, int], stack_bytes: int, *,
             raise ValueError("unexpected copy entry prefix")
     analysis = copy_returns._analyze(body, exports, stack_bytes,
                                      registers={pc: (*w.reads, w.dest) for pc, w in code.items()})
+    # Cost checking supplies verified blocks. The standalone stack analysis
+    # uses the same traversal with one word per block.
+    ends = {b.start: b.end for b in blocks} if blocks else {pc: pc + 4 for pc in body}
+    facts: dict[_Point, _State] | None = None
+    if read is None:
+        facts, coverage = _walk(code, exports, analysis, ends, protected, stack_bytes, None)
+        if write is None:
+            return coverage
+
+    def claim(point: _Point, state: _State, bottom: int) -> _State:
+        if read is not None:
+            changes = read(len(state.initialized) + 29 + (-bottom // 8))
+        elif facts is not None and write is not None:
+            changes = _changes(state, facts[point])
+            write(changes)
+        else:
+            raise ValueError("missing stack projection")
+        return _project(state, bottom, changes)
+
+    return _walk(code, exports, analysis, ends, protected, stack_bytes, claim)[1]
+
+
+def _walk(code: dict[int, Word], exports: dict[str, int], analysis: copy_returns._Analysis,
+          ends: dict[int, int], protected: dict[int, frozenset[int]] | None, stack_bytes: int,
+          project: Callable[[_Point, _State, int], _State] | None) -> tuple[dict[_Point, _State], Coverage]:
     reached: dict[_Point, _State] = {}
     pending: deque[_Point] = deque()
     indirect: set[int] = set()
+    steps = 0
 
-    def send(point: _Point, incoming: _State) -> None:
+    def send(source: int, point: _Point, incoming: _State) -> None:
         previous = reached.get(point)
+        if project is not None:
+            pc, calls = point
+            if previous is None:
+                bottom = -sum(analysis.states[site].frame for site in (*calls, pc))
+                reached[point] = project(point, incoming, bottom)
+                pending.append(point)
+            if not _covers(incoming, reached[point]):
+                raise ValueError(f"{source:#x} -> {pc:#x}: unjustified stack state")
+            return
         joined = incoming if previous is None else _meet(previous, incoming)
         if previous != joined:
             reached[point] = joined
             pending.append(point)
 
-    for entry in set(exports.values()) | set(analysis.private_roots):
-        send((entry, ()), _State(frozenset(), {0: 0}))
+    roots = set(exports.values()) | set(analysis.private_roots)
+    for entry in sorted(roots):
+        send(entry, (entry, ()), _State(frozenset(), {0: 0}))
     peak = 0
     while pending:
-        pc, calls = pending.popleft()
-        word = code[pc]
+        start, calls = pending.popleft()
+        end = ends[start]
+        steps += (end - start) // 4
+        if steps > 65536 or len(calls) > 32:
+            raise ValueError("copy stack analysis budget exceeded")
         top = -sum(analysis.states[caller].frame for caller in calls)
-        frame = analysis.states[pc].frame
-        peak = max(peak, frame - top)
-        state = reached[pc, calls]
-        after = _step(pc, word, state, top, frame, indirect)
-        # An indirect store may reach a live counter through a borrowed
-        # parent pointer, even several calls below the loop header.
-        if protected is not None and word.op in ("sc", "sd", "sw", "sb") and word.args[2] != 2:
-            pointer = state.values.get(word.args[2])
-            if isinstance(pointer, _Pointer):
-                address = pointer.address + word.args[1]
-                bottom = 0
-                for active in (*calls, pc):
-                    bottom -= analysis.states[active].frame
-                    if active in protected and not protected[active].isdisjoint(
-                            range(address - bottom, address - bottom + copy_returns._WIDTH[word.op])):
-                        raise ValueError(f"{pc:#x}: indirect write to private loop state")
+        after = reached[start, calls]
+        for pc in range(start, end, 4):
+            word = code[pc]
+            frame = analysis.states[pc].frame
+            peak = max(peak, frame - top)
+            state = after
+            after = _step(pc, word, state, top, frame, indirect)
+            # An indirect store may reach a live counter through a borrowed
+            # parent pointer, even several calls below the loop header.
+            if protected is not None and word.op in ("sc", "sd", "sw", "sb") and word.args[2] != 2:
+                pointer = state.values.get(word.args[2])
+                if isinstance(pointer, _Pointer):
+                    address = pointer.address + word.args[1]
+                    bottom = 0
+                    for active in (*calls, pc):
+                        bottom -= analysis.states[active].frame
+                        if active in protected and not protected[active].isdisjoint(
+                                range(address - bottom, address - bottom + copy_returns._WIDTH[word.op])):
+                            raise ValueError(f"{pc:#x}: indirect write to private loop state")
+        pc = end - 4
+        word = code[pc]
         if word.op == "cjal" and word.dest == 1:
-            send((word.args[1], (*calls, pc)), after)
+            send(pc, (word.args[1], (*calls, pc)), after)
         elif word.op == "cjalr":
             if calls:
-                send((calls[-1] + 4, calls[:-1]), after)
+                send(pc, (calls[-1] + 4, calls[:-1]), after)
         else:
-            for successor in copy_returns._successors(pc, body[pc]):
-                send((successor, calls), after)
+            for successor in copy_returns._successors(pc, analysis.sites[pc]):
+                send(pc, (successor, calls), after)
 
-    if {pc for pc, _ in reached} != body.keys() or peak > stack_bytes:
+    sites = {site for pc, _ in reached for site in range(pc, ends[pc], 4)}
+    if sites != analysis.sites.keys() or peak > stack_bytes:
         raise ValueError("incomplete copy stack coverage or insufficient grant")
-    return Coverage(len(body), len(reached), len(indirect), peak)
+    contexts = sum((ends[pc] - pc) // 4 for pc, _ in reached)
+    # Count each checked transfer once even when inference reprocessed a block.
+    edges = 0
+    for start, calls in reached:
+        last = ends[start] - 4
+        edges += (int(bool(calls)) if code[last].op == "cjalr"
+                  else len(copy_returns._successors(last, analysis.sites[last])))
+    return reached, Coverage(len(sites), contexts, len(indirect), peak, len(reached), edges)

@@ -105,6 +105,56 @@ def _staging() -> None:
                  "unbounded or nonpublic ring offset")
 
 
+def _lengths() -> None:
+    trial = _Trial(copy_replay._load(TOOLS.parent, {}), "lower")
+    proof = tal_copy_checker.produce(trial.body, trial.base, trial.entries)
+    visits = tuple(tal_copy_cost.premises(trial.config).values())
+    _, stage, _, init, scan, _ = tal_copy_cost.propose(proof, visits).loops
+    calls = [(pc, w.args[1]) for pc, w in trial.words.items() if w.op == "cjal" and w.dest == 1]
+    gate = scan.header - 20
+    compare, helper = next(row for row in calls if row[0] == gate - 40)
+    end = next(pc for pc, w in trial.words.items() if pc > helper and w.op == "cjalr")
+    # Every arm of the compiled operation selector must justify the maximum.
+    for pc in range(helper, end, 4):
+        if trial.words[pc].dest == 10:
+            _refused(partial(trial.check, (pc, "lui", [10, 2])), "unbounded copy limit")
+            within = int(trial.words[pc].args[-1] == 0)
+            _refused(partial(trial.check, (pc, "addiw", [10, 0, within])), "copy selector result")
+    for pc, op, args in (
+        (helper + 20, "beq", list(trial.words[helper + 20].args)),
+        (helper + 76, "addiw", [31, 0, 2]),
+    ):
+        _refused(partial(trial.check, (pc, op, args)), "copy selector result")
+    _refused(partial(trial.check, (helper + 96, "addiw", [31, 0, len(trial.config.payloads)])),
+             "unknown selector class")
+    for pc, op, args in (
+        (compare - 8, "lw", [12, 20, 2]),
+        (compare + 24, "sltu", [12, 13, 12]),
+        (compare + 4, "ld", [11, 56, 2]),
+        (gate - 8, "addiw", [12, 0, 0]),
+        (gate, "beq", [0, 0, trial.words[gate].args[-1]]),
+    ):
+        _refused(partial(trial.check, (pc, op, args)), "copy length guard")
+
+    enter = max(pc for pc, w in trial.words.items()
+                if pc < stage.header and w.op == "cmove" and w.args[1] == 2)
+    submit, take = (pc for pc, target in calls if target == enter)
+    for pc, op, args in (
+        (submit - 12, "ld", [11, 56, 2]),
+        (take - 4, "ld", [14, 32, 2]),
+    ):
+        _refused(partial(trial.check, (pc, op, args)), "unbounded staging length")
+    exit_pc = next(b.end for b in proof.blocks if b.start == init.latch)
+    init_length, = (pc for pc, w in trial.words.items()
+                    if init.header < pc < exit_pc and w.op == "sd" and w.args == (13, 0, 11))
+    for pc, op, args in (
+        (init_length - 4, "lui", [13, 2]),
+        (submit + 20, "ld", [12, 56, 2]),
+        (submit + 8, "sd", [10, 32, 2]),
+    ):
+        _refused(partial(trial.check, (pc, op, args)), "unbounded slot length store")
+
+
 def _spills() -> None:
     trial = _Trial(copy_replay._load(TOOLS.parent, {}), "lower")
     atomics = [(pc, word) for pc, word in trial.words.items() if word.op == "amoswap.w.aqrl"]
@@ -126,6 +176,7 @@ def _spills() -> None:
 
 def cases() -> list[Case]:
     return [Case("all public copy branches at both placements", _coverage),
+            Case("helper limits, submit guards, staged lengths and every slot writer", _lengths),
             Case("rebound batch, device and return operands", _adapters),
             Case("changed private signal origin and overlapping writes", _spills),
             Case("rebound staging, payload and slot selection", _staging)]
