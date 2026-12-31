@@ -649,6 +649,20 @@ The [slot controls](../../../tools/tests/test_copy_slots.py) change
 individual effects under fresh trace digests. The [joint check](../../../tools/tests/test_roster_measurements_runner.py)
 also checks the counts against both retained workloads.
 
+#### Inspecting a request offline
+
+Reconstruct a human-readable timeline from development observations. Start
+with the scheduled recovery below. Separate requests by ring, session,
+generation and request number and preserve each publication's position.
+Show operation names from the bound interface when known. Identify the
+evidence for publication, retirement, notification, restart and outcome.
+Distinguish unobserved steps from recorded refusals. Preserve the analyzer's
+verdict on malformed or incomplete evidence and identify the first observed
+difference when comparing runs. The view must require no production trace,
+extra endpoint or retained payload. Check reuse of the same number across
+restart, missing events and reordered observations. Generalize to each
+installed interface as actual captures arrive.
+
 #### Scheduled recovery measurement
 
 Use the [scheduled client](../../../components/supervisor/README.md#client-observation-across-target-recovery)

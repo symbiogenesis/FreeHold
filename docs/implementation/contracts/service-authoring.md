@@ -19,7 +19,49 @@ Acceptance for the authorable scope:
 - Valid opaque-handle use reaches the existing authorization operation. Raw export and each of the three requested scope widenings are rejected. The seven bindings are explicit and survive issuance/resolution unchanged.
 - Native Rocq compilation, complete constant/assumption and record-witness audits, and a joint kernel recheck of the changed modules and their actual local dependencies pass. Selected mutation regions and every survivor disposition are recorded with exact scope.
 
-The intent variants and ambiguity policy remain owner decisions at R-12-013a and R-12-024b. The first/last-match arms in `HandlerGraph.v` must remain distinguishable; no predicate here chooses one. Deterministic translation-cache integration remains open with those decisions. Real namespace writes, queries and credential operations await M5.3's storage and an executable ring service.
+### Reviewing typed routes
+
+Use the [closed intents](../../spec.md#r-12-013a) in the listed order
+starting at zero. Member listing and extraction are bounded conversions
+with distinct output types or declared parameters. Reconstruct the graph
+from descriptors. Group by input type, intent, output type and world.
+Resolve a singleton directly. For competing edges require one explicit
+default identifying a complete unique edge. Reject duplicate edges,
+irrelevant or stale defaults, malformed descriptors and unknown intents.
+Compare selected bounds before dispatch and never substitute a cheaper
+or more privileged route. Keep the first and last selectors in
+[the abstract model](../../../proofs/HandlerGraph.v) as controls.
+Refinement to the policy on typed groups remains open.
+
+For holder review, show candidates, selected owner and target, format,
+authority bound, resource limit and ring depth. Compare generations by
+stable package identities, including additions, removals, changed defaults
+and bounds. Test order permutations, changed edges and extra or missing
+choices. The host review checks the inputs and binds the choices into a
+canonical object. It supplies no issuer authentication. Installation must
+bind the reviewed object to the exact signed generation and independently
+recompute it before use. Keep the scalar graph empty.
+
+### Browsing a structured object
+
+List bounded metadata from an immutable, validated projection. Select by
+source version and ordinal. Treat names as display data even on duplicates.
+Materialize only the selected typed member on demand, with no sibling,
+directory or parent capability. Check active session, namespace, domain,
+epoch, source read authority, selected route and output bounds on every
+use, including hits. Scope reuse to the domain, source content address,
+translator identity and version, declared parameters including the ordinal,
+and output type. Bound metadata, work, expansion and storage. Release no
+partial result on failure. Check duplicate labels, stale selections,
+changed parameters, cross-domain attempts, exhausted budgets and revocation
+after a cache hit. Test with immutable host fixtures. No new format parser
+or executable metadata is admitted by a fixture.
+
+At the storage and ring join use inventoried copy-once verified parsers,
+commit output and index together and derive a fresh attenuated handoff
+under current authority. Independently bind the reviewed selection to
+the bytes before trusted release. Cross-domain export still requires
+[one-shot consent](../../spec.md#r-12-081c).
 
 ### Resuming a live query
 
