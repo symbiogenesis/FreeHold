@@ -766,6 +766,14 @@ limits, call targets and optimized bounds in
 `run.py test --only test_holdfast_native_work`. Offline, bind the service
 bounds to the reviewed certificate.
 Measure target cycles and physical stack use separately.
+
+For the native call routes, reconstruct argument transfers, register
+assignments and the bounds on call sequences before and after optimization.
+Compare both register assignments and check which compiled callers can be
+reused after a provider changes. In the native IR and resource tests, change
+a transfer, nested call charge or reuse decision while preserving the other
+fields. Require rejection both during replay and on retained evidence.
+
 The [helper histories](tools/vos/holdfast_native_history.py#exercise)
 check writes visible before a bounds trap as well as successful returns.
 Exercise successive packets against the erased packet program in one
@@ -781,6 +789,11 @@ The [service checks](tools/vos/holdfast_native_copy.py#service_checks)
 compare live request scans and a staged round trip across cursor wrap,
 including an overwrite of the original source. Establish general
 termination and refinement.
+Exercise partial drains, refills and request identifier reuse while
+unrelated slots remain live. Compare each return, ordered byte access
+and resulting queue with an independent serialized caller. Include
+denied staging and caller access, aliasing and short spans. Use the
+native copy tests to reject a stale payload or a store on refusal.
 Q25dh needs the checked IR interpretation and qualified Q35p/Q35b inputs
 before proving native selection and linkage. Keep the direct backend and
 verified bootstrap on the [resident route](docs/implementation/comparisons/resident-backend-distribution.md#7-resident-route-decision)
@@ -820,6 +833,14 @@ The `76297bf` handoff reconstructs the protected component from the checked lowe
 The [packet-replay validator](tools/vos/holdfast_q25ba.py) uses the [`f594585f` fixture from the broader 159-case run](docs/implementation/retained-evidence/holdfast-q25ba-f594585-20261127/manifest.json), SHA256 `eced82532d3ad3ffa0f8535b9e3b46ba6f17dd4534e9a81c496aa10ce264c6e1`.
 
 The fixed package exports only `holdfast_packet_checked_entry`.
+For each protected exit, bind the progress, control, physical stack and
+verdict proofs to the corresponding execution and resumed caller.
+Include the guard refusal. Reject a missing law, a substituted exit or
+a changed proof input in `run.py test --only test_holdfast_packet_history`.
+Join these checks to the active package and native receipts in
+`run.py holdfast-pin readiness`. The installed switcher and caller
+still require independent qualification.
+
 The [assembler check](tools/vos/composition_packet.py) examines untaken
 branches, restricts calls to earlier routines and checks link saves,
 direct stack stores and return sequences. Only the guard's success edge
