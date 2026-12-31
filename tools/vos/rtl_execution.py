@@ -210,6 +210,7 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
     prediction = None
     indirect = False
     wrote_status = False
+    after_drain = False
     expired_on_write = False
     for group in trace.instruction_groups(program.golden):
         record = group[0]
@@ -242,6 +243,12 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
             # A write to mstatus discards the first following fetch.
             # The front end also refetches each mret before returning.
             expected.append(record)
+        # A draining fence flushes fetch. Depending on whether an older
+        # write occupied the bus, the first successor may already have
+        # been fetched. Only one identical discarded successor is legal.
+        if after_drain and fetched[len(expected):len(expected) + 2] == [record, record]:
+            expected.append(record)
+        after_drain = _drains(word) and not group[-1].startswith("T ")
         expected.append(record)
         prediction = None
         indirect = word & 0x7F == 0x67
