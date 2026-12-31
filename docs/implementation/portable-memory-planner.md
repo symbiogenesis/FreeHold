@@ -102,7 +102,7 @@ action cannot use, including a budget set to its usual default. For example,
 `check --certify` is refused rather than returning feasibility evidence for a
 requested optimality check. Refusal happens before input files are opened.
 
-The [ArenaPlan core](https://github.com/symbiogenesis/ArenaPlan/blob/fc66877ba51655c0770c8db5387e5101c431fd78/arenaplan/core.py) models fixed-size objects, explicit
+The [ArenaPlan core](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/core.py) models fixed-size objects, explicit
 active intervals and conflicts, alignment, permitted pools, reserved ranges,
 fixed locations and declared views. Instances and results preserve object
 identity. Unsupported inputs fail explicitly; callers must not erase a field
@@ -153,7 +153,7 @@ transparent offset substitutions.
 ## Recognized bipartite-crossing candidate
 
 The optional `--two-stack` candidate uses ArenaPlan's
-[two-laminar-stack construction](https://github.com/symbiogenesis/ArenaPlan/blob/fc66877ba51655c0770c8db5387e5101c431fd78/arenaplan/_stacks.py)
+[two-laminar-stack construction](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/_stacks.py)
 under Q5b's comparison boundary. Its supported subset has one pool,
 one nonempty half-open lifetime per positive-size buffer, and no reserved
 ranges, fixed locations, aliases or explicit extra conflicts. Every alignment
@@ -170,7 +170,7 @@ the common size divisor in `unit_bytes`, the peak live load and checked pool
 heights on success. On refusal it records the reason. The service demo's
 explicit cross-worker conflicts trigger refusal while the command retains its
 usual checked result. `structure-corpus` uses ArenaPlan's
-[synthetic comparison corpus](https://github.com/symbiogenesis/ArenaPlan/blob/fc66877ba51655c0770c8db5387e5101c431fd78/arenaplan/_corpus.py)
+[synthetic comparison corpus](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/_corpus.py)
 and the same explicit bound to report recognized cases and selected byte spans.
 It performs no elapsed-time measurements. Result source hashes bind the adapter,
 structural constructor and corpus owner. Unsupported controls are refused before
@@ -189,8 +189,8 @@ credit. Q5b still requires the actual roster and target constraints.
 
 ## Compatibility boundaries
 
-The [adapters](https://github.com/symbiogenesis/ArenaPlan/blob/fc66877ba51655c0770c8db5387e5101c431fd78/arenaplan/adapters.py) and their
-[pinned demonstration sources](https://github.com/symbiogenesis/ArenaPlan/tree/fc66877ba51655c0770c8db5387e5101c431fd78/arenaplan/native) identify exact upstream
+The [adapters](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/adapters.py) and their
+[pinned demonstration sources](https://github.com/symbiogenesis/ArenaPlan/tree/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/native) identify exact upstream
 interfaces. Model compatibility preserves the feasible instance. API/file
 compatibility additionally preserves names, ordering, types and errors.
 Operational compatibility additionally covers initialization resources,
@@ -241,7 +241,7 @@ encoded witness. No external certificate dependency is admitted merely by naming
 one of these systems. The [literature adoption map](static-memory/literature.md)
 states each relevant donor's disposition and the evidence for adopted techniques.
 
-The [contract extractor](https://github.com/symbiogenesis/ArenaPlan/blob/fc66877ba51655c0770c8db5387e5101c431fd78/arenaplan/contracts.py) models bounded
+The [contract extractor](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/contracts.py) models bounded
 control flow, exceptional outcomes, retained authority and device completion.
 Its conflicts cover the permitted paths and independent request slots. Its proof
 states the relation between those modeled hazards, the reuse gate and a legal

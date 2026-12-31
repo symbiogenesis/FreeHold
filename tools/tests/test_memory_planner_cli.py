@@ -249,14 +249,18 @@ def resource_contract_cli() -> None:
         ensure(report["input_sha256"][str(budget)] == hashlib.sha256(budget.read_bytes()).hexdigest(),
                "resource evidence binds the complete contract, backing and event costs")
         code, proof = invoke(["resource-proof", "--resource-budget", str(budget)])
-        ensure(code == 0 and "MemoryPlannerResources" in proof["rocq_source"],
-               "the proof action emits the actual resource-model replay source")
+        client = proof.get("holdfast_source")
+        ensure(code == 0 and "rocq_source" not in proof and client == resources.emit_resource_certificate(raw)
+               and "import MemoryPlannerResources;" in client and "public theorem backing_0()" in client
+               and "required_credit(events_0())" in client and "sum_ticks(Items(" in client,
+               "the proof action must emit the checked HoldFast resource client")
         raw["reserved_bytes"] = dict.fromkeys(raw["reserved_bytes"], 0)
         budget.write_text(json.dumps(raw), encoding="utf-8")
         code, report = invoke(["resources", "--resource-budget", str(budget)])
         ensure(code != 0 and bool(report.get("errors")), "unfunded backing cannot claim guaranteed success")
         code, report = invoke(["resource-proof", "--resource-budget", str(budget)])
-        ensure(code != 0 and "rocq_source" not in report, "refused resources emit no replay proof")
+        ensure(code != 0 and not {"holdfast_source", "rocq_source"}.intersection(report),
+               "refused resources emit no replay proof")
         for arguments in (["demo", "--resource-budget", str(budget)],
                           ["resources", "--contract", str(budget)], ["resources", "--certify"]):
             code, _ = invoke(arguments)
