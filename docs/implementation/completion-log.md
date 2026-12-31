@@ -5980,6 +5980,27 @@ claim. No separate prior estimate.
 
 Landed: Tier A.
 
+<a id="r1c-ii-j-check-management-access-to-the-watchdog-registers"></a>
+
+#### R1c-ii-j · Check management access to the watchdog registers
+
+**Archived estimate** · RTL · 0.17 h actual · agent-parallel
+
+On 2026-12-31 at `f5fa9307c`, Verilator 5.054 checked the
+[watchdog register port](../hardware/platform-device-contracts.md#watchdog-register-port)
+across all 16-bit source IDs and every byte offset in the aperture. Only
+the management hart with a grant could issue a command. A stalled reply
+held its value while the counter advanced. The bench detected all 19
+compiled changes. After a late store fault on the live core, the stop took
+priority over rearming and the bite remained readable after core reset.
+[Scalar stop evidence](retained-evidence/r1c-watchdog-mmio-20261231/manifest.json), SHA256 `a3f9e1632f272a5b640c928b0cd254d3c075b717edfbe3fbf7900ec1fb12ef75`.
+
+The fixture supplied the source identity, grant, clock and entropy result.
+R1c-ii-b retains the installed path and reset qualification. The staged
+core still reports width and CSR latch warnings. No separate prior estimate.
+
+Landed: Tier A.
+
 <a id="r1b-vi-check-scheduled-store-retirement-and-live-platform-devices"></a>
 
 #### R1b-vi · Check scheduled store retirement and live platform devices

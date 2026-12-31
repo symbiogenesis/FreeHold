@@ -538,9 +538,9 @@ that enter the totals only when priced.
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 4,869.5 |
-| Total estimate range h | 3,376–6,363 |
-| Completed scope h | 1,514.6 |
+| Total estimate midpoint h | 4,869.7 |
+| Total estimate range h | 3,376.2–6,363.2 |
+| Completed scope h | 1,514.8 |
 | Complete by estimate % | 31.1 |
 | Remaining h | 3,354.9 |
 | Committed remaining h | 1,892.4 |
@@ -548,7 +548,7 @@ that enter the totals only when priced.
 | Open class X h | 2,852.9 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
-| Calibrated total h | 5,922.1 |
+| Calibrated total h | 5,922.3 |
 | Committed M8a open h | 46.2 |
 | Committed M8b open h | 36.8 |
 | Other committed open h | 1,809.4 |
@@ -2499,6 +2499,7 @@ The RTL track, in parallel from the M0 freeze:
       * [R1c-ii-f](docs/implementation/completion-log.md#r1c-ii-f-check-composed-io-and-the-full-device-tree-on-sail-and-rtl) checks the polled UART and the complete generated DTB on the ordered bus and Sail.
       * [R1c-ii-g](docs/implementation/completion-log.md#r1c-ii-g-hold-pending-scalar-writes-through-a-core-reset-after-a-stop) inhibits SRAM queue issue on the stop edge and holds the pending store until shared reset.
       * [R1c-ii-h](docs/implementation/completion-log.md#r1c-ii-h-contain-outstanding-scalar-bus-and-device-effects-after-a-stop) holds pending bus and device effects. [R1c-ii-i](docs/implementation/completion-log.md#r1c-ii-i-deliver-the-scalar-stop-to-the-root-of-trust-watchdog) delivers the stop to the watchdog on its slow clock.
+      * [R1c-ii-j](docs/implementation/completion-log.md#r1c-ii-j-check-management-access-to-the-watchdog-registers) checks the management hart and access grant at the watchdog register port, including delivery of a scalar stop during rearming.
       * [ ] **R1c-ii-b · Bind platform devices and elaborate the SoC top** · 1.5 h, range 1–2 · X · beside the M8a chain
         * The [live device comparison](docs/hardware/core-port-contract.md#scheduled-stores-and-platform-devices) follows successful mapped stores through completion. The [data fault path](docs/hardware/core-port-contract.md#data-access-faults) traps on denied direct stores. The [scalar fault guard](docs/hardware/core-port-contract.md#scalar-fail-stop) stops the core on errors after buffered retirement. Qualify the watchdog's installed control path, physical clock crossing and reset recovery. The remaining estimate covers production authority and tag fabric attachment, modeled sequencing, authenticated DTB delivery, whole-system elaboration and integrated boot.
         * **Start:** R1c-i's reviewed map, R1b's core-port contract and the accepted standalone device boundaries. **Owns:** the core-facing top, real UART and block connections, revocation binding, Sail unclaimed-IO alignment and shared tag wiring. **Check:** device-level simulation and whole-SoC elaboration with the pinned inputs, followed by the integrated device route, reset and effect comparisons above. **Join:** R1b's real ports, the tag fabric, M0.16/M3.6a's modeled sequencing and R2's corpus and trace comparison.
@@ -2559,7 +2560,7 @@ The RTL track, in parallel from the M0 freeze:
   * **Done when:** the evidence states a maximum confidentiality-relevant recoverability window for each claimed storage path, its tested scope and uncertainty; an operational minimum retention guarantee cannot supply it. The [remanence threat decision](docs/hardware/remanence-threat-decision.md) requires these lifetimes together with R5's bulk evidence for the production all-copy power-loss gate under Q50d. Missing evidence holds the production laptop release.
   * **Estimate boundary:** engineering protocol and evidence analysis only, sharing R5's lab infrastructure where possible. Specimen procurement, fabrication and lab calendar are external dependencies; new erase hardware, memory cryptography or laboratory campaigns receive a separate priced scope before commissioning. No physical qualification is credited at M8a.
 
-**RTL subtotal:** 120.9 h · 2% · 30.6 h complete · open range 61.2–119.4 h.
+**RTL subtotal:** 121 h · 2% · 30.7 h complete · open range 61.2–119.4 h.
 
 ### M8–M10 and later
 
@@ -3077,6 +3078,7 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | M7.1v | n/a | n/a |
 | R1b-xvi | n/a | n/a |
 | Q44-xiv | n/a | n/a |
+| R1c-ii-j | n/a | n/a |
 
 ## Static-memory research
 
