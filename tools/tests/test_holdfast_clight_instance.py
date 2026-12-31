@@ -39,6 +39,14 @@ def _compiler() -> None:
     _refuse((report, decision, current, dump), "source solver_ledger.py")
     current["source_closure"].update(holdfast_handoff_census.PACKET_EXECUTION_SOURCES)
     _refuse((report, decision, current, dump), "header source closure")
+    current["git_revision"] = holdfast_handoff_census.SCHEDULE_REVISION
+    current["source_closure"].update(holdfast_handoff_census.SCHEDULE_SOURCES)
+    _refuse((report, decision, current, dump), "header source closure")
+    for name in ("packet_clight.py", "packet_clight_instance.py", "solver_ledger.py"):
+        changed = deepcopy(current)
+        key = f"tools/toolchain/{name}"
+        changed["source_closure"][key] = holdfast_handoff_census.HANDOFF_SOURCES[key]
+        _refuse((report, decision, changed, dump), f"source {name}")
     for name in ("PacketProgram.ml", "PacketClightInstance.v", "PacketClightOperations.v", "packet_clight_instance.py"):
         changed = deepcopy(handoff)
         changed["source_closure"][f"tools/toolchain/{name}"] = "0" * 64

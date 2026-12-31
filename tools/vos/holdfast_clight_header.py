@@ -126,6 +126,8 @@ def verify_header(report: Record, decision: Record, handoff: Record, dump: bytes
             sources = holdfast_handoff_census.PACKET_EXECUTION_SOURCES
         if holdfast_handoff_census.requires_packet_roundtrip(revision):
             sources = holdfast_handoff_census.ROUNDTRIP_SOURCES
+        if holdfast_handoff_census.requires_packet_schedule(revision):
+            sources = holdfast_handoff_census.SCHEDULE_SOURCES
         premises = _EXTENDED_PREMISES if extended else _PREMISES
         if success:
             premises = _SUCCESS_PREMISES
