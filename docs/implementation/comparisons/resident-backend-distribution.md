@@ -87,7 +87,7 @@ The generated Rocq binding records the full SHA-256 digests of the authored
 source, parsed syntax, elaborated Gallina and lowered C. FreeHold compares
 each digest with the first-slice qualification. Full correspondence from
 authored source through parsing and erasure remains open.
-[Q25at source-core report](../retained-evidence/holdfast-q25ba-76297bf-20261230/packet-source-core.json)
+[Q25at source-core report](../retained-evidence/holdfast-q25ba-5827a8a-20261231/packet-source-core.json)
 
 The [Clight replay](https://github.com/symbiogenesis/HoldFast/blob/5827a8ad6316ac664ce3914f09631a470ecb8733/tools/README.md#packet-clight-additions)
 binds the checksum read and length comparisons to the development compiler.
@@ -343,7 +343,8 @@ the copy-service loop, including their iterator slots and declared bound shapes.
 The raw IR stays in native build storage.
 [Independent reader](../../../tools/vos/holdfast_native_ir.py) ·
 [External HoldFast containment](../../../THIRD-PARTY.md#used-by-the-build-not-conveyed) ·
-[Q25dd Stage 0 replay at `76297bf`](../retained-evidence/holdfast-native-ir-76297bf-20261230/manifest.json), SHA256 `6599f4458585383926d269e5dc3ee0aacb2bb6ca6a3ca28eaec47967d78aa0f3`.
+[Q25dd Stage 0 replay at `5827a8a`](../retained-evidence/holdfast-native-ir-5827a8a-20261231/manifest.json), SHA256 `6de46adb56ccc1669fd44e138bacf0cba14ca835ae715c4b39d912f39a16429e`.
+[Prior Q25dd Stage 0 replay at `76297bf`](../retained-evidence/holdfast-native-ir-76297bf-20261230/manifest.json), SHA256 `6599f4458585383926d269e5dc3ee0aacb2bb6ca6a3ca28eaec47967d78aa0f3`.
 [Prior Q25dd Stage 0 replay at `fd5e173`](../retained-evidence/holdfast-native-ir-fd5e173-20261229/manifest.json), SHA256 `3874883e32e4331e72b677109d974778315d0d67b4aa832065ba19f914217f7a`.
 [Prior Q25dd Stage 0 replay at `64253b0`](../retained-evidence/holdfast-native-ir-64253b0-20261229/manifest.json), SHA256 `f97ac55e2ed2785f20d1f9989f605d54a676283a0bc6820501d96a5a1de646c1`.
 
@@ -368,7 +369,8 @@ and counts derived spans from the capability slots left after binding the
 parameters. It requires the original exports to repeat the authority checks.
 
 The interpreted packet validator matched every first-slice call
-in the [retained Sail qualification](../retained-evidence/holdfast-q25ba-76297bf-20261230/manifest.json), SHA256 `a4e023238d54dade8f7a540f6185dd7529f9a1d341b922b53029e461abeabfe3`.
+in the [retained Sail qualification](../retained-evidence/holdfast-q25ba-5827a8a-20261231/manifest.json), SHA256 `667468fd127df28d3cdf9ee48714342a8bfc20c4fca0f93ad642268622c3ad21`.
+[Prior Sail qualification at `76297bf`](../retained-evidence/holdfast-q25ba-76297bf-20261230/manifest.json), SHA256 `a4e023238d54dade8f7a540f6185dd7529f9a1d341b922b53029e461abeabfe3`.
 [Prior Sail qualification at `fd5e173`](../retained-evidence/holdfast-q25ba-fd5e173-20261229/manifest.json), SHA256 `709606dd6ca11a4832b96036420bbc722b4e0d0c9ace9c7dfcd9bf38ac5c577e`.
 [Prior Sail qualification at `64253b0`](../retained-evidence/holdfast-q25ba-64253b0-20261229/manifest.json), SHA256 `c647249c342c9eece1dc4ed2621b6cf5172e5a5c889e8a9c7fc43b1b0e5ba729`.
 [Prior Sail qualification at `b8b4875`](../retained-evidence/holdfast-q25ba-b8b4875-20261229/manifest.json), SHA256 `d5eecf018cd069824b3eb00e72577bd5bf1cfbb2bf23e08abc660058b2621403`.
@@ -433,7 +435,8 @@ The static call graph bounds simultaneous frames and slots at 2 and 13 for
 `PrepareAndValidatePacket`, 4 and 51 for `Submit`, and 3 and 32 for `Take`.
 These are IR bounds. Physical stack bytes depend on the emitted calling
 convention, spills and frame layout.
-[Q25dd bounded execution at `76297bf`](../retained-evidence/holdfast-native-execution-76297bf-20261230/manifest.json), SHA256 `922ffb344622906fcb4e277c9ffce403e54be8d24639f2422709852f4c92bece`.
+[Q25dd bounded execution at `5827a8a`](../retained-evidence/holdfast-native-execution-5827a8a-20261231/manifest.json), SHA256 `5480d897817abb119816116d8dd3e3c65942ff7b64adf35cfe91994668ac8bfc`.
+[Prior Q25dd bounded execution at `76297bf`](../retained-evidence/holdfast-native-execution-76297bf-20261230/manifest.json), SHA256 `922ffb344622906fcb4e277c9ffce403e54be8d24639f2422709852f4c92bece`.
 [Prior Q25dd bounded execution at `fd5e173`](../retained-evidence/holdfast-native-execution-fd5e173-20261229/manifest.json), SHA256 `e9bbe0ee0b7412416047d2d0e7d480aea8eb7ba584a5f8fa470aa1729d1b68bf`.
 [Prior Q25dd bounded execution at `64253b0`](../retained-evidence/holdfast-native-execution-64253b0-20261229/manifest.json), SHA256 `a911ca6553e07ad2fc6a9872c78fc1b8c51bda3d319efae2a8bc55ee213660ad`.
 
@@ -473,8 +476,8 @@ core. General termination and source and machine correspondence remain open.
 Rocq checks the projected frame slots, calls and dispatch table for both
 clients against the erased programs. The isolated staged payload round
 trip still assumes the Python projection. Q25dd needs general schema 2
-termination and refinement
-and a checked mapping from logical addresses to the target.
+termination and refinement and a checked mapping from logical addresses
+to the target.
 The evaluator addresses memory through a `nat -> N` map and calls by a static
 function index. Its target interpretation must relate the abstract capability
 fields, slots and loans to live object bounds, rights, initialized bytes and

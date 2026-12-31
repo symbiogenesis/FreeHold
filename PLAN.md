@@ -771,12 +771,16 @@ limits, call targets and optimized bounds in
 bounds to the reviewed certificate.
 Measure target cycles and physical stack use separately.
 
-For the native call routes, reconstruct argument transfers, register
-assignments and the bounds on call sequences before and after optimization.
-Compare both register assignments and check which compiled callers can be
-reused after a provider changes. In the native IR and resource tests, change
-a transfer, nested call charge or reuse decision while preserving the other
-fields. Require rejection both during replay and on retained evidence.
+The [native work check](tools/vos/holdfast_native_work.py#verify_routes)
+reconstructs statement and call transfer bounds before and after optimization.
+The [resource reader](tools/vos/holdfast_native_resources.py#verify) checks
+both register assignments. The [package probe](tools/vos/holdfast_native_opt.py#_package_reuse)
+checks whether relinking a caller after a provider change agrees with rebuilding.
+Keep the transfer, nested charge and reuse controls in the native IR tests.
+For the [interrupted call case](https://github.com/symbiogenesis/HoldFast/blob/5827a8ad6316ac664ce3914f09631a470ecb8733/tools/rocq/native_stage0_route.v),
+check the executed transfer prefix against the target once lowering is
+available. A denied nested read must leave the completed sibling's return
+and cleanup charged.
 
 The [helper histories](tools/vos/holdfast_native_history.py#exercise)
 check writes visible before a bounds trap as well as successful returns.
@@ -793,11 +797,12 @@ The [service checks](tools/vos/holdfast_native_copy.py#service_checks)
 compare live request scans and a staged round trip across cursor wrap,
 including an overwrite of the original source. Establish general
 termination and refinement.
-Exercise partial drains, refills and request identifier reuse while
-unrelated slots remain live. Compare each return, ordered byte access
-and resulting queue with an independent serialized caller. Include
-denied staging and caller access, aliasing and short spans. Use the
-native copy tests to reject a stale payload or a store on refusal.
+The [serialized caller](tools/vos/holdfast_native_copy.py#_interleaved)
+checks partial drains, refills and request identifier reuse while unrelated
+slots remain live. The [refusal checks](tools/vos/holdfast_native_copy.py#_authority)
+compare ordered accesses for denied rights, aliasing and short spans.
+The native copy tests reject a stale payload and a store on refusal.
+Keep the held-out service trial independent of this development caller.
 Q25dh needs the checked IR interpretation and qualified Q35p/Q35b inputs
 before proving native selection and linkage. Keep the direct backend and
 verified bootstrap on the [resident route](docs/implementation/comparisons/resident-backend-distribution.md#7-resident-route-decision)
@@ -855,7 +860,8 @@ traces against the active packet replay. The
 [placement replay](tools/vos/holdfast_packet_placement.py#projection)
 matched every protected exit at every checked base through caller
 resumption and termination.
-[Q25ba-bound packet package and translated Sail calls at `76297bf`](docs/implementation/retained-evidence/holdfast-packet-package-76297bf-20261230/manifest.json), SHA256 `f7e72c4ae3560f4efe5a9585955d2396518cd150ba5d21ca98e1fd94a0e0ec8c`.
+[Q25ba-bound packet package and translated Sail calls at `5827a8a`](docs/implementation/retained-evidence/holdfast-packet-package-5827a8a-20261231/manifest.json), SHA256 `b2083ca8cacfcd17d46d7e165221c12451de9011bf964afdfa55982c2a36f176`.
+[Prior Q25ba-bound packet package and translated Sail calls at `76297bf`](docs/implementation/retained-evidence/holdfast-packet-package-76297bf-20261230/manifest.json), SHA256 `f7e72c4ae3560f4efe5a9585955d2396518cd150ba5d21ca98e1fd94a0e0ec8c`.
 [Prior Q25ba-bound packet package and translated Sail calls at `fd5e173`](docs/implementation/retained-evidence/holdfast-packet-package-fd5e173-20261229/manifest.json), SHA256 `d86d2473647e552f09b002a17416fbabcd79a19a46ee8aa87085a728d11a6f97`.
 [Q25ba-bound packet package at `64253b0`](docs/implementation/retained-evidence/holdfast-packet-package-64253b0-20261229/manifest.json), SHA256 `6dfb9bed7195d11a7c9bbc27edc7c7d1d0b45bdf877e3895dcfb134b1698e648`.
 
@@ -1031,7 +1037,7 @@ At `5827a8a`, Q25bb reproduces the 9 frozen `498127d6` preparation outputs and p
 The [provider comparison](tools/vos/holdfast_copy.py#verify_providers)
 reconstructs the package and ABI locks before and after the private slot
 table refactoring. It checks imported calls, release effects and the
-refusal controls. The packet and copy builds at `76297bf` share the same
+refusal controls. The current packet and copy builds share the same
 Menhir executable, parser inputs, generated parser and native runtime.
 The earlier separate builds at `fd5e173` still require each lane's exact
 generator digest. Check substituted or exchanged generator identities
