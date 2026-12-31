@@ -52,11 +52,11 @@ class Observer:
     def finish(self) -> dict[str, dict[str, int]]:
         if set(self.rows) != set(self.slots.values()) or any("clear" not in row for row in self.rows.values()):
             raise ValueError("incomplete privileged slot cleanup")
-        if "kernel_data" in self.rows:
-            if (self.rows["kernel_data"]["bits"] != self.rows["storage_data"]["bits"]
-                    or max(self.rows[name]["clear"] for name in ("kernel_data", "kernel_sentry"))
-                    >= min(self.rows[name]["store"] for name in ("storage_data", "storage_sentry"))):
-                raise ValueError("root identity or handoff order differs")
+        if "kernel_data" in self.rows and (
+                self.rows["kernel_data"]["bits"] != self.rows["storage_data"]["bits"]
+                or max(self.rows[name]["clear"] for name in ("kernel_data", "kernel_sentry"))
+                >= min(self.rows[name]["store"] for name in ("storage_data", "storage_sentry"))):
+            raise ValueError("root identity or handoff order differs")
         return self.rows
 
 
@@ -157,7 +157,7 @@ def refusal(directory: Path, simulator: Path, profile: bytes, product: storage_r
                           product.storage_entry: "storage", regions[".copy.switcher"].addr: "copy"},
                           tohost, 120, cwd=directory, image_word=executable.word, strict_trace=True, line_observer=feed)
     result = run.projection
-    if (run.timed_out or run.returncode != 1 or run.console or result.console or result.trace_finding
+    if (run.timed_out or run.returncode != 1 or run.console or result.console or result.trace_finding is not None
             or result.instruction_findings or result.htif_exit != 91 or boot.verdict_code(result.verdict) != 91
             or result.events != ["ENTER switch", "ENTER crypto", "HTIF 0 8 00000000000000B7", "EXIT 91"]
             or len(visits) != 1 or len(published) != 1 or path.read_bytes() != blob or config.read_bytes() != profile):

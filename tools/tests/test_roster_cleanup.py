@@ -23,12 +23,13 @@ def _slots() -> None:
     ensure(result["storage_data"]["clear"] == 4 and result["storage_sentry"]["clear"] == 5, "bad clear order")
     for index, (kind, (addr, width, tag, bits)) in enumerate(history):
         reason = ("tagged installation", "wrong privileged reload", "not cleared")[index // 2]
+        before, after = history[:index], history[index + 1:]
         for fields, expected in (((addr, 4, tag, bits), "partial"), ((addr, width, tag ^ 1, bits), reason)):
-            _refuse(partial(replay, history[:index] + [(kind, fields)] + history[index + 1:]), expected)
+            _refuse(partial(replay, [*before, (kind, fields), *after]), expected)
         if index >= 2:
             changed = (addr, width, tag, bits ^ 1)
-            _refuse(partial(replay, history[:index] + [(kind, changed)] + history[index + 1:]), reason)
-        _refuse(partial(replay, history + [(kind, (addr, width, tag, bits))]), "after clearing")
+            _refuse(partial(replay, [*before, (kind, changed), *after]), reason)
+        _refuse(partial(replay, [*history, history[index]]), "after clearing")
     _refuse(partial(replay, history[:-1]), "incomplete")
     _refuse(partial(replay, history[:2] + history[4:]), "before reload")
 
