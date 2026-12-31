@@ -155,6 +155,43 @@ def _lengths() -> None:
         _refused(partial(trial.check, (pc, op, args)), "unbounded slot length store")
 
 
+def _requests() -> None:
+    trial = _Trial(copy_replay._load(TOOLS.parent, {}), "upper")
+    batch = "vos_copy_submit_batch"
+    # Substitute every other initialized scalar of the same width.
+    for op, reg, offset, choices, reason in (
+        ("lwu", 12, 4, (0, 8), "slot request identity"),
+        ("lwu", 13, 8, (0, 4), "original request operation"),
+        ("ld", 15, 24, (32,), "original request extent"),
+        ("ld", 16, 32, (24,), "original request length"),
+    ):
+        pc = trial.site(op, (reg, offset, 5), after=batch)
+        for wrong in choices:
+            _refused(partial(trial.check, (pc, op, [reg, wrong, 5])), reason)
+
+    submit = "vos_copy_submit"
+    compare = trial.site("sltu", (10, 15, 14))
+    request = trial.site("sw", (15, 0, 14))
+    limit = compare - 44
+    publish = request + 144
+    ensure(trial.words[limit].args == (31, 0, len(trial.config.payloads))
+           and trial.words[publish].args == (11, 0, 10), "expected the submit guard and length store")
+    for pc, op, args, reason in (
+        (trial.site("sw", (12, 36, 2), after=submit), "sw", [13, 36, 2], "slot request identity"),
+        (trial.site("sw", (13, 40, 2), after=submit), "sw", [12, 40, 2], "original request operation"),
+        (trial.site("sd", (15, 56, 2), after=submit), "sd", [16, 56, 2], "original request extent"),
+        (trial.site("sd", (16, 64, 2), after=submit), "sd", [15, 64, 2], "original request length"),
+        (compare, "sltu", [10, 14, 15], "incorrect copy request guard"),
+        (compare + 16, "beq", list(trial.words[compare + 16].args), "bypassed copy request guard"),
+        (limit, "addiw", [31, 0, len(trial.config.payloads) + 1], "incorrect copy request guard"),
+        (request, "sw", [0, 0, 14], "slot request identity"),
+        (publish - 4, "addi", [11, 0, 0], "slot length differs"),
+        (publish - 48, "ld", [14, 32, 2], "staging extent differs"),
+        (publish, "addi", [0, 0, 0], "missing request or length store"),
+    ):
+        _refused(partial(trial.check, (pc, op, args)), reason)
+
+
 def _spills() -> None:
     trial = _Trial(copy_replay._load(TOOLS.parent, {}), "lower")
     atomics = [(pc, word) for pc, word in trial.words.items() if word.op == "amoswap.w.aqrl"]
@@ -176,6 +213,7 @@ def _spills() -> None:
 
 def cases() -> list[Case]:
     return [Case("all public copy branches at both placements", _coverage),
+            Case("submission and batch request identity through guards and writes", _requests),
             Case("helper limits, submit guards, staged lengths and every slot writer", _lengths),
             Case("rebound batch, device and return operands", _adapters),
             Case("changed private signal origin and overlapping writes", _spills),

@@ -31,6 +31,20 @@ class _Kind(Enum):
     LINK = auto()
 
 
+class _Field(Enum):
+    """Scalar identity within one [submission](../../docs/implementation/contracts/production-admission.md#request-identity-through-the-copy-guards).
+
+    A word field names its low 32 bits. The length becomes checked only
+    on the successful edge of the comparison with the operation limit.
+    """
+
+    REQUEST = auto()
+    OPERATION = auto()
+    EXTENT = auto()
+    LENGTH = auto()
+    CHECKED = auto()
+
+
 @dataclass(frozen=True)
 class _Pointer:
     role: str
@@ -45,7 +59,7 @@ class _Index:
     stride: int = 1
 
 
-type _Value = int | _Kind | _Pointer | _Index
+type _Value = int | _Kind | _Pointer | _Index | _Field
 type _Point = tuple[int, tuple[int, ...]]
 type _State = dict[int, tuple[int, _Value]]
 type _Table = dict[_Point, _State]
@@ -53,7 +67,8 @@ type _Projection = Callable[[_Point, _State], _State]
 type Write = Callable[[tuple[int, ...]], None]
 type Read = Callable[[int], tuple[int, ...]]
 
-_SCALAR = (int, _Index)
+_SCALAR = (int, _Index, _Field)
+_REQUEST_FIELDS = {4: _Field.REQUEST, 8: _Field.OPERATION, 24: _Field.EXTENT, 32: _Field.LENGTH}
 _BATCH = "vos_copy_submit_batch"
 _SUBMIT = "vos_copy_submit"
 _TAKE = "vos_copy_take"
@@ -79,7 +94,7 @@ def _public(value: _Value) -> bool:
 
 
 def _check_length(value: _Value, config: Config, use: str) -> None:
-    if value is not _Kind.LENGTH and not (isinstance(value, int) and 0 <= value <= config.maximum):
+    if value not in (_Kind.LENGTH, _Field.CHECKED) and not (isinstance(value, int) and 0 <= value <= config.maximum):
         raise ValueError(f"unbounded {use}")
 
 
@@ -153,7 +168,7 @@ def _offset(base: _Value, delta: _Value, config: Config) -> _Pointer:
     raise ValueError(f"unbounded or nonpublic {base.role} offset")
 
 
-def _external(entry: str, pointer: _Pointer, op: str) -> _Kind | _Pointer:
+def _external(entry: str, pointer: _Pointer, op: str) -> _Kind | _Pointer | _Field:
     """Check a [field](../../components/copy-service/include/vos_copy_service.h) under its argument contract."""
     role, offset = pointer.role, pointer.offset
     operation = {_BATCH: _SUBMIT, "vos_copy_init": _INIT}.get(entry, entry)
@@ -171,6 +186,8 @@ def _external(entry: str, pointer: _Pointer, op: str) -> _Kind | _Pointer:
         valid = {0: "lwu", 4: "lwu", 8: "lwu", 16: "lc", 24: "ld", 32: "ld"}.get(offset) == op
         if valid and op == "lc":
             return _Pointer("payload")
+        if valid and offset in _REQUEST_FIELDS:
+            return _REQUEST_FIELDS[offset]
     elif role in ("payload_byte", "staged", "destination_byte"):
         if offset == 0 and (operation, role, op) in (
             (_SUBMIT, "payload_byte", "lbu"), (_SUBMIT, "staged", "sb"),
@@ -186,7 +203,7 @@ def _external(entry: str, pointer: _Pointer, op: str) -> _Kind | _Pointer:
     return _Kind.PUBLIC
 
 
-def _memory(entry: str, state: _State, word: Word, config: Config) -> _Value:
+def _memory(entry: str, state: _State, word: Word, config: Config, outputs: set[_Pointer]) -> _Value:
     op = word.op
     reg, imm, base = word.args
     atomic = op == "amoswap.w.aqrl"
@@ -198,6 +215,15 @@ def _memory(entry: str, state: _State, word: Word, config: Config) -> _Value:
         expected = _external(entry, location, op)
         if store and not (_public(value) if expected is _Kind.PUBLIC else value is _Kind.SECRET):
             raise ValueError("external store mixes public data, authority or payload")
+        if store and entry in (_SUBMIT, _BATCH) and location.role == "slot" and location.offset in (12, 16):
+            if location.offset == 16:
+                _check_length(value, config, "slot length store")
+                if value is not _Field.CHECKED:
+                    raise ValueError("slot length differs from checked request")
+            elif value is not _Field.REQUEST:
+                raise ValueError("slot request identity differs")
+            outputs.add(location)
+            return _Kind.PUBLIC
         if location == _Pointer("slot", 16):
             # The slot contract gives the initial bound. Only full-width
             # length accesses are legal here and every writer must preserve it.
@@ -220,6 +246,9 @@ def _memory(entry: str, state: _State, word: Word, config: Config) -> _Value:
                 raise ValueError("invalid capability spill")
         elif not _public(value):
             raise ValueError("nonpublic scalar spill")
+        elif isinstance(value, _Field):
+            if width != (4 if value in (_Field.OPERATION, _Field.REQUEST) else 8):
+                value = _Kind.PUBLIC
         else:
             value = _Kind.PUBLIC
         state[address] = width, value
@@ -237,7 +266,7 @@ def _sp(state: _State) -> int:
     return pointer.offset
 
 
-def _step(entry: str, before: _State, word: Word, config: Config) -> _State:
+def _step(entry: str, before: _State, word: Word, config: Config, outputs: set[_Pointer]) -> _State:
     state = before.copy()
     op, args, dest = word.op, word.args, word.dest
     if op == "cjalr":
@@ -249,7 +278,7 @@ def _step(entry: str, before: _State, word: Word, config: Config) -> _State:
     if op == "cjal":
         value: _Value = _Kind.LINK
     elif op in copy_returns._WIDTH or op == "amoswap.w.aqrl":
-        value = _memory(entry, state, word, config)
+        value = _memory(entry, state, word, config, outputs)
         if dest == 2:
             if not isinstance(value, _Pointer) or value.role != "parent":
                 raise ValueError("invalid parent stack reload")
@@ -375,7 +404,14 @@ def _selector(code: dict[int, Word], start: int, config: Config) -> None:
             pc = successor
 
 
-def _length_guard(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config) -> int:
+@dataclass(frozen=True)
+class _Guard:
+    accepted: int
+    inputs: dict[int, dict[int, _Field]]
+    staging_entry: int
+
+
+def _length_guard(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config) -> _Guard:
     """Recognize the [submit length test](../../docs/implementation/contracts/production-admission.md#length-bounds-in-the-installed-copy-service)."""
     blocks = {block.start: block for block in proof.blocks}
     external = set(dict(proof.entries).values())
@@ -405,22 +441,55 @@ def _length_guard(code: dict[int, Word], proof: Certificate, plan: Plan, config:
         raise ValueError("invalid copy length guard")
     _limit_result(code, proof, helper.targets[0], config.maximum)
     _selector(code, helper.targets[0], config)
-    return g.end - 4
+
+    # Both short-circuit joins receive either the comparison or a
+    # constant one. Only a zero can reach the next test.
+    def predecessor(success: int, failure: int, decision: int, flag: int) -> tuple[int, int, int]:
+        merge, = sources(success, 1)
+        tested, fail = sources(merge, 2)
+        if (blocks[merge].targets != (success, failure)
+                or tal_copy_induction._body(blocks[merge], code) != (
+                    ("addi", (decision, flag, 0)), ("bne", (decision, 0, failure)))
+                or tal_copy_induction._body(blocks[fail], code) != (("addiw", (flag, 0, 1)),)):
+            raise ValueError("bypassed copy request guard")
+        return tested, merge, fail
+
+    extent, extent_join, extent_fail = predecessor(call, rejected, 10, 10)
+    operation, op_join, _ = predecessor(extent, extent_fail, 15, 14)
+    if (tal_copy_induction._body(blocks[operation], code) != (
+            ("lw", (10, 16, 2)), ("addi", (13, 10, 0)), ("addiw", (31, 0, len(config.payloads))),
+            ("sltu", (14, 13, 31)), ("xori", (14, 14, 1)), ("cjal", (0, op_join)))
+            or tal_copy_induction._body(blocks[extent], code) != (
+                ("ld", (11, 32, 2)), ("addi", (14, 11, 0)), ("ld", (13, 56, 2)),
+                ("addi", (15, 13, 0)), ("sltu", (10, 15, 14)), ("cjal", (0, extent_join)))):
+        raise ValueError("incorrect copy request guard")
+    stage = plan.loops[1].header
+    routines = {b.targets[0] for b in proof.blocks if b.kind == "call" and b.targets[0] < stage}
+    if not routines:
+        raise ValueError("missing staging routine")
+    return _Guard(g.end - 4, {
+        operation: {16: _Field.OPERATION},
+        extent: {32: _Field.LENGTH, 56: _Field.EXTENT},
+        call: {16: _Field.OPERATION},
+        compared: {32: _Field.LENGTH},
+    }, max(routines))
 
 
 def _guarded_length(state: _State) -> _State:
     # The rejected arm makes the branch false. On the other arm the
     # exact saved word passed the unsigned test on the taken edge.
     slot = _sp(state) + 32
-    if not _public(_read(state, slot)):
-        raise ValueError("missing saved copy length")
-    return {**state, slot: (8, _Kind.LENGTH)}
+    if _read(state, slot) is not _Field.LENGTH:
+        raise ValueError("missing original copy length")
+    return {**state, slot: (8, _Field.CHECKED)}
 
 
 def _advance(state: _State) -> _State:
     """At the batch latch only the three updated private cursors can start the next item."""
     renewed = {key: cell for key, cell in state.items()
-               if not isinstance(cell[1], _Pointer) or cell[1].role not in _STRIDE}
+               if not isinstance(cell[1], _Field)
+               and not (isinstance(cell[1], _Pointer)
+                        and (cell[1].role in _STRIDE or cell[1].role in ("payload", "payload_byte")))}
     for offset, role in ((24, "inputs"), (40, "results"), (48, "signals")):
         location = _sp(state) + offset
         if _read(state, location) != _Pointer(role, _STRIDE[role]):
@@ -473,13 +542,17 @@ def _project(source: _State, changes: tuple[int, ...]) -> _State:
 
 def _entry(name: str, start: int, code: dict[int, Word], config: Config,
            guards: dict[int, _Index], batch_edge: tuple[int, int], ends: dict[int, int],
-           stage: int, length_guard: int, project: _Projection | None) -> tuple[_Table, dict[str, int | str]]:
+           stage: int, guard: _Guard, project: _Projection | None) -> tuple[_Table, dict[str, int | str]]:
     entry = _INIT if name == "_start" else name
     initial: _State = {0: (8, 0), 1: (8, _Kind.LINK), 2: (8, _Pointer("stack"))}
     for reg, role in _ARGUMENTS[entry].items():
         initial[reg] = 8, _Pointer(role)
     for reg in _SCALARS.get(entry, ()):
         initial[reg] = 8, _Kind.PUBLIC
+    if entry == _SUBMIT:
+        for reg, offset in ((12, 4), (13, 8), (15, 24), (16, 32)):
+            initial[reg] = 8, _REQUEST_FIELDS[offset]
+    outputs: set[_Pointer] = set()
     reached: _Table = {}
     pending: deque[_Point] = deque()
     edges = 0
@@ -512,10 +585,24 @@ def _entry(name: str, start: int, code: dict[int, Word], config: Config,
             raise ValueError(f"{entry}: unsupported path or argument analysis budget")
         try:
             state = reached[pc, calls]
+            for offset, field in guard.inputs.get(pc, {}).items():
+                width = 4 if field is _Field.OPERATION else 8
+                if _read(state, _sp(state) + offset, width) is not field:
+                    raise ValueError(f"wrong original request {field.name.lower()}")
             if pc == stage:
+                if not calls or code[calls[-1]].args[1] != guard.staging_entry:
+                    raise ValueError("staging loop lacks its checked call")
                 _check_length(_read(state, 14), config, "staging length")
+                if entry in (_SUBMIT, _BATCH):
+                    if _read(state, 14) is not _Field.CHECKED:
+                        raise ValueError("staging length differs from checked request")
+                    if _read(state, 12) != _Pointer("payload"):
+                        raise ValueError("staging source differs from request")
+            if pc == guard.staging_entry and entry in (_SUBMIT, _BATCH):
+                if _read(state, 13) is not _Field.EXTENT:
+                    raise ValueError("staging extent differs from request")
             for site in range(pc, end, 4):
-                state = _step(entry, state, code[site], config)
+                state = _step(entry, state, code[site], config, outputs)
             pc = end - 4
             word = code[pc]
             if word.op == "cjalr":
@@ -531,7 +618,7 @@ def _entry(name: str, start: int, code: dict[int, Word], config: Config,
                 send(pc, target, (*calls, pc) if word.dest else calls, state)
             else:
                 if word.op in copy_returns._BRANCH:
-                    taken = _guarded_length(state) if pc == length_guard else state
+                    taken = _guarded_length(state) if pc == guard.accepted else state
                     send(pc, word.args[-1], calls, taken)
                     if pc in guards:
                         state = {**state, 5: (8, guards[pc])}
@@ -540,6 +627,8 @@ def _entry(name: str, start: int, code: dict[int, Word], config: Config,
             raise ValueError(f"{name} at {pc:#x}: {exc}") from exc
     if not returns:
         raise ValueError(f"{name}: missing public return")
+    if entry in (_SUBMIT, _BATCH) and outputs != {_Pointer("slot", 12), _Pointer("slot", 16)}:
+        raise ValueError(f"{name}: missing request or length store")
     stage_contexts = sum(pc == stage for pc, _ in reached)
     if bool(stage_contexts) != (entry in (_BATCH, _SUBMIT, _TAKE)):
         raise ValueError(f"{name}: unexpected staging coverage")

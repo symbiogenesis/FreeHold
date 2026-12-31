@@ -25,7 +25,7 @@ _MAGIC: Final = b"FH-COPY\x03"
 _KINDS: Final = ("next", "branch", "jump", "call", "return", "guard")
 _ARITY: Final = (1, 2, 1, 2, 0, 0)
 _DECODER: Final = "canonical-rv64-copy-v1"
-_PROFILE: Final = "copy-frames-instructions-and-payload-v6"
+_PROFILE: Final = "copy-frames-instructions-and-payload-v7"
 
 
 def _hash(value: object) -> str:
