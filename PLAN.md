@@ -2,6 +2,13 @@
 
 ## Purpose and scope
 
+FreeHold's security work is defensive. We apply published designs such as
+CHERI capabilities and seL4-style isolation to protect the laptop owner's
+code, keys and data. The [crypto core](#4-verified-crypto-core-coq) implements
+published standards with fixed algorithms and parameter sets. The work covers
+correctness, interoperability and safe integration. Developing attacks or
+testing the hardness of the underlying problems is outside scope.
+
 The first release targets a general-purpose laptop. M8a accepts the composed
 software and its measurements on the Sail emulator. M8b independently checks
 the same image on scalar RTL. Release also requires software hardening and physical qualification.
@@ -268,12 +275,12 @@ CHERI-CompCert. [Shared lowering routes](#0-the-discipline-two-languages-two-gol
 
 The crypto core provides boot verification, attestation, sealing and storage
 AEAD ([§6](docs/spec.md#6-trusted-computing-base-exhaustive), item 2, and
-[§10](docs/spec.md#10-storage--state)). During bring-up, the algorithms and
-parameter sets are fixed inputs. Check functional correctness and
-interoperability against Gallina references, published test vectors and
-independent implementations. These tests establish agreement on the cases
-run. Assessing the hardness of the underlying mathematical problems is
-outside this integration work.
+[§10](docs/spec.md#10-storage--state)). During bring-up, compare FreeHold's
+outputs and rejection decisions with Gallina references, published test
+vectors and independent implementations. Agreement covers only the cases
+run. The [reference contract](docs/assurance/pq-reference-contract.md)
+keeps the standard parameters and validation rules intact. Security proofs
+remain conditional on the [stated assumptions](docs/spec.md#17-residual-risks-the-honest-ceiling).
 
 Production separately requires verified C through CHERI-CompCert, including
 field arithmetic, constant-time and masking proofs for the final artifact,
