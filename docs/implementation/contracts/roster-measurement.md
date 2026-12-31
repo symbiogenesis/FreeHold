@@ -795,6 +795,24 @@ Exit 0 means a match, 1 a difference and 2 malformed input. The saved display
 serves only as a comparison target. Both modes recheck the retained evidence.
 [Timeline controls](../../../tools/tests/test_ipc_timeline.py)
 
+#### Following timed requests through slot reuse
+
+M7.3k projects the [shared replay](#replay-both-measurements-from-the-retained-images)
+onto the same timeline interface. Use the selected image, declaration,
+ring and verified [charged work](#response-accounting-across-overlapping-requests).
+Keep both placement verdicts. Show no timeline if either image fails
+its trial limits or its evidence checks.
+
+Identify each accepted request by publication order even when the same
+number and slot recur within one generation. Include the slot transitions,
+arm exchange, observed notification if sent, charged visit and final
+caller read. Distinguish a suppressed hint from a missing observation.
+Keep the unobserved session explicit. Exclude payloads and refused
+attempts that never published. Compare the matching requests at both
+placements and locate the first additional request, a missing event and
+a changed operation. Reject disagreement about a publication, visit,
+slot transition or notification. Reuse the existing trace pass.
+
 #### Scheduled recovery measurement
 
 Use the [scheduled client](../../../components/supervisor/README.md#client-observation-across-target-recovery)
