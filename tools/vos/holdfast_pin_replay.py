@@ -814,6 +814,16 @@ def _run_control(call: Callable[[], object], expected_message: str) -> dict[str,
     raise ValueError(f"negative control passed unexpectedly: {expected_message}")
 
 
+def _local_dependencies(env: dict[str, str], root: Path) -> None:
+    """Give the detached guest clone the dependency locations visible to FreeHold."""
+    primary = root.parent.parent if root.parent.name == ".worktrees" else root
+    for name in ("GitFanout", "CheriAsm"):
+        sibling = primary.parent / name
+        key = f"{name.upper()}_REPO"
+        if not env.get(key) and (sibling / ".git").exists():
+            env[key] = str(sibling)
+
+
 def _holdfast_env(
     lane: Path,
     *,
@@ -827,6 +837,7 @@ def _holdfast_env(
     env["HOLDFAST_TARGET"] = str(Path(__file__).resolve().parents[1] / "holdfast-target.json")
     env["PYTHONPYCACHEPREFIX"] = str(lane / "pycache")
     if include_vos_vars:
+        _local_dependencies(env, Path(__file__).resolve().parents[2])
         if build_root is not None:
             env["VOS_BUILD_ROOT"] = str(build_root)
         if simulator_build_dir is not None:
@@ -3339,6 +3350,12 @@ def replay_q25bb(
                                 allow_gallina_change=allow_gallina_change)
 
 
+def _read_copy_report(path: Path) -> tuple[dict[str, Any], bytes]:
+    """Apply the offline reader's key checks to the exact bytes hashed at staging."""
+    raw = path.read_bytes()
+    return holdfast_readiness._json_object(path, raw, None), raw
+
+
 def _verify_q25bb_replay(
     root: Path, source: Path, pin_doc: Mapping[str, Any], target_revision: str, q_lane: Path,
     compiler: Path, *, allow_gallina_change: bool = False,
@@ -3357,14 +3374,14 @@ def _verify_q25bb_replay(
     work = q_lane / "work"
     target_dir = work / "target"
     footprint_dir = q_lane / "footprint"
-    footprint = json.loads((footprint_dir / "report.json").read_bytes())
+    footprint, footprint_raw = _read_copy_report(footprint_dir / "report.json")
     holdfast_footprint.verify_observations(footprint)
     recorded = target_dir / "prepared" / copy_package.RECORD
-    record = json.loads(recorded.read_bytes())
+    record = holdfast_readiness._load_json_object(recorded)
     old_record = _bundle_member_json(prev_dir, prev_manifest, "source-record.json")
     _require(_without(record, "sources") == _without(old_record, "sources"), "prepared record metadata drifted")
     _require(record["outputs"] == copy_q25bb_client.FROZEN_PREPARED_OUTPUTS, "prepared outputs drifted")
-    syntax = json.loads((work / "syntax.json").read_bytes())
+    syntax = holdfast_readiness._load_json_object(work / "syntax.json")
 
     # Validate client closure & accounting policy thresholds.
     closure = {path: _sha256(_git(source, "show", f"{target_revision}:{path}")) for path in _Q25BB_CLIENT_CLOSURE}
@@ -3399,7 +3416,7 @@ def _verify_q25bb_replay(
     for cname, cval in current_cases.items():
         _require(_without(cval, "raw_log_sha256") == _without(prior_ctrls["controls"][cname], "raw_log_sha256"), f"control {cname} drifted")
 
-    parity = json.loads((target_dir / "native-parity.json").read_text(encoding="utf-8"))
+    parity = holdfast_readiness._load_json_object(target_dir / "native-parity.json")
     prior_parity = _bundle_member_json(prev_dir, prev_manifest, "native-parity.json")
     if _Q25BB_COPY_TRIAL in closure_changes:
         prior_native_report = prior_parity["native_report"]
@@ -3434,8 +3451,7 @@ def _verify_q25bb_replay(
     )
 
     # Validate local HoldFast qualification, package cases, and retained native caller.
-    qual_raw = (work / "holdfast-qualification.json").read_bytes()
-    qual = json.loads(qual_raw.decode("utf-8"))
+    qual, qual_raw = _read_copy_report(work / "holdfast-qualification.json")
     prior_qual = _bundle_member_json(prev_dir, prev_manifest, "holdfast-qualification.json")
     reviewed_copy_change = postconditions or (baseline_rev, target_revision) in (_EFFECT_SYNTAX_REVISIONS, _FREEHOLD_REVISIONS)
     source_example, prior_source_example = qual["source_example"], prior_qual["source_example"]
@@ -3476,8 +3492,7 @@ def _verify_q25bb_replay(
                  and footprint["observations"]["baseline"]["adapter_sha256"] == qual["frozen_c_client"]["adapter_sha256"],
                  "Q25bb target footprint does not bind the reviewed adapted output")
 
-    pkg_cases_raw = (work / "package-cases.json").read_bytes()
-    pkg_cases = json.loads(pkg_cases_raw.decode("utf-8"))
+    pkg_cases, pkg_cases_raw = _read_copy_report(work / "package-cases.json")
     prior_pkg_cases = _bundle_member_json(prev_dir, prev_manifest, "package-cases.json")
     native_observations = pkg_cases["cases"][0]["observations"]
     prior_native = prior_pkg_cases["cases"][0]["observations"]
@@ -3539,8 +3554,7 @@ def _verify_q25bb_replay(
         "Q25bb package cases drifted",
     )
 
-    caller_raw = (work / "retained-native-caller.json").read_bytes()
-    caller = json.loads(caller_raw.decode("utf-8"))
+    caller, caller_raw = _read_copy_report(work / "retained-native-caller.json")
     for variant, prov in caller["providers"].items():
         lock_bytes = (work / f"{variant}.lock").read_bytes()
         _require(_sha256(lock_bytes) == prov["lock_sha256"], f"provider lock {variant} digest mismatch")
@@ -3555,7 +3569,7 @@ def _verify_q25bb_replay(
         "compcert_assembly_sha256": qual["frozen_c_client"]["compcert"]["assembly_sha256"],
         "holdfast_adapter_sha256": qual["frozen_c_client"]["adapter_sha256"],
         "purecap_footprint": {
-            "receipt_sha256": _sha256_file(footprint_dir / "report.json"),
+            "receipt_sha256": _sha256(footprint_raw),
             "current_text_bytes": cur_fp["text_bytes"],
             "previous_text_bytes": prev_fp["text_bytes"],
             "current_retired": cur_fp["retired"],

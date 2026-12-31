@@ -569,6 +569,11 @@ inputs. `check` validates the pin, retained bundles and pinned documents.
 
 Run `holdfast-pin replay` once in the integration lane. It runs the Q35 native
 handoff, Q25ba packet and Q25bb copy-service checks in parallel in the guest.
+For an isolated HoldFast clone, the driver looks for GitFanout and
+CheriAsm beside the primary FreeHold checkout. Set `GITFANOUT_REPO` or
+`CHERIASM_REPO` in the guest to select a different location. Each
+consumer checks its own pin. Set `GITFANOUT_OFFLINE=1` and
+`CHERIASM_OFFLINE=1` to require local sources.
 Unchanged packet and copy inputs can reuse verified results. Use `--fresh`
 to rerun them. Outputs go to `out/holdfast-pin-staging/`. To replay
 [Q35d Stage 0](../docs/assurance/machine-logic-breakdown.md#q35d-stage-0)

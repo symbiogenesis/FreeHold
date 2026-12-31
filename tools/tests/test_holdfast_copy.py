@@ -4,8 +4,10 @@
 import gzip
 import hashlib
 import json
+import tempfile
 from collections.abc import Callable
 from copy import deepcopy
+from pathlib import Path
 from typing import Any
 
 from tests.harness import Case, ensure
@@ -477,6 +479,22 @@ def _postconditions() -> Fixture:
     return fixture
 
 
+def _staged_observations() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "package-cases.json"
+        raw = b'{"observation_counts": {"staged-snapshot-delivered": 1}}\n'
+        path.write_bytes(raw)
+        parsed, checked = holdfast_pin_replay._read_copy_report(path)
+        ensure(parsed == json.loads(raw) and checked == raw, "staging changed the original observation bytes")
+        path.write_bytes(raw.replace(b'": 1', b'": 0, "staged-snapshot-delivered": 1'))
+        try:
+            holdfast_pin_replay._read_copy_report(path)
+        except ValueError as error:
+            ensure("duplicate JSON key: staged-snapshot-delivered" in str(error), str(error))
+        else:
+            raise AssertionError("staging collapsed duplicate observation counts")
+
+
 def _observations() -> None:
     baseline = _postconditions()
     docs, digests, closure = baseline
@@ -567,5 +585,6 @@ def cases() -> list[Case]:
         Case("holdfast-copy-release-effects", _release_effects),
         Case("holdfast-copy-package-receipts", _packages),
         Case("holdfast-copy-named-observations", _observations),
+        Case("holdfast-copy-staged-observations", _staged_observations),
         Case("holdfast-copy-postcondition-transition", _transition),
     ]

@@ -712,6 +712,28 @@ def _prepared_pilot_scope() -> None:
                     raise AssertionError("accepted incompatible prepared pilot options")
 
 
+def _local_dependencies() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        parent = Path(tmp)
+        main = parent / "FreeHold"
+        lane = main / ".worktrees" / "worker"
+        gitfanout, assembler = parent / "GitFanout", parent / "CheriAsm"
+        gitfanout.mkdir()
+        env = {"GITFANOUT_OFFLINE": "1"}
+        holdfast_pin_replay._local_dependencies(env, main)
+        ensure(env == {"GITFANOUT_OFFLINE": "1"}, "selected a plain sibling directory")
+        (gitfanout / ".git").mkdir()
+        assembler.mkdir()
+        (assembler / ".git").touch()
+        holdfast_pin_replay._local_dependencies(env, lane)
+        ensure(env == {"GITFANOUT_REPO": str(gitfanout), "CHERIASM_REPO": str(assembler),
+                       "GITFANOUT_OFFLINE": "1"}, "worker did not inherit primary dependency locations")
+        explicit = {"GITFANOUT_REPO": "custom/gitfanout", "CHERIASM_REPO": "custom/assembler"}
+        env = explicit.copy()
+        holdfast_pin_replay._local_dependencies(env, main)
+        ensure(env == explicit, "replaced explicit dependency locations")
+
+
 def _optimized_replay_probes() -> None:
     # Run the same scripts in isolated optimized interpreters. Stand in for the
     # external proof tools, compiler and prior revision with tiny fixed inputs.
@@ -1392,6 +1414,7 @@ def cases() -> list[Case]:
         Case("holdfast-pin-cli-forwards-fresh-flag", _cli_forwards_fresh_flag),
         Case("holdfast-pin-prepared-pilot-scope", _prepared_pilot_scope),
         Case("holdfast-pin-optimized-replay-probes", _optimized_replay_probes),
+        Case("holdfast-pin-local-dependencies", _local_dependencies),
         Case("holdfast-pin-effect-syntax-refuses-substitutions", _effect_syntax_replay_refuses_substitutions),
         Case("holdfast-pin-guarded-quantifier-transition", _guarded_quantifier_transition_refuses_substitutions),
         Case("holdfast-pin-diagnostic-parser-and-client-transition", _diagnostic_parser_and_client_transition),
