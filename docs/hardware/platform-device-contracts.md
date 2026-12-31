@@ -260,8 +260,34 @@ tag on reset, then exercise normal reads and writes. Independently remove
 the immediate inhibit and the latch in compiled controls. With
 [`rtl scalar-run --memory`](core-port-contract.md#scalar-fence-retirement),
 resume grants after a real temporal fence timeout and check the same
-inhibit through a core-only reset. These checks cover FIFO issue.
-Outstanding traffic elsewhere, watchdog delivery and the installed
+inhibit through a core-only reset.
+
+### Containing scalar bus and device effects
+
+R1c-ii-h extends the [scalar top](../../rtl/vos_scalar_soc_top.sv)
+stop latch to outstanding work. Present a stop request to the root of
+trust on the fault edge and hold it until the shared reset. Use that
+same signal to block SRAM grants and issue, device and ROM selection,
+timer register accesses, UART character transfers and block progress.
+The counter keeps time independently. An already committed effect stays
+committed. An in-flight block write still requires its
+[reset tear](../../interfaces/block-device-contract.md#persistence-faults-and-reset)
+on the shared reset, even when a final step coincides with that reset.
+
+Preserve the [ordered transport](#ordered-scalar-bus) through the stop.
+An AXI response already offered must remain stable until accepted or
+reset. The stopped core discards it. Complete other requests with decode
+errors, zero read data and clear tags, including partial writes when the
+remaining beats arrive. A core-only reset cannot restore endpoint access.
+
+Run `rtl soc-top-check` with stop injected before dispatch, between address
+and data, during load and device response processing and under response
+backpressure. Check the request to the root of trust, the separate endpoint
+strobes, both directions of UART traffic and all block commands. Vary the
+stop point across the configured progress steps. Verify the reset tear
+against reopened bytes and exercise normal traffic after reset. Require
+compiled controls for lost containment and an incorrect stop indication.
+The slow-clock watchdog receiver, die-wide containment and the installed
 reset sequence remain open.
 
 ## Mapped revocation and load filter
