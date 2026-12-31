@@ -342,6 +342,8 @@ def _expected_transfers(program: Program, forwarded: bool, paths: dict[int, bool
         _, pc, bits = group[0].split()
         if _drains(int(bits, 16)) and not group[-1].startswith("T "):
             pending.clear()
+            if program.name in ("memory-model", "fence-stores"):
+                expected.append(f"G {order} {pc} {bits}")
         if group[-1] in ("T 0 5", "T 0 7"):
             fault = next(faults, None)
             if (fault is None or group[-1] != f"T 0 {fault.cause}" or
@@ -404,6 +406,9 @@ def _observations(program: Program, log: str, forwarded: bool, phase: int | None
             replay = fetched[-1]
         elif line.startswith(("W ", "M ", "D ", "B ", "E ", "EXIT ")):
             transfers.append(line)
+        elif line.startswith("G "):
+            # Keep the drain in bus order even though its cycle count is checked separately.
+            transfers.append(line.rsplit(" ", 1)[0])
         elif line.startswith(("P ", "A ")):
             predictions.append(line)
         elif phase is not None and line.startswith("S "):
@@ -449,7 +454,6 @@ def _capture(program: Program, log: str, wire: bytes, forwarded: bool, phase: in
         log = "\n".join(line for line in log.splitlines() if not line.startswith("Q "))
     elif program.name in ("memory-model", "fence-stores"):
         timing = tuple(line.upper() for line in log.splitlines() if line.startswith("G "))
-        log = "\n".join(line for line in log.splitlines() if not line.startswith("G "))
     return Capture(wire, _observations(program, log, forwarded, phase), timing)
 
 

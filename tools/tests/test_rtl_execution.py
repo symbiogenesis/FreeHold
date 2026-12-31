@@ -182,7 +182,20 @@ def _fence_replay() -> None:
                         continue
                     raise AssertionError(f"changed drain accepted at {row!r}")
             if name == "fence-stores":
-                for row in arm["bus"]:
+                rows = arm["bus"]
+                for index, row in enumerate(rows):
+                    if row.startswith("G "):
+                        before = max(i for i in range(index) if rows[i].startswith("B "))
+                        after = next(i for i in range(index + 1, len(rows)) if rows[i].startswith("L "))
+                        for target in (before, after):
+                            moved = rows.copy()
+                            moved.insert(target, moved.pop(index))
+                            try:
+                                execution._capture(program, "\n".join(moved), wire, age != 0)
+                            except ValueError:
+                                continue
+                            raise AssertionError(f"drain moved across {rows[target]!r}")
+                        continue
                     if row.startswith("F ") and row.upper().endswith(" 0000400F"):
                         broken = log.replace(row, f"{row}\n{row}", 1)
                     elif row.startswith("L "):
