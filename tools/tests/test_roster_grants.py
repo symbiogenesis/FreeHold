@@ -16,11 +16,13 @@ from vos import (
     composer,
     composition_copy,
     dialect,
+    holdfast_packet_caller,
     receipts,
     roster_grants,
     roster_rebuild,
     shared_simulator,
     simulator_build,
+    supervisor_context,
 )
 from vos.roster_grants import Observer, Site
 
@@ -74,7 +76,24 @@ def _image() -> None:
         ensure({k: v for k, v in row.items() if k != "order"} == vars(site), "retained site differs from grant plan")
         previous = order
     observed = replay.report["observations"]
-    lifecycle_entries = observed["lifecycle"]["entries"]
+    life = observed["lifecycle"]
+    lifecycle_entries = life["entries"]
+    context = supervisor_context.layout(root)
+    manifest = replay.layout.manifest
+    read_only = roster_grants._CODES[3]
+    expected_reads = {
+        10: holdfast_packet_caller._data_capability(manifest.addr, len(manifest.data), read_only),
+        11: holdfast_packet_caller._data_capability(lifecycle.symbols["acknowledgment"], context["ACK_BYTES"], read_only),
+    }
+    acknowledgments = life["acknowledgments"]
+    ensure([ack["words"][context["ACK_SEQUENCE"]] for ack in acknowledgments] == [0, 1, 2, 2, 3],
+           "missing supervisor publication across restart")
+    early, ready = (ack["words"] for ack in acknowledgments[2:4])
+    deadline = early[context["ACK_DEADLINE"]]
+    ensure(early[context["ACK_NOW"]] < deadline == ready[context["ACK_DEADLINE"]] <= ready[context["ACK_NOW"]],
+           "retirement acknowledgments do not bracket the restart deadline")
+    ensure(len(lifecycle_entries) == len(life["traps"]) == len(acknowledgments) + 1,
+           "unexpected supervisor dispatch count")
     slots = inventory["installed_slots"]
     installed = [site for site in plan if site.address is not None and site.load_register is None and not site.clear]
     direct = {(s.holder, s.role) for s in plan if s.direct_register is not None}
@@ -100,9 +119,17 @@ def _image() -> None:
     for call in observed["copy"]["calls"]:
         sentry = next(s for s in installed if s.role == call["entry"])
         ensure(sentry.bits == call["sentry"]["packed"], "unmatched captured copy entry")
-    for entry in lifecycle_entries:
+    for index, entry in enumerate(lifecycle_entries):
         loads = [s for s in plan if s.load_register is not None and s.before == entry]
         ensure([s.load_register for s in loads] == [30, 2, 10, 11, 12], "partial or unordered supervisor restore")
+        restored = [row for row in recorded if row["holder"] == "supervisor restore" and row["before"] == entry
+                    and row["load_register"] in expected_reads]
+        ensure([(row["load_register"], row["bits"]) for row in restored if not row["revoked"]]
+               == list(expected_reads.items()), "incorrect read-only grants at supervisor entry")
+        if index:
+            publication = acknowledgments[index - 1]["order"]
+            ensure(life["traps"][index - 1]["order"] < publication < restored[0]["order"],
+                   "acknowledgment outside the kernel interval before restore")
         for load in loads:
             store = next(s for s in installed if s.address == load.address and s.before == entry)
             ensure(store.bits == load.bits, "restore differs from the installed grant")
