@@ -695,7 +695,11 @@ their origins. Include the linked build with `--client-build` to check
 the client's own claims against the proof units for its locked imports.
 Supply the emitted files with `--client-bundle` to compare the prelude,
 unit order, namespaces and mapped Gallina definitions with that build
-and the local declarations.
+and the local declarations. Reconstruct the linked review client's slot
+witness, status and permission tests and boundary assertions against those
+imports. In the interface tests, change a definition or assertion and
+recompute its file digest. Require rejection even when the import list
+and namespace still match.
 Repeat the comparison at each join. The previous bytecode
 locks fail even when the exported declarations agree.
 HoldFast owns proof replay and source navigation. Keep this development
