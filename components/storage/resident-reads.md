@@ -662,6 +662,15 @@ on the completed replacement. The target replays commands and selects
 checkpoints. The installed writer, target redo recovery, Fresh seals and
 full reopen remain with the [target storage transaction](README.md#typed-device-persistence-entry).
 
+The [controller replay](../../tools/vos/storage_resident_publication.py#run)
+on Sail completed 70 writes and 16 flushes. Native recovery of all 45
+readbacks preserved the original version. At the two points between
+primary updates the system and user volumes recovered generations 3 and 2,
+then 4 and 3. The protected clients passed all 12 selection cases. Only
+the system client admitted generation 3 when its primary completed first.
+Both clients refused it after deletion.
+[Two-volume publication replay and protected checkpoint selection on Sail](../../docs/implementation/retained-evidence/q44-publication-20261231/manifest.json), SHA256 `77018d7148f3ce685eb82c3706cea9934d5551e6b28234819c8cc38c64bfc787`.
+
 ### Physical sweep of both resident service allocations
 
 Combine `--reclaim` with `--authenticated` to include both durable
