@@ -3,6 +3,7 @@
 
 import json
 from collections.abc import Mapping
+from functools import cache
 from typing import Any, Final
 
 from vos.receipts import digest_bytes
@@ -35,7 +36,7 @@ _CLIENTS: Final = (
       for unit, capacity in (("packet", 3), ("packet", 9), ("slots", 0))),
 )
 THEOREMS: Final = (*_ALLOCATION, *_CLIENTS)
-WINDOW_THEOREMS: Final = (
+_WINDOW_LAWS: Final = (
     "StageReuse.reproduce", "StageReuse.valid", "StageReuse.exact_rebuild", "StageReuse.replay",
     "StageReuse.controls", "slots_effects.incremental_service", *_ALLOCATION,
     "StageWindow.footprint", "StageWindow.decode_store", "StageWindow.decode_load", "StageWindow.save",
@@ -43,7 +44,32 @@ WINDOW_THEOREMS: Final = (
     "StageWindow.wipe_words", "StageWindow.controls",
     "StageReturn.inverse", "StageReturn.reloaded", "StageReturn.charge", "StageReturn.nested",
     "StageReturn.returns", "StageReturn.controls", "packet_effects.words_checked", "slots_effects.words_checked",
-    "packet_effects.windows_3", "packet_effects.windows_9", "slots_effects.windows_0", *_CLIENTS,
+)
+_WINDOW_CLIENTS: Final = ("packet_effects.windows_3", "packet_effects.windows_9", "slots_effects.windows_0", *_CLIENTS)
+WINDOW_THEOREMS: Final = (*_WINDOW_LAWS, *_WINDOW_CLIENTS)
+ROUTE_THEOREMS: Final = (
+    *_WINDOW_LAWS,
+    "StageOverflow.decode_store", "StageOverflow.decode_load", "StageOverflow.footprint",
+    "StageOverflow.sweep", "StageOverflow.protected", "StageOverflow.spill", "StageOverflow.reload",
+    "StageOverflow.prologue", "StageOverflow.charge", "StageOverflow.result", "StageOverflow.epilogue",
+    "StageOverflow.call", "StageOverflow.controls", "packet_effects.transfer_words", "slots_effects.transfer_words",
+    "packet_effects.calls_3", "packet_effects.calls_9", "slots_effects.calls_0",
+    "StageArguments.checked", "StageArguments.decode", "StageArguments.reset", "StageArguments.one",
+    "StageArguments.selected", "StageArguments.permutation", "StageArguments.preserve", "StageArguments.prologue",
+    "StageDestination.decode_store", "StageDestination.decode_move", "StageDestination.writeback",
+    "StageDestination.commit", "StageDestination.epilogue", "StageDestination.controls",
+    "packet_effects.exchange_words", "slots_effects.exchange_words",
+    "StageActivation.relocated", "StageActivation.descend", "StageActivation.preserved", "StageActivation.dispatch",
+    "StageActivation.covered", "StageActivation.stack", "StageActivation.measured", "StageActivation.exact",
+    "StageActivation.bound", "StageActivation.suspended", "StageActivation.execution", "StageActivation.coverage",
+    "StageActivation.controls", "packet_effects.charged_3", "packet_effects.charged_9", "slots_effects.charged_0",
+    "StagePath.work", "StagePath.transfers", "StagePath.exact", "StagePath.storage", "StagePath.layout",
+    "StagePath.root", "StageUnwind.propagation", "StageUnwind.refund", "StageUnwind.bound",
+    "StageRoute.discount", "StageRoute.allowance", "StageRoute.reduced", "StageRoute.realization",
+    "StageRoute.paired", "StageRoute.coverage", "StageRoute.controls", "StageRoute.denied_after_return",
+    "packet_effects.routes_3", "packet_effects.routes_9", "slots_effects.routes_0",
+    "packet_effects.executed_3", "packet_effects.executed_9", "slots_effects.executed_0",
+    *_WINDOW_CLIENTS,
 )
 
 # These inputs need the projected terms. Reconstruct all byte peaks offline
@@ -53,6 +79,8 @@ _INPUTS: Final = {
     "copy_service": "88fec88c9acdcd6e5f58d2769bb2646950e5788ac414f982c3ee522d42b837f0",
 }
 _WINDOW: Final = 24
+_MAX_SPAN: Final = 82
+_SCAN_CALLS: Final = frozenset(("SlotIndex", "DecodeSlotState", "ReadU32"))
 _INLINED: Final = frozenset(("SlotIndex", "RingOccupancy"))
 
 
@@ -103,7 +131,67 @@ def _caller_saves(observed: object, registers: Row) -> Row:
     return {"transfers_sha256": _digest(words), "prefix_lengths": prefixes}
 
 
-def observe(probes: Row, programs: Mapping[str, Row], *, windows: bool = False) -> Row:
+def _selector_tables() -> tuple[Row, Row]:
+    """Encode the callee's scratch transfers and every scalar/capability argument and result pair."""
+    from vos.dialect import encode
+
+    # The child returns in x5/c5. Its overflow follows the caller saves
+    # under c2. The caller's own overflow starts at offset zero under c6.
+    registers = range(8, 8 + _WINDOW)
+    arguments: list[Row] = [
+        {"register": reg, "zero": encode("addi", [reg, 0, 0], 0), "loads": []} for reg in registers
+    ]
+    destinations = []
+    slots = []
+    moves = []
+    for index in range(_MAX_SPAN):
+        offset = index * 16
+        slots.append({
+            "offset": offset, "clear": encode("sd", [0, offset, 2], 0),
+            **{op: encode(op, [5, offset, 2], 0) for op in ("sd", "sc", "ld", "lc")},
+        })
+        if index < _WINDOW:
+            physical = registers[index]
+            moves.append({"register": physical, "addi": encode("addi", [5, physical, 0], 0),
+                          "cmove": encode("cmove", [5, physical], 0)})
+            destinations.append([encode("addi", [physical, 5, 0], 0), encode("cmove", [physical, 5], 0)])
+            base = 2
+        else:
+            base = 6
+            offset -= 16 * _WINDOW
+            destinations.append([encode(op, [5, offset, base], 0) for op in ("sd", "sc")])
+        for row, reg in zip(arguments, registers, strict=True):
+            row["loads"].append([encode(op, [reg, offset, base], 0) for op in ("ld", "lc")])
+    errors = [encode("addi", [5, 0, code], 0) for code in range(32)]
+    return {"slots": slots, "moves": moves, "errors": errors}, {"arguments": arguments, "destinations": destinations}
+
+
+@cache
+def _selector_digests() -> tuple[str, str]:
+    # Both clients and assignments use the same immutable instruction table.
+    callee, exchange = _selector_tables()
+    return _digest(callee), _digest(exchange)
+
+
+def _selectors(spans: Row, *, pipeline: Row | None = None) -> Row:
+    callee, exchange = _selector_digests()
+    for fn, pair in spans.items():
+        if (not isinstance(pair, list) or len(pair) != 2 or any(type(span) is not int for span in pair)
+                or not 0 <= pair[1] <= pair[0] <= _MAX_SPAN):
+            raise ValueError(f"unsupported native transfer register span for {fn}")
+    counts = {fn: [max(0, span - _WINDOW) for span in pair] for fn, pair in spans.items()}
+    if pipeline is not None:
+        observed = pipeline.get("callee_transfers")
+        if (not isinstance(observed, dict) or _digest(observed.get("overflow_counts")) != _digest(counts)
+                or _digest({k: v for k, v in observed.items() if k != "overflow_counts"}) != callee):
+            raise ValueError("native callee transfer table or overflow counts differ")
+        if _digest(pipeline.get("call_registers")) != exchange:
+            raise ValueError("native argument loads or result destinations differ")
+    return {"callee_transfers": {"table_sha256": callee, "overflow_counts": counts},
+            "call_registers_sha256": exchange}
+
+
+def observe(probes: Row, programs: Mapping[str, Row], *, windows: bool = False, routes: bool = False) -> Row:
     """Compare every physical placement with the erased input before discarding the layout."""
     resources = {}
     for name, functions in programs.items():
@@ -117,36 +205,56 @@ def observe(probes: Row, programs: Mapping[str, Row], *, windows: bool = False) 
         }
         if windows:
             resources[name]["caller_saves"] = _caller_saves(pipeline.get("caller_saves"), pipeline["registers"])
+        if routes:
+            spans = {fn: row["register_span"] for fn, row in pipeline["registers"].items()}
+            resources[name].update(_selectors(spans, pipeline=pipeline))
     return resources
 
 
-def _peaks(frames: Row, bounds: Row, spans: Row) -> tuple[Row, Row]:
-    """Charge suspended callers, reusing each child's storage across sequential calls."""
-    spill: Row = {}
-    private: Row = {}
+def transfer_words(caller: int, child: int) -> int:
+    """Charge the complete normal return, including selection into register 5 and writeback."""
+    # Save, reload and clear the active caller window. Initialize each child
+    # position once, then clear overflow again on return.
+    return 3 * min(_WINDOW, caller) + child + max(0, child - _WINDOW) + 2
+
+
+def _bounds(frames: Row, bounds: Row, spans: Row, *, optimized: bool) -> tuple[dict[str, int], Row]:
+    """Reuse child storage between calls but charge every transfer in the frozen call graph."""
+    spill: dict[str, int] = {}
+    costs: Row = {}
     # A callee has fewer simultaneous frames than its caller. The input graph
     # and each per-kind maximum have been checked independently of allocation.
     for fn in sorted(frames, key=lambda key: bounds[key]["frames"]):
-        children = set(frames[fn]["callees"])
+        sites = frames[fn]["callees"]
+        children = set(sites)
         counts = {
             key: bounds[fn][key] - max((bounds[child][key] for child in children), default=0)
             for key in ("cap_slots", "int_slots")
         }
         local = 16 * (counts["cap_slots"] + (counts["int_slots"] + 1) // 2)
-        remaining = children - _INLINED
-        spill[fn] = [
-            local + max((spill[child][stage] for child in calls), default=0)
-            for stage, calls in enumerate((children, remaining))
-        ]
-        # Both register assignments execute the optimized graph. An active
-        # register above the hardware window is already in private storage.
-        private[fn] = []
-        for stage, span in enumerate(spans[fn]):
+        calls = children - _INLINED if optimized else children
+        spill[fn] = local + max((spill[child] for child in calls), default=0)
+        # Only the live-ID scan nests calls inside a loop. The occupancy
+        # check runs once before the scan of up to 64 ring records.
+        visits = {child: sites[child] * (64 if fn == "HasLiveRequestId" and child in _SCAN_CALLS else 1)
+                  for child in calls}
+        private, words = [], []
+        for assignment, span in enumerate(spans[fn]):
             overflow = max(0, span - _WINDOW)
-            saves = min(_WINDOW, span) if remaining else 0
-            nested = max((private[child][stage] for child in remaining), default=0)
-            private[fn].append(local + 16 * (overflow + saves) + nested)
-    return spill, private
+            saves = min(_WINDOW, span) if calls else 0
+            nested = max((costs[child]["peak_private_bytes"][assignment] for child in calls), default=0)
+            private.append(local + 16 * (overflow + saves) + nested)
+            words.append(sum(
+                count * (transfer_words(span, spans[child][assignment]) + costs[child]["call_word_bound"][assignment])
+                for child, count in visits.items()
+            ))
+        costs[fn] = {"peak_private_bytes": private, "call_word_bound": words}
+    return spill, costs
+
+
+def _maxima(costs: Row) -> Row:
+    return {key: list(map(max, zip(*(row[key] for row in costs.values()), strict=True)))
+            for key in ("peak_private_bytes", "call_word_bound")}
 
 
 def _packet_visits(capacity: int) -> Row:
@@ -172,7 +280,7 @@ def _packet_visits(capacity: int) -> Row:
     }
 
 
-def _client(name: str, report: Row, frames: Row, bounds: Row, *, windows: bool) -> Row:
+def _client(name: str, report: Row, frames: Row, bounds: Row, *, windows: bool, routes: bool) -> Row:
     spans = {fn: report["registers"][fn]["register_span"] for fn in frames}
     inputs = {"layout_sha256": report["layout_sha256"], "spans": spans}
     if name == "first_slice":
@@ -186,12 +294,22 @@ def _client(name: str, report: Row, frames: Row, bounds: Row, *, windows: bool) 
         visits = {"0": {**certified, "CopyStagedPrefix": [2 * 3 + 4096 * (1 + 5)] * 2}}
     if _digest(inputs) != _INPUTS[name]:
         raise ValueError(f"native {name} layout, register span or statement bound differs from certified inputs")
-    spill, private = _peaks(frames, bounds, spans)
-    expected = {
+    prior_spill, prior = _bounds(frames, bounds, spans, optimized=False)
+    spill, costs = _bounds(frames, bounds, spans, optimized=True)
+    registers: Row = {}
+    for fn in frames:
+        row = {"register_span": spans[fn], "peak_private_bytes": costs[fn]["peak_private_bytes"]}
+        if routes:
+            row.update(before_optimization=prior[fn], call_word_bound=costs[fn]["call_word_bound"])
+        registers[fn] = row
+    selectors = _selectors(spans) if routes else {}
+    expected: Row = {
+        **selectors,
         "layout_sha256": report["layout_sha256"],
-        "registers": {fn: {"register_span": spans[fn], "peak_private_bytes": private[fn]} for fn in frames},
+        "registers": registers,
         "ir_budgets": {
-            limit: {fn: {"peak_spill_bytes": spill[fn], "statement_visit_bound": table[fn]} for fn in frames}
+            limit: {fn: {"peak_spill_bytes": [prior_spill[fn], spill[fn]], "statement_visit_bound": table[fn]}
+                    for fn in frames}
             for limit, table in visits.items()
         },
     }
@@ -202,22 +320,23 @@ def _client(name: str, report: Row, frames: Row, bounds: Row, *, windows: bool) 
     return {
         "functions": len(frames),
         **({"caller_saves": expected["caller_saves"]} if windows else {}),
-        "peak_spill_bytes": list(map(max, zip(*spill.values(), strict=True))),
-        "peak_private_bytes": list(map(max, zip(*private.values(), strict=True))),
+        "peak_spill_bytes": [max(prior_spill.values()), max(spill.values())],
+        **({"before_optimization": _maxima(prior), **_maxima(costs), **selectors} if routes else
+           {"peak_private_bytes": _maxima(costs)["peak_private_bytes"]}),
         "statement_visit_bound": {
             limit: list(map(max, zip(*table.values(), strict=True))) for limit, table in visits.items()
         },
     }
 
 
-def verify(observed: object, frames: Row, proofs: Row, *, windows: bool = False) -> Row:
+def verify(observed: object, frames: Row, proofs: Row, *, windows: bool = False, routes: bool = False) -> Row:
     """Join both register assignments and each capacity to the checked clients."""
     if not isinstance(observed, dict) or observed.keys() != _INPUTS.keys():
         raise ValueError("native resource client inventory mismatch")
     try:
         return {
             name: _client(name, observed[name], frames[name], proofs[kind]["frames"]["static_frame_bounds"],
-                          windows=windows)
+                          windows=windows, routes=routes)
             for name, kind in (("first_slice", "packet"), ("copy_service", "service"))
         }
     except (KeyError, TypeError, IndexError, AttributeError) as error:
