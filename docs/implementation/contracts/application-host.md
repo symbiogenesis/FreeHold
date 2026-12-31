@@ -159,6 +159,19 @@ It does not register a format handler or rewrite the signed routing graph.
 The separate packaged-web profile remains R-14-008h's contract; the same-session
 host does not silently inherit a browser, DOM, WASI namespace or native bridge.
 
+### Closing a particular activation
+
+Bind the authorized request to the live activation when issued. Compare that
+identity again at the serialized point that stops ingress or changes dispatch.
+A slot, member, focus change or bundle hash alone cannot identify a lifetime.
+No caller gains inspection or memory rights through this operation. Retire the
+old identity before reuse and refuse exhaustion without wrapping. Exercise
+both the host and the elastic executive with a delayed request after reuse
+by the same program, a duplicate, a wrong identity and an exact current close.
+Refusal must preserve the replacement's execution and outstanding work.
+The installed join must authenticate the issuer and carry the original
+identity all the way through the request cell to dispatch.
+
 ### Try this edit
 
 [Violet Agent](https://github.com/Immortal-Protocols/VioletOS/blob/9dd12980b26fe04e2988a78fe897cfa14e92ebfc/companion/mac/README.md#L26-L31)

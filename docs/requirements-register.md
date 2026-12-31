@@ -2906,7 +2906,7 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 · Accept: the kernel is not an IDL endpoint, and no separate FIDL source file stands beside the canonical IDL schema.
 · Trace: CJ-IDL
 
-**R-12-013a** MUST: Object references, intents, and transformations use the existing IDL: an object is an out-of-band capability plus typed metadata identity, an intent is a closed variant rather than an executable name or command string, and a transformation declares bounded input/output types, resource limits, and its interface world.
+**R-12-013a** MUST: Object references, intents, and transformations use the existing IDL: an object is an out-of-band capability plus typed metadata identity, the closed intents are view, edit, render, play, convert-to(type) and share, and a transformation declares bounded input/output types, resource limits, and its interface world.
 · Accept: no desktop-specific wire protocol, open-ended intent string, or authority-bearing path is introduced.
 · Trace: CJ-IDL
 
@@ -3011,7 +3011,7 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 · Trace: CJ-NI, CJ-CERISE, CJ-IDL
 
 **R-12-024b** MUST: The handler and translator graph is a finite signed composition-time object compiled from installed packages' interface descriptors and rebuilt and re-signed with the generation an install composes (R-13-001a), never amended in a running one, with deterministic typed routing and no runtime registration, executable lookup, shell command, plugin load, or content sniffing.
-· Accept: the graph is a typed signed configuration object carried by the generation root and admitted on the ordinary install path (R-13-001, R-13-002), and an intent naming no admitted edge fails closed.
+· Accept: the graph is a typed signed configuration object carried by the generation root and admitted on the ordinary install path (R-13-001, R-13-002), and a typed request with no admitted edge fails closed. For each input type, intent, output type and interface world with competing edges, require one explicit default bound to the full admitted edge by the signed graph. Reject absent, duplicate, ambiguous or stale choices. Package order cannot decide. Refuse a selected edge exceeding the caller's resource or authority bounds without falling back to another edge.
 · Trace: CJ-IDL, CJ-DEVTREE, CJ-NI
 
 **R-12-024c** MUST: One-shot translation and streaming media use the same static typed graph: streaming binds a composition-time template from pre-composed node and bounded-ring pools, with every node's WCET, memory, labels, and device reservation admitted under [§11](#11-updates) before it may be bound, at release time for base-image nodes and at install time for package-supplied ones.

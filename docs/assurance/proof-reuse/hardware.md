@@ -706,6 +706,21 @@ unsealed interval, with a shortest witness path for each excess right.
 Sealed entries can appear as callable endpoints. Their target state remains
 outside this data-reachability calculation.
 
+### Who can reach a range
+
+Invert the traversal for an explicit half-open physical interval across a
+declared set of principals in one stopped state. Split at permission boundaries,
+show shortest witnesses for held rights and distinguish excess from allowed
+access. Compare two states over the same interval, reporting gains and losses
+even when only a right changed. Reject inconsistent observations and leave
+missing coverage unknown. Never infer absence from an omitted principal or
+attribute a sealed endpoint's effects to direct access. Check overlap,
+attenuation, revocation, incomplete coverage and reuse with bounded fixtures.
+Installed claims require independent, complete inventories at both stops.
+This offline development query adds no grant history to the running system.
+
+### Snapshot comparison
+
 The synthetic composition schema selects the comparison. Version 1 checks
 read, write and execute, as does the retained copy reader. With
 `q49b-synthetic-composition-v2`, the same `allowed` intervals must name
