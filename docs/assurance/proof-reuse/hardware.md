@@ -885,6 +885,20 @@ revocation. Only the earlier walk may load that grant. A copy already
 in a live register still counts on either side. The separate dispatch
 check rejects even a revoked tag on an initially empty stack.
 
+### Supervisor state at privileged transfers
+
+Q49b-viii follows the [installed save and restore slots](../../../tools/vos/roster_slots.py#context_cycle)
+and the private supervisor stack through each subsequent stop. At dispatch
+require the acknowledgments' policy in x13, the exact merge of the four
+data grants and no other nonzero general register. Until retirement
+preserve each tagged frame and stack word at the observed boundaries.
+Check the frame clears and MEPCC separately from the later stack clear.
+At storage and copy entry report every remaining tagged word in these
+three regions and the interrupted PCC. Test a changed policy, an early
+or late clear, a replaced spill and an unexpected trap grant. A surviving
+copy rules out an empty inventory. Raw storage alone cannot decide whether
+the scheduler can resume an old continuation or a device is quiescent.
+
 ### Snapshot comparison
 
 The synthetic composition schema selects the comparison. Version 1 checks
