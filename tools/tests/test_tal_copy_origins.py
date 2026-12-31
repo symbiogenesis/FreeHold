@@ -192,6 +192,31 @@ def _requests() -> None:
         _refused(partial(trial.check, (pc, op, args)), reason)
 
 
+def _delivery() -> None:
+    trial = _Trial(copy_replay._load(TOOLS.parent, {}), "lower")
+    load = trial.site("lbu", (15, 0, 15))
+    enter = max(pc for pc, w in trial.words.items() if pc < load and w.op == "cmove" and w.args[1] == 2)
+    _, take = (pc for pc, w in trial.words.items() if w.op == "cjal" and w.args == (1, enter))
+    # A different bounded byte index still satisfies the range check.
+    # The loop must transfer the byte at the current index on both sides.
+    for offset, reg in ((-20, 15), (-8, 11)):
+        _refused(partial(trial.check, (load + offset, "andi", [reg, 5, 7])), "staging byte transfer")
+    for pc, op, args, reason in (
+        (enter + 24, "bltu", [15, 13, trial.words[enter + 24].args[-1]], "staging checks"),
+        (enter + 36, "sltu", [11, 13, 11], "staging checks"),
+        (enter + 56, "addiw", [10, 0, 1], "refusal result"),
+        (load + 8, "addi", [0, 0, 0], "staging byte transfer"),
+        (load + 24, "addiw", [10, 0, 0], "success result"),
+        (take - 68, "addi", [11, 0, 16], "delivery staging arguments"),
+        (take - 24, "ld", [13, 32, 2], "delivery staging arguments"),
+        (take + 32, "sd", [0, 0, 11], "delivery length origin"),
+        (take + 60, "addi", [trial.words[take + 60].args[0], 0, 8], "delivery request origin"),
+        (take + 72, "sw", [0, 0, 12], "delivery request origin"),
+        (take + 72, "addi", [0, 0, 0], "missing delivery metadata"),
+    ):
+        _refused(partial(trial.check, (pc, op, args)), reason)
+
+
 def _spills() -> None:
     trial = _Trial(copy_replay._load(TOOLS.parent, {}), "lower")
     atomics = [(pc, word) for pc, word in trial.words.items() if word.op == "amoswap.w.aqrl"]
@@ -214,6 +239,7 @@ def _spills() -> None:
 def cases() -> list[Case]:
     return [Case("all public copy branches at both placements", _coverage),
             Case("submission and batch request identity through guards and writes", _requests),
+            Case("byte transfer, guard directions and delivery metadata", _delivery),
             Case("helper limits, submit guards, staged lengths and every slot writer", _lengths),
             Case("rebound batch, device and return operands", _adapters),
             Case("changed private signal origin and overlapping writes", _spills),

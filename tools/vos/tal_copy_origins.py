@@ -32,7 +32,7 @@ class _Kind(Enum):
 
 
 class _Field(Enum):
-    """Scalar identity within one [submission](../../docs/implementation/contracts/production-admission.md#request-identity-through-the-copy-guards).
+    """Scalar identity within one [request](../../docs/implementation/contracts/production-admission.md#request-identity-through-the-copy-guards).
 
     A word field names its low 32 bits. The length becomes checked only
     on the successful edge of the comparison with the operation limit.
@@ -43,6 +43,12 @@ class _Field(Enum):
     EXTENT = auto()
     LENGTH = auto()
     CHECKED = auto()
+    CAPACITY = auto()
+    SLOT_REQUEST = auto()
+
+    @property
+    def width(self) -> int:
+        return 4 if self in (_Field.REQUEST, _Field.OPERATION, _Field.SLOT_REQUEST) else 8
 
 
 @dataclass(frozen=True)
@@ -69,6 +75,8 @@ type Read = Callable[[int], tuple[int, ...]]
 
 _SCALAR = (int, _Index, _Field)
 _REQUEST_FIELDS = {4: _Field.REQUEST, 8: _Field.OPERATION, 24: _Field.EXTENT, 32: _Field.LENGTH}
+_SUBMISSION = {_Pointer("slot", 12): _Field.REQUEST, _Pointer("slot", 16): _Field.CHECKED}
+_DELIVERY = {_Pointer("request"): _Field.SLOT_REQUEST, _Pointer("length"): _Kind.LENGTH}
 _BATCH = "vos_copy_submit_batch"
 _SUBMIT = "vos_copy_submit"
 _TAKE = "vos_copy_take"
@@ -215,15 +223,21 @@ def _memory(entry: str, state: _State, word: Word, config: Config, outputs: set[
         expected = _external(entry, location, op)
         if store and not (_public(value) if expected is _Kind.PUBLIC else value is _Kind.SECRET):
             raise ValueError("external store mixes public data, authority or payload")
-        if store and entry in (_SUBMIT, _BATCH) and location.role == "slot" and location.offset in (12, 16):
+        if store and entry in (_SUBMIT, _BATCH) and location in _SUBMISSION:
             if location.offset == 16:
                 _check_length(value, config, "slot length store")
-                if value is not _Field.CHECKED:
-                    raise ValueError("slot length differs from checked request")
-            elif value is not _Field.REQUEST:
-                raise ValueError("slot request identity differs")
+            if value is not _SUBMISSION[location]:
+                raise ValueError("slot length differs from checked request" if location.offset == 16
+                                 else "slot request identity differs")
             outputs.add(location)
             return _Kind.PUBLIC
+        if entry == _TAKE:
+            if store and location in _DELIVERY:
+                if value is not _DELIVERY[location]:
+                    raise ValueError(f"wrong delivery {location.role} origin")
+                outputs.add(location)
+            if not store and location == _Pointer("slot", 12):
+                return _Field.SLOT_REQUEST
         if location == _Pointer("slot", 16):
             # The slot contract gives the initial bound. Only full-width
             # length accesses are legal here and every writer must preserve it.
@@ -246,10 +260,7 @@ def _memory(entry: str, state: _State, word: Word, config: Config, outputs: set[
                 raise ValueError("invalid capability spill")
         elif not _public(value):
             raise ValueError("nonpublic scalar spill")
-        elif isinstance(value, _Field):
-            if width != (4 if value in (_Field.OPERATION, _Field.REQUEST) else 8):
-                value = _Kind.PUBLIC
-        else:
+        elif not isinstance(value, _Field) or width != value.width:
             value = _Kind.PUBLIC
         state[address] = width, value
     else:
@@ -498,6 +509,22 @@ def _advance(state: _State) -> _State:
     return renewed
 
 
+def _check_stage_arguments(entry: str, state: _State, config: Config) -> None:
+    destination, capacity, source, extent, length = (_read(state, r) for r in range(10, 15))
+    _check_length(length, config, "staging length")
+    payload = _Pointer("slot", 24)
+    if entry in (_SUBMIT, _BATCH):
+        if (destination, capacity, source) != (payload, config.maximum, _Pointer("payload")):
+            raise ValueError("wrong staging buffers or capacity")
+        if extent is not _Field.EXTENT:
+            raise ValueError("staging extent differs from request")
+        if length is not _Field.CHECKED:
+            raise ValueError("staging length differs from checked request")
+    elif (entry != _TAKE or (destination, capacity, source) != (_Pointer("destination"), _Field.CAPACITY, payload)
+          or length is not _Kind.LENGTH or extent is not _Kind.LENGTH):
+        raise ValueError("wrong delivery staging arguments")
+
+
 def _check_result(state: _State) -> None:
     if _sp(state) or not _public(_read(state, 10)):
         raise ValueError("invalid public return")
@@ -552,6 +579,8 @@ def _entry(name: str, start: int, code: dict[int, Word], config: Config,
     if entry == _SUBMIT:
         for reg, offset in ((12, 4), (13, 8), (15, 24), (16, 32)):
             initial[reg] = 8, _REQUEST_FIELDS[offset]
+    if entry == _TAKE:
+        initial[12] = 8, _Field.CAPACITY
     outputs: set[_Pointer] = set()
     reached: _Table = {}
     pending: deque[_Point] = deque()
@@ -586,21 +615,14 @@ def _entry(name: str, start: int, code: dict[int, Word], config: Config,
         try:
             state = reached[pc, calls]
             for offset, field in guard.inputs.get(pc, {}).items():
-                width = 4 if field is _Field.OPERATION else 8
-                if _read(state, _sp(state) + offset, width) is not field:
+                if _read(state, _sp(state) + offset, field.width) is not field:
                     raise ValueError(f"wrong original request {field.name.lower()}")
             if pc == stage:
                 if not calls or code[calls[-1]].args[1] != guard.staging_entry:
                     raise ValueError("staging loop lacks its checked call")
                 _check_length(_read(state, 14), config, "staging length")
-                if entry in (_SUBMIT, _BATCH):
-                    if _read(state, 14) is not _Field.CHECKED:
-                        raise ValueError("staging length differs from checked request")
-                    if _read(state, 12) != _Pointer("payload"):
-                        raise ValueError("staging source differs from request")
-            if pc == guard.staging_entry and entry in (_SUBMIT, _BATCH):
-                if _read(state, 13) is not _Field.EXTENT:
-                    raise ValueError("staging extent differs from request")
+            if pc == guard.staging_entry:
+                _check_stage_arguments(entry, state, config)
             for site in range(pc, end, 4):
                 state = _step(entry, state, code[site], config, outputs)
             pc = end - 4
@@ -627,8 +649,10 @@ def _entry(name: str, start: int, code: dict[int, Word], config: Config,
             raise ValueError(f"{name} at {pc:#x}: {exc}") from exc
     if not returns:
         raise ValueError(f"{name}: missing public return")
-    if entry in (_SUBMIT, _BATCH) and outputs != {_Pointer("slot", 12), _Pointer("slot", 16)}:
+    if entry in (_SUBMIT, _BATCH) and outputs != _SUBMISSION.keys():
         raise ValueError(f"{name}: missing request or length store")
+    if entry == _TAKE and outputs != _DELIVERY.keys():
+        raise ValueError(f"{name}: missing delivery metadata store")
     stage_contexts = sum(pc == stage for pc, _ in reached)
     if bool(stage_contexts) != (entry in (_BATCH, _SUBMIT, _TAKE)):
         raise ValueError(f"{name}: unexpected staging coverage")
@@ -673,4 +697,6 @@ def check(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config,
         facts = walk(None)[0] if read is None else {}
         return walk(claim)[1]
 
-    return {key: verify(key, pc) for key, pc in sorted(entries.items())}
+    reports = {key: verify(key, pc) for key, pc in sorted(entries.items())}
+    tal_copy_induction.check_staging(code, proof, plan.loops[1], length_guard.staging_entry)
+    return reports

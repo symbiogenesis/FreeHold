@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from vos import copy_returns
 
 if TYPE_CHECKING:
-    from vos.tal_copy_certificate import Block
+    from vos.tal_copy_certificate import Block, Certificate
     from vos.tal_copy_cost import Loop
     from vos.tal_copy_decode import Word
 
@@ -20,6 +20,51 @@ type _Pattern = tuple[tuple[str, tuple[int, ...]], ...]
 
 def _body(block: Block, code: dict[int, Word]) -> _Pattern:
     return tuple((code[pc].op, code[pc].args) for pc in range(block.start, block.end, 4))
+
+
+def check_staging(code: dict[int, Word], proof: Certificate, loop: Loop, entry: int) -> None:
+    """Check the [shared byte loop](../../docs/implementation/contracts/production-admission.md#staging-and-delivery-in-the-compiled-copy-loop).
+
+    The argument pass has checked every incoming call. Match this
+    lowering's two short-circuit arms and the sole byte transfer, using
+    the decoded block starts for every target. The index guard, seed
+    and unit step also have independent checks in the argument pass.
+    """
+    blocks = [b for b in proof.blocks if b.start >= entry]
+    if len(blocks) < 10:
+        raise ValueError("incomplete staging routine")
+    source, dest, failed, test, refuse, seed, head, body, success, restore = blocks[:10]
+    if (source.start != entry or head.start != loop.header or body.start != loop.latch
+            or any(entry <= pc < restore.end for _, pc in proof.entries)):
+        raise ValueError("wrong staging routine boundary")
+    for block in proof.blocks:
+        if entry <= block.start < restore.end:
+            continue
+        for target in block.targets:
+            if entry <= target < restore.end and not (
+                    target == entry and block.kind == "call" and block.targets[0] == entry):
+                raise ValueError("staging guard bypass")
+
+    if (_body(source, code) != (
+            ("cmove", (30, 2)), ("cincoffsetimm", (2, 2, -16)), ("sc", (30, 0, 2)), ("sc", (1, 8, 2)),
+            ("addi", (15, 14, 0)), ("addi", (13, 13, 0)), ("bltu", (13, 15, failed.start)))
+            or _body(dest, code) != (
+                ("addi", (13, 14, 0)), ("addi", (11, 11, 0)), ("sltu", (11, 11, 13)), ("cjal", (0, test.start)))
+            or _body(failed, code) != (("addiw", (11, 0, 1)),)
+            or _body(test, code) != (("addi", (13, 11, 0)), ("beq", (13, 0, seed.start)))
+            or _body(refuse, code) != (("addiw", (10, 0, 0)), ("cjal", (0, restore.start)))):
+        raise ValueError("wrong staging checks or refusal result")
+
+    # Both address increments must use the same current x5. In
+    # particular an independently bounded offset is insufficient.
+    if (_body(body, code) != (
+            ("cmove", (11, 10)), ("addi", (15, 5, 0)), ("cincoffset", (13, 11, 15)),
+            ("cmove", (15, 12)), ("addi", (11, 5, 0)), ("cincoffset", (15, 15, 11)),
+            ("lbu", (15, 0, 15)), ("andi", (11, 15, 255)), ("sb", (11, 0, 13)),
+            ("addi", (15, 5, 0)), ("addi", (5, 15, 1)), ("cjal", (0, head.start)))
+            or _body(success, code) != (("addiw", (10, 0, 1)),)
+            or _body(restore, code) != (("lc", (1, 8, 2)), ("lc", (2, 0, 2)), ("cjalr", (0, 1, 0)))):
+        raise ValueError("wrong staging byte transfer or success result")
 
 
 def _batch_limit(start: int, code: dict[int, Word], blocks: dict[int, Block],
