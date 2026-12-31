@@ -47,3 +47,14 @@ require the private trap root in c31 and zeros in all other general registers
 after scrubbing. Preserve trap authority, frame and bitmap through the scrub.
 Refuse missing, reordered or altered stores, a substituted saved PCC, a
 changed tagged frame and any surviving general register outside c31.
+
+## Reading a capture
+
+The [probe](../../../tools/vos/roster_permissions.py#run) emits one
+`authority_stops` entry per ordinary case in the same order. Its `states`
+contain the emulator records at `store`, `handler`, `saved` and `scrubbed`.
+In each `save_writes` row the instruction PC and order precede the target
+address, width in bytes, tag and data bits from the commit stream. The
+[offline controls](../../../tools/tests/test_roster_permissions.py#_stops)
+reconstruct the selected instructions and grants and check the retained
+records with `python tools/run.py test --only test_roster_permissions`.
