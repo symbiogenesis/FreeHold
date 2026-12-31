@@ -1218,3 +1218,30 @@ fresh execution or whole-machine authority observation accompanies this
 export. The symbolic artifact and derivation slots identify the intended
 consumers. The [production refusal record](../../docs/implementation/contracts/production-admission.md#production-proof-route-record)
 requires the complete runtime build, including the separate RoT product.
+
+### Observing installed grants through restart
+
+M7.1d-ii-b checks the [physical recipients](#exporting-the-complete-development-roster)
+on the [signed development image](#single-image-scalar-replay). Start with
+the retained ELF and profile, their pinned capture and verification reports
+and a validated focused Sail simulator. Reconstruct the bounded memory
+grants and their destination slots from the installed adapters and the
+recipient contracts before reading the new trace. Keep startup order,
+handler edges and [capability distribution](../../docs/assurance/proof-reuse/hardware.md#installed-authority-and-isolation-probes)
+separate.
+
+At each installation instruction require exactly the predicted tagged
+store, including its physical address, width and complete capability
+word. Check exact bounds, cursor, permissions and sentry type. Distinguish
+the two storage clients even when the issuing instruction is the same.
+For each supervisor dispatch require fresh stores and matching loads into
+the restore registers before entry, on both sides of retirement. Refuse
+a missing, repeated, displaced, out-of-order or altered effect, a different
+trace or input drift. Check the ordinary boot verdict and retained event,
+console and commit digests on that same run.
+
+This observation covers the exercised installation sites. It cannot
+establish tag absence in other slots or a complete inventory of stopped
+machine state. The qualified rebuild owns compiler correspondence for
+the adapter call targets. The traced wrapper uses the previously checked
+reference. Production admission and authenticated release remain open.
