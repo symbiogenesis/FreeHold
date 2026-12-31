@@ -192,6 +192,76 @@ def _requests() -> None:
         _refused(partial(trial.check, (pc, op, args)), reason)
 
 
+def _window() -> None:
+    trial = _Trial(copy_replay._load(TOOLS.parent, {}), "lower")
+    submit = trial.entries["vos_copy_submit"]
+    config = trial.config
+    proof = tal_copy_checker.produce(trial.body, trial.base, trial.entries)
+    scan = tal_copy_cost.propose(proof, tuple(tal_copy_cost.premises(config).values())).loops[4]
+    blocks = {block.start: block for block in proof.blocks}
+    count = blocks[scan.header].targets[0]
+    match = scan.latch - 12
+    producer = blocks[scan.latch].end
+    compare = trial.site("xor", (11, 14, 10))
+    full = trial.site("sltu", (13, 12, 31))
+    # All substitutions stay inside the ring or use another initialized
+    # argument. The ordinary bounds and stack tests alone cannot decide.
+    for pc, op, args, reason in (
+        (submit + 52, "lbu", [5, 1, 10], "cursor snapshot"),
+        (submit + 56, "lbu", [6, 0, 10], "cursor snapshot"),
+        (submit + 24, "sw", [12, 32, 2], "cursor snapshot"),
+        (submit + 84, "bne", list(trial.words[submit + 84].args), "submit refusal"),
+        (submit + 92, "lwu", [6, 76, 2], "publication adapter"),
+        (submit + 112, "amoswap.w.aqrl", [6, 6, 5], "publication adapter"),
+        (trial.site("lwu", (11, 0, 5), after="vos_copy_submit_batch"), "lwu", [11, 4, 5], "batch submission"),
+        (count + 48, "subw", [6, 12, 11], "modular copy occupancy"),
+        (count + 56, "andi", [10, 6, config.capacity - 1], "modular copy occupancy"),
+        (compare - 28, "lw", [15, 48, 2], "generation guard"),
+        (compare, "xor", [11, 14, 14], "generation guard"),
+        (full - 4, "addiw", [31, 0, config.capacity + 1], "full ring guard"),
+        (full, "sltu", [13, 31, 12], "full ring guard"),
+        (match - 80, "addi", [11, 0, 0], "live request scan"),
+        (match - 60, "addw", [15, 12, 0], "live request scan"),
+        (match - 56, "andi", [11, 15, config.capacity // 2 - 1], "live request scan"),
+        (match - 20, "addi", [14, 0, 8], "live request scan"),
+        (match - 8, "lw", [12, 20, 2], "live request scan"),
+        (match, "beq", [13, 14, scan.latch], "live request scan"),
+        (match + 4, "addiw", [10, 0, 1], "live request refusal"),
+        (producer + 28, "addi", [15, 0, 4], "producer slot selection"),
+        (producer + 40, "andi", [13, 11, config.capacity // 2 - 1], "producer slot selection"),
+    ):
+        original = trial.words[pc]
+        ensure(original.op == op or {original.op, op} == {"bne", "beq"}, "wrong window mutation")
+        _refused(partial(trial.check, (pc, op, args)), reason)
+
+
+def _cursor_updates() -> None:
+    trial = _Trial(copy_replay._load(TOOLS.parent, {}), "upper")
+    take = trial.entries["vos_copy_take"]
+    updates = [pc for pc, word in trial.words.items()
+               if (word.op, word.args) == ("andi", (14, 15, trial.config.span - 1))]
+    ensure(len(updates) == 2, "expected both cursor helpers")
+    for mask in updates:
+        for pc in (mask - 32, mask - 16):
+            word = trial.words[pc]
+            ensure(word.op == "addi" and word.args[2] in (0, 4), "expected cursor member offset")
+            _refused(partial(trial.check, (pc, word.op, [*word.args[:2], 4 - word.args[2]])),
+                     "cursor field, step or wrap")
+        for op, pc, args in (
+                ("addiw", mask - 4, [15, 14, 2]),
+                ("andi", mask, [14, 15, trial.config.capacity - 1]),
+                ("sw", mask + 4, [15, 0, 13])):
+            _refused(partial(trial.check, (pc, op, args)), "cursor field, step or wrap")
+    for pc, op, args, reason in (
+        (updates[0] - 76, "addiw", [31, 0, trial.config.capacity + 1], "advancement guard"),
+        (updates[1] - 68, "sltiu", [11, 10, 2], "advancement guard"),
+        (take + 52, "bne", list(trial.words[take + 52].args), "consumption adapter"),
+        (take + 60, "lwu", [6, 24, 2], "consumption adapter"),
+        (take + 72, "fence", [3, 1], "consumption adapter"),
+    ):
+        _refused(partial(trial.check, (pc, op, args)), reason)
+
+
 def _delivery() -> None:
     trial = _Trial(copy_replay._load(TOOLS.parent, {}), "lower")
     load = trial.site("lbu", (15, 0, 15))
@@ -265,6 +335,8 @@ def _spills() -> None:
 def cases() -> list[Case]:
     return [Case("all public copy branches at both placements", _coverage),
             Case("submission and batch request identity through guards and writes", _requests),
+            Case("generation, live window, duplicate refusal and producer index", _window),
+            Case("cursor advancement helpers and consumption ordering", _cursor_updates),
             Case("byte transfer, guard directions and delivery metadata", _delivery),
             Case("acquired take cursor and caller capacity guard", _take_guard),
             Case("helper limits, submit guards, staged lengths and every slot writer", _lengths),
