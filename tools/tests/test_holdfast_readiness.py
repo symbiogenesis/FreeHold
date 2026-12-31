@@ -834,45 +834,25 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                 "active pin requires the packet Clight replay",
                 lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet Clight replay",
             )
+
+        def historical(check: Callable[[str], bool]) -> Callable[[str], bool]:
+            return lambda rev: check(orig_rev if rev == active_rev else rev)
+
+        requirements = (
+            schedule_required, handoff_required, roundtrip_required, sentry_required, execution_required,
+            instance_required, success_required, coverage_required, rejection_required, header_required,
+            decision_required, loop_required, read_required, representation_required, clight_required,
+            reconstruction_required, file_required,
+        )
         with (
-            patch.object(holdfast_handoff_census, "requires_packet_schedule",
-                         lambda rev: schedule_required(orig_rev if rev == active_rev else rev)),
-            patch.object(holdfast_handoff_census, "requires_packet_handoff",
-                         lambda rev: handoff_required(orig_rev if rev == active_rev else rev)),
-            patch.object(holdfast_handoff_census, "requires_packet_roundtrip",
-                         lambda rev: roundtrip_required(orig_rev if rev == active_rev else rev)),
-            patch.object(holdfast_handoff_census, "requires_packet_sentry",
-                         lambda rev: sentry_required(orig_rev if rev == active_rev else rev)),
-            patch.object(holdfast_handoff_census, "requires_packet_execution",
-                         lambda rev: execution_required(orig_rev if rev == active_rev else rev)),
-            patch.object(holdfast_handoff_census, "requires_packet_instance",
-                         lambda rev: instance_required(orig_rev if rev == active_rev else rev)),
-            patch.object(holdfast_handoff_census, "requires_packet_success",
-                         lambda rev: success_required(orig_rev if rev == active_rev else rev)),
-            patch.object(holdfast_handoff_census, "requires_operation_coverage",
-                         lambda rev: coverage_required(orig_rev if rev == active_rev else rev)),
-            patch.object(holdfast_handoff_census, "requires_rejections",
-                         lambda rev: rejection_required(orig_rev if rev == active_rev else rev)),
-            patch.object(holdfast_handoff_census, "requires_packet_header",
-                         lambda rev: header_required(orig_rev if rev == active_rev else rev)),
-            patch.object(holdfast_handoff_census, "requires_packet_decision",
-                         lambda rev: decision_required(orig_rev if rev == active_rev else rev)),
-            patch.object(holdfast_handoff_census, "requires_packet_loop",
-                         lambda rev: loop_required(orig_rev if rev == active_rev else rev)),
-            patch.object(holdfast_handoff_census, "requires_packet_read",
-                         lambda rev: read_required(orig_rev if rev == active_rev else rev)),
-            patch.object(holdfast_handoff_census, "requires_representation",
-                         lambda rev: representation_required(orig_rev if rev == active_rev else rev)),
-            patch.object(holdfast_handoff_census, "requires_clight",
-                         lambda rev: clight_required(orig_rev if rev == active_rev else rev)),
-            patch.object(holdfast_handoff_census, "requires_packet_reconstruction",
-                         lambda rev: reconstruction_required(orig_rev if rev == active_rev else rev)),
-            patch.object(holdfast_handoff_census, "requires_packet_file",
-                         lambda rev: file_required(orig_rev if rev == active_rev else rev)),
-            patch.object(holdfast_readiness, "_PRE_RETURN_SYNTAX_REVISIONS", historical_returns),
-            patch.object(holdfast_readiness, "_PRE_HELPER_SYNTAX_REVISIONS", historical_helpers),
-            patch.object(holdfast_readiness, "_PRE_BODY_SYNTAX_REVISIONS", historical_bodies),
-            patch.object(holdfast_readiness, "_PRE_CONTRACT_REVISIONS", historical_contracts),
+            patch.multiple(holdfast_handoff_census, **{check.__name__: historical(check) for check in requirements}),
+            patch.multiple(
+                holdfast_readiness,
+                _PRE_RETURN_SYNTAX_REVISIONS=historical_returns,
+                _PRE_HELPER_SYNTAX_REVISIONS=historical_helpers,
+                _PRE_BODY_SYNTAX_REVISIONS=historical_bodies,
+                _PRE_CONTRACT_REVISIONS=historical_contracts,
+            ),
         ):
             scorecard = holdfast_readiness.verify_active_pin(root)
             ensure(scorecard["pin_ok"] is True, "reused pin_ok must be True")
