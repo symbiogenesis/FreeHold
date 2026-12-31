@@ -5,12 +5,13 @@ import json
 from contextlib import redirect_stdout
 from hashlib import sha256
 from io import StringIO
+from itertools import product
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, cast
 
 from tests.harness import Case, ensure
-from vos.capability_reachability import Excess, Interval, compare
+from vos.capability_reachability import Excess, Holding, Interval, Witness, compare, query_range
 from vos.cli.capability_reachability import main
 
 if TYPE_CHECKING:
@@ -214,14 +215,166 @@ def _handoff_controls() -> None:
     _refused(plan, snap, "incomplete handoff holder roster")
 
 
-def _cli_verdicts() -> None:
-    def run(composition: Path, snapshot: Path) -> tuple[int, dict[str, Json]]:
-        output = StringIO()
-        with redirect_stdout(output):
-            status = main([str(composition), str(snapshot)])
-        return status, cast("dict[str, Json]", json.loads(output.getvalue()))
+def _roster() -> tuple[dict[str, Json], dict[str, Json]]:
+    plan, snap = _document(COMPOSITION), _document(SNAPSHOT)
+    plan["schema"] = "q49b-synthetic-roster-v1"
+    snap["schema"] = "q49b-synthetic-stop-v1"
+    del plan["principal"], plan["roots"], plan["allowed"], snap["principal"]
+    roots = _obj(snap["roots"])
+    plan["principals"] = {
+        "reader": {"roots": ["arg", "sentry"], "allowed": [
+            {"bounds": [128, 144], "permissions": LOAD},
+            {"bounds": [136, 144], "permissions": ["write"]},
+        ]},
+        "next": {"roots": ["local"], "allowed": [
+            {"bounds": [132, 140], "permissions": ["read", "write"]},
+        ]},
+    }
+    snap["roots"] = {
+        "reader": {"arg": roots["arg"], "sentry": roots["sentry"]},
+        "next": {"local": {"bounds": [132, 140], "cursor": 132, "tag": True,
+                           "permissions": ["read"], "seal_state": "unsealed"}},
+    }
+    return plan, snap
 
-    status, report = run(COMPOSITION, SNAPSHOT)
+
+def _range_query() -> None:
+    plan, snap = _roster()
+    result = query_range(*_bound(plan, snap), (130, 145))
+    ensure([row.bounds for row in result.intervals] == [
+        (130, 132), (132, 136), (136, 140), (140, 144), (144, 145),
+    ], "failed to partition on either principal, policy, or end of authority")
+    ensure(not result.intervals[-1].holdings, "half-open range included the last byte")
+    for start, excess in ((1, True), (2, False)):
+        rows = result.intervals[start].holdings
+        ensure(Holding("next", "read", "held", Witness(("local",), False), None) in rows,
+               "missing overlapping holder")
+        ensure(Holding("reader", "write", "held", Witness(("arg", 64), excess), None) in rows,
+               "wrong witness or authorization across policy boundary")
+    ensure(not query_range(*_bound(plan, snap), (256, 264)).intervals[0].holdings,
+           "callable sentry counted as direct access")
+    _obj(_obj(_obj(snap["roots"])["reader"])["sentry"]).update({
+        "bounds": [128, 144], "cursor": 128, "seal_state": "unsealed", "permissions": ["read"],
+    })
+    first = query_range(*_bound(plan, snap), (128, 129)).intervals[0]
+    ensure(Holding("reader", "read", "held", Witness(("sentry",), False), None) in first.holdings,
+           "longer path won over a direct allowed root")
+
+
+def _range_changes() -> None:
+    plan, snap = _roster()
+    before = _bound(plan, snap)
+    roots = _obj(snap["roots"])
+    _obj(_obj(roots["reader"])["arg"])["permissions"] = LOAD
+    _obj(_obj(roots["next"])["local"])["permissions"] = ["read", "write"]
+    after = _bound(plan, snap)
+    result = query_range(*before, (136, 140), after=after)
+    held = result.intervals[0].holdings
+    ensure(Holding("next", "write", "gained", None, Witness(("local",), False)) in held,
+           "reassignment of write on the same bytes hidden by the union of holders")
+    ensure(Holding("reader", "write", "lost", Witness(("arg", 64), False), None) in held,
+           "attenuation did not expose write loss")
+    ensure(Holding("reader", "store-capability", "lost", Witness(("arg", 64), True), None) in held,
+           "lost store-capability absent from the diff")
+    ensure(result.excess and result.after is not None and
+           result.after.snapshot_sha256 == sha256(after[1]).hexdigest(), "missing prior excess or second identity")
+    _obj(_arr(snap["revoked"])[1])["value"] = True
+    held = query_range(*after, (136, 140), after=_bound(plan, snap)).intervals[0].holdings
+    ensure({(h.principal, h.permission, h.change) for h in held} == {
+        ("reader", "read", "lost"), ("reader", "load-capability", "lost"),
+        ("next", "read", "retained"), ("next", "write", "retained"),
+    }, "loaded-base revocation crossed into a resident root")
+
+
+def _range_partition_oracle() -> None:
+    # Independently enumerate the byte effects of changing one resident root.
+    plan, snap = _roster()
+    _obj(_arr(snap["revoked"])[1])["value"] = True
+    local = _obj(_obj(_obj(snap["roots"])["next"])["local"])
+    before = _bound(plan, snap)
+    for low, length, writable in product(range(130, 143, 3), range(0, 12, 2), (True, False)):
+        local.update({"bounds": [low, low + length], "permissions": ["write"] if writable else ["read"]})
+        changed = query_range(*before, (131, 143), after=_bound(plan, snap))
+        seen = []
+        for row in changed.intervals:
+            for byte in range(*row.bounds):
+                seen.append(byte)
+                old = {"read"} if 132 <= byte < 140 else set()
+                new = {"write" if writable else "read"} if low <= byte < low + length else set()
+                expected = {(p, "retained" if p in old & new else "lost" if p in old else "gained")
+                            for p in old | new}
+                ensure({(h.permission, h.change) for h in row.holdings} == expected,
+                       f"wrong permission transition on byte {byte}")
+                ensure(all(h.after is None or h.after.excess == (byte not in range(132, 140))
+                           for h in row.holdings), "wrong classification on changed interval")
+        ensure(seen == list(range(131, 143)), "overlapping or missing intervals")
+
+
+def _range_refusals() -> None:
+    plan, snap = _roster()
+    before = _bound(plan, snap)
+
+    def refused(reason: str, bounds: tuple[int, int] = (128, 144)) -> None:
+        try:
+            query_range(*before, bounds, after=_bound(plan, snap))
+        except ValueError as exc:
+            ensure(reason in str(exc), f"expected {reason!r}, got {exc}")
+            return
+        raise AssertionError(f"unexpectedly accepted {reason}")
+
+    refused("interval end", (128, 128))
+    plan["address_bits"] = 35
+    refused("address width")
+    plan["address_bits"] = 36
+    cells = _arr(snap["granules"])
+    cells.append({"address": 64, "value": _obj(cells[2])["value"]})
+    refused("duplicate captured granule")
+    cells.pop()
+    bits = _arr(snap["revoked"])
+    bits.append({"address": 128, "value": True})
+    refused("duplicate revocation bit")
+    bits.pop()
+    roots = _obj(snap["roots"])
+    del _obj(roots["next"])["local"]
+    refused("root roster")
+    del roots["next"]
+    refused("principal roster")
+    del _obj(plan["principals"])["next"]
+    refused("rosters differ")
+
+
+def _run(composition: Path, snapshot: Path, *args: str) -> tuple[int, dict[str, Json]]:
+    output = StringIO()
+    with redirect_stdout(output):
+        status = main([str(composition), str(snapshot), *args])
+    return status, cast("dict[str, Json]", json.loads(output.getvalue()))
+
+
+def _range_cli() -> None:
+    status, report = _run(COMPOSITION, SNAPSHOT, "--range", "0x88", "144")
+    ensure(status == 0 and report["bounds"] == [136, 144] and
+           report["checked_permissions"] == ["execute", "read", "write"], "v1 query leaked other excess")
+    plan, snap = _roster()
+    with TemporaryDirectory(prefix="q49b-range-") as temp_dir:
+        first = Path(temp_dir) / "roster.json"
+        second = first.with_name("stop.json")
+        composition, snapshot = _bound(plan, snap)
+        first.write_bytes(composition)
+        second.write_bytes(snapshot)
+        args = ("--range", "128", "144", "--after", str(first), str(second))
+        status, report = _run(first, second, *args)
+        ensure(status == 1 and report["verdict"] == "excess-authority", "missed range excess")
+        del _obj(snap["roots"])["reader"]
+        incomplete = first.with_name("missing.json")
+        incomplete.write_bytes(_encode(snap))
+        status, report = _run(first, second, *args[:-1], str(incomplete))
+        ensure(status == 1 and report["verdict"] == "incomplete" and "intervals" not in report,
+               "omitted principal was treated as a loss")
+
+
+def _cli_verdicts() -> None:
+
+    status, report = _run(COMPOSITION, SNAPSHOT)
     ensure(status == 1 and report["verdict"] == "excess-authority", "excess exit/report")
     plan, snap = _document(COMPOSITION), _document(SNAPSHOT)
     _obj(_obj(snap["roots"])["arg"])["permissions"] = LOAD
@@ -231,16 +384,16 @@ def _cli_verdicts() -> None:
         composition, snapshot = _bound(plan, snap)
         plan_path.write_bytes(composition)
         snap_path.write_bytes(snapshot)
-        status, report = run(plan_path, snap_path)
+        status, report = _run(plan_path, snap_path)
         ensure(status == 0 and report["verdict"] == "within-expected-authority", "accepted comparison")
         dma = _obj(_obj(snap["handoff"])["dma"])
         dma["in_flight"] = [192, 200]
         snap_path.write_bytes(_encode(snap))
-        status, report = run(plan_path, snap_path)
+        status, report = _run(plan_path, snap_path)
         ensure(status == 1 and report["handoff"] == "pending", "surviving holder accepted")
         del _obj(snap["roots"])["arg"]
         snap_path.write_bytes(_encode(snap))
-        status, report = run(plan_path, snap_path)
+        status, report = _run(plan_path, snap_path)
         ensure(status == 1 and report["verdict"] == "incomplete" and "observed" not in report,
                "incomplete case published observations")
 
@@ -255,4 +408,9 @@ def cases() -> list[Case]:
         Case("incomplete or oversized observations and changed composition", _incomplete_states),
         Case("live CPU, raw restore and device handoff controls", _handoff_controls),
         Case("CLI status, handoff and incomplete verdict", _cli_verdicts),
+        Case("inverse holdings, policy boundaries and shortest allowed paths", _range_query),
+        Case("range reuse, effective rights and revoked loads", _range_changes),
+        Case("generated range differences against per-byte replay", _range_partition_oracle),
+        Case("inconsistent or incomplete stops", _range_refusals),
+        Case("range CLI, permission vocabulary and incomplete output", _range_cli),
     ]

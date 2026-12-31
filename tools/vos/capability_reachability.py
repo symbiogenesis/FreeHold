@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 
 MAX_GRANULES = 64
 MAX_ROOTS = 8
+MAX_PRINCIPALS = 8
 GRANULE = revocation.GRANULE
 ACCESS = frozenset({"read", "write", "execute"})
 STORES = frozenset({"write", "store-capability", "store-local-capability"})
@@ -84,6 +85,51 @@ class Comparison:
     sentries: tuple[Reachable, ...]
     opaque_device_intervals: tuple[Span, ...]
     surviving_holders: tuple[str, ...] | None
+
+
+@dataclass(frozen=True)
+class StopIdentity:
+    composition_sha256: str
+    snapshot_sha256: str
+    root_rosters: dict[str, tuple[str, ...]]
+    opaque_device_intervals: tuple[Span, ...]
+    surviving_holders: tuple[str, ...] | None
+
+
+@dataclass(frozen=True)
+class Witness:
+    path: Path
+    excess: bool
+
+
+@dataclass(frozen=True)
+class Holding:
+    principal: str
+    permission: str
+    change: str
+    before: Witness | None
+    after: Witness | None
+
+
+@dataclass(frozen=True)
+class RangeInterval:
+    bounds: Span
+    holdings: tuple[Holding, ...]
+
+
+@dataclass(frozen=True)
+class RangeReport:
+    facts: str
+    bounds: Span
+    checked_permissions: tuple[str, ...]
+    before: StopIdentity
+    after: StopIdentity | None
+    intervals: tuple[RangeInterval, ...]
+
+    @property
+    def excess(self) -> bool:
+        return any(witness.excess for row in self.intervals for held in row.holdings
+                   for witness in (held.before, held.after) if witness is not None)
 
 
 def _object(value: Json, keys: set[str]) -> dict[str, Json]:
@@ -256,29 +302,42 @@ def _walk(roots: dict[str, Capability], memory: Memory) -> tuple[Reachable, ...]
     return tuple(Reachable(cap, path) for cap, path in paths.items())
 
 
+@dataclass(frozen=True)
+class _Authority:
+    reachable: tuple[Reachable, ...]
+    allowed: tuple[Interval, ...]
+    rights: frozenset[str]
+
+    def endpoints(self) -> set[int]:
+        return ({point for row in self.allowed for point in row.bounds}
+                | {point for row in self.reachable if row.capability.seal_state == "unsealed"
+                   and self.rights.intersection(row.capability.permissions) for point in row.capability.bounds})
+
+    def witnesses(self, bounds: Span) -> dict[str, Witness]:
+        low, high = bounds
+        permitted = {perm for row in self.allowed if row.bounds[0] <= low < high <= row.bounds[1]
+                     for perm in row.permissions}
+        result: dict[str, Witness] = {}
+        # Breadth-first traversal makes the first witness shortest, including
+        # for allowed rights whose paths the forward comparison omits.
+        for row in self.reachable:
+            cap = row.capability
+            if cap.seal_state == "unsealed" and cap.bounds[0] <= low < high <= cap.bounds[1]:
+                for permission in self.rights.intersection(cap.permissions):
+                    result.setdefault(permission, Witness(row.path, permission not in permitted))
+        return result
+
+
 def _authority(reachable: tuple[Reachable, ...], allowed: tuple[Interval, ...], *,
                rights: frozenset[str] = ACCESS) -> tuple[tuple[Interval, ...], tuple[Excess, ...]]:
-    direct = tuple(item for item in reachable if item.capability.seal_state == "unsealed"
-                   and rights.intersection(item.capability.permissions))
-    endpoints = sorted({point for row in allowed for point in row.bounds}
-                       | {point for row in direct for point in row.capability.bounds})
+    subject = _Authority(reachable, allowed, rights)
     observed = []
     excess = []
-    for bounds in pairwise(endpoints):
-        low, high = bounds
-        permitted = {perm for row in allowed if row.bounds[0] <= low < high <= row.bounds[1]
-                     for perm in row.permissions}
-        witnesses: dict[str, Path] = {}
-        # The breadth-first order is by path length, then deterministic tie
-        # order, so the first witness for each permission is shortest.
-        for row in direct:
-            cap = row.capability
-            if cap.bounds[0] <= low < high <= cap.bounds[1]:
-                for permission in rights.intersection(cap.permissions):
-                    witnesses.setdefault(permission, row.path)
+    for bounds in pairwise(sorted(subject.endpoints())):
+        witnesses = subject.witnesses(bounds)
         if witnesses:
             observed.append(Interval(bounds, tuple(sorted(witnesses))))
-            excess.extend(Excess(bounds, p, witnesses[p]) for p in sorted(witnesses.keys() - permitted))
+            excess.extend(Excess(bounds, p, w.path) for p, w in sorted(witnesses.items()) if w.excess)
     return tuple(observed), tuple(excess)
 
 
@@ -332,41 +391,125 @@ def _decode(data: bytes) -> Json:
         raise ValueError("fixture JSON nesting exceeds the reader limit") from exc
 
 
-def compare(composition: bytes, snapshot: bytes) -> Comparison:
-    """Refuse incomplete input before publishing any authority comparison."""
-    plan = _object(_decode(composition), {"schema", "principal", "address_bits", "roots",
-                                          "ram", "device", "allowed", "handoff"})
-    snap = _object(_decode(snapshot), {"schema", "principal", "composition_sha256", "roots",
-                                       "granules", "revoked", "handoff"})
-    if snap["schema"] != "q49b-synthetic-snapshot-v1":
-        raise ValueError("unsupported synthetic Q49b snapshot schema")
-    if plan["schema"] == "q49b-synthetic-composition-v1":
-        rights = ACCESS
-    elif plan["schema"] == "q49b-synthetic-composition-v2":
-        rights = PERMISSIONS
-    else:
-        raise ValueError("unsupported synthetic Q49b composition schema")
-    plan_hash = sha256(composition).hexdigest()
-    principal = _name(plan["principal"])
-    if snap["composition_sha256"] != plan_hash or snap["principal"] != principal:
-        raise ValueError("snapshot does not bind the supplied composition and principal")
-    limit = 1 << _integer(plan["address_bits"], GRANULE.bit_length(), 64, "address bits")
-    roster = tuple(_name(item) for item in _array(plan["roots"], MAX_ROOTS, "root roster"))
-    values = snap["roots"]
+def _subject(policy: Json, values: Json, limit: int,
+             rights: frozenset[str]) -> tuple[dict[str, Capability], tuple[Interval, ...]]:
+    row = _object(policy, {"roots", "allowed"})
+    roster = tuple(_name(item) for item in _array(row["roots"], MAX_ROOTS, "root roster"))
     if (not roster or len(set(roster)) != len(roster)
             or not isinstance(values, dict) or values.keys() != set(roster)):
         raise ValueError("incomplete or duplicate root roster")
     roots = {name: _capability(value, limit) for name, value in values.items()}
     allowed = []
-    for item in _array(plan["allowed"], MAX_GRANULES, "allowed intervals"):
-        row = _object(item, {"bounds", "permissions"})
-        allowed.append(Interval(_span(row["bounds"], limit), _permissions(row["permissions"], rights)))
+    for item in _array(row["allowed"], MAX_GRANULES, "allowed intervals"):
+        rule = _object(item, {"bounds", "permissions"})
+        allowed.append(Interval(_span(rule["bounds"], limit), _permissions(rule["permissions"], rights)))
+    return roots, tuple(allowed)
+
+
+@dataclass(frozen=True)
+class _Stop:
+    identity: StopIdentity
+    limit: int
+    rights: frozenset[str]
+    subjects: dict[str, _Authority]
+
+
+def _stop(composition: bytes, snapshot: bytes, *, allow_roster: bool) -> _Stop:
+    plan_fields = {"schema", "address_bits", "ram", "device", "handoff"}
+    snap_fields = {"schema", "composition_sha256", "roots", "granules", "revoked", "handoff"}
+    data = _decode(composition)
+    if allow_roster and isinstance(data, dict) and data.get("schema") == "q49b-synthetic-roster-v1":
+        plan = _object(data, plan_fields | {"principals"})
+        snap = _object(_decode(snapshot), snap_fields)
+        if snap["schema"] != "q49b-synthetic-stop-v1":
+            raise ValueError("unsupported synthetic Q49b stop schema")
+        rights = PERMISSIONS
+        policies = plan["principals"]
+        captured = snap["roots"]
+        if (not isinstance(policies, dict) or not 1 <= len(policies) <= MAX_PRINCIPALS
+                or not isinstance(captured, dict) or captured.keys() != policies.keys()):
+            raise ValueError("invalid or incomplete principal roster")
+    else:
+        plan = _object(data, plan_fields | {"principal", "roots", "allowed"})
+        snap = _object(_decode(snapshot), snap_fields | {"principal"})
+        if snap["schema"] != "q49b-synthetic-snapshot-v1":
+            raise ValueError("unsupported synthetic Q49b snapshot schema")
+        if plan["schema"] == "q49b-synthetic-composition-v1":
+            rights = ACCESS
+        elif plan["schema"] == "q49b-synthetic-composition-v2":
+            rights = PERMISSIONS
+        else:
+            raise ValueError("unsupported synthetic Q49b composition schema")
+        principal = _name(plan["principal"])
+        if snap["principal"] != principal:
+            raise ValueError("snapshot does not bind the supplied principal")
+        policies = {principal: {"roots": plan["roots"], "allowed": plan["allowed"]}}
+        captured = {principal: snap["roots"]}
+    plan_hash = sha256(composition).hexdigest()
+    if snap["composition_sha256"] != plan_hash:
+        raise ValueError("snapshot does not bind the supplied composition")
+    limit = 1 << _integer(plan["address_bits"], GRANULE.bit_length(), 64, "address bits")
+    inputs = {_name(name): _subject(policies[name], captured[name], limit, rights)
+              for name in sorted(policies)}
+    # All principals see one decoded RAM, device map and revocation bitmap.
     memory = _memory(plan, snap, limit)
     surviving = _handoff(plan["handoff"], snap["handoff"], limit, memory)
-    reached = _walk(roots, memory)
-    observed, excess = _authority(reached, tuple(allowed), rights=rights)
-    sentries = tuple(row for row in reached if row.capability.seal_state == "sentry"
+    rosters = {name: tuple(sorted(roots)) for name, (roots, _) in inputs.items()}
+    subjects = {name: _Authority(_walk(roots, memory), allowed, rights)
+                for name, (roots, allowed) in inputs.items()}
+    identity = StopIdentity(plan_hash, sha256(snapshot).hexdigest(), rosters,
+                            tuple(sorted(memory.device)), surviving)
+    return _Stop(identity, limit, rights, subjects)
+
+
+def compare(composition: bytes, snapshot: bytes) -> Comparison:
+    """Refuse incomplete input before publishing any authority comparison."""
+    stop = _stop(composition, snapshot, allow_roster=False)
+    principal, subject = next(iter(stop.subjects.items()))
+    observed, excess = _authority(subject.reachable, subject.allowed, rights=subject.rights)
+    sentries = tuple(row for row in subject.reachable if row.capability.seal_state == "sentry"
                      and "execute" in row.capability.permissions)
-    return Comparison(principal, plan_hash, sha256(snapshot).hexdigest(), "synthetic",
-                      tuple(sorted(roster)), reached, observed, excess, sentries,
-                      tuple(sorted(memory.device)), surviving)
+    identity = stop.identity
+    return Comparison(principal, identity.composition_sha256, identity.snapshot_sha256, "synthetic",
+                      identity.root_rosters[principal], subject.reachable, observed, excess, sentries,
+                      identity.opaque_device_intervals, identity.surviving_holders)
+
+
+def _holdings(bounds: Span, before: _Stop, after: _Stop | None) -> tuple[Holding, ...]:
+    rows = []
+    for name, subject in before.subjects.items():
+        previous = subject.witnesses(bounds)
+        current = {} if after is None else after.subjects[name].witnesses(bounds)
+        for permission in sorted(previous.keys() | current.keys()):
+            if after is None:
+                change = "held"
+            elif permission not in previous:
+                change = "gained"
+            elif permission not in current:
+                change = "lost"
+            else:
+                change = "retained"
+            rows.append(Holding(name, permission, change, previous.get(permission), current.get(permission)))
+    return tuple(rows)
+
+
+def query_range(composition: bytes, snapshot: bytes, bounds: Span, *,
+                after: tuple[bytes, bytes] | None = None) -> RangeReport:
+    """Compare effective holdings on a common partition of one physical interval."""
+    first = _stop(composition, snapshot, allow_roster=True)
+    low, high = _span(list(bounds), first.limit)
+    second = None if after is None else _stop(*after, allow_roster=True)
+    endpoints = {low, high}
+    for stop in (first, second):
+        if stop is None:
+            continue
+        if stop.subjects.keys() != first.subjects.keys():
+            raise ValueError("principal rosters differ between stops")
+        if stop.limit != first.limit or stop.rights != first.rights:
+            raise ValueError("inconsistent address width or checked permissions between stops")
+        for subject in stop.subjects.values():
+            endpoints.update(point for point in subject.endpoints() if low < point < high)
+    intervals = tuple(RangeInterval(span, _holdings(span, first, second))
+                      for span in pairwise(sorted(endpoints)))
+    return RangeReport("synthetic", (low, high), tuple(sorted(first.rights)), first.identity,
+                       None if second is None else second.identity, intervals)

@@ -719,6 +719,47 @@ attenuation, revocation, incomplete coverage and reuse with bounded fixtures.
 Installed claims require independent, complete inventories at both stops.
 This offline development query adds no grant history to the running system.
 
+Run the [range query](../../../tools/vos/capability_reachability.py#query_range)
+on the [example composition](../../../tools/tests/fixtures/capability-reachability/composition.json)
+and [snapshot](../../../tools/tests/fixtures/capability-reachability/snapshot.json)
+from the checkout root. Both decimal and hexadecimal addresses work.
+
+```console
+python tools/run.py capability-reachability --range 0x80 0x90 tools/tests/fixtures/capability-reachability/composition.json tools/tests/fixtures/capability-reachability/snapshot.json
+python tools/run.py capability-reachability --range 128 144 roster.json before.json --after roster.json after.json
+```
+
+The first example exits 1. The caller can write the entire interval through
+the capability loaded at address 64 from `arg`. Its policy allows writes only
+from 136 onward. Each witness starts with a root name, followed by the load
+addresses. An empty holdings list covers only the declared principals and
+`checked_permissions`. The [single-principal formats](#snapshot-comparison)
+retain their existing permission vocabularies.
+
+For the second example, supply two observations of a common population.
+The [two-principal test](../../../tools/tests/test_capability_reachability.py#_roster)
+builds such inputs from the example files.
+
+- In the composition, set `schema` to `q49b-synthetic-roster-v1`. Replace
+  `principal`, `roots` and `allowed` with a `principals` object mapping each
+  name to its own `roots` list and `allowed` intervals. Use up to eight
+  principals with the version 2 permissions.
+- In each snapshot, set `schema` to `q49b-synthetic-stop-v1`, omit `principal`
+  and key `roots` by principal, then by root name. Set `composition_sha256`
+  to the lowercase SHA-256 digest of that stop's exact composition bytes.
+  All principals share the same memory, revocation and handoff observations.
+  Capture retired roots explicitly with clear tags.
+- Both stops must agree on principal names, address width and checked rights.
+  The report lists `gained`, `lost` and `retained` rights on the union of
+  both sets of boundaries. A different shortest path or a policy change can
+  alter the witness for a retained right. The query cannot distinguish
+  successive objects at one address with identical holders and permissions.
+
+An excess right in the requested interval at either stop or a surviving
+handoff holder anywhere in the supplied inventory causes exit 1. Missing
+or inconsistent inputs yield `incomplete` and exit 1 without any intervals.
+An exit of 0 applies only to the supplied synthetic observations.
+
 ### Snapshot comparison
 
 The synthetic composition schema selects the comparison. Version 1 checks
