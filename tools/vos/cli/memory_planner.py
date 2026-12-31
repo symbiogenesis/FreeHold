@@ -7,11 +7,10 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from arenaplan import adapters
-from arenaplan import cli as portable
-
 from vos import arenaplan_pin, env
 from vos.corpus import find_root
+from vos.planner import adapters
+from vos.planner import cli as portable
 
 
 def parser() -> argparse.ArgumentParser:
@@ -53,19 +52,11 @@ def run(args: argparse.Namespace, inputs: dict[str, str]) -> dict[str, Any]:
             raise ValueError("TFLM guest outputs must stay below /root/build and outside the checkout")
         return {**adapters.tflm_demo(output=output), "output_directory": str(output)}
 
-    # Take the upstream defaults for options outside the FreeHold parser.
-    # Search remains opt-in for solve, even when there is no standing plan.
-    options = portable.parser().parse_args([args.action])
-    if args.action == "solve":
-        options.work_budget = 0
-    vars(options).update(vars(args))
-    report = portable.run(options, inputs)
+    report = portable.run(args, inputs)
     if args.action == "structure-corpus":
         if report.get("schema") != "arenaplan-two-stack-corpus-v1":
             raise ValueError("unsupported ArenaPlan two-stack corpus schema")
         return {**report, "schema": "vos-two-stack-corpus-v1"}
-    if args.action == "verify":
-        return {"evidence": report["evidence"]}
     return report
 
 

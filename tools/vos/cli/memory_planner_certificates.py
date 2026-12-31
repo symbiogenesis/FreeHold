@@ -12,17 +12,16 @@ from pathlib import Path
 from typing import Any
 from urllib.request import urlopen
 
-from arenaplan import certificates
-from arenaplan import core as planner
-from arenaplan.certificates import CertificateError
-
 from vos import arenaplan_pin, env
 from vos.corpus import find_root
 from vos.jsonutil import unique_object
+from vos.planner import certificates
+from vos.planner import core as planner
+from vos.planner.certificates import CertificateError
 from vos.receipts import digest, digest_bytes
 
 MANIFEST = "tools/memory-planner/certificates.json"
-HARNESS = f"{arenaplan_pin.package(find_root())}/native/certificates/checker_main.cpp"
+HARNESS = f"{arenaplan_pin.BRIDGES}/certificates/checker_main.cpp"
 
 
 def _json(data: object) -> bytes:

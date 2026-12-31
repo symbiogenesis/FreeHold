@@ -5,11 +5,10 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
-from arenaplan import core as planner
-
 from tests.harness import Case, ensure, sandbox_tree
 from vos import jsonc, receipts, socmap
 from vos import protected_placement as pp
+from vos.planner import core as planner
 
 ROOT = Path(__file__).resolve().parents[2]
 type TestInputs = tuple[pp.Inventory, planner.Placement, pp.Observation]

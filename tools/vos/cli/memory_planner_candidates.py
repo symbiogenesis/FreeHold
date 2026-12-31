@@ -18,17 +18,16 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.request import urlopen
 
-from arenaplan import core as planner
-from arenaplan import idealloc
-from arenaplan.cli import read_json
-
 from vos import arenaplan_pin, env, rust_toolchain
 from vos.corpus import find_root
+from vos.planner import core as planner
+from vos.planner import idealloc
+from vos.planner.cli import read_json
 from vos.receipts import digest, download
 
 PIN_PATH = "tools/memory-planner/idealloc.json"
 PIN_SCHEMA = "vos-idealloc-pin-v4"
-BRIDGE_PATH = f"{arenaplan_pin.package(Path(__file__).resolve().parents[3])}/native/idealloc/bridge.rs"
+BRIDGE_PATH = f"{arenaplan_pin.BRIDGES}/idealloc/bridge.rs"
 
 
 def native_output(root: Path, output: Path) -> Path:
@@ -148,23 +147,17 @@ def _source_path(pin: dict[str, Any], relative: Path) -> str:
     return f"{project}/{revision}/{relative.as_posix()}"
 
 
-def _adapt_bridge(source: bytes) -> bytes:
-    """Keep the non-Send placement in one worker and return only the encoded rows."""
-    start = b"    let (placement, _untrusted_height) = algo::idealloc(jobs, 1.0, 0, iterations);\n"
-    end = b"    fs::write(&args[2], output)?;"
-    prefix, _, rest = source.partition(start)
-    encoding, _, suffix = rest.partition(end)
-    if source.count(start) != 1 or source.count(end) != 1 or not suffix:
-        raise ValueError("the pinned ArenaPlan bridge no longer matches the idealloc adapter")
-    worker = (b"    // FreeHold selects one worker, the upstream stack size, seed zero and quiet output.\n"
-              b"    let output = coreba::pool::with_pool(1, 0, move || {\n"
-              b"        let (placement, _untrusted_height) = algo::idealloc(jobs, 1.0, 0, iterations, 0, false);\n")
-    body = b"".join(b"    " + line for line in encoding.splitlines(keepends=True))
-    return prefix + worker + body + b"        output\n    })?;\n" + end + suffix
+def _checked_bridge(source: bytes) -> bytes:
+    """Check the worker boundary and the reviewed algorithm call before compilation."""
+    if (source.count(b"coreba::pool::with_pool(1, 0, move || {") != 1
+            or source.count(b"algo::idealloc(jobs, 1.0, 0, iterations, 0, false)") != 1
+            or source.count(b"output\n    })?;\n    fs::write(&args[2], output)?;") != 1):
+        raise ValueError("unexpected idealloc call or worker output")
+    return source
 
 
 def build_idealloc(root: Path, output: Path) -> dict[str, Any]:
-    """Build the pinned core and ArenaPlan bridge while the caller holds the output lock."""
+    """Build the pinned core and FreeHold bridge while the caller holds the output lock."""
     output = native_output(root, output)
     pin = json.loads((root / PIN_PATH).read_text(encoding="utf-8"))
     # Version 4 permits only declared graph-preserving registry lock overrides.
@@ -189,7 +182,7 @@ def build_idealloc(root: Path, output: Path) -> dict[str, Any]:
     workspace = source / "Cargo.toml"
     bridge = source / "coreba/src/bin/vos_bridge.rs"
     bridge.parent.mkdir(parents=True, exist_ok=True)
-    bridge.write_bytes(_adapt_bridge((root / BRIDGE_PATH).read_bytes()))
+    bridge.write_bytes(_checked_bridge((root / BRIDGE_PATH).read_bytes()))
     manifest = source / "coreba/Cargo.toml"
     with manifest.open("a", encoding="utf-8", newline="") as stream:
         stream.write('\n[[bin]]\nname = "vos-idealloc"\npath = "src/bin/vos_bridge.rs"\n')
@@ -287,7 +280,7 @@ def run(args: argparse.Namespace, root: Path, output: Path) -> tuple[dict[str, A
             details: dict[str, Any] = {}
 
             def proposals() -> Generator[idealloc.IdeallocCandidate]:
-                # ArenaPlan checks and retains the baseline before requesting a candidate.
+                # FreeHold checks and retains the baseline before requesting a candidate.
                 try:
                     receipt = build(instance)
                     candidate = idealloc.IdeallocCandidate(
@@ -308,7 +301,7 @@ def run(args: argparse.Namespace, root: Path, output: Path) -> tuple[dict[str, A
             result = idealloc.compare(Path(receipt["executable"]), receipt["executable_sha256"], output,
                                       timeout=args.timeout, iterations=args.iterations)
             if result["schema"] != "arenaplan-idealloc-comparison-v1":
-                raise ValueError("unsupported ArenaPlan comparison format")
+                raise ValueError("unsupported idealloc comparison format")
             result.update(schema="vos-idealloc-comparison-v1", build=receipt)
         result["input_sha256"] = inputs
         result["sources_sha256"] = arenaplan_pin.source_identity(

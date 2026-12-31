@@ -7,10 +7,10 @@ lexical release to safe reuse. It is a host analysis of an admitted contract.
 Source completeness, compiler preservation, hardware behavior and real elapsed
 bounds remain separate proof obligations. No requirement is discharged here.
 
-ArenaPlan's [resource analysis](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/resources.py) uses the
-[bounded contract interpreter](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/contracts.py).
-ArenaPlan emits HoldFast clients for its
-[resource model](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/proofs/MemoryPlannerResources.hf).
+FreeHold's [resource analysis](../../../tools/vos/planner/resources.py) uses the
+[bounded contract interpreter](../../../tools/vos/planner/contracts.py).
+FreeHold emits HoldFast clients for ArenaPlan's
+[resource model](https://github.com/symbiogenesis/ArenaPlan/blob/f8c5a7f979dcdf1d7261a6f75799c97b59a02252/proofs/MemoryPlannerResources.hf).
 FreeHold separately checks the registered Rocq models
 [MemoryPlannerResources.v](../../../proofs/MemoryPlannerResources.v) and
 [MemoryPlannerContracts.v](../../../proofs/MemoryPlannerContracts.v).
@@ -109,9 +109,10 @@ the supplied budget and refuses an invalid resource contract. The
 `resource-proof` action must emit the same HoldFast client in `holdfast_source`
 and omit the retired `rocq_source` field. The client binds input and report
 digests and checks each pool's backing, each meter's finite credit trace and
-each release's deadline sum. Refusal must omit both fields. The
-[replay command](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/docs/contracts.md#replay-the-holdfast-models)
-checks the generated obligations with the kernel. The extractor's choice of
+each release's deadline sum. Refusal must omit both fields. Check each generated
+client against the pinned model before relying on it. The upstream
+[proof replay](https://github.com/symbiogenesis/ArenaPlan/blob/f8c5a7f979dcdf1d7261a6f75799c97b59a02252/tools/proofs.py)
+covers the model and its own fixtures. The extractor's choice of
 events remains an assumption. This optional host output leaves target
 execution unchanged.
 

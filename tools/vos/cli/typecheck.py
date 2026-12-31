@@ -28,15 +28,14 @@ from itertools import groupby
 from pathlib import Path
 from typing import NamedTuple
 
-from vos import arenaplan_pin, markguard_pin, pyversion, toolenv
 from vos import corpus as corpus_mod
+from vos import markguard_pin, pyversion, toolenv
 from vos.jsonutil import unique_object
 from vos.report import Reporter
 from vos.schema import validate
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _PINS = toolenv.checker_pins(_PROJECT_ROOT)
-_ARENAPLAN_ROOT = _PROJECT_ROOT / arenaplan_pin.read(_PROJECT_ROOT).directory
 PYTHON_VERSION = pyversion.supported_minor(_PROJECT_ROOT)
 TY_VERSION = _PINS["ty"]
 RUFF_VERSION = _PINS["ruff"]
@@ -311,7 +310,6 @@ def _run_ty(rep: Reporter, root: Path, tracked: frozenset[str] | None) -> None:
         [Pass(["check", "--config-file", str(tools / "ty.toml"), "--error", "all",
                "--python", sys.executable, "--python-version", PYTHON_VERSION,
                "--python-platform", platform,
-               "--extra-search-path", str(_ARENAPLAN_ROOT),
                "--extra-search-path", str(Path(gitfanout.__file__).resolve().parents[1]),
                "--extra-search-path", str(markguard_root),
                "--output-format", "gitlab", "--color", "never"],

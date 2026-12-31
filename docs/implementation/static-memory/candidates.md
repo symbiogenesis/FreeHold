@@ -3,7 +3,7 @@
 The portable planner can consume the real pinned
 [idealloc](https://github.com/pxanthopoulos/idealloc/tree/ded85a7555f893c7e5f277d8b0911d5d6a7e3165)
 implementation as an untrusted candidate generator. The seeded algorithm runs
-through ArenaPlan's [Rust bridge](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/native/idealloc/bridge.rs).
+through FreeHold's [Rust bridge](../../../tools/memory-planner/native/idealloc/bridge.rs).
 The [portable checker](../portable-memory-planner.md) checks every returned identity,
 offset and original constraint before selecting a result. Failure, timeout,
 unsupported input or a worse candidate preserves the checked baseline. This is
@@ -27,9 +27,8 @@ file hashes and reviewed MIT license are in the
 and permission notice remain in the downloaded workspace. Registry dependency
 licenses and source identities are recorded separately in the build receipt.
 
-The [build adapter](../../../tools/vos/cli/memory_planner_candidates.py#_adapt_bridge)
-changes the ArenaPlan bridge in the private build copy. It runs the algorithm
-and encodes the placement on one worker because the reference-counted
+The [Rust bridge](../../../tools/memory-planner/native/idealloc/bridge.rs)
+runs the algorithm and encodes the placement on one worker because the reference-counted
 placement cannot cross threads. Only the output string leaves the worker.
 The build receipt identifies both the original and compiled bridge sources.
 The downloaded upstream algorithms and dependency lock remain unchanged.
@@ -98,7 +97,7 @@ still return a successful checked plan by retaining its valid baseline.
 
 ## Supported semantics and execution limits
 
-The [ArenaPlan adapter](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/idealloc.py)
+The [FreeHold adapter](../../../tools/vos/planner/idealloc.py)
 accepts a single unreserved pool, positive sizes, one nonempty lifetime
 interval per object, and no aliases, extra conflict edges or fixed offsets.
 It checks the object count and total byte size before converting jobs.

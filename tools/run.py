@@ -131,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     if guest:
         return _run_in_wsl(root, command, command_args)
 
-    if command_name in {"memory-planner", "memory-certificates", "memory-candidates", "test", "typecheck"}:
+    if command_name in {"memory-planner", "memory-certificates", "memory-candidates", "test"}:
         from vos import arenaplan_pin
 
         try:

@@ -13,12 +13,11 @@ from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import patch
 
-from arenaplan import core as planner
-from arenaplan import idealloc
-
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from vos import arenaplan_pin
 from vos.cli import memory_planner_candidates as candidates
+from vos.planner import core as planner
+from vos.planner import idealloc
 
 
 def dependency_archive_and_source_identity() -> None:
@@ -76,7 +75,7 @@ def pinned_source_url() -> None:
 
 def bridge_call_and_output_are_bound() -> None:
     source = (TOOLS.parent / candidates.BRIDGE_PATH).read_bytes()
-    adapted = candidates._adapt_bridge(source)
+    adapted = candidates._checked_bridge(source)
     ensure(adapted.count(b"coreba::pool::with_pool(1, 0, move || {") == 1
            and adapted.count(b"algo::idealloc(jobs, 1.0, 0, iterations, 0, false)") == 1
            and b"output\n    })?;\n    fs::write(&args[2], output)?;" in adapted,
@@ -84,7 +83,7 @@ def bridge_call_and_output_are_bound() -> None:
     for drift in (source.replace(b"algo::idealloc", b"algo::other"),
                   source.replace(b"fs::write", b"write"), source + source):
         try:
-            candidates._adapt_bridge(drift)
+            candidates._checked_bridge(drift)
         except ValueError:
             continue
         raise AssertionError("accepted a changed or ambiguous bridge")
@@ -189,7 +188,7 @@ def setup_failure_preserves_cli_baseline() -> None:
         ensure(result["candidate"]["reason"] == "fixture setup failure", "setup failure diagnostic lost")
         ensure(recorded, "a build failure under the lock records the fallback")
         evidence = json.loads((output / "latest-evidence.json").read_text(encoding="utf-8"))
-        package = arenaplan_pin.package(TOOLS.parent)
+        package = arenaplan_pin.PLANNER
         ensure({arenaplan_pin.MANIFEST, f"{package}/core.py", f"{package}/_corpus.py",
                 f"{package}/idealloc.py", candidates.BRIDGE_PATH, "tools/vos/cli/memory_planner_candidates.py",
                 "tools/vos/rust_toolchain.py", candidates.rust_toolchain.PATH} <= evidence["sources_sha256"].keys(),

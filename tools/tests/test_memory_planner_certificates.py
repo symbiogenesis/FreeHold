@@ -11,11 +11,10 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from arenaplan import certificates
-
 from tests.harness import Case, ensure
 from vos import arenaplan_pin
 from vos.cli import memory_planner_certificates as cli
+from vos.planner import certificates, core
 
 ROOT = Path(__file__).resolve().parents[2]
 INSTANCE = {"name": "encoding-test", "pools": [{"id": "a", "capacity": 2}],
@@ -97,7 +96,7 @@ def _receipt_scope_and_provenance() -> None:
         sources, scope = evidence["source_sha256"], evidence["scope"]
         command = "tools/vos/cli/memory_planner_certificates.py"
         for name in (command, cli.MANIFEST, cli.HARNESS, arenaplan_pin.MANIFEST,
-                     f"{arenaplan_pin.package(ROOT)}/certificates.py", "tools/vos/jsonutil.py"):
+                     f"{arenaplan_pin.PLANNER}/certificates.py", "tools/vos/jsonutil.py"):
             ensure(sources[name] == hashlib.sha256((ROOT / name).read_bytes()).hexdigest(),
                    f"certificate receipt lost input identity: {name}")
         ensure(any("R-05-011b/R-15-094" in text for text in evidence["assumptions"]),
@@ -153,8 +152,26 @@ def _strict_json_and_input_identity() -> None:
                "raw source identity was confused with normalized model identity")
 
 
+def _encoding_roundtrip() -> None:
+    for capacity, version in ((4, "one-hot"), (4096, "bit-vector")):
+        instance = core.parse_instance({**INSTANCE, "pools": [{"id": "a", "capacity": capacity}]})
+        query = certificates.encode(instance, objective_bound=capacity)
+        ensure(version in query.version, "unexpected finite query encoding")
+        rows = [{"id": "x", "pool": "a", "offset": capacity - 1}]
+        witness = list(certificates.assignment_for_placement(instance, query, rows))
+        ensure(certificates.decode_assignment(instance, query, witness) == rows,
+               "encoding lost the candidate at the capacity boundary")
+        for invalid in (witness[:-1], [*witness, -witness[0]]):
+            try:
+                certificates.decode_assignment(instance, query, invalid)
+            except certificates.CertificateError:
+                continue
+            raise AssertionError("accepted an incomplete or contradictory witness")
+
+
 def cases() -> list[Case]:
     return [Case("native receipt rechecks pinned sources and binaries", _native_receipt),
+            Case("placement witnesses round trip through both encodings", _encoding_roundtrip),
             Case("host DIMACS command", _encode_cli_contract),
             Case("receipt rejects forged scope and checker provenance", _receipt_scope_and_provenance),
             Case("strict external JSON and exact input byte identity", _strict_json_and_input_identity)]
