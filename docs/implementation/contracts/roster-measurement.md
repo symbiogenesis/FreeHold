@@ -676,6 +676,34 @@ counts calls, instructions, scalar accesses and tagged accesses. The
 [prefix controls](../../../tools/tests/test_copy_visit_replay.py)
 exercise the first delivery and the stack activity leading to it.
 
+#### Register and caller agreement on timed visits
+
+M7.3i extends the [instruction comparison](#instruction-and-memory-agreement-on-timed-visits)
+on the same two Sail traces. Compare each service entry with the
+[timed caller's](../../../tools/vos/copy_measurement.py#_caller) scalar arguments,
+exact grants, code target, stack cursor and return sentry. Predict every
+register write from the decoded service, including integer extension,
+tagged spills and reloads, nested links and the return status. Check the
+whole capability encoding in registers and memory. The service has a
+logical stack budget below the caller's frame. Its actual stack grant
+also covers that frame.
+
+Replay the caller from the development entry through the return from
+the last visit clock. Follow its actual control transfers, argument
+construction, clock reads, debits, notification decision and delivered
+outputs. Use the checked profile's tick divisor and service results.
+Include both policies, refusals and wrap. Check the observed instruction
+and effect sequence in the existing measurement pass. Distinguish
+caller and service work. Refuse a changed target, a wrong scalar or
+capability argument, a changed permission with the same cursor, an
+omitted or extra write, a shifted register result and an incorrect
+caller branch or debit. Keep [reclamation](#reconstructing-the-two-swept-spans)
+under its separate observer.
+
+These checks cover two development images with broad reset authority.
+They leave general instruction semantics, privilege separation, other
+schedules and installed roster qualification open.
+
 #### Inspecting a request offline
 
 Reconstruct a human-readable timeline from development observations. Start
