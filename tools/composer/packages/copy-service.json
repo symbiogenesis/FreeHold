@@ -504,11 +504,11 @@
     },
     {
       "path": "tools/vos/storage_resident_pio.py",
-      "sha256": "c407ca7256be8c5c9a74a500b56bf3f61a2bb2e52597d3c9ce01b3cc47879d49"
+      "sha256": "8f414d024ec5356b6f8fecc7e501f78e8fe59750b75446e5d87b0e9906e0e6d1"
     },
     {
       "path": "tools/vos/storage_resident_tree.py",
-      "sha256": "fb573230d8855a9cd3796924265e38aae3f3eb6bc3959e1107d6ae07cbfa6d5d"
+      "sha256": "955daf4b5f18807060f9347dfb75ca852ade524a89d520fba72cba68b81d1e3c"
     },
     {
       "path": "tools/vos/storage_target_join.py",
