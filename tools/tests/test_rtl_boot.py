@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise scalar load and capture handoffs with a physical-memory test double."""
 
+import gzip
 import json
 import tempfile
 from collections.abc import Callable
@@ -9,7 +10,18 @@ from functools import cache, partial
 from pathlib import Path
 
 from tests.harness import Case, ensure
-from vos import boot, dialect, image, jsonc, receipts, rtl_boot, rtltrace
+from vos import (
+    asm,
+    boot,
+    dialect,
+    image,
+    jsonc,
+    receipts,
+    retained_evidence,
+    rtl_boot,
+    rtl_boot_port,
+    rtltrace,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -226,6 +238,63 @@ def _capture() -> None:
              "differs from fixed image")
 
 
+def _physical_readback() -> None:
+    recipe, elf, config, digest = _fixture()
+    loads = rtl_boot.load(Memory(), recipe, elf, config, digest).loads
+    ram = bytearray(65536)
+    for segment in loads.segments:
+        first = segment.address - asm.TEXT_BASE
+        ram[first:first + len(segment.data)] = segment.data
+    snapshot = [f"3 {digest} 1 0 {loads.entry:x} {asm.TEXT_BASE:x}",
+                *(f"0 {ram[start:start + 32][::-1].hex()}" for start in range(0, len(ram), 32))]
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "readback.txt"
+
+        def verify(lines: list[str]) -> None:
+            path.write_text("\n".join(lines), encoding="ascii")
+            observed = rtl_boot_port.readback(path, list(loads.segments))
+            rtl_boot._verify(observed, 3, digest, loads)
+
+        verify(snapshot)
+        for changed, phrase in (
+                (snapshot[:-1], "invalid physical snapshot"),
+                (snapshot + snapshot[-1:], "invalid physical snapshot"),
+                (["4" + snapshot[0][1:], *snapshot[1:]], "stale attempt"),
+                ([snapshot[0], "0 " + "00" * 32, *snapshot[2:]], "physical readback"),
+                ([*snapshot[:-1], "8 " + "00" * 32], "capability tags"),
+                ([*snapshot[:-1], "0 " + "ff" * 32], "outside the loads")):
+            _refused(partial(verify, changed), phrase)
+
+
+def _live_readback() -> None:
+    bundle = ROOT / "docs/implementation/retained-evidence/r3-scalar-loader-20261231"
+    report = json.loads(gzip.decompress(retained_evidence.read_record(bundle / "report.json.gz")))
+    boot_run = report["boot_fixture"]
+    arm = report["runs"]["boot-fixture"]
+    loaded = replace(rtl_boot.load(Memory(), *_fixture()), attempt=boot_run["released"])
+    ensure(boot_run["held"] == [1, 2, 3, 4] and loaded.attempt == 5, "boot epochs")
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "snapshot"
+        for epoch, name in enumerate(("omit_word", "change_word", "tag_word", "reset_after", "boot-fixture"), 1):
+            snapshot = gzip.decompress(retained_evidence.read_record(bundle / f"{name}.txt.gz"))
+            ensure(receipts.digest_bytes(snapshot) == boot_run["snapshots"][name], "readback identity")
+            path.write_bytes(snapshot)
+            observed = rtl_boot_port.readback(path, loaded.loads.segments)
+            verify = partial(rtl_boot._verify, observed, epoch, loaded.configuration_sha256, loaded.loads)
+            if name in ("omit_word", "change_word", "tag_word"):
+                _refused(verify, boot_run["refusals"][name])
+            else:
+                verify()
+    frame = ("\n".join(arm["frame"]) + "\n").encode("ascii")
+    inspect = partial(rtl_boot.compare, loaded, attempt=loaded.attempt, frame=frame,
+                      console=bytes.fromhex(boot_run["console_hex"]), complete=True)
+    result = inspect()
+    ensure(result.trace_digest == loaded.expected.trace_digest and result.events == boot_run["events"],
+           "live fixture trace and events")
+    # ECALL has a zero trap value. The captured instruction must survive decode.
+    _refused(lambda: inspect(frame=frame.replace(b" 00000073 1 6", b" 00000000 1 6")), "differs from fixed image")
+
+
 def cases() -> list[Case]:
     faults = {
         "short": "incomplete transfer", "reset-during-load": "interrupted write",
@@ -238,6 +307,8 @@ def cases() -> list[Case]:
     }
     return [
         Case("fixture-load-and-lockout", _clean),
+        Case("physical-sram-readback", _physical_readback),
+        Case("live-boot-physical-and-trap-replay", _live_readback),
         Case("reviewed-inputs-and-entries", _inputs),
         *(Case(f"loader-refuses-{fault}", partial(_fault, fault, phrase))
           for fault, phrase in faults.items()),

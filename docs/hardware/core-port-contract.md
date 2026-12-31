@@ -241,6 +241,10 @@ traces byte for byte. It ran the synthetic observer controls without executing R
 
 With a built Sail simulator, select any combination of these comparisons.
 
+* `--client` checks [the compiled client](../assurance/rtl-cosimulation-harness.md#52-compiled-client-and-terminal-writes)
+  through its final terminal reply and exit.
+* `--boot-fixture` uses the [live scalar loader](fpga-bring-up.md#live-scalar-loader)
+  to verify the composed fixture's physical image before releasing the core.
 * `--integer` runs [base integer](../../corpus/base-integer.s),
   [multiply and divide](../../corpus/mul-div.s) and
   [bit manipulation](../../corpus/bitmanip.s) against manifest-checked Sail runs.
@@ -345,8 +349,10 @@ reset code grant and reads `mstatus` at handler entry and after each
 execute faults, a misaligned capability load, an unallocated CSR and a
 noncanonical word. Only the exit store may reach the data bus.
 
-The bench samples each original instruction at scoreboard allocation
-before writeback can replace it with a fault value. It records the saved
+The bench samples the original instruction on the decoder's input
+handshake. It checks the PC again at scoreboard allocation and binds
+the word to the allocated entry. This preserves the instruction even
+when decoding `ecall` has already cleared the trap value. It records the saved
 capability, architectural status, cause, trap value, saved PC and trap
 event, and checks CSR state across the write edge. The vector must name
 the first handler instruction. Each return must resume four bytes past

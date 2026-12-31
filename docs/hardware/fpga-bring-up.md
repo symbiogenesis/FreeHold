@@ -83,9 +83,39 @@ The [focused controls](../../tools/tests/test_rtl_boot.py#cases) load the
 memory test double and exercise interrupted writes, reset after readback,
 substitution, truncation, write lockout and clean reload. A synthetic frame
 at the fixture's actual entry, trap and HTIF store sites reproduces the
-reviewed console and event digests. This tests the projection only. R3
-still needs the real port, physical readback, actual execution of the
-accepted image and a versioned RTL artifact. M9 owns board transport.
+reviewed console and event digests. This tests the projection only.
+The live loader below checks the same fixture against physical RTL
+storage. M9 owns board transport.
+
+### Live scalar loader
+
+Use `python tools/run.py rtl scalar-run --boot-fixture` on the
+[composed fixture](../../tools/boot/fixture-recipe.json) before applying
+the loader to a production image. The [scalar bench](../../tools/cheri-equiv/vos_scalar_core_tb.sv)
+must stage all loads over AXI while the core remains in reset. After
+closing the loader, inspect the actual SRAM data and tags and the core
+reset vector before authorizing release. Check configuration identity at
+build and execution. Segment flags describe the host transfer. The SRAM
+has no ELF metadata.
+
+Use a fresh simulation for each attempt. Omit a nonzero write, change
+a word and introduce a tag in separate attempts. Require the corresponding
+physical readback refusal before any fetch. Reset after readback must
+invalidate the release. A new attempt must then boot without any loader
+write after release. Compare the same ELF on Sail and the live core.
+Require every retirement including the environment call, trap return
+and successful HTIF exit, the complete event sequence in recipe order
+and the console bytes from [successful replies](../assurance/rtl-cosimulation-harness.md#52-compiled-client-and-terminal-writes).
+Check the reviewed image, trace, console and event digests. Keep the
+fixture separate from installed roster acceptance and board transport.
+
+On `cae13ae81` the [scalar port](../../tools/vos/rtl_boot_port.py)
+held all four failing attempts in reset under Verilator 5.054.
+Attempt five loaded 224 bytes into the 64 KiB SRAM. Sail and RTL agreed
+on 51 steps, 106 records, ten events, the bytes `FKS\n` and HTIF exit
+zero. The capture includes the physical snapshots for all five attempts.
+See [Live scalar boot, compiled terminal client and trap comparisons](../implementation/retained-evidence/r3-scalar-loader-20261231/manifest.json),
+SHA256 `fead7c7939f91a6fbd9f8058daae7244ae3db4e7beffdf29fb4b5e66bdcefd20`.
 
 ## Separate execution from transport
 

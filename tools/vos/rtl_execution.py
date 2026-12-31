@@ -14,6 +14,7 @@ from vos import (
     asm,
     block_authority,
     bmc_vectors,
+    boot,
     capability_observer,
     capability_traffic,
     config,
@@ -25,6 +26,8 @@ from vos import (
     jsonutil,
     receipts,
     retained_evidence,
+    rtl_boot,
+    rtl_boot_port,
     rtltrace,
     trace,
 )
@@ -91,14 +94,7 @@ def _install(program: Program, case: Path) -> None:
     """Send complete ELF loads, little endian, to the bootstrap AXI master."""
     elf = image.read_fixed_loads(program.elf)
     (case / f"{program.name}.elf").write_bytes(program.elf)
-    with (case / "image.txt").open("w", encoding="ascii") as stream:
-        print(f"{elf.entry:x} {program.tohost:x}", file=stream)
-        for segment in elf.segments:
-            if segment.address % 8:
-                raise ValueError("misaligned segment")
-            for i in range(0, len(segment.data), 8):
-                data = int.from_bytes(segment.data[i:i + 8], "little")
-                print(f"{segment.address + i:x} {data:x}", file=stream)
+    rtl_boot_port.write_image(case / "image.txt", elf.entry, program.tohost, elf.segments)
     if program.devices:
         with (case / "devices.txt").open("w", encoding="ascii") as stream:
             for i in range(0, len(program.devices), 8):
@@ -203,7 +199,7 @@ def _scan_predictions(binary: Path, output: Path) -> dict[str, object]:
 
 def _check_fetches(program: Program, fetched: list[str]) -> None:
     """A misprediction first fetches the encoded prediction before the redirect."""
-    segments = image.read_fixed_loads(program.elf).segments
+    segments = image.read_fixed_loads(program.elf, allow_empty_loads=program.name == "boot-fixture").segments
     code = image.ExecutableImage(tuple(sorted(
         (segment.address, segment.data) for segment in segments
         if segment.flags & image.PF_X)))
@@ -221,11 +217,11 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
         # address. The same word can have different executing authority.
         if prediction is not None and (indirect or pc != prediction):
             predicted = code.word(prediction)
-            # [cap-control](../../corpus/cap-control.s) ends with a return.
-            # Only its discarded fall-through may sample the first untouched
+            # A final indirect transfer can discard the first untouched
             # word of [reset SRAM](../../rtl/vos_sram_path.sv).
-            if (predicted is None and program.name == "cap-control"
-                    and code.word(prediction - 4) == dialect.encode("cjalr", [0, 1, 0], prediction - 4)
+            final_jump = {"cap-control": 1, "gallina-hello": 1, "boot-fixture": 5}.get(program.name)
+            if (predicted is None and final_jump is not None
+                    and code.word(prediction - 4) == dialect.encode("cjalr", [0, final_jump, 0], prediction - 4)
                     and any(base + len(data) == prediction for base, data in code.regions)
                     and not any(s.address < prediction + 4 and s.address + len(s.data) > prediction
                                 for s in segments)):
@@ -449,16 +445,28 @@ class Capture:
     wire: bytes
     samples: list[capability_observer.Sample]
     timing: tuple[str, ...] = ()
+    terminal: bytes = b""
 
 
 def _capture(program: Program, log: str, wire: bytes, forwarded: bool, phase: int | None = None) -> Capture:
     timing: tuple[str, ...] = ()
+    terminal = bytearray()
+    if program.name in ("gallina-hello", "boot-fixture"):
+        lines = log.upper().splitlines()
+        for index, line in enumerate(lines):
+            if line.startswith("H "):
+                if (len(line) != 4 or not line[2:].isalnum() or index < 2
+                        or lines[index - 1] != f"B {program.tohost:016X}"
+                        or not lines[index - 2].startswith(f"W {program.tohost:016X} 8 0 01010000000000")):
+                    raise ValueError("unpaired terminal observation")
+                terminal.extend(bytes.fromhex(line[2:]))
+        log = "\n".join(line for line in lines if not line.startswith("H "))
     if program.name in ("wakeup", "responses", "timer-faults"):
         timing = tuple(line for line in log.splitlines() if line.startswith("Q "))
         log = "\n".join(line for line in log.splitlines() if not line.startswith("Q "))
     elif program.name in ("memory-model", "fence-stores"):
         timing = tuple(line.upper() for line in log.splitlines() if line.startswith("G "))
-    return Capture(wire, _observations(program, log, forwarded, phase), timing)
+    return Capture(wire, _observations(program, log, forwarded, phase), timing, bytes(terminal))
 
 
 def _check_control(program: Program, baseline: Capture, changed: Capture, fault: str, order: int) -> str:
@@ -518,7 +526,8 @@ def _sail(lane: env.Environment, output: Path, name: str, assembler: asm.Assembl
     status, detail, records = model._run_member(lane, lane.profile, elf, 30)
     if status != "PASS" or records is None or executable != elf.read_bytes():
         raise ValueError(f"{name}: Sail execution failed {detail}")
-    return Program(name, executable, symbols["tohost"][1], symbols["halt"][1], records)
+    halt = "__vos_halt" if name == "gallina-hello" else "halt"
+    return Program(name, executable, symbols["tohost"][1], symbols[halt][1], records)
 
 
 def _member(lane: env.Environment, output: Path, name: str) -> Program:
@@ -530,6 +539,88 @@ def _member(lane: env.Environment, output: Path, name: str) -> Program:
             or member.checks != differential.count_checks(source)):
         raise ValueError(f"{name}: Sail manifest disagreement")
     return program
+
+
+def _client_output(program: Program, terminal: bytes) -> None:
+    """Bind the Sail terminal log to every HTIF store, including the final exit."""
+    prefix = f"W {program.tohost:016X} "
+    writes = [row for row in program.golden if row.startswith(prefix)]
+    expected = [f"{prefix}8 0 01010000000000{value:02X}" for value in terminal]
+    expected.append(f"{prefix}8 0 0000000000000001")
+    if not terminal or writes != expected or program.golden[-1] != expected[-1]:
+        raise ValueError("terminal bytes disagree with HTIF writes")
+
+
+def _client_controls(binary: Path, output: Path, program: Program, baseline: Capture) -> dict[str, str]:
+    """Require each observation control to keep the exact successful execution."""
+    controls = {}
+    for mode, expected in (("omit_byte", baseline.terminal[1:]),
+                           ("change_byte", bytes([baseline.terminal[0] ^ 1]) + baseline.terminal[1:])):
+        changed = _simulate(binary, output / mode, program, False, "+client", f"+{mode}")
+        if changed != replace(baseline, terminal=expected):
+            raise ValueError(f"{mode}: changed more or less than the selected terminal observation")
+        try:
+            _client_output(program, changed.terminal)
+        except ValueError:
+            controls[mode] = changed.terminal.hex()
+        else:
+            raise ValueError(f"{mode}: accepted an incorrect terminal observation")
+    return controls
+
+
+def _boot_fixture(lane: env.Environment, binary: Path, output: Path) -> tuple[Program, Capture, dict[str, object]]:
+    """Check the composed fixture through reset release, trap, return and exit."""
+    recipe = boot.load_recipe(lane.root, "tools/boot/fixture-recipe.json")
+    reference = output / "sail-boot"
+    record = boot.compose(lane.root, recipe, reference)
+    elf = (reference / "image.elf").read_bytes()
+    configuration = (lane.root / recipe.configuration).read_bytes()
+    loads = image.read_fixed_loads(elf, allow_empty_loads=True)
+    sail, findings = boot.observe_staged_image(
+        lane.simulator, reference, configuration, elf, boot.entries_of(record), recipe.tohost,
+        inst_limit=recipe.inst_limit, timeout=30, executable=rtl_boot._executable(loads),
+        keep_trace=True, strict_trace=True, staging_label="boot fixture", temporary_prefix="rtl-boot-")
+    findings.extend(boot.run_findings(sail, record))
+    findings.extend(boot.against_expected(sail, receipts.digest_bytes(elf), recipe.expected))
+    if findings:
+        raise ValueError(f"Sail boot fixture: {findings}")
+    golden = trace.normalize_commit((reference / "trace.log").read_text(encoding="utf-8").splitlines())
+    exit_pc, = [int(group[0].split()[1], 16) for group in trace.instruction_groups(golden)
+                if group[-1] == f"W {recipe.tohost:016X} 8 0 0000000000000001"]
+    program = Program("boot-fixture", elf, recipe.tohost, exit_pc + 4, golden)
+    _client_output(program, sail.console)
+    port = rtl_boot_port.ScalarPort(binary, output, recipe.tohost)
+    config_hash = receipts.digest(lane.profile)
+    refusals = {}
+    for mode, reason in (("omit_word", "physical readback differs"),
+                         ("change_word", "physical readback differs"),
+                         ("tag_word", "ordinary image load left capability tags"),
+                         ("reset_after", "reset epoch expired")):
+        port.control = mode
+        try:
+            rtl_boot.load(port, recipe, elf, configuration, config_hash)
+        except rtl_boot.LoaderError as error:
+            if not str(error).startswith(reason) or port.held != list(range(1, port.epoch + 1)):
+                raise
+            refusals[mode] = str(error)
+        else:
+            raise ValueError(f"boot loader accepted {mode}")
+    port.control = ""
+    loaded = rtl_boot.load(port, recipe, elf, configuration, config_hash)
+    log = (port.case / "check.log").read_text(encoding="utf-8")
+    capture = _capture(program, log, (port.case / "rtl.frame").read_bytes(), False)
+    _check_traps(program, capture)
+    projected = rtl_boot.compare(loaded, attempt=port.epoch, frame=capture.wire,
+                                 console=capture.terminal, complete=True)
+    if (projected.events != sail.projection.events or projected.trace_digest != sail.projection.trace_digest
+            or capture.terminal != sail.console or boot.stale(lane.root, record, reference)):
+        raise ValueError("boot comparison or staged input mismatch")
+    return program, capture, {
+        "snapshots": port.snapshots, "refusals": refusals, "held": port.held,
+        "released": loaded.attempt, "loaded_bytes": sum(len(s.data) for s in loads.segments),
+        "console_hex": capture.terminal.hex(), "events": projected.events,
+        "expected": boot.expected_block(sail, receipts.digest_bytes(elf)),
+    }
 
 
 def _device_program(lane: env.Environment, output: Path, first: int, limit: int) -> Program:
@@ -1007,6 +1098,8 @@ def _check_traps(program: Program, capture: Capture) -> None:
         causes = [28] * 6
     if program.name == "memory-model":
         causes = [2]
+    if program.name == "boot-fixture":
+        causes = [11]
     if program.name == "counters":
         words = _counter_words()
         causes = [2] * len(words)
@@ -1243,7 +1336,7 @@ def _device_controls(binary: Path, output: Path, program: Program) -> dict[str, 
 
 
 def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: bool = False,
-        prediction: bool = False, capabilities: bool = False,
+        prediction: bool = False, capabilities: bool = False, client: bool = False, boot_fixture: bool = False,
         traps: bool = False, device_window: tuple[int, int] | None = None) -> tuple[Path, dict[str, object]]:
     """Compare the selected workloads and seed both kinds of restricted-load failure."""
     binary = work / "obj_dir/scalar-run"
@@ -1295,9 +1388,29 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
     fence_controls = None
     timer_controls = None
     scan = None
-    if integer or memory or models or prediction or capabilities or traps or device_window is not None:
+    client_output = None
+    fixture = None
+    if (integer or memory or models or prediction or capabilities or traps or client
+            or boot_fixture or device_window is not None):
         lane = env.load()
         simulator = receipts.digest(lane.simulator)
+        if boot_fixture:
+            program, capture, fixture = _boot_fixture(lane, binary, output)
+            record(program.name, program, capture, "matched")
+            print(f"PASS boot fixture: {fixture['loaded_bytes']} bytes, {len(program.golden)} records, "
+                  "detected changed, omitted and tagged writes and reset before release")
+        if client:
+            program = _member(lane, output, "gallina-hello")
+            terminal = (output / f"{program.name}.terminal.log").read_bytes()
+            _client_output(program, terminal)
+            capture = _simulate(binary, output / program.name, program, False, "+client")
+            _check_memory(program, capture)
+            _client_output(program, capture.terminal)
+            record(program.name, program, capture, "matched")
+            client_output = {"sail_hex": terminal.hex(), "rtl_hex": capture.terminal.hex(),
+                             "refused_hex": _client_controls(binary, output, program, capture)}
+            print(f"PASS {program.name}: {len(program.golden)} records, {len(capture.samples)} loads, "
+                  f"{len(terminal)} terminal bytes, caught omitted and changed output")
         if device_window is not None:
             program = _device_program(lane, output, *device_window)
             capture = _simulate(binary, output / program.name, program, False)
@@ -1500,5 +1613,6 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
         "reference": _CAPTURE, "report_sha256": receipts.digest(root / _CAPTURE / "report.json"),
         "runs": results, "model_comparison": model_comparison, "prediction_scan": scan,
         "store_controls": store_controls, "device_inputs": device_inputs, "fail_stop": stops,
-        "fence_controls": fence_controls, "timer_controls": timer_controls,
+        "fence_controls": fence_controls, "timer_controls": timer_controls, "client_output": client_output,
+        "boot_fixture": fixture,
     }

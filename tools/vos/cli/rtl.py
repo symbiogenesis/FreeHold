@@ -1113,7 +1113,10 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
     owners = (*sources, socmap.ARTIFACT, FORMAT_PACKAGE, ADAPTER_PACKAGE, WIDTH_PACKAGE, provenance.CONFIG,
               *FLAT_PORT.placed, rtl_width.REGISTRY, "tools/vos/rtl_width.py",
               "tools/vos/cli/rtl.py", "tools/vos/rtl_soc_top.py", "tools/vos/coreclass.py",
-              "tools/vos/rtl_execution.py", "tools/vos/rtltrace.py",
+              "tools/vos/rtl_execution.py", "tools/vos/rtltrace.py", "tools/vos/rtl_boot.py",
+              "tools/vos/rtl_boot_port.py", "tools/vos/boot.py", "tools/boot/fixture-recipe.json",
+              "tools/boot/fixture-roster.json", "tools/boot/fixture-firmware.s",
+              "tools/boot/fixture-kernel.s", "tools/boot/fixture-service.s",
               "tools/vos/capability_traffic.py", "tools/vos/capability_observer.py",
               "tools/vos/io_compare.py", "tools/vos/block_authority.py",
               *assembly_sources.INPUTS, "tools/vos/bmc.py", "tools/vos/bmc_vectors.py",
@@ -1125,7 +1128,7 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
               "corpus/cap-memory.s", "corpus/cap-revoke.s", "corpus/bitmanip.s",
               "corpus/cap-inspect.s", "corpus/cap-derive.s", "corpus/cap-control.s", "corpus/cap-trap.s",
               "corpus/cap-select.s", "corpus/memory-model.s",
-              "corpus/zicond-csr.s")
+              "corpus/zicond-csr.s", "corpus/gallina-hello.s")
     revisions = {name: subprocess.run(["git", "-C", str(root / name), "rev-parse", "HEAD"],
                                       capture_output=True, text=True, check=True).stdout.strip()
                  for name in (".", CORE, PRIM_UPSTREAM)}
@@ -1137,7 +1140,8 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
 def cmd_scalar_run(args: argparse.Namespace) -> int:
     """Run the staged core and the ordered bus together in the lane's simulator."""
     if args.focused_build is not None and not (args.integer or args.memory or args.models or args.prediction
-                                               or args.capabilities or args.traps or args.devices):
+                                               or args.capabilities or args.traps or args.devices or args.client
+                                               or args.boot_fixture):
         print("FAIL scalar execution: a focused simulator requires a live comparison")
         return 1
     if args.focused_build is None and args.build_source is not None:
@@ -1184,6 +1188,7 @@ def _scalar_run(args: argparse.Namespace) -> int:
         raise ValueError("missing positive C-class temporal fence budget")
     flags = ("-Wno-fatal", "-j", str(env.worker_jobs(2048, label="scalar execution")),
              f"+define+VOS_FENCE_CYCLES={cycles}",
+             f"+define+VOS_CONFIG_SHA=256'h{receipts.digest(lane.profile)}",
              f"+define+VOS_TEST_BASE=64'h{asm.TEXT_BASE:x}", *device_flags,
              *(arg for rel in PRIM_LIBRARIES for arg in ("-y", str(prim / rel))),
              f"+incdir+{(prim / PRIM_ASSERTIONS).parent}",
@@ -1209,7 +1214,8 @@ def _scalar_run(args: argparse.Namespace) -> int:
     before = focused()
     report, observations = rtl_execution.run(root, work, integer=args.integer, memory=args.memory,
                                              models=args.models, prediction=args.prediction,
-                                             capabilities=args.capabilities, traps=args.traps,
+                                             capabilities=args.capabilities, traps=args.traps, client=args.client,
+                                             boot_fixture=args.boot_fixture,
                                              device_window=(int(device_args[-2]), int(device_args[-1]))
                                              if args.devices else None)
     if before is not None:
@@ -1713,6 +1719,10 @@ def _flags(name: str, sub: argparse.ArgumentParser) -> None:
                          help="compare the scalar core on the SoC top with Sail for DTB, UART and block IO")
         sub.add_argument("--integer", action="store_true",
                          help="also compare base-integer, mul-div and bitmanip against live Sail")
+        sub.add_argument("--client", action="store_true",
+                         help="compare gallina-hello, including HTIF terminal output, against live Sail")
+        sub.add_argument("--boot-fixture", action="store_true",
+                         help="compare the composed fixture through physical SRAM readback and reset release")
     if name == "install":
         sub.add_argument("--jobs", type=cli.positive_int, metavar="N",
                          help="worker override (default: available CPUs limited by memory)")

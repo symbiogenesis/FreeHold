@@ -125,6 +125,38 @@ def _memory() -> None:
         raise AssertionError(f"changed memory event accepted: {target}")
 
 
+def _terminal_replies() -> None:
+    fixture = execution._program(TOOLS.parent, "tagged")
+    address = f"{fixture.tohost:016X}"
+    payloads = [0x0101000000000000 | value for value in range(256)]
+    golden = []
+    bus = []
+    for index, word in enumerate([*payloads, 1]):
+        instruction = f"{asm.TEXT_BASE + 4 * index:016X} 005FB023"
+        write = f"W {address} 8 0 {word:016X}"
+        golden.extend((f"I {instruction}", write))
+        bus.extend((f"F {instruction}", write, f"B {address}"))
+        if word != 1:
+            bus.append(f"H {word & 255:02X}")
+    bus.append(f"EXIT {address}")
+    program = replace(fixture, name="gallina-hello", golden=golden)
+    log = "\n".join(bus)
+    wire = rtltrace.carry_normalized_v2(golden)
+    capture = execution._capture(program, log, wire, False)
+    ensure(capture.terminal == bytes(range(256)), "terminal command data")
+    execution._client_output(program, capture.terminal)
+    for changed in (log.replace("H 00", "H 01"), log.replace("H FF\n", ""),
+                    log.replace("H 40", "H 40\nH 40"), log.replace("H 00", "H 000"),
+                    log.replace(f"B {address}\nH 00", f"H 00\nB {address}"),
+                    log.replace(f"B {address}\nEXIT", f"B {address}\nH 01\nEXIT")):
+        try:
+            replay = execution._capture(program, changed, wire, False)
+            execution._client_output(program, replay.terminal)
+        except ValueError:
+            continue
+        raise AssertionError("incorrect terminal reply accepted")
+
+
 def _fence_decisions() -> None:
     for pred in range(16):
         for succ in range(16):
@@ -350,11 +382,30 @@ def _replay_arm(name: str, source: str, report: bytes, devices: dict[int, int]
     ensure(trace.CommitDigest(golden).hexdigest() == arm["reference_sha256"], f"changed {name} path")
     assembler = asm.Assembler(source, f"{name}.s")
     sections, symbols, entry = assembler.assemble()
+    halt = "__vos_halt" if name == "gallina-hello" else "halt"
     program = execution.Program(name, image.elf_bytes(sections, symbols, entry),
-                                symbols["tohost"][1], symbols["halt"][1], golden,
+                                symbols["tohost"][1], symbols[halt][1], golden,
                                 device_paths=devices)
     execution._capture(program, "\n".join(bus), wire, False)
     return program, bus, wire
+
+
+def _client_replay() -> None:
+    bundle = TOOLS.parent / "docs/implementation/retained-evidence/r3-scalar-loader-20261231"
+    report = gzip.decompress(retained_evidence.read_record(bundle / "report.json.gz"))
+    source = (TOOLS.parent / "corpus/gallina-hello.s").read_text(encoding="utf-8")
+    program, bus, wire = _replay_arm("gallina-hello", source, report, {})
+    capture = execution._capture(program, "\n".join(bus), wire, False)
+    execution._check_memory(program, capture)
+    execution._client_output(program, capture.terminal)
+    client = json.loads(report)["client_output"]
+    ensure(capture.terminal.hex() == client["sail_hex"] == client["rtl_hex"], "compiled terminal bytes")
+    for mode in ("omit_byte", "change_byte"):
+        try:
+            execution._client_output(program, bytes.fromhex(client["refused_hex"][mode]))
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted altered terminal observation: {mode}")
 
 
 def _prediction_replay() -> None:
@@ -722,6 +773,8 @@ def _fail_stop() -> None:
 
 def cases() -> list[Case]:
     return [Case("observed-bus-and-load-controls", _observations),
+            Case("terminal-replies-and-exit", _terminal_replies),
+            Case("compiled-client-replay", _client_replay),
             Case("ordinary-and-temporal-fence-decisions", _fence_decisions),
             Case("fence-delays-and-starvation", _fence_replay),
             Case("static-prediction-displacements", _displacements),
