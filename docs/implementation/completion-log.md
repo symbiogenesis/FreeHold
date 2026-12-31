@@ -2415,6 +2415,120 @@ through the integrated run. No separate prior estimate.
 
 Landed: Tier A.
 
+<a id="q49b-iv-observe-stopped-scalar-authority-in-the-signed-development-replay"></a>
+
+### Q49b-iv · Observe stopped scalar authority in the signed development replay
+
+**Archived estimate** · Q · 0.3 h actual · agent-parallel
+
+On 2026-12-31 at `37d41fca1`, the [emulator and observer](../assurance/proof-reuse/hardware.md#stopped-scalar-authority-on-the-signed-development-image)
+checked 27 stops in the signed six-member replay. Each stop included
+37 register entries, 64 bitmap words and every tagged RAM word.
+The separate trace projection agreed with the snapshots. The original
+10,753,259 retirements, 38 events, trace digest `abed90c121d07480`,
+console and successful HTIF exit matched.
+
+[Stopped scalar authority across supervisor restart](retained-evidence/q49b-stops-20261231/manifest.json), SHA256 `2de1cfbfb45a01302140c8f4dd3508be3663d03c2618dcdb7dbb9e61eba5a666`.
+
+The first replay exposed the untagged device-tree address in x11 at
+reset. The [host controls](../../tools/tests/test_roster_stops.py)
+now reject zero there as well as missing bitmap entries, duplicate tags
+and trace disagreement. The focused simulator build without GDB, model
+hooks and grant tests passed. This measures one hart and tagged memory.
+Device state and untagged RAM data remain outside the scan.
+The producer takes 1–3 h of Q49b-ii's prior 5–15 h.
+
+Landed: Tier A.
+
+<a id="q49b-v-walk-supervisor-authority-at-dispatch-and-interruption"></a>
+
+### Q49b-v · Walk supervisor authority at dispatch and interruption
+
+**Archived estimate** · Q · 0.07 h actual · agent-parallel
+
+On 2026-12-31 at `4daba0fce`, the [supervisor walk](../assurance/proof-reuse/hardware.md#supervisor-authority-from-stopped-state)
+reused Q49b-iv's captures. Each of six entries had the five expected
+roots and no stack tags. At the six interruptions, 23–25 tagged words
+in readable regions supplied 11–15 distinct shortest paths through
+memory per stop. The direct rights stayed within the installed grants.
+The manifest and acknowledgment remained read-only.
+
+The [focused controls](../../tools/tests/test_capability_reachability_stops.py)
+refused widened permissions and a misplaced stack tag. An extra live
+register alias exceeded the policy even after revocation. Only a
+subsequent load lost the old tag. The walk records return sentries
+without inferring indirect effects. Other principals remain open.
+The walk takes 0.6–1.8 h of the prior range.
+
+Landed: Tier A.
+
+<a id="q49b-vi-locate-every-exact-old-and-fresh-root-at-scalar-stops"></a>
+
+### Q49b-vi · Locate every exact old and fresh root at scalar stops
+
+**Archived estimate** · Q · 0.07 h actual · agent-parallel
+
+On 2026-12-31 at `335f7a07a`, the [holder comparison](contracts/roster-holders.md)
+matched all six issued words at Q49b-iv's 27 stops. Of 238 tagged RAM
+observations, 177 passed the bitmap and 61 were filtered. Seven tagged
+register observations retained authority. The old reload left one
+untagged copy in c16. The distinct old grant in c17 remained live until
+the explicit clear.
+
+The [focused controls](../../tools/tests/test_roster_holders.py)
+detected changed bits, swapped grants and missing or extra holders.
+A passing load assumes sufficient reader permissions. Wider grants,
+other encodings and device holders remain outside this result.
+The exact holder comparison takes 0.3–0.9 h of the prior range.
+
+Landed: Tier A.
+
+<a id="q49b-vii-observe-refused-supervisor-stores-through-trap-save-and-scrub"></a>
+
+### Q49b-vii · Observe refused supervisor stores through trap save and scrub
+
+**Archived estimate** · Q · 0.18 h actual · agent-parallel
+
+On 2026-12-31 at `e465329d1`, the [direct-kernel probes](contracts/supervisor-fault-stops.md)
+used Q49b-iv's focused simulator to observe ten permission faults across
+five publications. Each store through the manifest or acknowledgment
+grant trapped with the expected cause and operand. The before and after
+states agreed on every general register, tagged RAM word and bitmap
+word. The kernel saved all 33 words per fault, including untagged data
+and the faulting PCC. After scrubbing, only c31 retained a general
+register tag. All 40 stops agreed with the trace and the ten ordinary
+results matched their original records.
+
+[Stopped supervisor permission faults](retained-evidence/q49b-fault-stops-20261231/manifest.json), SHA256 `e96191b7db400cd6ab0bd01e0ec59a7cccdf18089d4da8fc74625668be3ad2cb`.
+
+The [focused controls](../../tools/tests/test_roster_permissions.py)
+rejected changed images, grants, trap state, save traffic and incomplete
+scrubbing. These diagnostic images are unsigned and start in the kernel.
+The comparison takes 0.4–1.2 h of the prior range.
+
+Landed: Tier A.
+
+<a id="q49b-viii-follow-supervisor-frames-and-stack-tags-through-privileged-transfers"></a>
+
+### Q49b-viii · Follow supervisor frames and stack tags through privileged transfers
+
+**Archived estimate** · Q · 0.06 h actual · agent-parallel
+
+On 2026-12-31 at `dcf86f039`, the [context comparison](../assurance/proof-reuse/hardware.md#supervisor-state-at-privileged-transfers)
+checked the general registers at each entry and compared tagged words
+across Q49b-iv's stops. The kernel cleared both frames and MEPCC before
+clearing c17. The stack retained 23 tagged words at that point and
+none at the next dispatch. At the later transfers to storage and copy,
+11 saved, five restore and 23 stack tags remained. Storage replaced MTCC
+and cleared MEPCC before the copy transfer.
+
+All three focused walk cases passed. Changed policy, clear timing, spill
+and trap grants failed their comparisons. These observations establish
+neither resumability nor safe reuse. The lifetime comparison takes
+0.2–0.6 h of the prior range.
+
+Landed: Tier A.
+
 <a id="q49c-compare-device-transitions-and-independent-address-routes"></a>
 
 ### Q49c · Compare device transitions and independent address routes
@@ -5540,6 +5654,46 @@ No separate prior estimate.
 
 Landed: Tier A.
 
+<a id="m71y-check-concurrent-copy-scans-and-identifier-reuse-at-every-partial-occupancy"></a>
+
+#### M7.1y · Check concurrent copy scans and identifier reuse at every partial occupancy
+
+**Archived estimate** · M7 · 0.14 h actual · agent-parallel
+
+On 2026-12-31 at `922d7ed53`, the [decoded copy scan](contracts/production-admission.md#duplicate-checks-during-delivery)
+checked 46,074 feasible orders over 63 partial occupancies at each
+placement and in detached replay of the signed code. These included
+756 refusals with the prior tail, 11,970 reuses after release, 6,888
+other live refusals and 26,460 fresh publications. The recheck left
+244 pending with a signal.
+
+At two queued identifiers the grouped replay matched final memory and
+multiplicities from the ungrouped enumeration. The focused schedule and
+wire cases detected all four changed instructions. Sequential consistency
+and the supplied initial window limit the result. No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="m71z-check-interrupted-copy-takes-through-release-and-isolate-fresh-replies"></a>
+
+#### M7.1z · Check interrupted copy takes through release and isolate fresh replies
+
+**Archived estimate** · M7 · 0.08 h actual · agent-parallel
+
+On 2026-12-31 at `14ff66793`, the [consumer interruption test](contracts/production-admission.md#restart-during-a-copy-take)
+checked 84 cuts per placement and in detached signed replay. The producer
+refused the same identifier at all 81 cuts before release. Each recovery
+preserved the old outputs and delivered one shorter reply to disjoint
+fresh grants.
+
+Seven schedule and three wire cases passed. They detected seven changed
+instructions, nine output pair aliases and a guard overlap. The fixture
+supplies quiescence and separate grants. Fault delivery, old holder
+erasure, client outcomes and multicore ordering remain open.
+No separate prior estimate.
+
+Landed: Tier A.
+
 <a id="m72a-reconstruct-the-swept-spans-from-the-loaded-image-and-stores"></a>
 
 #### M7.2a · Reconstruct the swept spans from the loaded image and stores
@@ -5709,6 +5863,65 @@ accesses outnumbered tagged accesses. Both traces showed the reverse.
 The corrected checks use the observed scan and nested call populations.
 Tag and cursor agreement leaves complete permissions, installed workload
 and scheduling open. No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="m73i-verify-timed-caller-execution-and-full-register-effects-across-copy-calls"></a>
+
+#### M7.3i · Verify timed caller execution and full register effects across copy calls
+
+**Archived estimate** · M7 · 0.14 h actual · agent-parallel
+
+On 2026-12-31 at `cde7af5d6`, the [caller and register comparison](contracts/roster-measurement.md#register-and-caller-agreement-on-timed-visits)
+matched both retained Sail workloads through the last visit clock
+return. It checked each call target, return sentry and full register
+and spill encodings against independently decoded execution. The
+focused visit case, both joint measurement cases and six flow cases
+passed.
+
+The development reset grants are broad. The service stack grant also
+covers the caller frame. Production isolation and the installed schedule
+remain open. No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="m73j-account-for-overlapping-copy-responses-and-exclusive-work"></a>
+
+#### M7.3j · Account for overlapping copy responses and exclusive work
+
+**Archived estimate** · M7 · 0.08 h actual · agent-parallel
+
+On 2026-12-31 at `acf55a7e2`, the [response accounting](contracts/roster-measurement.md#response-accounting-across-overlapping-requests)
+assigned each retirement through the last visit return once. The lower
+placement used 44,839 service and 6,082 caller instructions over 25,460
+logical ticks. The upper used 780,375 and 48,414 over 414,394 ticks,
+including 334 ticks inside refused submissions. Per-response accounting
+agreed for 32 matched requests. The upper workload added 256 responses
+under full-queue pressure.
+
+Both work, both slot and both joint replay cases passed along with the
+text report. Overlapping delays cannot be added to compute exclusive
+work. These workloads leave the installed charge bound open.
+No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="m73k-follow-timed-copy-requests-through-slot-reuse-at-both-placements"></a>
+
+#### M7.3k · Follow timed copy requests through slot reuse at both placements
+
+**Archived estimate** · M7 · 0.1 h actual · agent-parallel
+
+On 2026-12-31 at `f12011b4f`, the [paired timeline](contracts/roster-measurement.md#following-timed-requests-through-slot-reuse)
+matched the first 32 requests and located the additional upper workload
+at request 33. Each publication led through slot reuse, notification,
+charged visit and final read on the existing checked measurements.
+
+Three timeline and two joint measurement cases passed. Changed copies
+located a missing notification and a different operation and refused
+mistimed submissions, inconsistent charges and failed trial limits.
+The session is unobserved. M7.3b retains scheduled peer and full roster
+measurements. No separate prior estimate.
 
 Landed: Tier A.
 
@@ -6988,6 +7201,51 @@ cases passed.
 The prior 1.1–1.9 h assigns 0.1 h to the one-frame readback. Q44-ii
 and M5.3d retain durable repair, general trees, installed publication,
 freshness and lifetime evidence.
+
+Landed: Tier A.
+
+<a id="q44-xvii-isolate-a-failed-redo-read-on-either-sail-volume"></a>
+
+### Q44-xvii · Isolate a failed redo read on either Sail volume
+
+**Archived estimate** · Q · 0.13 h actual · agent-parallel
+
+On 2026-12-31 at `a141c90f4`, the [protected read replay](../../components/storage/resident-reads.md#isolating-a-failed-redo-read)
+changed one volume per run. A changed system frame MAC withheld the
+system reply and allowed 39 user bytes in 39,502,546 retirements. A
+changed user extent withheld the user reply, cleared 39 private bytes
+and allowed 39 system bytes in 73,130,784 retirements. Both readbacks
+completed 28 blocks. The focused Sail run passed all 16 checkpoint and
+six redo cases with the source-matched simulator built from the original
+model at `b843b8c61`.
+
+[Isolated protected reads and replay of cold repair on both volumes](retained-evidence/q44-isolation-20261231/manifest.json), SHA256 `69546d07f0bd2d6d11f4de24d2780288b49204a53a750c7c9458fd9511ce2472`.
+
+This checks serial protected calls with public test keys. The
+[authentication assumptions](../assurance/aes-gcm-premise-dossier.md#selected-construction-and-claim),
+production keys and service reactivation remain separate. Q44-xviii
+shares the build and evidence. No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="q44-xviii-replay-cold-repair-on-both-volumes-at-every-repair-cut"></a>
+
+### Q44-xviii · Replay cold repair on both volumes at every repair cut
+
+**Archived estimate** · Q · 0.13 h actual · agent-parallel
+
+On 2026-12-31 the [repair replay](../../components/storage/resident-reads.md#repairing-a-committed-replacement)
+at `a141c90f4` reused the [two-volume campaign](#q44-xvii-isolate-a-failed-redo-read-on-either-sail-volume).
+It checked 45 original publication prefixes, 14 repair writes and both
+flushes. Independent native processes reopened all 16 Sail readbacks and
+retried the remaining repair. Both home leaves reopened with redo and
+mirrors removed. A fresh deletion reproduced the generation-four medium.
+
+After the native refusal controls at `487b22541`, all 18 resident and one
+typed-device case passed. The native writer supplies commands to the
+modeled controller. Protected installed repair, host-image reboot,
+general trees and freshness remain with Q44-ii and M5.3d. The shared
+campaign time is divided between the two items. No separate prior estimate.
 
 Landed: Tier A.
 
