@@ -150,7 +150,8 @@ module vos_scalar_core_tb #(
       $fatal(1, "bad watchdog reply at scalar stop");
   endtask
 
-  task automatic install(input addr_t address, input data_t data);
+  task automatic install(input addr_t address, input data_t data, input logic tagged_word);
+    boot.w.user = tagged_word;
     boot.aw.addr = address;
     boot.aw.size = 3;
     boot.aw_valid = 1;
@@ -176,6 +177,29 @@ module vos_scalar_core_tb #(
       end else tick();
     end
     $fatal(1, "install at %h did not complete", address);
+  endtask
+
+  // [Live scalar loader](../../docs/hardware/fpga-bring-up.md#live-scalar-loader)
+  // No clocks run while the host checks the sealed physical snapshot.
+  task automatic seal(input int epoch, output logic released);
+    int snapshot, requested;
+    if (running || boot != '0 || !empty) $fatal(1, "open loader during readback");
+    snapshot = $fopen("readback.txt", "w");
+    if (snapshot == 0) $fatal(1, "missing readback file");
+    $fdisplay(snapshot, "%0d %h %b %b %h %h", epoch, `VOS_CONFIG_SHA,
+              !core.rst_ni, boot.aw_valid || boot.w_valid, cap_addr_bits(core.boot_addr_i), Base);
+    for (int i = 0; i < Rows; i++)
+      $fdisplay(snapshot, "%h %h", soc.bus.sram.tags_q[i], soc.bus.sram.memory_q[i]);
+    $fclose(snapshot);
+    $display("SEALED %0d", epoch);
+    $fflush();
+    if ($fscanf(32'h80000000, "%d", requested) != 1) $fatal(1, "missing release request");
+    if ($test$plusargs("reset_after")) begin
+      reset = 1;
+      tick();
+    end
+    released = !reset && !running && boot == '0 && requested == epoch;
+    if (!released) $display("HELD %0d", epoch);
   endtask
 
   `define GPR core.issue_stage_i.i_issue_read_operands.gen_asic_regfile.i_ariane_regfile
@@ -348,11 +372,20 @@ module vos_scalar_core_tb #(
              value: (8*MaxMemoryBytes)'(bits[63:0]), default: '0};
   endfunction
 
-  // Keep the original instruction before exception writeback replaces tval.
+  // The decoder already clears tval on ECALL. Sample the word at the
+  // decoder input, through stalls, and bind it to the allocated entry.
+  logic [31:0] decoded_word;
+  addr_t decoded_pc;
+  always_ff @(posedge clk)
+    if (running && core.id_stage_i.fetch_entry_valid_i[0] && core.id_stage_i.fetch_entry_ready_o[0]) begin
+      decoded_word <= core.id_stage_i.instruction_deco[0];
+      decoded_pc <= core.id_stage_i.fetch_entry_i[0].address;
+    end
   always_ff @(posedge clk)
     if (running && `SB.decoded_instr_valid_i[0] && `SB.decoded_instr_ack_o[0] &&
         !`SB.flush_unissued_instr_i) begin
-      issued_word[`SB.issue_pointer_q] <= `SB.decoded_instr_i[0].ex.tval[31:0];
+      if (decoded_pc != `SB.decoded_instr_i[0].pc) $fatal(1, "decode PC changed before allocation");
+      issued_word[`SB.issue_pointer_q] <= decoded_word;
       issued_pc[`SB.issue_pointer_q] <= `SB.decoded_instr_i[0].pc;
     end
 
@@ -513,6 +546,8 @@ module vos_scalar_core_tb #(
 
   initial begin : run
     int fd;
+    int boot_epoch;
+    logic released, first_word, tagged_word, boot_run;
     int cycle_limit;
     addr_t address;
     data_t data;
@@ -611,10 +646,24 @@ module vos_scalar_core_tb #(
     exit_row = RowBits'((tohost - Base) >> 5);
     tick();
     reset = 0;
-    while ($fscanf(fd, "%h %h", address, data) == 2)
-      install(address, data);
+    first_word = 1;
+    while ($fscanf(fd, "%h %h", address, data) == 2) begin
+      tagged_word = first_word && $test$plusargs("tag_word");
+      if (first_word && $test$plusargs("change_word")) data = data ^ 64'd1;
+      if (!(first_word && $test$plusargs("omit_word"))) install(address, data, tagged_word);
+      first_word = 0;
+    end
     $fclose(fd);
     if (!empty) $fatal(1, "loader did not drain");
+    boot_run = $value$plusargs("boot_epoch=%d", boot_epoch) != 0;
+    if (boot_run) begin
+      if (boot_epoch <= 0 || first_word) $fatal(1, "invalid load attempt");
+      seal(boot_epoch, released);
+      if (!released) begin
+        $finish;
+        disable run;
+      end
+    end
     if (`GPR.mem !== { {28{NullCap}}, RootUnsealCap, RootSealCap, RootDataCap, NullCap } ||
         core.issue_stage_i.i_issue_read_operands.pcc_q !== RootCodeCap ||
         core.csr_regfile_i.mtdc_q !== NullCap ||
@@ -623,6 +672,7 @@ module vos_scalar_core_tb #(
     running = 1;
     for (int cycle = 0; cycle < cycle_limit; cycle++) begin
       #1;
+      if (boot != '0 || req != from_core) $fatal(1, "loader active during execution");
       if (core.fence_head) begin
         if (short_pad && `COMMIT.ex.tval[31:0] == 32'h0000400f && fence_age == 1) begin
           force core.no_st_pending_commit = 1'b1;
@@ -694,7 +744,9 @@ module vos_scalar_core_tb #(
           (`STORES.commit_i && (!mapped_write || !rsp.b_valid || !req.b_ready || !rsp.b.resp[1]))))
         $fatal(1, "trap pc %h cause %h tval %h",
         `COMMIT.pc, core.ex_commit.cause, core.ex_commit.tval);
-      if (trap_run && !access_faults && !timer_run && !fence_run &&
+      // The boot fixture intentionally publishes its firmware stage marker
+      // before ECALL. Compare that store with its physical bus trace.
+      if (trap_run && !access_faults && !timer_run && !fence_run && !boot_run &&
           ((req.ar_valid && !req.ar.prot[2]) || (req.aw_valid && req.aw.addr != tohost)))
         $fatal(1, "faulting access reached data bus");
       if (load_refused) begin

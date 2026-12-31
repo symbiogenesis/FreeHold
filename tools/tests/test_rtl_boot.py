@@ -9,7 +9,7 @@ from functools import cache, partial
 from pathlib import Path
 
 from tests.harness import Case, ensure
-from vos import boot, dialect, image, jsonc, receipts, rtl_boot, rtltrace
+from vos import asm, boot, dialect, image, jsonc, receipts, rtl_boot, rtl_boot_port, rtltrace
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -226,6 +226,34 @@ def _capture() -> None:
              "differs from fixed image")
 
 
+def _physical_readback() -> None:
+    recipe, elf, config, digest = _fixture()
+    loads = rtl_boot.load(Memory(), recipe, elf, config, digest).loads
+    ram = bytearray(65536)
+    for segment in loads.segments:
+        first = segment.address - asm.TEXT_BASE
+        ram[first:first + len(segment.data)] = segment.data
+    snapshot = [f"3 {digest} 1 0 {loads.entry:x} {asm.TEXT_BASE:x}",
+                *(f"0 {ram[start:start + 32][::-1].hex()}" for start in range(0, len(ram), 32))]
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "readback.txt"
+
+        def verify(lines: list[str]) -> None:
+            path.write_text("\n".join(lines), encoding="ascii")
+            observed = rtl_boot_port.readback(path, list(loads.segments))
+            rtl_boot._verify(observed, 3, digest, loads)
+
+        verify(snapshot)
+        for changed, phrase in (
+                (snapshot[:-1], "invalid physical snapshot"),
+                (snapshot + snapshot[-1:], "invalid physical snapshot"),
+                (["4" + snapshot[0][1:], *snapshot[1:]], "stale attempt"),
+                ([snapshot[0], "0 " + "00" * 32, *snapshot[2:]], "physical readback"),
+                ([*snapshot[:-1], "8 " + "00" * 32], "capability tags"),
+                ([*snapshot[:-1], "0 " + "ff" * 32], "outside the loads")):
+            _refused(partial(verify, changed), phrase)
+
+
 def cases() -> list[Case]:
     faults = {
         "short": "incomplete transfer", "reset-during-load": "interrupted write",
@@ -238,6 +266,7 @@ def cases() -> list[Case]:
     }
     return [
         Case("fixture-load-and-lockout", _clean),
+        Case("physical-sram-readback", _physical_readback),
         Case("reviewed-inputs-and-entries", _inputs),
         *(Case(f"loader-refuses-{fault}", partial(_fault, fault, phrase))
           for fault, phrase in faults.items()),
