@@ -19,8 +19,8 @@ owns input validation, selection and replay. FreeHold also owns the
 local proof requirement manifests, [physical placement checks](contracts/protected-placement.md)
 and admission decisions.
 
-HoldFast's [bounded event exporter](https://github.com/symbiogenesis/HoldFast/blob/main/docs/assurance/arena-lifetimes.md)
-produces an ordinary single-pool instance. Its [placement checker](https://github.com/symbiogenesis/HoldFast/blob/main/docs/assurance/arena-placement.md)
+HoldFast's [bounded event exporter](https://github.com/symbiogenesis/HoldFast/blob/5827a8ad6316ac664ce3914f09631a470ecb8733/docs/assurance/arena-lifetimes.md)
+produces an ordinary single-pool instance. Its [placement checker](https://github.com/symbiogenesis/HoldFast/blob/5827a8ad6316ac664ce3914f09631a470ecb8733/docs/assurance/arena-placement.md)
 can independently check the returned placement and generate a fixed-storage
 C11 consumer. Neither command is required by the planner. The caller still
 owes coverage of actual program uses and device quiescence. The
@@ -32,6 +32,25 @@ the placement and adapter work proposed in the desktop integration assessment.
 The [requirements register](../requirements-register.md) governs FreeHold
 admission; this library supplies no new production admission path. Q5b owns the
 comparison on an actual composed workload, and Q22 owns qualified reuse evidence.
+
+## HoldFast placement interchange trial
+
+Use the pinned lifetime exporter's two-scenario example to test the JSON
+boundary in both directions. FreeHold must accept the original instance and
+ArenaPlan proposal, bind placements by buffer ID regardless of row order,
+and preserve the source digest and quiescence assumption through evidence
+replay. HoldFast must accept the placement array selected by FreeHold for
+the same instance. Run this development trial in temporary storage with
+independent builds of the pinned extension. Routine tests use a local
+example with the same timing constraints and require no HoldFast checkout.
+
+Cancellation at tick 2 leaves the device grant on `b0` active through
+the release tick 4. The conservative interval across both scenarios is
+`[0, 5)`. The checkers must allow `b2` to reuse its four bytes at tick 5
+and reject that same layout if reuse starts at tick 4. The concurrent
+buffer `b1` needs separate space. This trial covers declared intervals
+and placement feasibility only. Actual device drain, workload coverage,
+target lowering and admission remain separate obligations.
 
 ## Scope and planning horizon
 
