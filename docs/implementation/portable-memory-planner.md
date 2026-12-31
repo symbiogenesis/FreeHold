@@ -41,8 +41,7 @@ ArenaPlan proposal, bind placements by buffer ID regardless of row order,
 and preserve the source digest and quiescence assumption through evidence
 replay. HoldFast must accept the placement array selected by FreeHold for
 the same instance. Run this development trial in temporary storage with
-independent builds of the pinned extension. Routine tests use a local
-example with the same timing constraints and require no HoldFast checkout.
+independent builds of the pinned extension.
 
 Cancellation at tick 2 leaves the device grant on `b0` active through
 the release tick 4. The conservative interval across both scenarios is
@@ -51,6 +50,29 @@ and reject that same layout if reuse starts at tick 4. The concurrent
 buffer `b1` needs separate space. This trial covers declared intervals
 and placement feasibility only. Actual device drain, workload coverage,
 target lowering and admission remain separate obligations.
+
+To repeat the trial, run each command through the corresponding checkout's
+`tools/run.py` and use the same temporary directory for exchanging files.
+
+1. In HoldFast, run `arena-lifetimes examples/arena_lifetimes.hf --plan ARENAPLAN PROPOSAL`
+   with the local ArenaPlan clone. Save stdout as `INSTANCE` and compare
+   its event digest with the source file's SHA256.
+2. In FreeHold, run `memory-planner check --instance INSTANCE --candidate PROPOSAL`.
+   Independently run `memory-planner solve --instance INSTANCE --work-budget 1 --json`
+   and save stdout as `RESULT`. Run
+   `memory-planner verify --instance INSTANCE --evidence RESULT --json`
+   and check both caller assumptions. Save just the `placement` array from
+   `RESULT` as `SELECTED`.
+3. In HoldFast, run `arena-placement INSTANCE SELECTED`. Both directions
+   must report `checked feasible`. Repeat both placement checks with
+   `SELECTED` and a copy of `INSTANCE` changing only the start of `b2` to 4.
+   Both must report a conflict between `b0` and `b2`.
+
+FreeHold's [offline cases](../../tools/tests/test_memory_planner_arena.py)
+use a local example with the same timing constraints and require no
+HoldFast checkout. Run `python tools/run.py test --only test_memory_planner_arena`
+to exercise placement row permutations, contract binding and an independent
+byte occupancy check at both reuse ticks.
 
 ## Scope and planning horizon
 
