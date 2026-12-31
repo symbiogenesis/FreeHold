@@ -167,8 +167,10 @@ def _require_sha256_str(value: object, label: str) -> str:
 def _assembler_inputs(reviewed: Mapping[str, str]) -> dict[str, str]:
     """Verify the packet producer's assembler independently of FreeHold's current toolchain."""
     pin = "tools/cheriasm-pin.json"
-    name = ("packet-cheriasm-64253b0.json" if reviewed[pin] == holdfast_handoff_census.ROUNDTRIP_SOURCES[pin]
-            else "packet-cheriasm-pin.json")
+    name = {
+        holdfast_handoff_census.ROUNDTRIP_SOURCES[pin]: "packet-cheriasm-64253b0.json",
+        holdfast_handoff_census.HANDOFF_SOURCES[pin]: "packet-cheriasm-fd5e173.json",
+    }.get(reviewed[pin], "packet-cheriasm-pin.json")
     raw = (_TOOLS / "holdfast" / name).read_bytes()
     _require(_sha256(raw) == reviewed[pin], "retained CheriAsm pin differs from reviewed HoldFast pin")
     files = _as_mapping(_unique_json_object(raw, pin).get("files"), "CheriAsm files")
@@ -185,7 +187,9 @@ def validate_packet_inputs(handoff: Mapping[str, object], receipt: Mapping[str, 
              and revision == receipt.get("producer_revision"), "packet input revision differs")
     external = holdfast_handoff_census.requires_packet_roundtrip(cast(str, revision))
     reviewed = holdfast_handoff_census.ROUNDTRIP_SOURCES if external else holdfast_handoff_census.SENTRY_SOURCES
-    if holdfast_handoff_census.requires_packet_handoff(cast(str, revision)):
+    if holdfast_handoff_census.requires_packet_schedule(cast(str, revision)):
+        reviewed = holdfast_handoff_census.SCHEDULE_SOURCES
+    elif holdfast_handoff_census.requires_packet_handoff(cast(str, revision)):
         reviewed = holdfast_handoff_census.HANDOFF_SOURCES
     tracked = {path for path in reviewed if path.startswith("tools/cheriasm/")}
     _require("tools/toolchain/image.py" not in closure
