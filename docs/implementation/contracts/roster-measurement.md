@@ -685,8 +685,13 @@ image and trace digests. The original raw trace is unavailable here.
 Measure the [six-member development replay](../../../tools/composer/README.md#single-image-scalar-replay)
 from one verified image and retained report. Check the protected copy calls
 against the installed activation and current ring declaration. Reconstruct
-the queue depth from the observed index stores. Report the per-call public
-traffic, request, byte, wake decision and terminal store. Independently
+the queue depth from the observed index stores. Report the per-call
+[public effects](../../../tools/vos/copy_authority.py#_access), request,
+byte, wake decision and terminal store. The byte totals exclude stack
+accesses and ordinary reads of the first 40 ring bytes. Identify that
+projection in the output. Check the retained capability counts and stack
+displacement as nonnegative integers. Refuse a displacement beyond the
+installed service stack grant. Independently
 count successful lifecycle retirements from distinct requests, their
 observed bitmap changes, owned clears and sequence-matched replies.
 Distinguish the refreshed acknowledgment from another retirement. Refuse

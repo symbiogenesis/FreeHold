@@ -680,7 +680,9 @@ words for those forms, and reject reserved neighbors.
 Exercise delayed SRAM service with an older tagged store. Check that the
 draining forms wait for both the core store path and the external FIFO,
 that no younger load issues through a stalled fence, and that a no-op
-allows forwarding. Count from the first valid fence at the commit head
+allows forwarding. On replay, keep the drain markers interleaved with
+the bus effects. Reject a drain marker moved across an older store reply
+or a younger load. Count from the first valid fence at the commit head
 through the retirement edge. Require `fence.t` to take exactly the
 [C-class budget](../../model/config/verifiedos.json) with empty and occupied
 queues. Withhold service past the deadline and require a latched stop

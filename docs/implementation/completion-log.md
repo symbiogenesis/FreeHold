@@ -5421,7 +5421,8 @@ Landed: Tier A.
 
 On 2026-12-30 at `bfe868f24`, the [installed activity reader](contracts/roster-measurement.md#installed-development-activity)
 checked the retained six-member replay. Three protected copy calls had
-347 public effects and queue depths of zero, one and zero. A single
+347 projected public effects and queue depths of zero, one and zero.
+The byte counts exclude stack traffic and ordinary ring header reads. A single
 retirement cleared 64 owned bytes. From publication to entry into
 retirement finish took 47,620 instructions and the first acknowledgment
 took another 21,870. A refreshed reply added no retirement.
