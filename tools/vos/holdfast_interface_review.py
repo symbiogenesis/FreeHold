@@ -389,6 +389,89 @@ def _client_build(build: Document, lock_sha256: str, entry: Document, review: Do
     return digest
 
 
+# The arithmetic library and the derivation discharging the two slot goals
+# belong to the external producer. Bind their exact bytes separately from
+# the reconstructed statements, witnesses and boundary tests.
+_AFFINE_SUPPORT: Final = "d136366b2b4469aded54a8b3eecb9fe9cb10e1f071fd649d0d866a52b42e3cbf"
+_SLOT_PROOF: Final = "4fe94a8cb7976375982bdd4f8afccdb83d8dd68fd74a47fbc715370dc22ea5da"
+
+
+def _client_terms(entry: Document, review: Document) -> tuple[str, str]:
+    """Rebuild the reviewed client's definitions on either side of the slot arithmetic proof."""
+    key = _namespace(review, "Review.Interfaces")
+    namespace = int(digest_bytes(key.encode("ascii")), 16)
+    local = f"holdfast_m{key}_d"
+    data = "Corelib.Init.Datatypes"
+    logic = "Corelib.Init.Logic"
+    nat = "Corelib.Init.Nat"
+    number, boolean = f"{data}.nat", f"{data}.bool"
+
+    def variable(index: int) -> str:
+        return f"holdfast_v{(index << 256) + namespace}"
+
+    def imported(module: str, name: str) -> str:
+        module = f"FreeHold.{module}"
+        ordinal = sorted(entry["mappings"][module]["origins"]).index(name)
+        return f"(@holdfast_m{_namespace(entry, module)}_d{ordinal}_{name} {data}.tt)"
+
+    def true(expression: str) -> str:
+        return f"(@{logic}.eq {boolean} {expression} {data}.true)"
+
+    def definition(name: str, parameter: str, result: str) -> str:
+        return f"Definition {local}{name} : (forall {parameter}, {result}) :=\n  (fun {parameter} => "
+
+    index, capacity = variable(1), imported("Ring", "Capacity")
+
+    def goals(lap: str, slot: str) -> str:
+        bound = true(f"(@{nat}.ltb {slot} {capacity})")
+        position = f"(@{nat}.add (@{nat}.mul {capacity} {lap}) {slot})"
+        return f"{bound} (@{logic}.eq {number} {index} {position})"
+
+    def slots(lap: str, slot: str) -> str:
+        return f"(fun ({slot} : {number}) => (@{logic}.and {goals(lap, slot)}))"
+
+    def laps(lap: str, slot: str) -> str:
+        return f"(fun ({lap} : {number}) => (@{logic}.ex {number} {slots(lap, slot)}))"
+
+    # The statement and the two dependent introductions bind fresh variables.
+    statement = f"(@{logic}.ex {number} {laps(variable(2), variable(3))})"
+    quotient = f"(@{nat}.div {index} {capacity})"
+    remainder = f"(@{nat}.modulo {index} {capacity})"
+    witness = (
+        definition("0_Slot", f"({index} : {number})", statement)
+        + f"(@{logic}.ex_intro {number} {laps(variable(5), variable(6))} {quotient} "
+        f"(@{logic}.ex_intro {number} {slots(quotient, variable(6))} {remainder} "
+        f"(@{logic}.conj {goals(quotient, remainder)} "
+    )
+
+    offset, size = variable(10), variable(12)
+    status = imported("Registers", "StatusOffset")
+    readable = imported("Registers", "StatusReadable")
+    start = imported("Packet", "DescriptorWritePermissionOffset")
+    width = imported("Packet", "DescriptorWritePermissionBytes")
+    forms = [
+        definition("1_ReadsStatus", f"({offset} : {number})", boolean)
+        + f"(@holdfast_and (@{nat}.eqb {offset} {status}) {readable})).",
+        definition("2_ContainsPermission", f"({size} : {number})", boolean)
+        + f"(@{nat}.leb (@{nat}.add {start} {width}) {size})).",
+    ]
+    assertions = (
+        f"(@{local}1_ReadsStatus {status})",
+        f"(@holdfast_not (@{local}1_ReadsStatus {imported('Registers', 'CommandOffset')}))",
+        f"(@holdfast_not {imported('Registers', 'StatusWritable')})",
+        f"(@holdfast_not {imported('Registers', 'CommandReadable')})",
+        imported("Registers", "CommandWritable"),
+        f"(@holdfast_not {imported('Packet', 'PacketDescriptorWritable')})",
+        f"(@{local}2_ContainsPermission {imported('Packet', 'PacketDescriptorBytes')})",
+        f"(@holdfast_not (@{local}2_ContainsPermission (32 : {number})))",
+    )
+    for i, assertion in enumerate(assertions):
+        name = "3_Boundaries" + (f"_ensures_{i}" if i else "")
+        forms.append(definition(name, f"({variable(14)} : {data}.unit)", true(assertion))
+                     + f"(@{logic}.eq_refl {boolean} {assertion})).")
+    return witness, "\n\n" + "\n\n".join(forms)
+
+
 def _client_bundle(bundle: object, build: Document, entry: Document, review: Document,
                    units: Document) -> dict[str, str]:
     """Check every emitted file against the validated build and the standalone prelude."""
@@ -414,8 +497,16 @@ def _client_bundle(bundle: object, build: Document, entry: Document, review: Doc
                for name in sorted(entry["mappings"])}
     header = _unit_header(key, review["files"]["Interfaces.hf"], imports)
     body = files[modules[client]["file"]]
-    if not body.startswith(header) or not body.endswith(f"\n\nEnd HoldFastPackage_{key}.\n"):
+    footer = f"\n\nEnd HoldFastPackage_{key}.\n"
+    if not body.startswith(header) or not body.endswith(footer):
         raise ValueError("linked client source, namespace or imports differ")
+    witness, definitions = _client_terms(entry, review)
+    support, found, rest = body[len(header):-len(footer)].partition(witness)
+    if not found or not rest.endswith(definitions):
+        raise ValueError("linked client slot witness, definitions or boundary assertions differ")
+    if (digest_bytes(support.encode()) != _AFFINE_SUPPORT
+            or digest_bytes(rest[:-len(definitions)].encode()) != _SLOT_PROOF):
+        raise ValueError("linked client arithmetic support or slot proof differs")
     return expected
 
 

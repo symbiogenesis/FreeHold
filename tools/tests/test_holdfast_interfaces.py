@@ -35,6 +35,7 @@ _NATIVE = TOOLS.parent / EVIDENCE / "holdfast-interfaces-c010e0b-20261228"
 _PREPARED = TOOLS.parent / EVIDENCE / "holdfast-interfaces-b8b4875-20261229"
 _LINKED = TOOLS.parent / EVIDENCE / "holdfast-interfaces-64253b0-20261229"
 _SCHEDULE = TOOLS.parent / EVIDENCE / "holdfast-interfaces-76297bf-20261230"
+_VERDICT = TOOLS.parent / EVIDENCE / "holdfast-interfaces-5827a8a-20261231"
 _BUNDLED = TOOLS.parent / EVIDENCE / "holdfast-interfaces-fd5e173-20261229"
 
 
@@ -464,6 +465,7 @@ def _bundled_comparison() -> None:
     """Reconstruct the linked imports without retaining the producer's Gallina."""
     _compare_bundle(_BUNDLED, _LINKED, "out/interface-review/")
     _compare_bundle(_SCHEDULE, _BUNDLED, "out/hf762-review/")
+    _compare_bundle(_VERDICT, _SCHEDULE, "out/")
 
 
 def _compare_bundle(directory: Path, prior: Path, prefix: str) -> None:
@@ -490,12 +492,15 @@ def _compare_bundle(directory: Path, prior: Path, prefix: str) -> None:
     ensure(receipt["checked_copy_origins"] == {k: v["copy_span"] for k, v in report["utf8_byte_links"].items()}
            and receipt["inputs_sha256"][prefix + "copy_service.hf"] == report["copy_source_sha256"],
            "wrong bundled copy source")
-    if directory == _SCHEDULE:
-        sources = holdfast_handoff_census.SCHEDULE_SOURCES
+    if directory in {_SCHEDULE, _VERDICT}:
+        sources = (holdfast_handoff_census.VERDICT_SOURCES if directory == _VERDICT
+                   else holdfast_handoff_census.SCHEDULE_SOURCES)
         ensure(report["copy_source_sha256"] == sources["examples/copy_service.hf"],
                "wrong copy postcondition source")
         for path, digest in lock["producer"]["parser_inputs"].items():
-            ensure(sources[path] == digest, f"wrong scheduled parser input {path}")
+            ensure(sources[path] == digest, f"wrong parser input {path}")
+        for name, digest in report["reviewer_sha256"].items():
+            ensure(sources["tools/toolchain/" + name] == digest, f"wrong reviewer {name}")
     previous = _retained_inputs(prior)
     ensure(previous[0] == files and previous[2]["packages"] == lock["packages"]
            and previous[2]["producer"]["frontend_sha256"] != result["frontend_sha256"],
@@ -533,12 +538,12 @@ def _compare_bundle(directory: Path, prior: Path, prefix: str) -> None:
 
 
 def _bundle_files() -> None:
-    """Exercise file checks with local stand-ins for the untracked prelude and client."""
-    files, _, lock, report = _retained_inputs(_BUNDLED)
+    """Reconstruct every client assertion with stand-ins for the external prelude and arithmetic proofs."""
+    files, _, lock, report = _retained_inputs(_VERDICT)
     if not isinstance(report, dict):
         raise TypeError("missing bundled interface report")
-    build = json.loads(read_record(_BUNDLED / "review-build.json"), object_pairs_hook=unique_object)
-    client = json.loads(read_record(_BUNDLED / "review.lock"), object_pairs_hook=unique_object)["packages"]["review"]
+    build = json.loads(read_record(_VERDICT / "review-build.json"), object_pairs_hook=unique_object)
+    client = json.loads(read_record(_VERDICT / "review.lock"), object_pairs_hook=unique_object)["packages"]["review"]
     entry = lock["packages"]["freehold"]
     units = report["units_sha256"]
     prelude = "HoldFastPreludeV1.v"
@@ -552,16 +557,19 @@ def _bundle_files() -> None:
     imports = {build["modules"][mod]["file"][:-2]: holdfast_interface_review._namespace(entry, mod)
                for mod in reviewer["dependencies"]}
     header = holdfast_interface_review._unit_header(namespace, reviewer["source_sha256"], imports)
-    text = header + f"(* Client fixture. *)\n\nEnd HoldFastPackage_{namespace}.\n"
+    witness, definitions = holdfast_interface_review._client_terms(entry, client)
+    ensure(receipts.digest_bytes(witness.encode()) == "082c5fd00358b80ea551ff54911841003c60793d805a919540cdd515a5b8d187"
+           and receipts.digest_bytes(definitions.encode()) ==
+           "125b3180d154d96a596a30d9b5d65f0b8d9fad0003249bca39d9a2152dd2c839",
+           "client terms differ from the reviewed producer bytes")
+    support, proof = "(* Arithmetic support *)\n", "(* Proof of both goals *)"
+    text = header + support + witness + proof + definitions + f"\n\nEnd HoldFastPackage_{namespace}.\n"
     contents[reviewer["file"]] = text
     reviewer["gallina_sha256"] = receipts.digest_bytes(text.encode())
     order = list(contents)
     bundle = {"schema": 2, "file_order": order, "files": contents, "modules": build["modules"],
               "prelude_sha256": units[prelude], "lock_sha256": build["lock_sha256"]}
     read = holdfast_interface_review._client_bundle
-    ensure(read(bundle, build, entry, client, units) == {
-        name: receipts.digest_bytes(data.encode()) for name, data in contents.items()
-    }, "wrong linked file digests")
 
     def refuse(changed: object, reason: str) -> None:
         try:
@@ -577,10 +585,34 @@ def _bundle_files() -> None:
         refuse(bundle | mutation, "bundle inventory")
     for name in order:
         refuse(bundle | {"files": contents | {name: contents[name] + "\n"}}, f"bytes differ for {name}")
-    # Rebind the digest so the actual imported namespace must decide.
-    contents[reviewer["file"]] = text.replace("Import HoldFastUnit_", "Import OtherUnit_", 1)
-    reviewer["gallina_sha256"] = receipts.digest_bytes(contents[reviewer["file"]].encode())
-    refuse(bundle, "namespace or imports differ")
+
+    def rebind(before: str, after: str, reason: str) -> None:
+        # The build and bundle now agree on the changed bytes.
+        altered = text.replace(before, after, 1)
+        ensure(altered != text, f"missing mutation target {before}")
+        contents[reviewer["file"]] = altered
+        reviewer["gallina_sha256"] = receipts.digest_bytes(altered.encode())
+        refuse(bundle, reason)
+
+    with (patch.object(holdfast_interface_review, "_AFFINE_SUPPORT", receipts.digest_bytes(support.encode())),
+          patch.object(holdfast_interface_review, "_SLOT_PROOF", receipts.digest_bytes(proof.encode()))):
+        ensure(read(bundle, build, entry, client, units) == {
+            name: receipts.digest_bytes(data.encode()) for name, data in contents.items()
+        }, "wrong linked file digests")
+        rebind("Import HoldFastUnit_", "Import OtherUnit_", "namespace or imports differ")
+        rebind(support, "", "arithmetic support")
+        rebind(proof, "", "slot proof")
+        for before, after in (
+            ("Nat.ltb", "Nat.leb"), ("Nat.div", "Nat.modulo"), ("Nat.modulo", "Nat.div"),
+            ("_d0_Capacity", "_d1_IndexMask"), ("holdfast_and", "holdfast_or"),
+            ("StatusReadable", "StatusWritable"), ("Nat.leb", "Nat.ltb"),
+            ("DescriptorWritePermissionOffset", "DescriptorReadPermissionOffset"),
+            ("DescriptorWritePermissionBytes", "DescriptorReadPermissionBytes"),
+            ("(32 :", "(40 :"), ("PacketDescriptorWritable", "PacketDescriptorReadable"),
+        ):
+            rebind(before, after, "boundary assertions")
+        for assertion in definitions.split("\n\n")[3:]:
+            rebind(assertion, "", "boundary assertions")
 
 
 def _linked_build_inputs() -> None:
