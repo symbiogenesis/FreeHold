@@ -1288,12 +1288,24 @@ class RedoObserver(PairedObserver):
 
     def __init__(self, product: Product, case: str) -> None:
         super().__init__(product)
-        self.intact = case == "redo"
-        self.expected_macs = {"redo": [True, True], "redo-manifest": [True, False],
-                              "redo-ciphertext": [False], "redo-mac": [False]}[case]
+        # The intact peer must run the entire read even if the other client's
+        # protected import refused earlier in the same execution.
+        self.failures = {
+            "redo": (None, None),
+            "redo-manifest": ("manifest", "manifest"),
+            "redo-ciphertext": ("frame", "frame"),
+            "redo-mac": ("frame", "frame"),
+            "redo-system-mac": ("frame", None),
+            "redo-user-extent": (None, "extent"),
+        }[case]
         self.macs: list[bool] = []
         self.results: list[dict[str, Any]] = []
         self.deliverable = False
+
+    @property
+    def expected_macs(self) -> list[bool]:
+        failure = self.failures[self.slot]
+        return [False] if failure == "frame" else [True, failure != "manifest"]
 
     @override
     def _verified_checkpoint(self) -> None:
@@ -1337,12 +1349,16 @@ class RedoObserver(PairedObserver):
     @override
     def _opened_extent(self) -> None:
         row = self.product.rows[self.slot * 2 + 1]
-        if (self.opens or self.node_opens != [True] or self.registers[10] != (0, 1) or
+        expected = bytearray(row[260:260 + storage_resident_tree.OPEN_REQUEST])
+        valid = self.failures[self.slot] is None
+        if not valid:
+            expected[16] ^= 1
+        if (self.opens or self.node_opens != [True] or self.registers[10] != (0, int(valid)) or
                 self.auth_events != [("checkpoint", True)] * 2 + [("root", True)] or
-                self.payload != dict(enumerate(row[260:260 + storage_resident_tree.OPEN_REQUEST])) or
-                self.reply != dict(enumerate(row[:39]))):
+                self.payload != dict(enumerate(expected)) or
+                self.reply != dict(enumerate(row[:39] if valid else bytes(39)))):
             raise ValueError("wrong recovered extent or protection order")
-        self.opens.append(True)
+        self.opens.append(valid)
 
     @override
     def _returned(self) -> None:
@@ -1371,13 +1387,18 @@ class RedoObserver(PairedObserver):
     @override
     def _visit(self, name: str, order: int) -> None:
         if name == "checkpoint_result":
-            returned = self.product.rows[2 * self.slot + 1][:39] if self.intact else b""
+            failure = self.failures[self.slot]
+            admitted = failure is None
+            opened = admitted or failure == "extent"
+            returned = self.product.rows[2 * self.slot + 1][:39] if admitted else b""
             if (len(self.results) != self.slot or self.edge or self.kind or self.copies != [True, True] or
-                    self.macs != self.expected_macs or self.deliverable != self.intact or
+                    self.macs != self.expected_macs or self.deliverable != admitted or
+                    self.node_opens != ([True] if opened else []) or self.opens != ([admitted] if opened else []) or
                     self.registers[10] != (0, len(returned)) or self.output != list(enumerate(returned))):
                 raise ValueError("wrong redo delivery or incomplete authorization")
             self.results.append({"slot": self.slot, "checkpoint_macs": self.copies.copy(),
-                                 "redo_macs": self.macs.copy(), "payload_bytes": len(returned), "order": order})
+                                 "redo_macs": self.macs.copy(), "extent_opens": self.opens.copy(),
+                                 "payload_bytes": len(returned), "order": order})
             self.macs.clear()
             self.output.clear()
             self.deliverable = False
@@ -1402,8 +1423,9 @@ class RedoObserver(PairedObserver):
     @override
     def finish(self) -> dict[str, Any]:
         self._check_returns()
-        reads = 2 if self.intact else 0
-        expected = {_VERIFY: 4 + 2 * len(self.expected_macs) + 2 * reads, _OPEN: 2 * reads, _DIGEST: 2 * reads,
+        reads = sum(failure in (None, "extent") for failure in self.failures)
+        checks = 4 + sum(1 if failure == "frame" else 2 for failure in self.failures)
+        expected = {_VERIFY: checks + 2 * reads, _OPEN: 2 * reads, _DIGEST: reads + self.failures.count(None),
                     "vos_crypto_core_open": 2 * reads, "vos_storage_typed_read_extent": reads,
                     "vos_storage_typed_lookup": reads, "vos_typed_tree_lookup": reads}
         if (len(self.results) != 2 or not self.device_blocks or
