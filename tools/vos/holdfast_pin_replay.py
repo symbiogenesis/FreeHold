@@ -820,7 +820,7 @@ def _local_dependencies(env: dict[str, str], root: Path) -> None:
     for name in ("GitFanout", "CheriAsm"):
         sibling = primary.parent / name
         key = f"{name.upper()}_REPO"
-        if not env.get(key) and (sibling / ".git").exists():
+        if env.get(key, "") == "" and (sibling / ".git").exists():
             env[key] = str(sibling)
 
 
@@ -3090,7 +3090,10 @@ def _policy_sha(comparison: Mapping[str, Any]) -> str:
                  and "unchanged_accounting_threshold_section_sha256" not in comparison,
                  "unreviewed accounting text changes")
         return holdfast_copy.ACCOUNTING_TEXT["current_sha256"]
-    return comparison["unchanged_accounting_threshold_section_sha256"]
+    digest = comparison.get("unchanged_accounting_threshold_section_sha256")
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("invalid accounting text digest")
+    return digest
 
 
 def _q25bb_reuse_check(

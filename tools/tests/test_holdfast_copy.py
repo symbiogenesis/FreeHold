@@ -567,6 +567,13 @@ def _transition() -> None:
             ensure("accounting text" in str(error), f"unexpected accounting refusal {error}")
         else:
             raise AssertionError("accepted an unrelated change to the frozen accounting rules")
+    for digest in (False, None, "invalid", "A" * 64):
+        try:
+            holdfast_pin_replay._policy_sha({"unchanged_accounting_threshold_section_sha256": digest})
+        except ValueError as error:
+            ensure("accounting text digest" in str(error), str(error))
+        else:
+            raise AssertionError("accepted a malformed original accounting digest")
 
 
 def cases() -> list[Case]:

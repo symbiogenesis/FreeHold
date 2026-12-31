@@ -8,6 +8,7 @@ import re
 import shutil
 import tempfile
 from collections.abc import Callable
+from contextlib import ExitStack
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -845,7 +846,7 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
             reconstruction_required, file_required,
         )
         with (
-            patch.multiple(holdfast_handoff_census, **{check.__name__: historical(check) for check in requirements}),
+            ExitStack() as checks,
             patch.multiple(
                 holdfast_readiness,
                 _PRE_RETURN_SYNTAX_REVISIONS=historical_returns,
@@ -854,6 +855,8 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                 _PRE_CONTRACT_REVISIONS=historical_contracts,
             ),
         ):
+            for check in requirements:
+                checks.enter_context(patch.object(holdfast_handoff_census, check.__name__, historical(check)))
             scorecard = holdfast_readiness.verify_active_pin(root)
             ensure(scorecard["pin_ok"] is True, "reused pin_ok must be True")
             ensure(scorecard["cross_bundle_toolchain_consistent"] is True, "reused toolchain must match")

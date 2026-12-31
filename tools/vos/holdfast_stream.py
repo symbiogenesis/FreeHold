@@ -127,7 +127,7 @@ def _run(functions: Mapping[str, Node] | None, frames: tuple[bytes, ...], tail: 
     cursor = _BASE
     history = []
     # The expected cursor comes from the generated frame boundaries, never from the returned length.
-    for index, frame in enumerate((*frames, tail) if refusal else frames):
+    for index, frame in enumerate((*frames, tail) if refusal is not None else frames):
         error = refusal if index == len(frames) else None
         events = _effects(dst, cursor, frame, error)
         if error != "FramingShort":

@@ -59,14 +59,19 @@ def _program(length: int) -> dict[str, Node]:
     body: list[Node] = [
         {"op": "mem_write", "cap": dst, "index": _literal(i), "value": _literal(0)} for i in range(8)
     ]
-    for i in range(4 + length):
-        body.append({"op": "val_assign", "dst": f"b{i}",
-                     "expr": {"op": "mem_read", "cap": pkt, "index": _literal(i)}})
-    for i in range(4):
-        body.append({"op": "mem_write", "cap": dst, "index": _literal(i), "value": {"op": "var", "name": f"b{i}"}})
-    for i in range(4, 4 + length):
-        body.append({"op": "mem_write", "cap": dst, "index": _literal(i),
-                     "value": {"op": "mem_read", "cap": pkt, "index": _literal(i)}})
+    body.extend(
+        {"op": "val_assign", "dst": f"b{i}", "expr": {"op": "mem_read", "cap": pkt, "index": _literal(i)}}
+        for i in range(4 + length)
+    )
+    body.extend(
+        {"op": "mem_write", "cap": dst, "index": _literal(i), "value": {"op": "var", "name": f"b{i}"}}
+        for i in range(4)
+    )
+    body.extend(
+        {"op": "mem_write", "cap": dst, "index": _literal(i),
+         "value": {"op": "mem_read", "cap": pkt, "index": _literal(i)}}
+        for i in range(4, 4 + length)
+    )
     sub = {"op": "cap_narrow", "cap": dst, "args": [_literal(4), _literal(length)],
            "bounds_checked": True, "widens_bounds": False}
     view = {"op": "cap_attenuate", "cap": sub, "keep_read": True, "keep_write": False, "raises_perms": False}

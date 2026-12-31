@@ -317,7 +317,7 @@ def _roundtrip_census() -> None:
     for path, digest in census.SCHEDULE_SOURCES.items():
         if digest != census.HANDOFF_SOURCES.get(path) or digest != census.ROUNDTRIP_SOURCES.get(path):
             prior = census.HANDOFF_SOURCES.get(path)
-            closure[path] = prior if prior and prior != digest else "1" * 64
+            closure[path] = prior if prior is not None and prior != digest else "1" * 64
             reject(f"unreviewed source_closure input {path}")
             closure[path] = digest
     for path in ("tools/cheriasm-pin.json", "tools/toolchain/cheriasm_pin.py", "tools/rocq/packet_startup.v",
