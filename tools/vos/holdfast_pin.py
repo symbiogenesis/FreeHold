@@ -133,9 +133,15 @@ def _git(repo: Path, *args: str) -> bytes:
     )
 
 
+def sibling_repo(root: Path, name: str) -> Path:
+    """Look beside the primary checkout even when replaying in a GitFanout lane."""
+    primary = root.parent.parent if root.parent.name == ".worktrees" else root
+    return primary.parent / name
+
+
 def default_holdfast_repo(root: Path) -> Path:
-    """Resolve the default sibling HoldFast checkout alongside `root`."""
-    return root.resolve().parent / "HoldFast"
+    """Resolve the HoldFast checkout used by the pin commands."""
+    return sibling_repo(root.resolve(), "HoldFast")
 
 
 def load_pin(root: Path) -> dict[str, Any]:
@@ -217,7 +223,7 @@ def inspect_holdfast(
     q35_producers = sorted(set(changed_files) & (q35_source_producers(current) | q35_source_producers(resolved)))
     q25ba_touched = sorted(
         path for path in changed_files
-        if path in holdfast_handoff_census.SCHEDULE_SOURCES or path.startswith(Q25BA_IMPACT_PREFIXES)
+        if path in holdfast_handoff_census.VERDICT_SOURCES or path.startswith(Q25BA_IMPACT_PREFIXES)
     )
     q25bb_touched = sorted(
         path for path in changed_files if path.startswith(Q25BB_IMPACT_PREFIXES)
@@ -744,6 +750,11 @@ def _render_pin_region(
     raise ValueError(f"unknown holdfast-pin region: {name!r}")
 
 
+def _document_urls(repo_url: str) -> re.Pattern[str]:
+    """Read the entire revision segment, including unexpected suffixes."""
+    return re.compile(rf"({re.escape(repo_url.rstrip('/'))}/(?:blob|tree)/)([^/\s#?)>\]`]*)")
+
+
 def _sync_document_text(
     rel: str,
     text: str,
@@ -756,11 +767,12 @@ def _sync_document_text(
 ) -> str:
     short = revision[:7]
     escaped_url = re.escape(repo_url)
-    updated = re.sub(
-        rf"{escaped_url}/(blob|tree)/[0-9a-f]{{40}}",
-        rf"{repo_url}/\1/{revision}",
-        text,
-    )
+
+    def replace(match: re.Match[str]) -> str:
+        prefix, ref = match.groups()
+        return prefix + revision if ref == "main" or _HEX40_RE.fullmatch(ref) else match[0]
+
+    updated = _document_urls(repo_url).sub(replace, text)
     if rel == "PLAN.md":
         updated = re.sub(
             r"at revision `[0-9a-f]{40}` as the first HoldFast consumer",
@@ -1060,14 +1072,14 @@ def check_pin(root: Path) -> list[str]:
         findings.append(f"route_replays: {error}")
 
     if _HEX40_RE.fullmatch(revision) and repo_url:
-        url_re = re.compile(rf"{re.escape(repo_url.rstrip('/'))}/(?:blob|tree)/([0-9a-f]{{40}})")
+        url_re = _document_urls(repo_url)
         for rel in cast(list[str], docs):
             path = root / rel
             if not path.is_file():
                 findings.append(f"missing pinned document: {rel}")
                 continue
             text = path.read_text(encoding="utf-8")
-            drifted = sorted({rev for rev in url_re.findall(text) if rev != revision})
+            drifted = sorted({rev for _, rev in url_re.findall(text) if rev != revision})
             if drifted:
                 findings.append(
                     f"{rel}: contains stale HoldFast URL revision(s) {drifted}; expected {revision}"

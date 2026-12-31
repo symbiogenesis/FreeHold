@@ -21,8 +21,9 @@ def _commands(spec: holdfast_pool.Record) -> str:
     manifest, = spec["manifests"]
     ensure((manifest["pool_id"], manifest["capacity"], manifest["slot_bytes"]) == (0, 2, 16),
            "unknown native pool layout")
-    handles = {(0, 0, 0): 0, (0, 1, 0): 1, (0, 0, 1): 2}
+    handles = {(0, 0, 0): 0, (0, 1, 0): 1, (0, 0, 1): 2, (0, 0, 2): 3}
     labels = {"alice": (1, 0), "bob": (2, 1), "alice_again": (1, 2),
+              "alice_first": (1, 2), "alice_second": (1, 3),
               "ElasticRetiredBorrow": (3, 3), "ElasticDoubleClose": (1, 0), "ElasticStaleClose": (1, 0)}
     opcodes = {"alloc": "a", "borrow_reader": "b", "end_reader": "e", "write": "w",
                "release": "r", "copy_to_owned": "c", "reclaim": "d", "read": "v"}
@@ -66,7 +67,7 @@ def _compare(exe: Path, spec: holdfast_pool.Record, report: holdfast_pool.Record
     first_byte = None
     for step, status, row in zip(spec["steps"], expected, counters, strict=True):
         if status == "ok" and step["kind"] == "alloc":
-            if allocations in (0, 2):
+            if allocations != 1:
                 first_byte = step["data"][0]
             allocations += 1
         if status == "ok" and step["kind"] == "write":
@@ -84,7 +85,7 @@ def _native() -> None:
     directory = root / "components/pool"
     work = toolenv.environment(root, sys.platform).parent / "pool-reader-tests"
     work.mkdir(parents=True, exist_ok=True)
-    trials = holdfast_pool._trials(holdfast_handoff_census.SENTRY_REVISION)
+    trials = holdfast_pool._trials(holdfast_handoff_census.VERDICT_REVISION)
     compiler = shutil.which("cc") or shutil.which("clang")
     if compiler is None:
         raise AssertionError("native reader tests require a C compiler")

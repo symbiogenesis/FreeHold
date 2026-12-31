@@ -33,6 +33,7 @@ def _classifications() -> None:
     for path in ("docs/spec.md", "docs/requirements-register.md", "docs/hardware/new.md",
                  "docs/languages/new.md", "docs/implementation/contracts/new.md",
                  "docs/implementation/phase-service/new.md", "docs/implementation/placement-search.md",
+                 "docs/implementation/portable-memory-planner.md",
                  "docs/assurance/field-bindings.md", "interfaces/README.md",
                  "interfaces/block-device-contract.md", "docs/implementation/completion-log.md",
                  "docs/implementation/compute-feature-map.md", "docs/background/math-evidence.md",

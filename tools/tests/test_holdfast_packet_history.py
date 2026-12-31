@@ -24,6 +24,7 @@ from vos import holdfast_packet_execution as execution
 from vos import holdfast_packet_history as history
 from vos import holdfast_packet_loans as loans
 from vos.corpus import find_root
+from vos.holdfast_packet_stack import PhysicalStack
 from vos.jsonutil import unique_object
 from vos.receipts import digest_bytes
 from vos.retained_evidence import read_record
@@ -330,6 +331,39 @@ def _linked() -> None:
             ensure("projection inventory" in str(error), f"unexpected schedule proof failure: {error}")
         else:
             raise AssertionError("accepted altered packet schedule proof")
+    linked.verdict = True
+    sources = holdfast_handoff_census.VERDICT_SOURCES
+    proof = linked.proof(sources, core["rocq"]["unit_sha256"], history._review_source(declarations, linked=True))
+    ensure(digest_bytes(history._canonical(proof["theorems"])) ==
+           "ae5908d05d4f676cc04b7e2c6aeb85230c37a3cc140d1fef4d35576d6d336cf7",
+           "verdict proof inventory differs from the reviewed history")
+    changes = [
+        lambda p: p["unit_sha256"].pop("packet_physical_stack.v"),
+        lambda p: p["unit_sha256"].update(execution._SCHEDULE_GENERATED),
+        lambda p: p["unit_sha256"].update({"packet_scrub.v": holdfast_handoff_census.SCHEDULE_SOURCES[
+            "tools/rocq/packet_scrub.v"]}),
+        lambda p: p["theorems"].remove("PacketProgress.switched"),
+        lambda p: p["theorems"].remove("PacketTransport.divergent"),
+        lambda p: p["theorems"].remove("PacketTransport.aborted"),
+        lambda p: p["theorems"].remove("PacketControl.prefixes"),
+        lambda p: p["theorems"].remove("PacketResumedControl.recover"),
+        lambda p: p["theorems"].remove("PacketPhysicalStack.reload"),
+        lambda p: p["theorems"].remove("PacketVerdict.publication"),
+        lambda p: p["theorems"].remove("ExecutedPacket.progress_truncated"),
+        lambda p: p["theorems"].remove("ExecutedPacket.resumed_control_empty"),
+        lambda p: p["theorems"].remove("ExecutedPacket.physical_full"),
+        lambda p: p["theorems"].remove("ExecutedPacket.verdict_truncated"),
+        lambda p: p["axioms"].append("assumed_stack_recovery"),
+    ]
+    for change in changes:
+        altered = deepcopy(proof)
+        change(altered)
+        try:
+            history._proof({"rocq": altered}, sources, core, declarations, None, linked)
+        except ValueError as error:
+            ensure("projection inventory" in str(error), f"unexpected verdict proof failure: {error}")
+        else:
+            raise AssertionError("accepted altered packet verdict proof")
     changes = [
         lambda c: c.update(observed_peak_frame_bytes=240),
         lambda c: c["guard_data_authority"]["registers"].pop("c4"),
@@ -386,6 +420,25 @@ def _schedule() -> None:
             changed = subject.replace(f"{field}_{key}".encode(), f"{field}_{other}".encode())
             reject(key, source + changed, records[key], "schedule")
 
+    linked.verdict = True
+    verdicts = sorted(s.encode("ascii") for key in records for s in execution._verdict_subjects(key))
+    ensure(digest_bytes(b"".join(verdicts)) == "379ce9012e4723b8543635a0599cb122df9c477cb619c2b8e2f757df47e72738",
+           "progress and verdict subjects differ from the reviewed proof unit")
+    for key, rows in records.items():
+        projection = b"".join(s.encode("ascii") for s in execution._verdict_subjects(key))
+        source = execution._transcript(key, rows) + execution._schedule_subject(key)
+        linked.units["ExecutedPacket.v"] = source + projection
+        linked.check_transcript(key, rows)
+        reject(key, source + projection * 2, rows, "verdict")
+        other = "short" if key == "truncated" else "truncated"
+        for field in ("image", "frames", "transcript", "verified", "checked_sentry", "schedule", "physical"):
+            changed = projection.replace(f"{field}_{key}".encode(), f"{field}_{other}".encode())
+            reject(key, source + changed, rows, "verdict")
+        entered = b"false" if key == "truncated" else b"true"
+        for old, new in ((b"560", b"576"), (b"2000", b"2001"), (b"Nat.pred", b"Nat.succ"),
+                         (entered + b".", b"true." if key == "truncated" else b"false.")):
+            reject(key, source + projection.replace(old, new), rows, "verdict")
+
 
 def _sentry() -> None:
     """Use the shared harness words and change the guard even on edges absent from the Sail logs."""
@@ -402,7 +455,7 @@ def _sentry() -> None:
         truncated = name == "truncated"
         entry.roundtrip = history._Roundtrip(call, entry.raw, scenarios["short" if truncated else name], truncated,
                                             routines)
-        history._replay(records, call, entry=entry)
+        history._replay(records, call, entry=entry, stack=PhysicalStack(call, truncated=truncated))
         ensure(entry.roundtrip.phase == "returned" and entry.roundtrip.local_transfers > 0,
                f"missing startup or return check for {name}")
         entries[name] = entry
@@ -438,6 +491,41 @@ def _sentry() -> None:
         ensure("incomplete packet guard instruction coverage" in str(error), f"unexpected refusal: {error}")
     else:
         raise AssertionError("accepted missing refusal words")
+
+
+def _physical_stack() -> None:
+    """Corrupt live interpreter state while returning unmodified effects to the trace reader."""
+    report, _, _, _, logs, _ = _fixture()
+    layout = json.loads((find_root() / composition_packet.CALL_LAYOUT_REL).read_bytes(), object_pairs_hook=unique_object)
+    row = report["cases"]["full"]
+    records = history._records(report, "full", row, logs["full"], None)
+    call = caller.invocation(records, "full", row["symbols"], row["result_address"], layout)
+    original = history._Execution.step
+    base = call.bases["arena"]
+
+    def reject(trigger: str, operands: list[int], change: Callable[[history._Execution], object], reason: str) -> None:
+        def altered(machine: history._Execution, op: str, args: list[int]) -> list[str]:
+            effects = original(machine, op, args)
+            if op == trigger and args == operands:
+                change(machine)
+            return effects
+
+        with patch.object(history._Execution, "step", altered):
+            try:
+                history._replay(records, call, stack=PhysicalStack(call, truncated=False))
+            except ValueError as error:
+                ensure(reason in str(error), f"unexpected stack or verdict failure: {error}")
+            else:
+                raise AssertionError(f"accepted a changed {reason}")
+
+    reject("cmove", [30, 2], lambda s: s.registers.pop(30), "copied parent")
+    reject("cincoffsetimm", [2, 2, -16], lambda s: s.registers.pop(2), "live stack cursor")
+    reject("sc", [30, 0, 2], lambda s: s.tags.remove(base - 16), "live stack slot")
+    reject("sc", [1, 8, 2], lambda s: s.data.pop(base + 304), "live stack slot")
+    reject("lc", [1, 8, 2], lambda s: s.registers.pop(1), "live return sentry")
+    reject("csetaddr", [31, 4, 6], lambda s: s.registers.pop(31), "wrong operands")
+    reject("sd", [5, 0, 31], lambda s: s.tags.add(asm.DATA_BASE), "verdict publication")
+    reject("sd", [5, 0, 31], lambda s: s.data.pop(asm.DATA_BASE + 7), "verdict publication")
 
 
 def _roundtrip() -> None:
@@ -587,6 +675,7 @@ def cases() -> list[Case]:
         Case("protected history rehashed root, arithmetic, capability and control effects", _execution),
         Case("linked packet guard authority, stack, execution and successive reader proofs", _linked),
         Case("packet schedules bind the guard, caller stores and uninterrupted Sail retirements", _schedule),
+        Case("packet frame reservations, suspended return authority and final host verdict", _physical_stack),
         Case("packet sentry and guard refusal edges from the observed caller grants", _sentry),
         Case("packet setup writes, first validator state and complete result at return", _roundtrip),
         Case("packet reader and owner proof words from the checked call layout", _loan_words),

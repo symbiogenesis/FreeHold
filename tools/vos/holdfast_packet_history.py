@@ -17,6 +17,7 @@ from vos import (
     holdfast_native_execution,
     holdfast_packet_entry,
     holdfast_packet_loans,
+    holdfast_packet_stack,
     image,
     package_artifacts,
     trace,
@@ -38,7 +39,7 @@ ALL_CASES: Final = (*holdfast_native_execution.PACKET_CASES, "truncated")
 _SCOPE: Final = "compiled-development-protected-packet-histories"
 _OUTCOMES: Final = ("Accepted", "FramingShort", "BadMagicOrFlags", "LengthOutOfBounds", "ChecksumRejected")
 _RESUME: Final = "__holdfast_packet_caller_resume"
-_LIMIT: Final = 2000
+_LIMIT: Final = execution.INSTRUCTION_LIMIT
 _DISPATCH_BOUND: Final = 74
 _LOCAL: Final = [
     "ComputePacketChecksum", "CopyPacketToDst", packet.BODY_ENTRY_SYMBOL, packet.RAW_ENTRY_SYMBOL,
@@ -148,7 +149,7 @@ def _records(report: Record, name: str, case: Record, raw: bytes,
 
 
 _MASK: Final = (1 << 64) - 1
-_ROOT: Final = 0b11001
+_ROOT: Final = holdfast_packet_stack.DATA_ROOT
 _WIDTH: Final = {"lbu": 1, "lw": 4, "ld": 8, "lc": 8, "sb": 1, "sw": 4, "sd": 8, "sc": 8}
 
 
@@ -324,7 +325,7 @@ def _authority(machine: _Execution, call: caller.Invocation) -> dict[str, Any]:
     # The outer return sentry is the only tagged spill. A dormant data alias
     # in this slot or another granule would invalidate the switcher premise.
     spill = call.bases["arena"] + 304
-    sentry = caller._DEVELOPMENT_PCC | caller._BACKWARD | (asm.TEXT_BASE + 80)
+    sentry = caller._DEVELOPMENT_PCC | caller._BACKWARD | holdfast_packet_stack.OUTER_RETURN
     if (machine.tags != {spill} or bytes(machine.data[spill + i] for i in range(8)) != sentry.to_bytes(8, "little")
             or tuple(registers) != ("c2", "c4", "c10", "c11", "c12", "c13")):
         raise ValueError("unexpected packet guard register or spill authority")
@@ -545,7 +546,8 @@ def _guard_replay(entries: Mapping[str, _Entry]) -> dict[str, int]:
 
 
 def _replay(records: list[str], call: caller.Invocation | None, *,
-            entry: _Entry | None = None) -> tuple[dict[str, int], dict[str, Any]]:
+            entry: _Entry | None = None,
+            stack: holdfast_packet_stack.PhysicalStack | None = None) -> tuple[dict[str, int], dict[str, Any]]:
     """Decode the FreeHold dialect afresh and compare each successor and complete effect list."""
     names = {row: name for name, row in dialect.TABLE.items()}
     rows = packet._scalar_profile_rows_by_opcode()
@@ -562,6 +564,8 @@ def _replay(records: list[str], call: caller.Invocation | None, *,
         row, = (row for row in rows[word & 127] if packet._row_matches_word(word, row))
         op = names[row]
         args = [packet._decode_slot(word, slot) for slot in row.slots]
+        if stack is not None:
+            stack.observe(machine, op, args, effects)
         if entry is not None:
             entry.record(machine, op, args)
             if entry.roundtrip is not None:
@@ -569,6 +573,8 @@ def _replay(records: list[str], call: caller.Invocation | None, *,
         if machine.pc != int(pc, 16) or machine.step(op, args) != effects:
             raise ValueError(f"packet replay PC or effects differ for {op} at {pc}")
         counts[op] += 1
+    if stack is not None:
+        stack.finish(machine)
     if entry is not None and entry.roundtrip is not None and entry.roundtrip.phase != "returned":
         raise ValueError("incomplete packet startup or return")
     return dict(counts), authority
@@ -752,7 +758,7 @@ def _body(call: caller.Invocation, expected: Record, accesses: list[memory.Acces
                 base_register = step.word >> 15 & 31
                 if grants is not None and base_register != 2:
                     saved_links = [resume for resume, _ in reversed(links)]
-                    saved_links.append(asm.TEXT_BASE + 80)
+                    saved_links.append(holdfast_packet_stack.OUTER_RETURN)
                     grants.append(execution.grant(step.pc, step.word, saved_links, top - cursor, top - at, width))
                 if cursor <= at < at + width <= frame:
                     _spill(step, fields, registers, spills)
@@ -777,7 +783,7 @@ def _body(call: caller.Invocation, expected: Record, accesses: list[memory.Acces
 
 def _readback(steps: list[caller._Step], error: int, result: int, *, truncated: bool) -> None:
     """Check the resumed caller's result loads, stacked outer link and only HTIF write."""
-    sentry = caller._DEVELOPMENT_PCC | caller._BACKWARD | (asm.TEXT_BASE + 80)
+    sentry = caller._DEVELOPMENT_PCC | caller._BACKWARD | holdfast_packet_stack.OUTER_RETURN
     loads = [] if truncated else [f"R {result:016X} 4 0 {int(error == 0):08X}", f"R {result + 4:016X} 4 0 {error:08X}"]
     loads.extend([f"R {result - 136 + 304:016X} 8 1 {sentry:016X}", f"W {asm.DATA_BASE:016X} 8 0 0000000000000001"])
     _match([e for step in steps for e in step.effects if e.startswith(("R ", "W "))], loads, "caller readback")
@@ -802,7 +808,9 @@ def _case(name: str, report: Record, call: Record, protected: Record, logs: Mapp
         entry = entries[name] = _Entry(invocation, raw)
         if linked is not None and linked.roundtrip:
             entry.roundtrip = _Roundtrip(invocation, raw, call, truncated, routines)
-    counts, authority = _replay(records, invocation if linked is not None else None, entry=entry)
+    stack = (holdfast_packet_stack.PhysicalStack(invocation, truncated=truncated)
+             if linked is not None and linked.verdict else None)
+    counts, authority = _replay(records, invocation if linked is not None else None, entry=entry, stack=stack)
     words = (raw - asm.TEXT_BASE) // 4 + 12
     observation = {
         "guard_pc": invocation.guard, "resume_pc": invocation.resume,
@@ -845,7 +853,9 @@ def _identity(report: Record, handoff: Record, protected: Record, receipt: Recor
     ]), "report fields")
     closure = handoff["source_closure"]
     linked = holdfast_handoff_census.requires_packet_execution(handoff["git_revision"])
-    if holdfast_handoff_census.requires_packet_schedule(handoff["git_revision"]):
+    if holdfast_handoff_census.requires_packet_verdict(handoff["git_revision"]):
+        sources = holdfast_handoff_census.VERDICT_SOURCES
+    elif holdfast_handoff_census.requires_packet_schedule(handoff["git_revision"]):
         sources = holdfast_handoff_census.SCHEDULE_SOURCES
     elif holdfast_handoff_census.requires_packet_handoff(handoff["git_revision"]):
         sources = holdfast_handoff_census.HANDOFF_SOURCES
@@ -921,9 +931,10 @@ def verify(report: Record, handoff: Record, protected: Record, receipt: Record, 
         roundtrip = holdfast_handoff_census.requires_packet_roundtrip(handoff["git_revision"])
         through_close = holdfast_handoff_census.requires_packet_handoff(handoff["git_revision"])
         schedule = holdfast_handoff_census.requires_packet_schedule(handoff["git_revision"])
+        verdict = holdfast_handoff_census.requires_packet_verdict(handoff["git_revision"])
         entries: dict[str, _Entry] | None = {} if sentry else None
         linked = (execution.Linked(directory, calls, sentry=sentry, roundtrip=roundtrip, handoff=through_close,
-                                   schedule=schedule)
+                                   schedule=schedule, verdict=verdict)
                   if holdfast_handoff_census.requires_packet_execution(handoff["git_revision"]) else None)
         routines = holdfast_packet_loans.Routines.from_layout(layout) if through_close else None
         if linked is not None and directory is not None and routines is not None:

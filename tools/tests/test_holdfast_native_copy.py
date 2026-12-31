@@ -2,13 +2,14 @@
 """Frozen copy caller, ring wrap and corruption controls for Stage 0 execution."""
 
 import json
+from dataclasses import replace
 from pathlib import PurePosixPath
 from unittest.mock import patch
 
 from tests.harness import Case, ensure
 from tests.retained import HOLDFAST_FIXTURES
 from vos import holdfast_native_copy as copy
-from vos.holdfast_native_execution import Machine
+from vos.holdfast_native_execution import Machine, Ref
 from vos.jsonutil import unique_object
 from vos.retained_evidence import read_record
 
@@ -168,6 +169,100 @@ def _service_boundary() -> None:
     ensure(trial.ring == {"Generation": 2, "Produced": 1, "Consumed": 1}, "generation reinitialization")
 
 
+def _interleaved() -> None:
+    trial = copy._Trial({}, cursor=253)
+    pending: dict[int, bytes] = {}
+    reused = 0
+    for call in copy._interleaved():
+        before = trial.ring.copy()
+        events = trial.predict(call)
+        if not call.accepted:
+            ensure(before == trial.ring and all(op == "R" for op, _, _ in events), "refusal wrote to the ring")
+            if call.case == "duplicate":
+                ensure(call.request in pending and len(pending) < 64 and len(events) == 5 * len(pending),
+                       "duplicate check must scan every surviving ID with space available")
+            continue
+        if call.name == "Submit":
+            ensure(call.request not in pending and len(pending) < 64, "invalid live request")
+            if call.case == "refill" and call.generation == 1:
+                ensure(bool(pending), "refill followed a complete drain")
+                reused += 1
+            pending[call.request] = call.source
+        elif call.name == "Take":
+            ensure(next(iter(pending)) == call.request and pending.pop(call.request) == call.payload, "stale FIFO data")
+            ensure(not call.payload or call.source != call.payload, "source mutation is missing")
+            offset = copy._DST.base
+            ensure(trial.arena[offset:offset + len(call.payload)] == call.payload
+                   and trial.arena[offset + len(call.payload)] == 0xA5, "changed output prefix or suffix")
+        ensure((trial.ring["Produced"] - trial.ring["Consumed"]) % 256 == len(pending), "wrong live window")
+    ensure(not pending and reused == 64 and trial.ring == {"Generation": 2, "Produced": 126, "Consumed": 126},
+           "expected a full cycle of slot reuse across wire wrap")
+
+
+def _stale_refill() -> None:
+    """A reused ID can return the correct status and length with an obsolete prefix."""
+    trial = copy._Trial({}, cursor=253)
+    retired: dict[int, bytes] = {}
+    for call in copy._interleaved():
+        if call.name == "Take" and call.accepted:
+            previous = retired.get(call.request)
+            if previous and call.payload and previous[0] != call.payload[0]:
+                break
+            retired[call.request] = call.payload
+        trial.predict(call)
+    else:
+        raise AssertionError("missing payload-bearing request ID reuse")
+    stale = replace(call, payload=previous[:1] + call.payload[1:])
+
+    def return_old(machine: Machine, _name: str, ring: dict[str, int], _meta: object, _staging: object,
+                   _dst: object, _capacity: int, length: Ref, request: Ref) -> bool:
+        machine.field_writes, machine.events = copy._effects(stale, ring, machine.arena)
+        length.value, request.value = len(call.payload), call.request
+        return True
+
+    with patch.object(Machine, "call", return_old):
+        try:
+            trial.run(call)
+        except ValueError as error:
+            ensure("caller bytes" in str(error), str(error))
+        else:
+            raise AssertionError("accepted an old payload under a reused ID")
+
+
+def _authority() -> None:
+    expected = copy._authority(None)
+    ensure(expected["refusals"] == {"Submit": 11, "Take": 11}, "missing staging or caller denial")
+    for submit in (False, True):
+        cases_by_name = {case: (meta, stage, caller, fields)
+                         for case, meta, stage, caller, fields in copy._denials(submit)}
+        for name, (meta, stage, caller, fields) in cases_by_name.items():
+            overlap = sum(not a.disjoint(b) for a, b in ((meta, stage), (stage, caller), (caller, meta)))
+            ensure(overlap == int(name.startswith("overlap-")), "alias control changed another span")
+            if not submit:
+                ensure((stage, "CanWrite") not in fields, "Take needs only staging read rights")
+            if name == "short":
+                ensure(fields[-1] == (caller, "Length") and caller.length == 2, "missing caller bound")
+    with patch.object(Machine, "call", return_value=False):
+        try:
+            copy._authority({})
+        except ValueError as error:
+            ensure("descriptor reads" in str(error), str(error))
+        else:
+            raise AssertionError("accepted a refusal without examining the staging descriptor")
+    def store_on_refusal(machine: Machine, *args: object) -> bool:
+        machine.descriptor_reads = next(copy._denials(True))[-1]
+        machine.events.append(("W", 0, machine.arena[0]))
+        return False
+
+    with patch.object(Machine, "call", store_on_refusal):
+        try:
+            copy._authority({})
+        except ValueError as error:
+            ensure("ordered arena accesses" in str(error), str(error))
+        else:
+            raise AssertionError("accepted a refusal with an idempotent store")
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-native-copy-frozen-caller", _caller),
@@ -176,4 +271,7 @@ def cases() -> list[Case]:
         Case("holdfast-native-copy-observation-corruption", _corruption),
         Case("holdfast-native-copy-live-id-accesses", _live_ids),
         Case("holdfast-native-copy-generation-and-maximum-round-trip", _service_boundary),
+        Case("holdfast-native-copy-interleaved-refills", _interleaved),
+        Case("holdfast-native-copy-stale-refill", _stale_refill),
+        Case("holdfast-native-copy-staging-and-caller-authority", _authority),
     ]

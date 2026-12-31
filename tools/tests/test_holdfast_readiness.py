@@ -228,6 +228,9 @@ def _live_pin_readiness_passes() -> None:
         if holdfast_handoff_census.requires_packet_schedule(pin["revision"]):
             ensure({"q25ba_callback_schedule", "q25at_successive_packets"} <= set(scorecard["ready_locally"]),
                    "missing schedule or successive packet checks")
+        if holdfast_handoff_census.requires_packet_verdict(pin["revision"]):
+            ensure({"q25ba_physical_stack", "q25ba_protected_verdicts"} <= set(scorecard["ready_locally"]),
+                   "missing physical stack or protected verdict checks")
         if holdfast_handoff_census.requires_packet_roundtrip(pin["revision"]):
             ensure({"q25ba_caller_roundtrip", "q25ba_external_assembler_inputs"}
                    <= set(scorecard["ready_locally"]), "missing caller or external assembler checks")
@@ -237,6 +240,10 @@ def _live_pin_readiness_passes() -> None:
             pools = audits["development_clients"]["pools"]["histories"]
             ensure(pools["ElasticStaleClose"]["refusal"] == "ErrStaleGeneration"
                    and pools["ElasticSecondDrain"]["refusal"] is None, "reader lifetime checks")
+            if holdfast_handoff_census.requires_packet_verdict(pin["revision"]):
+                ensure(pools["ElasticSameHolderWrite"]["refusal"] == "ErrNotQuiescent"
+                       and pools["ElasticSameHolderReclaim"]["refusal"] == "ErrNotQuiescent"
+                       and pools["ElasticSameHolderDrained"]["refusal"] is None, "independent same-holder loans")
     copy_replay = scorecard["copy_service_target_replay"]
     comparison_path = ROOT / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25bb"]["path"]).parent / "comparison.json"
     comparison = json.loads(read_record(comparison_path))
@@ -760,6 +767,12 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         roundtrip_required = holdfast_handoff_census.requires_packet_roundtrip
         handoff_required = holdfast_handoff_census.requires_packet_handoff
         schedule_required = holdfast_handoff_census.requires_packet_schedule
+        verdict_required = holdfast_handoff_census.requires_packet_verdict
+        if orig_rev == holdfast_handoff_census.SCHEDULE_REVISION:
+            _expect_readiness_error(
+                "active pin requires protected packet verdicts",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused schedule without physical verdicts",
+            )
         if orig_rev == holdfast_handoff_census.HANDOFF_REVISION:
             _expect_readiness_error(
                 "active pin requires packet schedules",
@@ -840,7 +853,7 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
             return lambda rev: check(orig_rev if rev == active_rev else rev)
 
         requirements = (
-            schedule_required, handoff_required, roundtrip_required, sentry_required, execution_required,
+            verdict_required, schedule_required, handoff_required, roundtrip_required, sentry_required, execution_required,
             instance_required, success_required, coverage_required, rejection_required, header_required,
             decision_required, loop_required, read_required, representation_required, clight_required,
             reconstruction_required, file_required,

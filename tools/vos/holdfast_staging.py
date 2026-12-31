@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Join complementary HoldFast replay scopes before advancing the pin."""
 
+import gzip
 import hashlib
 import json
 import re
 import tempfile
+import zlib
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -43,6 +45,37 @@ def _report(directory: Path, kind: str, bundle: dict[str, Any], target: str) -> 
         raise ValueError(f"missing staged {kind} {required}")
     report = directory / name / required
     return _json_object(report, report.read_bytes(), None)
+
+
+def _check_generators(directory: Path, bundles: dict[str, Any]) -> None:
+    """Check both provider builds before a partial replay can replace the active pin."""
+    def read(kind: str, name: str) -> dict[str, Any]:
+        bundle = bundles[kind]
+        encoding = "gzip" if name.endswith(".gz") else "identity"
+        if not any(m["path"] == name and m["encoding"] == encoding for m in bundle["members"]):
+            raise ValueError(f"missing staged {kind} {name} with {encoding} encoding")
+        path = directory / bundle["bundle_name"] / name
+        data = path.read_bytes()
+        if encoding == "gzip":
+            try:
+                data = gzip.decompress(data)
+            except (OSError, EOFError, zlib.error) as error:
+                raise ValueError(f"invalid staged {kind} {name}") from error
+        return _json_object(path, data, None)
+
+    packet = read("q25ba", "qualification.json.gz")
+    parser = _as_dict(packet.get("parser"), "packet parser")
+    tools = _as_dict(parser.get("toolchain"), "packet toolchain")
+    binaries = _as_dict(tools.get("binary_sha256"), "packet binaries")
+    outputs = _as_dict(packet.get("parser_outputs"), "packet outputs")
+    generator = _require_hex(binaries.get("menhir"), holdfast_pin._HEX64_RE, "packet Menhir")
+    executable = _require_hex(outputs.get("holdfast-parser"), holdfast_pin._HEX64_RE, "packet parser")
+    for name in ("original.lock", "reordered.lock"):
+        producer = _as_dict(read("q25bb", name).get("producer"), name)
+        tools = _as_dict(producer.get("parser_toolchain"), name)
+        binaries = _as_dict(tools.get("binary_sha256"), name)
+        if binaries.get("menhir") != generator or producer.get("parser_sha256") != executable:
+            raise ValueError(f"{name} differs from the packet Menhir or parser. Replay Q25bb in the pilot lane.")
 
 
 def _join(root: Path, directory: Path, paths: list[Path]) -> dict[str, Any]:
@@ -89,10 +122,16 @@ def _join(root: Path, directory: Path, paths: list[Path]) -> dict[str, Any]:
                            and report.get("previous_manifest_sha256") == prior["sha256"])
             if not matched:
                 raise ValueError(f"{kind} staging report does not bind the pin and target")
+            if kind != "q35":
+                mode = report.get("replay_mode")
+                if mode not in ("full", "reused") or mode != values[kind].get("replay_mode"):
+                    raise ValueError(f"invalid staged {kind} replay mode")
         bundles.update(partial)
         results.update(values)
     if bundles.keys() != set(holdfast_pin.REPLAY_KINDS):
         raise ValueError("incomplete staged replay coverage")
+    if all(results[kind]["replay_mode"] == "full" for kind in ("q25ba", "q25bb")):
+        _check_generators(directory, bundles)
     return {**header, "results": results, "bundles": bundles}
 
 
