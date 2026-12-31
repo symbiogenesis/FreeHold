@@ -2,7 +2,7 @@
   "files": {
     "__init__.py": "757d327867113c799501f0173bf5408fead079449d71b845c03a32c0fde1fe4c",
     "__main__.py": "c41eafe2083aa0d035281dbee88be23502c45b0b3858f1a94605805daf096ffa",
-    "_journal.py": "81682ab52f0fd62615dda089c49011234e4eb3c134aab739a80b2252208b4b6d",
+    "_journal.py": "2e3589bd0cb69b50a63cb3e8471957325519f8f0aa50cd39725d97937d6b8c1b",
     "_local.py": "b13703d20fb28f129f3b24e40a8eece495276f02c32c7256770e5c1cb2ec21b4",
     "atomic.py": "682cb3877a34549d346ce0ac595aaa925ed28d63192030cb210e3c50ad690ab2",
     "bootstrap.py": "6f7bb30d8c941b5d7f44e2267da699f525dafda0ccf58d3c0f229e9fb86ba176",
@@ -13,5 +13,5 @@
     "worktree.py": "57ac3c0145be8e8ca3a086b45946bbbebad5b751f53b70f0be1137cfb902752c"
   },
   "repository": "https://github.com/symbiogenesis/GitFanout",
-  "revision": "633f2a91761b106d8c84c35a0a55414247e03236"
+  "revision": "695ceacb67f8f192468ee73699a62d1837c28309"
 }
