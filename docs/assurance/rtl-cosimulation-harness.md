@@ -323,6 +323,12 @@ both changes on the live bench. This comparison covers the test hook and
 the compiled program under canonical fetch. It excludes other HTIF
 commands, physical console timing and the full kernel boot.
 
+The [live comparison](../hardware/fpga-bring-up.md#live-scalar-loader)
+at `cae13ae81` under Verilator 5.054 matched 2,536 steps, 5,045 records,
+326 independently checked loads and 14 terminal bytes for `gallina-hello`.
+Changing or omitting the initial byte failed the comparison even though
+the execution frames still matched.
+
 ## 6. Generated streams over RVFI-DII
 
 An RTL socket campaign needs a separate configuration. The curated core

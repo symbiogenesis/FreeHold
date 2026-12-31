@@ -83,9 +83,9 @@ The [focused controls](../../tools/tests/test_rtl_boot.py#cases) load the
 memory test double and exercise interrupted writes, reset after readback,
 substitution, truncation, write lockout and clean reload. A synthetic frame
 at the fixture's actual entry, trap and HTIF store sites reproduces the
-reviewed console and event digests. This tests the projection only. R3
-still needs the real port, physical readback, actual execution of the
-accepted image and a versioned RTL artifact. M9 owns board transport.
+reviewed console and event digests. This tests the projection only.
+The live loader below checks the same fixture against physical RTL
+storage. M9 owns board transport.
 
 ### Live scalar loader
 
@@ -108,6 +108,14 @@ and successful HTIF exit, the complete event sequence in recipe order
 and the console bytes from [successful replies](../assurance/rtl-cosimulation-harness.md#52-compiled-client-and-terminal-writes).
 Check the reviewed image, trace, console and event digests. Keep the
 fixture separate from installed roster acceptance and board transport.
+
+On `cae13ae81` the [scalar port](../../tools/vos/rtl_boot_port.py)
+held all four failing attempts in reset under Verilator 5.054.
+Attempt five loaded 224 bytes into the 64 KiB SRAM. Sail and RTL agreed
+on 51 steps, 106 records, ten events, the bytes `FKS\n` and HTIF exit
+zero. The capture includes the physical snapshots for all five attempts.
+See [Live scalar boot, compiled terminal client and trap comparisons](../implementation/retained-evidence/r3-scalar-loader-20261231/manifest.json),
+SHA256 `fead7c7939f91a6fbd9f8058daae7244ae3db4e7beffdf29fb4b5e66bdcefd20`.
 
 ## Separate execution from transport
 
