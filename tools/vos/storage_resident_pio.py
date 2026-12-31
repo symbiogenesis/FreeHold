@@ -6,10 +6,11 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from vos import jsonc
-from vos.storage_resident_tree import READS, SECTOR, VOLUME
+from vos.storage_resident_tree import READS, REDO_READS, SECTOR, VOLUME
 
 SECTORS = VOLUME // SECTOR
 SNAPSHOT = sum(count for _, count in READS) * SECTOR
+REDO_SNAPSHOT = sum(count for _, count in REDO_READS) * SECTOR
 POLL_LIMIT = 64
 FENCE = 0x0ff0000f
 
@@ -31,14 +32,14 @@ def device(profile: Path, trees: tuple[bytes, ...]) -> tuple[int, int, bytes]:
     return base, size, json.dumps(root, sort_keys=True).encode()
 
 
-def bootstrap(slot: int) -> list[str]:
+def bootstrap(slot: int, *, redo: bool = False) -> list[str]:
     """c9 is the device, c10 the writable snapshot. The clients receive read-only grants."""
     lines: list[str] = []
     if slot == 0:
         for offset, value in ((0, 1), (8, SECTOR), (16, 2 * SECTORS), (24, 0)):
             lines += ["fence iorw, iorw", f"ld x6, {offset}(c9)", "fence iorw, iorw",
                       f"li x5, {value}", "bne x5, x6, refuse"]
-    for start, count in READS:
+    for start, count in REDO_READS if redo else READS:
         lines += [f"li x11, {slot * SECTORS + start}", f"li x12, {count}", "cjal c17, read_span"]
     return lines
 
@@ -77,7 +78,7 @@ def completion(records: Iterator[Effect], device_base: int) -> None:
 
 
 def verify(events: list[Effect], device_base: int, destinations: tuple[int, int],
-           trees: tuple[bytes, ...]) -> list[int]:
+           trees: tuple[bytes, ...], *, redo: bool = False) -> list[int]:
     """Match every register and staging word to the published medium before either client starts."""
     records = iter(events)
     blocks: list[int] = []
@@ -91,7 +92,7 @@ def verify(events: list[Effect], device_base: int, destinations: tuple[int, int]
     for slot, (destination, tree) in enumerate(zip(destinations, trees, strict=True)):
         dst = destination
         volume = tree[-VOLUME:]
-        for first, count in READS:
+        for first, count in REDO_READS if redo else READS:
             for sector in range(first, first + count):
                 block = slot * SECTORS + sector
                 expect("W", device_base + 40, block)

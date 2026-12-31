@@ -525,7 +525,7 @@ used the separate input layout described above.
 
 The [authenticated replay](#authenticated-successor-lookup-on-purecap)
 uses the [typed layout](README.md#typed-device-layout-and-codec) for a
-single-leaf replacement with two redo frames. The
+single-leaf replacement with space for two redo frames. The
 [device configuration](../../tools/vos/storage_resident_pio.py#device)
 changes the scalar profile's block geometry and backing. Each half of
 the 64-block device holds one 4 KiB volume. The target's
@@ -621,7 +621,7 @@ Only the newest authenticated generation may satisfy the admission row.
 If it differs from the requested generation, keep the store closed. Two
 eligible copies at that generation must agree byte for byte.
 
-The short campaign stops before root opening and resident admission.
+The selection cases stop before root opening and resident admission.
 The [observer](../../tools/vos/storage_resident_join.py#CheckpointObserver)
 matches each MAC check to its physical snapshot range, recomputes the
 verdict from the traced bytes and checks the result register before the
@@ -667,8 +667,9 @@ deletion takes effect. Also exchange the primary and mirror positions on
 both volumes to check that the result is independent of copy order.
 Retain the [damaged-copy controls](#selection-between-durable-checkpoint-copies)
 on the completed replacement. The target replays commands and selects
-checkpoints. The installed writer, target redo recovery, Fresh seals and
-full reopen remain with the [target storage transaction](README.md#typed-device-persistence-entry).
+checkpoints. It also [reads the replacement from the journal](#protected-reads-from-committed-redo).
+The installed writer, durable redo repair, Fresh seals and full reopen
+remain with the [target storage transaction](README.md#typed-device-persistence-entry).
 
 The [controller replay](../../tools/vos/storage_resident_publication.py#run)
 on Sail completed 70 writes and 16 flushes. Native recovery of all 45
@@ -687,6 +688,40 @@ authenticated and both clients refused generation 3 in either copy order.
 Native recovery also selected generation 4 from both exchanged mirrors.
 [Recovery while the two checkpoint copies disagree on deletion](../../docs/implementation/retained-evidence/q44-deletion-20261231/manifest.json), SHA256 `67f32ea70286fdeb15324c38aca408d6b1906e093cf59b724c05aa3d22ae3e23`.
 
+### Protected reads from committed redo
+
+The [checkpoint command](#selection-between-durable-checkpoint-copies)
+also tests the [first read after replacement](../../docs/implementation/contracts/resident-object-reads.md#reading-committed-redo-before-home-installation).
+The native publisher has committed generation 3 on both volumes. The
+mirrors still name generation 2. Neither new leaf has reached its home
+address. The bootstrap reads both checkpoints, the journal state,
+the four blocks containing the first frame and the extent block on
+each volume. The clients receive no home leaf.
+
+The [purecap client](test/resident_traffic_target.c) checks the active
+single-frame journal against the selected primary. It verifies the frame
+and reconstructs the ordered manifest for the separate crypto compartment
+to verify. Only then can it open the leaf, check its digest, look up the
+typed key and authenticate the extent. The [trace observer](../../tools/vos/storage_resident_join.py#RedoObserver)
+compares the exact protected calls and every caller output store with
+the native publication. An HTIF success reports the end of the two
+attempts. The per-volume length and stores decide delivery.
+
+The [control images](../../tools/vos/storage_resident_controls.py#_redo_cases)
+change the frame ciphertext or frame MAC in each volume. A third control
+changes the manifest commitment and recomputes the checkpoint MAC with
+the public fixture key. The primary and mirror must still authenticate.
+The affected check must refuse before opening a leaf or writing a reply.
+All controls use the same compiled reader. The fixture recovers the
+requested bytes in memory and leaves the device untouched. Durable
+journal repair and service reactivation remain open.
+
+The Sail replay read 28 blocks per case. Both clients delivered the
+expected 39 bytes in the intact run. All three changed media returned
+zero bytes on both volumes. The frame check stopped both frame changes.
+The manifest check stopped the third after the frame check passed.
+[Protected reads of committed redo before home installation on both Sail volumes](../../docs/implementation/retained-evidence/q44-redo-20261231/manifest.json), SHA256 `bc21acf87871ca0ff6df809c6ba989f1405d307b0bb9bf03553f7ba24077c72e`.
+
 ### Physical sweep of both resident service allocations
 
 Combine `--reclaim` with `--authenticated` to include both durable
@@ -695,7 +730,7 @@ snapshots in the [paired comparison](../../docs/implementation/contracts/residen
 The [observer](../../tools/vos/storage_resident_controls.py#_compare_reuse)
 compares both read windows before accepting the effect of omitting one
 typed store. This mode uses two independent traces of one publication.
-The shorter `--checkpoint-recovery` trial ends before these reads.
+The `--checkpoint-recovery` trial ends before these paired reads.
 
 Add `--reclaim` to the [paired reader command](#paired-reads-of-one-version-on-purecap)
 with a new output directory. This layout places both 8 KiB service

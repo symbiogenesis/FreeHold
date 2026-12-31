@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Focused Sail controls for the [live resident clients](storage_resident_join.py)."""
 
+import hmac
 import json
 import os
 import subprocess
@@ -50,7 +51,9 @@ def _control(work: Path, case: str, product: resident.Product, simulator: Path, 
     if ((result, code) != ("fail" if expected_code else "pass", expected_code)
             or process.returncode != int(bool(expected_code)) or receipts.digest(elf) != identity):
         raise ValueError(f"{case}: unexpected terminal {(result, code, process.returncode)} or changed ELF")
-    if selection is not None:
+    if product.redo:
+        observer = resident.RedoObserver(product, case)
+    elif selection is not None:
         observer = resident.CheckpointObserver(product, selection)
     elif reclaim_root is not None:
         observer = resident.SweepObserver(product, reclaim_root, delayed=case == "delayed")
@@ -89,8 +92,10 @@ def _control(work: Path, case: str, product: resident.Product, simulator: Path, 
         if (not rejected or observer.counts["edge_digest"] != 1 or observer.counts["refuse"] != 1
                 or observer.counts[resident._DIGEST] or observer.counts["done"]):
             raise ValueError(f"{case}: imported digest was not refused before crypto entry")
-    elif selection is not None or case in ("clean", "delayed"):
+    elif product.redo or selection is not None or case in ("clean", "delayed"):
         checked = observer.finish()
+        if product.redo:
+            extra["redo"] = checked["redo"]
         if selection is not None:
             extra["selections"] = checked["selections"]
         if product.device:
@@ -117,6 +122,9 @@ def _control(work: Path, case: str, product: resident.Product, simulator: Path, 
                                                                   "switcher" if refusal else "common write observation")
     if selection is not None:
         detector = None if case == "clean" else "checkpoint selection"
+    if product.redo:
+        detector = {"redo": None, "redo-manifest": "protected manifest verification"}.get(
+            case, "protected frame verification")
     return {**extra, "case": case, "elf_sha256": identity, "htif_exit": code, "trace_digest": digest.hexdigest(),
             "retired": instructions, "owner_source_sha256": product.source_sha256,
             "live_digests": observer.counts[resident._DIGEST], "windows": observer.windows,
@@ -214,6 +222,41 @@ def _readback_cases(product: resident.Product, profile: Path,
     return cases
 
 
+def _redo_cases(product: resident.Product, profile: Path,
+                probe: tuple[bytes, tuple[int, int]]) -> dict[str, resident.Product]:
+    """Read the committed frame without granting either client the home leaf."""
+    medium, generations = probe
+    volume = storage_resident_tree.VOLUME
+    if not product.redo or generations != (3, 3) or len(medium) != 2 * volume:
+        raise ValueError("missing two-volume interrupted replacement")
+    keys = next(section.data for section in product.sections if section.name == ".storage.fixture")
+    variants = {}
+    for name, damage in (("redo", None), ("redo-ciphertext", 96), ("redo-mac", storage_resident_tree.FRAME_BYTES),
+                         ("redo-manifest", None)):
+        trees = []
+        for slot, original in enumerate(product.trees):
+            data = bytearray(medium[slot * volume:(slot + 1) * volume])
+            prefix = original[:-volume]
+            if damage is not None:
+                data[storage_resident_tree.REDO_SECTOR * storage_resident_tree.SECTOR + damage] ^= 1
+            if name == "redo-manifest":
+                # Public test key. Keep a valid checkpoint MAC but commit to a different manifest.
+                start = storage_resident_tree.CHECKPOINT_SECTOR * storage_resident_tree.SECTOR
+                end = start + storage_resident_tree.CHECKPOINT
+                data[start + 184] ^= 1
+                offset = slot * 384 + 88
+                data[end:end + 32] = hmac.digest(keys[offset:offset + 32], data[start:end], "sha256")
+                prefix = bytes(data[start:end]) + prefix[storage_resident_tree.CHECKPOINT:]
+            tree = prefix + data
+            storage_resident_tree.redo_records(tree)
+            if (damage is None and storage_resident_tree.node_request(tree, redo=True) !=
+                    storage_resident_tree.node_request(original)):
+                raise ValueError("redo does not recover the published replacement leaf")
+            trees.append(tree)
+        variants[name] = replace(product, trees=tuple(trees), device=storage_resident_pio.device(profile, tuple(trees)))
+    return variants
+
+
 def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
         build_source: Path | None = None, *, traffic: bool = False, reclaim: bool = False,
         authenticated: bool = False, recovery: bool = False) -> dict[str, Any]:
@@ -273,10 +316,17 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
         publication, probes = storage_resident_publication.run(
             work, simulator, root / PROFILE, trees, extra["native"]["publisher_sha256"])
         extra["publication"] = publication
+        redo = resident._build(root, work / "transaction", compiler, lock=lock, base=0x80600000,
+                               successor=None, tohost=None, paired=True, trees=trees, recovery=True, redo=True)
         target = resident._build(root, work / "selection", compiler, lock=lock, base=0x80600000,
                                  successor=None, tohost=None, paired=True, trees=trees, recovery=True)
         # Each worker retains a whole trace until observation completes.
         with ProcessPoolExecutor(max_workers=min(3, os.process_cpu_count() or 1)) as pool:
+            redo_jobs = []
+            for name, variant in _redo_cases(redo, root / PROFILE, probes["before-home"]).items():
+                directory = work / name
+                directory.mkdir()
+                redo_jobs.append(pool.submit(_control, directory, name, variant, simulator, root / PROFILE))
             pending = []
             for name, variant, expected in _readback_cases(target, root / PROFILE, probes):
                 directory = work / name
@@ -287,9 +337,13 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
                 result = job.result()
                 print(f"Protected checkpoint case {result['case']} passed", flush=True)
                 cases.append(result)
+            recovered = [job.result() for job in redo_jobs]
+            if (len({case["elf_sha256"] for case in recovered}) != 1 or
+                    len({case["device_profile_sha256"] for case in recovered}) != len(recovered)):
+                raise ValueError("wrong redo control population")
+            extra["redo_cases"] = recovered
         names = ()
-        extra.update({"protected_node_open": False, "protected_extent_open": False,
-                      "checkpoint_selection_only": True})
+        extra.update({"checkpoint_selection_only": False, "durable_redo_repair": False})
 
     def build_case(name: str) -> resident.Product:
         return resident._build(root, work / name, compiler, lock=lock, base=0x80600000,
@@ -327,7 +381,7 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
     if authenticated:
         scope += " with device reads, protected checkpoint, root and extent opening and target typed lookup"
     if recovery:
-        scope = "modeled two-volume publication replay, native recovery and protected checkpoint selection"
+        scope = "two-volume publication, native recovery, protected checkpoint selection and reads from committed redo"
     return {**extra, "scope": scope, "inputs": bound,
             "compiler": producer[0], "simulator_sha256": sim, "build_receipt_sha256": build,
             "cases": cases, "native_successor_lookup": not authenticated, "production_admission": False}
@@ -348,4 +402,5 @@ def paired(root: Path, lane: Path, build: Path, compiler: Path, output: str,
     destination.mkdir(parents=True)
     path = destination / "report.json"
     path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    return {"report": output, "report_sha256": receipts.digest(path), "cases": len(report["cases"])}
+    return {"report": output, "report_sha256": receipts.digest(path),
+            "cases": len(report["cases"]) + len(report.get("redo_cases", []))}
