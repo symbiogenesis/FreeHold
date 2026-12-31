@@ -1038,6 +1038,45 @@ wiring. Production admission, the full model corpus and the measured installed
 workload remain open. The [two measurement analyzers](../../docs/implementation/contracts/roster-measurement.md#replay-both-measurements-from-the-retained-images)
 use separate timed copy captures with explicit trial limits.
 
+### Refusal of changed physical loads
+
+Run `python tools/run.py boot replay-roster-grants --build BUILD --load-refusals`
+with the [focused simulator](#single-image-scalar-replay). The successful
+[grant replay](../vos/roster_grants.py#run) also checks the read pairs.
+The [refusal tests](../vos/roster_loads.py#run) share that run, its source
+inventory and the same simulator. The `load_refusals` report includes the
+addresses, widths, values and refusal sites. Run
+`python tools/run.py test --only test_roster_loads` for the
+[image and trace controls](../tests/test_roster_loads.py).
+
+M7.1a checks the [signed development image](#single-image-scalar-replay)
+at the last comparison before kernel entry. Reconstruct both wrappers
+from the pinned capture and signature record. Require the same comparison
+and handoff instructions in both. Use the traced wrapper with its trusted
+reference ELF. First reproduce the successful boot and its console, event
+and instruction digests on the focused Sail simulator.
+
+For every physical payload load, run a fresh copy with only its last byte
+changed. Include the handler graph, policy, every writable initializer,
+each switcher and all member code. Check the paired physical and reference
+reads through that byte, the mismatching values, the branch to the common
+refusal path and the sole store of the failure word to HTIF. Require exit
+93 before any payload instruction. A trap, timeout, earlier mismatch,
+skipped read, substituted reference, additional store or execution outside
+the comparator fails the test. Bind each observation to its image and
+check the simulator and inputs again before reporting.
+
+At `4306ed045` the successful replay reproduced the recorded digests and
+grant observations. Each of the 25 changed images stopped before kernel
+entry. The handler graph and copy client ended with a byte comparison.
+The other loads ended with an eight-byte comparison. The final copy-service
+control exercised the complete read sequence before refusal.
+[Installed-load refusals on focused Sail](../../docs/implementation/retained-evidence/m71a-installed-loads-20261231/manifest.json), SHA256 `92af3ed4f13db1ae19a3869a3e200a1b91de447d44539b40c9a63e61e39a9344`.
+
+This check exercises the installed bytes under development reset authority.
+The separate target run owns signature verification. The measured RoT
+chain, final roster and production root distribution remain open.
+
 ### Exporting the installed copy service
 
 Run `python tools/run.py boot export-roster-copy` on the host to print the
