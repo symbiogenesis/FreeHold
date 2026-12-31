@@ -19,8 +19,8 @@ owns input validation, selection and replay. FreeHold also owns the
 local proof requirement manifests, [physical placement checks](contracts/protected-placement.md)
 and admission decisions.
 
-HoldFast's [bounded event exporter](https://github.com/symbiogenesis/HoldFast/blob/main/docs/assurance/arena-lifetimes.md)
-produces an ordinary single-pool instance. Its [placement checker](https://github.com/symbiogenesis/HoldFast/blob/main/docs/assurance/arena-placement.md)
+HoldFast's [bounded event exporter](https://github.com/symbiogenesis/HoldFast/blob/5827a8ad6316ac664ce3914f09631a470ecb8733/docs/assurance/arena-lifetimes.md)
+produces an ordinary single-pool instance. Its [placement checker](https://github.com/symbiogenesis/HoldFast/blob/5827a8ad6316ac664ce3914f09631a470ecb8733/docs/assurance/arena-placement.md)
 can independently check the returned placement and generate a fixed-storage
 C11 consumer. Neither command is required by the planner. The caller still
 owes coverage of actual program uses and device quiescence. The
@@ -32,6 +32,47 @@ the placement and adapter work proposed in the desktop integration assessment.
 The [requirements register](../requirements-register.md) governs FreeHold
 admission; this library supplies no new production admission path. Q5b owns the
 comparison on an actual composed workload, and Q22 owns qualified reuse evidence.
+
+## HoldFast placement interchange trial
+
+Use the pinned lifetime exporter's two-scenario example to test the JSON
+boundary in both directions. FreeHold must accept the original instance and
+ArenaPlan proposal, bind placements by buffer ID regardless of row order,
+and preserve the source digest and quiescence assumption through evidence
+replay. HoldFast must accept the placement array selected by FreeHold for
+the same instance. Run this development trial in temporary storage with
+independent builds of the pinned extension.
+
+Cancellation at tick 2 leaves the device grant on `b0` active through
+the release tick 4. The conservative interval across both scenarios is
+`[0, 5)`. The checkers must allow `b2` to reuse its four bytes at tick 5
+and reject that same layout if reuse starts at tick 4. The concurrent
+buffer `b1` needs separate space. This trial covers declared intervals
+and placement feasibility only. Actual device drain, workload coverage,
+target lowering and admission remain separate obligations.
+
+To repeat the trial, run each command through the corresponding checkout's
+`tools/run.py` and use the same temporary directory for exchanging files.
+
+1. In HoldFast, run `arena-lifetimes examples/arena_lifetimes.hf --plan ARENAPLAN PROPOSAL`
+   with the local ArenaPlan clone. Save stdout as `INSTANCE` and compare
+   its event digest with the source file's SHA256.
+2. In FreeHold, run `memory-planner check --instance INSTANCE --candidate PROPOSAL`.
+   Independently run `memory-planner solve --instance INSTANCE --work-budget 1 --json`
+   and save stdout as `RESULT`. Run
+   `memory-planner verify --instance INSTANCE --evidence RESULT --json`
+   and check both caller assumptions. Save just the `placement` array from
+   `RESULT` as `SELECTED`.
+3. In HoldFast, run `arena-placement INSTANCE SELECTED`. Both directions
+   must report `checked feasible`. Repeat both placement checks with
+   `SELECTED` and a copy of `INSTANCE` changing only the start of `b2` to 4.
+   Both must report a conflict between `b0` and `b2`.
+
+FreeHold's [offline cases](../../tools/tests/test_memory_planner_arena.py)
+use a local example with the same timing constraints and require no
+HoldFast checkout. Run `python tools/run.py test --only test_memory_planner_arena`
+to exercise placement row permutations, contract binding and an independent
+byte occupancy check at both reuse ticks.
 
 ## Scope and planning horizon
 
