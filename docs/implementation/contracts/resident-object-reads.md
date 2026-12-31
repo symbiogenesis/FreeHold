@@ -171,6 +171,31 @@ Exercise the comparison with changed window, device and retirement results
 in the [observer tests](../../../tools/tests/test_storage_resident_join.py).
 The fixture omits the installed kernel, device holders and scheduling.
 
+### Reading committed redo before home installation
+
+Use the [publication replay](../../../components/storage/resident-reads.md#publication-and-recovery-on-the-modeled-device)
+at the first barrier after both replacement primaries have landed.
+Require cold native recovery of generation 3 on each volume while the
+durable home leaves still differ from the replacement. Give the two
+purecap clients read-only snapshots from the modeled device, including
+the journal state and first frame. Use the existing protected crypto
+imports and public development keys.
+
+For this one-leaf transaction accept only the authenticated primary
+and its exact active frame. Verify the count, target, generation,
+domain, epoch, tag, content identity, frame MAC and ordered manifest
+against the checkpoint. Open the journal ciphertext and look up the
+typed key before delivering the authenticated extent. Compare protected
+arguments, results and the caller's actual returned bytes against the
+native publication. Change frame ciphertext and MAC bytes on copies of
+the same medium. Require refusal before opening a leaf or returning
+payload, even with a valid older mirror. Exercise both volumes.
+
+This checkpoint covers read-only recovery of one rollbackable
+transaction. The [storage recovery policy](../storage-recovery-policy.md#selected-policy-and-implementation-criteria)
+still requires general reopen, durable repair, subsequent reuse and
+acknowledgment under the installed writer and independent Fresh seal.
+
 ## Acceptance boundary
 
 A successful qualification establishes the stated no-common-write path and its
