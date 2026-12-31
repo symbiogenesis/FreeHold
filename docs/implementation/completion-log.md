@@ -4413,6 +4413,37 @@ witnesses and cost coverage. M6.2b-0b remains closed.
 
 Landed: Tier A.
 
+<a id="m62b-0a-v-reconstruct-serialized-proofs-and-check-opaque-dependencies"></a>
+
+#### M6.2b-0a-v · Reconstruct serialized proofs and check opaque dependencies
+
+**Archived estimate** · M6 · 0.21 h actual · agent-parallel
+
+On 2026-12-30 at `5f74048d4`, the [independent serializer](../assurance/cic-checker-qualification.md#independent-serialization-and-opaque-dependencies)
+rebuilt the proof, proposition and ordered closure from decoded values.
+The diagnostic replay used Rocq 9.3.1 and OCaml 5.5.2, build
+`4a89bfbc656eed3ff089cf1e1b190bee2e6b64bfbcd9ec2dd0cab62eadb674f4`.
+The native readers, isolated kernel and standalone checker exercised
+original, sealed and restored cases. Controls detected changed binders,
+seals, opaque proofs, omitted non-strict constraints, reordered or
+unused entries and insufficient resources. The focused CIC checks passed
+19 cases, including the six wire cases.
+
+Transitivity used nine declarations and 2,030 bytes. The cumulative
+charge was 102,187 units, 379,032 abstract arena bytes and 37 stack
+slots. Addition monotonicity used 17 declarations and 4,438 bytes
+with 194,336 units, 635,994 arena bytes and 49 slots. The measured
+credit client `0841777e21f4e7b121520cf21904d84ba4ace1a0cd939203b2c93ea985b18807`
+passed the assumption and kernel checks for aggregate sequential charges.
+
+No separate prior estimate. Of the former 8–32 h, 1–2 h covered this
+serializer implementation and additional dependency checks. M6.2b-0a-ii
+retains 7–30 h for correspondence, judgment, costs and soundness.
+The locked OCaml 5.4.1 environment lacked `ocamlfind`. Its replay and
+the M6.2b-0b entry decision remain open.
+
+Landed: Tier A.
+
 <a id="m62b-i-qualify-the-bounded-checker-and-its-refinement-contract"></a>
 
 #### M6.2b-i · Qualify the bounded checker and its refinement contract
@@ -4982,6 +5013,30 @@ All 18 roster checks passed on the combined sources. No separate prior estimate.
 
 Landed: Tier A.
 
+<a id="m71d-ii-p-observe-installed-grants-and-revocation-through-restart"></a>
+
+#### M7.1d-ii-p · Observe installed grants and revocation through restart
+
+**Archived estimate** · M7 · 0.30 h actual · agent-parallel
+
+On 2026-12-30 at `366322181`, the [grant observer](../../tools/composer/README.md#observing-installed-grants-through-restart)
+matched 195 instructions on the traced development wrapper. It covered
+55 physical slots, 80 tagged stores, eight direct register writes,
+74 null stores and 33 loads across startup and six dispatches.
+The retired root was still tagged in memory but lost the register tag
+after bitmap publication. The fresh root retained its tag. Retirement
+occurred at order 2,975,500. The shared focused Sail simulator retired
+10,753,256 instructions, reproduced 38 events and commit digest
+`b0d4d70420ecd9eb`, and exited with HTIF zero. Four focused host cases
+passed, including altered grant and ordering controls.
+[Installed grant replay](retained-evidence/m71-installed-grants-20261230/manifest.json), SHA256 `06211db1df22b76a5191bae8174b8e6aadd540f21d482e8b04323f07415c1279`.
+
+No separate prior estimate. The replay covers exercised sites. It leaves
+the privileged adapter cleanup, complete stopped-machine inventory,
+production boot and installed product correspondence open.
+
+Landed: Tier A.
+
 <a id="m71e-realize-the-copy-based-service"></a>
 
 #### M7.1e · Realize the copy-based service
@@ -5248,6 +5303,26 @@ M7.2 retains its full installed inventory, allocation and schedule work.
 
 Landed: Tier A.
 
+<a id="m72b-check-observed-tag-destinations-through-the-reclamation-barrier"></a>
+
+#### M7.2b · Check observed tag destinations through the reclamation barrier
+
+**Archived estimate** · M7 · 0.09 h actual · agent-parallel
+
+On 2026-12-30 at `969a2569d`, the [holder inventory](contracts/roster-measurement.md#independent-holder-and-slot-coverage)
+tracked tagged writes across each timed copy placement. All 35 tagged
+destinations fell within scanned writable memory. Of 33 tags present at
+retirement, two old grant tags cleared and 31 survived. The retiring
+base in X10 disappeared before the barrier. Controls exercised displaced
+cursors, writes outside the sweep and a surviving retired register.
+The two placement replays and five copy measurement cases passed.
+
+No separate prior estimate. Initial tags, unobserved holders, the
+installed allocator, background schedule and reservation comparison
+remain open.
+
+Landed: Tier A.
+
 <a id="m73a-measure-isolated-partial-batches-on-the-native-executive"></a>
 
 #### M7.3a · Measure isolated partial batches on the native executive
@@ -5298,6 +5373,66 @@ redirected returns, extra iterations and missing calls.
 [Timed copy captures](retained-evidence/m72-m73-copy-visits-20261224/manifest.json), SHA256 `a2bf6f643fccd315cc889cb31bbd7ac44c8bc8850c38b88ffe59a4412fd09ea4`.
 The installed schedule and qualified latency remain open.
 Estimate at `511be901a` was 2–6 h.
+
+Landed: Tier A.
+
+<a id="m73e-follow-copy-slots-across-delivery-and-reuse"></a>
+
+#### M7.3e · Follow copy slots across delivery and reuse
+
+**Archived estimate** · M7 · 0.07 h actual · agent-parallel
+
+On 2026-12-30 at `bd6df77cf`, the [slot reader](contracts/roster-measurement.md#independent-holder-and-slot-coverage)
+matched 320 deliveries across the two timed workloads. The upper
+placement included four full-queue refusals and 224 slot reuses.
+The reader followed resets, source and staged bytes, reader counts,
+destination writes, head publication and the final tail store. Both
+slot cases and both joint placement cases passed, including mutations
+with fresh trace digests. No separate prior estimate. This replay
+covers the timed fixtures. The accepted roster and its charges remain open.
+
+Landed: Tier A.
+
+<a id="m73f-measure-interrupted-and-fresh-requests-across-scheduled-recovery"></a>
+
+#### M7.3f · Measure interrupted and fresh requests across scheduled recovery
+
+**Archived estimate** · M7 · 0.12 h actual · agent-parallel
+
+On 2026-12-30 at `615e68fef`, the [scheduled recovery replay](contracts/roster-measurement.md#scheduled-recovery-measurement)
+checked two publications against the retained policy, releases, grant
+retirement, queue and client outcomes. The interrupted publication
+spanned 25,887,678 instructions through the restart result. The fresh
+publication spanned 263,062 through delivery. The sample interval was
+262,144 logical ticks. Retiring 24 grant bytes was separate from the
+524,288-byte private reset. Three recovery cases passed, including
+altered stream order, endpoints and policy bindings.
+
+No separate prior estimate. The raw trace was unavailable. These
+distances use retained observations and supply no general latency bound.
+
+Landed: Tier A.
+
+<a id="m73g-account-for-copy-and-lifecycle-activity-in-the-development-image"></a>
+
+#### M7.3g · Account for copy and lifecycle activity in the development image
+
+**Archived estimate** · M7 · 0.06 h actual · agent-parallel
+
+On 2026-12-30 at `bfe868f24`, the [installed activity reader](contracts/roster-measurement.md#installed-development-activity)
+checked the retained six-member replay. Three protected copy calls had
+347 public effects and queue depths of zero, one and zero. A single
+retirement cleared 64 owned bytes. From publication to entry into
+retirement finish took 47,620 instructions and the first acknowledgment
+took another 21,870. A refreshed reply added no retirement.
+Resident windows accounted for 232 payload bytes, 16 digest calls and
+ten domain queries. Another 14 digest calls and nine queries occurred
+outside the windows. Both installed activity cases passed. Across
+the measurement changes, 54 focused host cases passed. One native
+guest case was unavailable.
+
+No separate prior estimate. The retained development workload leaves
+sweep, quarantine, batch, notification and activation charges open.
 
 Landed: Tier A.
 
@@ -5626,6 +5761,26 @@ The UART receive offers in this check come from the harness.
 
 Landed: Tier A.
 
+<a id="r1c-ii-g-hold-pending-scalar-writes-through-a-core-reset-after-a-stop"></a>
+
+#### R1c-ii-g · Hold pending scalar writes through a core reset after a stop
+
+**Archived estimate** · RTL · 0.06 h actual · agent-parallel
+
+On 2026-12-30 at `c9902cdb0`, [the scalar top](../hardware/platform-device-contracts.md#holding-the-scalar-write-queue-after-a-stop)
+kept a tagged store queued when stop coincided with a grant and for
+32 further grants after withdrawal. Shared reset discarded the store.
+Reads returned zero data and a clear tag. Both SoC host cases and
+both simulation phases passed. All six compiled mutants failed at
+their expected assertions, including removal of the immediate inhibit
+and removal of the latch. The [live timeout case](#r1b-xv-check-ordinary-and-temporal-fences-through-scalar-retirement)
+resumed grants and held the store through a core-only reset.
+
+No separate prior estimate. R1c-ii-b retains watchdog delivery, other
+outstanding traffic, platform sequencing and whole-system elaboration.
+
+Landed: Tier A.
+
 <a id="r1b-vi-check-scheduled-store-retirement-and-live-platform-devices"></a>
 
 #### R1b-vi · Check scheduled store retirement and live platform devices
@@ -5833,6 +5988,34 @@ of R1b-iii’s prior 4.8–9.6 h. The machine CSR bank and fault ordering
 account for another 0.2–0.4 h. The remaining 4.4–8.8 h cover other
 operations, platform state, memory, prediction and the integrated
 checks. No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="r1b-xv-check-ordinary-and-temporal-fences-through-scalar-retirement"></a>
+
+#### R1b-xv · Check ordinary and temporal fences through scalar retirement
+
+**Archived estimate** · RTL · 0.26 h actual · agent-parallel
+
+On 2026-12-30 at `c9902cdb0`, the [scalar fence comparison](../hardware/core-port-contract.md#scalar-fence-retirement)
+matched 158 Sail records and seven drains on the full memory-model
+program, plus 70 records and three drains on the tagged store program.
+Both ran with immediate service and grants delayed to ages eight and
+30. The temporal fence retired on cycle 32 or stopped without retirement
+when service was withheld. The bench caught early retirement and a
+bypassed FIFO. One Verilator elaboration also passed the device, trap,
+timer, capability, mapped store and 64-phase revocation comparisons.
+[Scalar fence retirement and queue containment](retained-evidence/r1b-fences-20261230/manifest.json), SHA256 `0de5eb298fdd47ef7c84cd134a350b12f1aa8e9928c62fdae8c80400720e2140`.
+
+Scalar checks passed 361,052 cases. Flat checks passed 380 cases and
+found no imported cache arrays. The 13 width cases and 16 execution
+cases passed, including the retained replay at `241ca7f17`. The
+offline focused Sail simulator build passed and also served the
+[installed grant replay](#m71d-ii-p-observe-installed-grants-and-revocation-through-restart).
+No separate prior estimate. Of R1b-iii's former 4.4–8.8 h, these
+operations and their live comparison account for 0.2–0.4 h.
+The remaining 4.2–8.4 h include production timing, encoded fetch,
+platform operations and integrated checks. R2 retains formal refinement.
 
 Landed: Tier A.
 

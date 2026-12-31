@@ -524,20 +524,20 @@ that enter the totals only when priced.
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 4,868.2 |
-| Total estimate range h | 3,374.1–6,362.3 |
-| Completed scope h | 1,511.5 |
-| Complete by estimate % | 31.0 |
-| Remaining h | 3,356.7 |
-| Committed remaining h | 1,894.2 |
+| Total estimate midpoint h | 4,867.6 |
+| Total estimate range h | 3,374.1–6,361.1 |
+| Completed scope h | 1,512.7 |
+| Complete by estimate % | 31.1 |
+| Remaining h | 3,354.9 |
+| Committed remaining h | 1,892.4 |
 | Open class I h | 502 |
-| Open class X h | 2,854.7 |
+| Open class X h | 2,852.9 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
-| Calibrated total h | 5,921.6 |
+| Calibrated total h | 5,920.2 |
 | Committed M8a open h | 46.2 |
-| Committed M8b open h | 37.1 |
-| Other committed open h | 1,810.9 |
+| Committed M8b open h | 36.8 |
+| Other committed open h | 1,809.4 |
 | Conditional open h | 998 |
 | Unfunded option open h | 464.5 |
 | Committed M8a open class X h | 11.5 |
@@ -2030,8 +2030,9 @@ The ring data plane is brought up in its contract order: the common ring schema 
         * [M6.2b-0a-i](docs/implementation/completion-log.md#m62b-0a-i-charge-the-native-recursive-fixture-and-check-composed-credits) checks prepaid work, arena and stack bounds against the native conversion probes.
         * [M6.2b-0a-iii](docs/implementation/completion-log.md#m62b-0a-iii-rebuild-the-recursive-wire-prefix-without-imported-declarations) reconstructs the ordered environment and checks conversion in an isolated native process.
         * [M6.2b-0a-iv](docs/implementation/completion-log.md#m62b-0a-iv-check-two-serialized-recursive-proofs-with-a-standalone-bounded-cic-fragment) checks a restricted judgment and cumulative costs on a diagnostic toolchain.
-        * [ ] **M6.2b-0a-ii · Qualify the independent decoder, full judgment and instantiated soundness** · 20 h, range 8–32 · X
-          * The [independent judgment](docs/assurance/cic-checker-qualification.md#independent-judgment-on-the-serialized-proofs) covers the recursive fixture fragment. The remaining estimate covers checked serialization and PCUIC correspondence (3–13 h), locked replay and remaining judgment and cost coverage (2–6 h), and instantiated soundness, assumptions and witnesses (3–13 h). Keep M6.2b-0b closed until the checkpoint passes.
+        * [M6.2b-0a-v](docs/implementation/completion-log.md#m62b-0a-v-reconstruct-serialized-proofs-and-check-opaque-dependencies) checks byte reconstruction and opaque proof bodies on the selected recursive examples.
+        * [ ] **M6.2b-0a-ii · Qualify the independent decoder, full judgment and instantiated soundness** · 18.5 h, range 7–30 · X
+          * The [independent judgment](docs/assurance/cic-checker-qualification.md#independent-judgment-on-the-serialized-proofs) and [independent writer](docs/assurance/cic-checker-qualification.md#independent-serialization-and-opaque-dependencies) cover the selected recursive examples. The remaining estimate covers the serializer theorem and PCUIC correspondence (2–11 h), locked replay and remaining judgment and cost coverage (2–6 h), and instantiated soundness, assumptions and witnesses (3–13 h). Keep M6.2b-0b closed until the checkpoint passes.
         * The [proof export comparison](docs/implementation/upstream-prs.md#upstream-56) uses the same recursive proof and sealed-constant control as the checkpoint. Either export route must supply the ordered environment and opaque bodies to the canonical serializer.
         * **Resource trial.** Apply [Keel's prepayment rule](docs/assurance/proof-reuse/languages.md#bounded-checker-costs) to the recursive fixture. Start with HoldFast's [credit composition laws](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/tools/rocq/resource_credits.v) for sequential work. Map actual decoder, environment and conversion steps to charges. Use `credit_split` to compose sibling allowances and `credit_soundness` to bound the sum. Reject a pair that fits separately but exceeds the shared budget. Charge repeated conversion and intermediate growth before work, and bound live arena and stack separately. Share this account with the [offline consumer](docs/implementation/contracts/production-admission.md#execution-and-evidence-before-construction).
         * **First interface:** establish the shared canonical decoder, ordered committed environment and cumulative work/working-set model for the checkpoint profile. Prove the actual serializer's correspondence from the source-exported term, proposition and environment to decoded forms, and bind encoding, serializer, decoder and cost-model identities to the real fixtures. This bounded checkpoint needs no M8a image; a missing bridge still triggers the existing refusal/replan, not an AST-only substitute or an unpriced expansion.
@@ -2125,7 +2126,7 @@ The ring data plane is brought up in its contract order: the common ring schema 
     * **Check:** both generations admitted by the ordinary path and booted by the transactor with health-gated rollback intact, the mint reachable only through the consent act, the composition mode entered and left as R-11-018 requires, and the install's proof checking staying inside R-06-015a's declared budget. **Join:** Q26 prices the occupancy and the storage this act needs; Q9 measures its turnaround beside the remote path's.
     * **Done when** the device composes, signs, admits and boots its own generation twice over, once for a package change and once for the base image, with nothing reachable and no artifact another machine produced, and the run records what it occupied rather than only that it finished.
 
-**M6 subtotal:** 649.2 h · 13% · 160.8 h complete · open range 218–759 h.
+**M6 subtotal:** 648 h · 13% · 161 h complete · open range 217–757 h.
 
 ### M7 · Full emulated system
 
@@ -2270,6 +2271,7 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
       * [M7.1d-ii-l](docs/implementation/completion-log.md#m71d-ii-l-check-the-physical-recipients-of-bounded-development-grants) checks the installed capability stores and distinct recipient slots in the development roster.
       * [M7.1d-ii-m](docs/implementation/completion-log.md#m71d-ii-m-check-kernel-lifecycle-transfers-and-saved-supervisor-slots) checks kernel dispatch paths and supervisor context saves, clears and reloads in the signed adapter.
       * [M7.1d-ii-n](docs/implementation/completion-log.md#m71d-ii-n-track-privileged-roots-across-the-storage-and-copy-handoffs) locates the privileged data root and sentry slots and identifies two incomplete clears.
+      * [M7.1d-ii-p](docs/implementation/completion-log.md#m71d-ii-p-observe-installed-grants-and-revocation-through-restart) matches grant stores, register writes, clears and reloads on the signed development image.
       * [ ] **M7.1d-ii-b · Bind the actual roster products and final composition handoff** · 1.7 h, range 1.2–2.2 · I
         * **M7.1d-ii-o · Clear privileged copies at scalar dispatch and refusal** · open acceptance check
           * **Start** from the [privileged handoff findings](docs/implementation/completion-log.md#m71d-ii-n-track-privileged-roots-across-the-storage-and-copy-handoffs). Remove temporary copies of the kernel's memory access rights and sealed service entry points once the adapters finish using them.
@@ -2284,7 +2286,9 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
       * **Start** with M7.1d-i's source-owned graph and copy product, [HandlerGraph.v](proofs/HandlerGraph.v)'s edge conjuncts and its closure, determinism and recomposition obligations, and the [production projection contract](docs/implementation/contracts/boot-roster.md#production-composition-input-and-projections). **Owns** the real package descriptors and handler choices at the installed boundary, target product and layout bindings, initializer and authority wiring, and the final image, graph, immutable manifest, boot record and admission-request handoff. **Check** the installed accepted and refused compositions against the reference, including spoiled edges and dropped conjuncts, and bind the read-only graph section and physical load bytes by digest. **Join** the roster producers and M7.1a-ii for the actual products and image, and M7.1c for real derivations and production admission. The intent vocabulary and ambiguity discipline remain register gaps. M6.3b owns the router outside the scalar roster.
       * **Estimate basis:** the remaining cell covers real products, descriptors and installed layout plus the final handoff and refusal review after the bounded assembly correspondence check. Missing target products or unresolved derivation inputs retain their component owners.
 * [ ] **M7.2 · Measure allocation churn across the composed roster** · 3 h, range 2–4 · I
-  * [M7.2a](docs/implementation/completion-log.md#m72a-reconstruct-the-swept-spans-from-the-loaded-image-and-stores) checks the two scalar holder spans against their initial bytes and store histories. The independent roster inventory and installed allocator remain open.
+  * [M7.2a](docs/implementation/completion-log.md#m72a-reconstruct-the-swept-spans-from-the-loaded-image-and-stores) checks the two scalar holder spans against their initial bytes and store histories.
+  * [M7.2b](docs/implementation/completion-log.md#m72b-check-observed-tag-destinations-through-the-reclamation-barrier) checks the sweep against an independent inventory of observed tagged stores and register writes.
+  * The [installed activity reader](docs/implementation/contracts/roster-measurement.md#installed-development-activity) distinguishes a retirement from a refreshed acknowledgment. The full roster inventory, allocator ledger and reservations remain open.
   * [Replay of both retained placements](docs/implementation/contracts/roster-measurement.md#replay-both-measurements-from-the-retained-images) distinguishes eight quarantined bytes from the 16,512-byte sweep. The measured 518 scan ticks and eight bytes meet trial limits at equality. Both placements refuse lower limits. Installed reservations and full teardown coverage remain open.
   * The [timed scalar retirement](docs/implementation/contracts/roster-measurement.md#timed-copy-visits-and-reclamation) swept 16,512 bytes and checked loss of stale tags before reuse of an eight-byte grant at both placements. The privileged caller supplied the holder set and serialized the scans. The [scalar restart](components/supervisor/README.md#interrupted-copy-with-the-installed-scalar-manifest) cleared the distinct persistent copy allocation.
   * [Scalar allocation projection](docs/implementation/contracts/roster-measurement.md#scalar-allocation-capture-projection) independently binds the successful retirement observation and an allocator/sweep ledger, separates the private reset span from the retired extent, and refuses incomplete retirement, identity or timing drift and missing sweep evidence. All 19 focused allocation-churn cases pass. The projection supplies no full-roster completeness or actual allocator producer; those joins remain required.
@@ -2295,6 +2299,9 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
   * **Dispatch. Start:** the [roster measurement contract](docs/implementation/contracts/roster-measurement.md#allocation-churn) fixes the capture boundary and analyzer acceptance. **Owns:** allocation-churn capture analysis and its focused boundary tests. **Check:** `run.py test --only allocation_churn` for host instrumentation, then the measurement below over the accepted capture. **Join:** M7.1's accepted roster, complete producer observations and the composition's actual background and quarantine reservations. Host comparisons alone leave the item open.
   * The kernel-mediated teardown rate and the capability-bearing footprint swept per teardown, read off the composed roster and compared against the background slot class and quarantine pool the composition sized. R-08-008a is what reads the figure: the sweep's economics are booked there as an expectation about that rate, and this is the reading that settles it. Naming the reader adds nothing to the item, the measurement and the roster being the ones it already takes.
 * [ ] **M7.3 · Measure ring parameters across the composed roster**
+  * [M7.3g](docs/implementation/completion-log.md#m73g-account-for-copy-and-lifecycle-activity-in-the-development-image) reconstructs queue occupancy, retirement and resident traffic from the same signed image capture.
+  * [M7.3f](docs/implementation/completion-log.md#m73f-measure-interrupted-and-fresh-requests-across-scheduled-recovery) accounts for interrupted and fresh copy responses across restart on the scheduled client.
+  * [M7.3e](docs/implementation/completion-log.md#m73e-follow-copy-slots-across-delivery-and-reuse) checks slot writes and deliveries through full queues, refusal and wrap at both placements.
   * [M7.3d](docs/implementation/completion-log.md#m73d-attribute-retired-copy-instructions-to-calls-and-charged-visits) accounts for caller and service instructions within each charge window at both placements.
   * [M7.3c](docs/implementation/completion-log.md#m73c-measure-copy-response-through-the-callers-last-read) checks arming, publication, delivery and the caller's final read at both placements.
   * [M7.3a](docs/implementation/completion-log.md#m73a-measure-isolated-partial-batches-on-the-native-executive) measures partial copy batches through silence and a scheduled drain on the native kernel.
@@ -2312,7 +2319,7 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
   * **Dispatch. Start:** the [roster measurement contract](docs/implementation/contracts/roster-measurement.md#ring-parameters) and existing ring declaration fix the analyzer's inputs and limits. **Owns:** ring capture analysis and per-operation accounting tests. **Check:** `run.py test --only ring_measurement` for host instrumentation, then the measurement below over the accepted capture. **Join:** M7.1's accepted roster and its executable queue/notification producer. Abstract declaration costs supply no target WCET or progress proof.
   * Queue depths, batch sizes, notification cadence, and slot budgets read off the composed system against the [§12](docs/spec.md#12-system-servers-contained-outside-the-tcb) per-operation accounting.
 
-**M7 subtotal:** 73.1 h · 2% · 43.8 h complete · open range 19.4–39.2 h.
+**M7 subtotal:** 73.8 h · 2% · 44.5 h complete · open range 19.4–39.2 h.
 
 ### RTL track
 
@@ -2357,7 +2364,8 @@ The RTL track, in parallel from the M0 freeze:
     * [R1b-xii](docs/implementation/completion-log.md#r1b-xii-deliver-scalar-timer-events-during-ordinary-execution-and-wait) checks precise timer entry and wakeup against Sail with MIE clear and set.
     * [R1b-xiii](docs/implementation/completion-log.md#r1b-xiii-compare-scalar-machine-csr-effects-and-trap-priority-with-sail) checks machine status, timer and identity register effects through retirement and corrects the order of access faults.
     * [R1b-xiv](docs/implementation/completion-log.md#r1b-xiv-execute-conditional-capability-moves-and-masked-register-clears) checks conditional register writes and both halves of the masked clear against Sail.
-    * [ ] **R1b-iii · Join scalar execution to ordered memory and verify retirement and prediction** · 6.6 h, range 4.4–8.8 · X · beside the M8a chain
+    * [R1b-xv](docs/implementation/completion-log.md#r1b-xv-check-ordinary-and-temporal-fences-through-scalar-retirement) checks draining and forwarding, the temporal deadline and a latched stop on denied service.
+    * [ ] **R1b-iii · Join scalar execution to ordered memory and verify retirement and prediction** · 6.3 h, range 4.2–8.4 · X · beside the M8a chain
       * The [live scalar bench](docs/hardware/core-port-contract.md#live-scalar-execution) checks reset grants, canonical fetch, ordered stores, capability loads, mapped revocation and committed destinations on bank and forwarding paths. It uses fixed fabric permissions and controlled service delays.
       * **Start** with the [core-port contract](docs/hardware/core-port-contract.md#what-stays-owed-at-the-boundary), staged decoder and ordered bus. Populate the core and Mocha pins. R1d supplies the [dictionary decoder](#dictionary-decoder). The current [Sail fetch](model/model/postlude/fetch.sail) reads canonical words and [step](model/model/postlude/step.sail) advances four bytes. Full curation requires encoded fetch and checked correspondence under R-15-036a, R-15-036b, R-15-036c and R-15-036g.
       * **Owns** the remaining model operations, platform reset grants, platform time, non-timer wakeups and interrupt latency across live operations, remaining CSRs, system fault containment, memory requests through completion and [static prediction](docs/hardware/core-port-contract.md#static-prediction) under encoded fetch for R-15-019. R1c-ii and the fabric own [bus tag transport](docs/hardware/rtl-reparameterization-delta.md#24-the-tag-plane-and-the-bus-user-bits).
@@ -2400,8 +2408,9 @@ The RTL track, in parallel from the M0 freeze:
       * [R1c-ii-d](docs/implementation/completion-log.md#r1c-ii-d-exercise-mapped-revocation-and-capability-load-filtering) accepts mapped revocation and load filtering at the device port.
       * [R1c-ii-e](docs/implementation/completion-log.md#r1c-ii-e-exercise-ordered-scalar-bus-transactions-across-sram-and-mapped-devices) checks the ordered bus, stored and forwarded tags, mapped devices and imported AXI adapter.
       * [R1c-ii-f](docs/implementation/completion-log.md#r1c-ii-f-check-composed-io-and-the-full-device-tree-on-sail-and-rtl) checks the polled UART and the complete generated DTB on the ordered bus and Sail.
+      * [R1c-ii-g](docs/implementation/completion-log.md#r1c-ii-g-hold-pending-scalar-writes-through-a-core-reset-after-a-stop) inhibits SRAM queue issue on the stop edge and holds the pending store until shared reset.
       * [ ] **R1c-ii-b · Bind platform devices and elaborate the SoC top** · 1.5 h, range 1–2 · X · beside the M8a chain
-        * The [live device comparison](docs/hardware/core-port-contract.md#scheduled-stores-and-platform-devices) follows successful mapped stores through completion. The [data fault path](docs/hardware/core-port-contract.md#data-access-faults) traps on denied direct stores. The [scalar fault guard](docs/hardware/core-port-contract.md#scalar-fail-stop) stops the core on errors after buffered retirement. Join the stop output to the watchdog and contain outstanding transactions. The remaining estimate covers production authority and tag fabric attachment, modeled sequencing, authenticated DTB delivery, whole-system elaboration and integrated boot.
+        * The [live device comparison](docs/hardware/core-port-contract.md#scheduled-stores-and-platform-devices) follows successful mapped stores through completion. The [data fault path](docs/hardware/core-port-contract.md#data-access-faults) traps on denied direct stores. The [scalar fault guard](docs/hardware/core-port-contract.md#scalar-fail-stop) stops the core on errors after buffered retirement. Join the stop output to the watchdog and contain outstanding transactions beyond the [SRAM write queue](docs/hardware/platform-device-contracts.md#holding-the-scalar-write-queue-after-a-stop). The remaining estimate covers production authority and tag fabric attachment, modeled sequencing, authenticated DTB delivery, whole-system elaboration and integrated boot.
         * **Start:** R1c-i's reviewed map, R1b's core-port contract and the accepted standalone device boundaries. **Owns:** the core-facing top, real UART and block connections, revocation binding, Sail unclaimed-IO alignment and shared tag wiring. **Check:** device-level simulation and whole-SoC elaboration with the pinned inputs, followed by the integrated device route, reset and effect comparisons above. **Join:** R1b's real ports, the tag fabric, M0.16/M3.6a's modeled sequencing and R2's corpus and trace comparison.
 
 <a id="dictionary-decoder"></a>
@@ -2460,7 +2469,7 @@ The RTL track, in parallel from the M0 freeze:
   * **Done when:** the evidence states a maximum confidentiality-relevant recoverability window for each claimed storage path, its tested scope and uncertainty; an operational minimum retention guarantee cannot supply it. The [remanence threat decision](docs/hardware/remanence-threat-decision.md) requires these lifetimes together with R5's bulk evidence for the production all-copy power-loss gate under Q50d. Missing evidence holds the production laptop release.
   * **Estimate boundary:** engineering protocol and evidence analysis only, sharing R5's lab infrastructure where possible. Specimen procurement, fabrication and lab calendar are external dependencies; new erase hardware, memory cryptography or laboratory campaigns receive a separate priced scope before commissioning. No physical qualification is credited at M8a.
 
-**RTL subtotal:** 120.3 h · 2% · 29.7 h complete · open range 61.4–119.8 h.
+**RTL subtotal:** 120.3 h · 2% · 30.1 h complete · open range 61.2–119.4 h.
 
 ### M8–M10 and later
 
@@ -2959,6 +2968,14 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | M7.1o | I | 5 |
 | R1b-xiv | n/a | n/a |
 | Q44-xii | n/a | n/a |
+| M6.2b-0a-v | n/a | n/a |
+| M7.1d-ii-p | n/a | n/a |
+| M7.2b | n/a | n/a |
+| M7.3e | n/a | n/a |
+| M7.3f | n/a | n/a |
+| M7.3g | n/a | n/a |
+| R1c-ii-g | n/a | n/a |
+| R1b-xv | n/a | n/a |
 
 ## Static-memory research
 
