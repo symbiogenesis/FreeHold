@@ -4647,6 +4647,29 @@ The 7.5–13.5 h range allocated 0.5–1.5 h to this fixture. M7.1a-ii retains 7
 
 Landed: Tier A.
 
+<a id="m71a-vii-check-pre-entry-refusal-of-changes-to-every-installed-roster-load"></a>
+
+#### M7.1a-vii · Check pre-entry refusal of changes to every installed roster load
+
+**Archived estimate** · M7 · 0.26 h actual · agent-parallel
+
+On 2026-12-31 at `4306ed045`, the [development boot comparison](../../tools/composer/README.md#refusal-of-changed-physical-loads)
+reproduced HTIF 0, 38 events and 10,753,259 retired instructions. The
+loader compared 326,449 pairs covering 2,611,522 bytes. The same run
+observed 55 grant slots over six supervisor dispatches. For each of
+25 physical loads a separate changed image exited with HTIF 93 at the
+expected comparison before kernel entry. Six focused load and grant
+controls passed. The [retained campaign](retained-evidence/m71a-installed-loads-20261231/manifest.json)
+uses the trusted development snapshot. Signature verification retains
+its earlier, separate verdict.
+
+The 7–12 h estimate assigns 0.1–0.5 h to the reusable load comparison.
+M7.1a-ii retains the actual boot chain, root distribution, complete image
+and corpus. The boot session built one focused Sail simulator for boot,
+storage and RTL comparison. Elapsed savings were not measured.
+
+Landed: Tier A.
+
 <a id="m71b-i-qualify-the-generated-manifest-on-the-scalar-target"></a>
 
 #### M7.1b-i · Qualify the generated manifest on the scalar target
@@ -5475,6 +5498,48 @@ No separate prior estimate.
 
 Landed: Tier A.
 
+<a id="m71w-check-overlapping-copy-publication-consumption-and-sleep"></a>
+
+#### M7.1w · Check overlapping copy publication, consumption and sleep
+
+**Archived estimate** · M7 · 0.13 h actual · agent-parallel
+
+On 2026-12-31 at `ff2fd304d`, the [overlap comparison](contracts/production-admission.md#overlapping-publication-consumption-and-sleep)
+enumerated 912 feasible orders per placement. The initial direct replay
+and the grouping by shared word agreed on the coverage checks. The
+grouped replay found 204 orders with pending work after an empty
+recheck. Each requested a signal. All 24 full-window refusals preserved
+the queue and 380 submissions reused a slot after consumption. The
+[controls](../../tools/tests/test_tal_copy_schedule.py) detected seven
+changed instruction copies. Signed detached replay passed with the
+restart checks at `1aa6ec9a5`.
+
+The orders assume sequential consistency and disjoint private frames.
+Device delivery, multicore correspondence and general progress remain
+open. No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="m71x-restart-the-decoded-copy-service-after-partial-publication"></a>
+
+#### M7.1x · Restart the decoded copy service after partial publication
+
+**Archived estimate** · M7 · 0.05 h actual · agent-parallel
+
+On 2026-12-31 at `1aa6ec9a5`, the [restart replay](contracts/production-admission.md#restart-after-partial-publication)
+checked 57 cuts before visibility and nine after publication at each
+placement. With the optional drain this gave 75 recoveries. Each refused
+the stale generation and delivered only the shorter new request after
+reset. The comparison detected all four changed instruction copies.
+All 43 focused copy certificate, adapter and flow cases passed, including
+detached replay on the signed development bytes.
+
+The test supplies quiescence, larger data grants and a fresh generation.
+It leaves physical erasure, fault delivery and retirement open.
+No separate prior estimate.
+
+Landed: Tier A.
+
 <a id="m72a-reconstruct-the-swept-spans-from-the-loaded-image-and-stores"></a>
 
 #### M7.2a · Reconstruct the swept spans from the loaded image and stores
@@ -5625,6 +5690,28 @@ sweep, quarantine, batch, notification and activation charges open.
 
 Landed: Tier A.
 
+<a id="m73h-replay-each-timed-copy-instruction-and-its-memory-effects"></a>
+
+#### M7.3h · Replay each timed copy instruction and its memory effects
+
+**Archived estimate** · M7 · 0.13 h actual · agent-parallel
+
+On 2026-12-31 at `5e4882ffb`, the [independent execution comparison](contracts/roster-measurement.md#instruction-and-memory-agreement-on-timed-visits)
+matched the two retained Sail workloads. The lower placement covered
+105 calls, 44,839 instructions, 6,318 tagged and 4,868 scalar accesses.
+The upper covered 881 calls, 780,375 instructions, 107,654 tagged and
+106,720 scalar accesses. The reader reused the decoded words and matched
+each access at its instruction in the existing measurement pass.
+
+The [prefix controls](../../tools/tests/test_copy_visit_replay.py) and
+both joint measurement cases passed. The first test assumed scalar
+accesses outnumbered tagged accesses. Both traces showed the reverse.
+The corrected checks use the observed scan and nested call populations.
+Tag and cursor agreement leaves complete permissions, installed workload
+and scheduling open. No separate prior estimate.
+
+Landed: Tier A.
+
 ## RTL track
 
 <a id="r1d-i-resolve-the-dictionary-bundle-and-rom-interface"></a>
@@ -5732,6 +5819,26 @@ The remaining 13–15 h includes formal integration, remaining effect probes,
 injection and the full corpus. The bench uses fixed permissions and controlled
 delays. Scheduled fabric service, traps, `cloadtags` and `cbo.zero` remain open.
 Neither this split nor R1b-iv has an earlier separate calibration pair.
+
+Landed: Tier A.
+
+<a id="r2g-compare-the-compiled-client-and-terminal-writes-on-the-live-core"></a>
+
+#### R2g · Compare the compiled client and terminal writes on the live core
+
+**Archived estimate** · RTL · 0.1 h actual · agent-parallel
+
+On 2026-12-31 at `cae13ae81`, the [compiled client](../assurance/rtl-cosimulation-harness.md#52-compiled-client-and-terminal-writes)
+matched the Sail digest and all 5,045 records on the staged Verilator
+core. The 2,536 steps included 326 loads. The comparison checked
+14 terminal bytes and successful exit. Both changed terminal observations
+were detected. All 21 focused RTL execution cases passed. The
+[shared capture](#r3b-load-and-boot-the-composed-fixture-on-the-live-scalar-core)
+also covers the separate boot comparison.
+
+The previous 13–15 h allocates 0.5–1.5 h to this client and the terminal
+observer. The rest of the corpus, integrated devices and bounded smoke
+remain with R2d.
 
 Landed: Tier A.
 
@@ -6299,6 +6406,28 @@ A synthetic retirement frame at the loaded entry, trap and exit sites reproduced
 
 Landed: Tier A.
 
+<a id="r3b-load-and-boot-the-composed-fixture-on-the-live-scalar-core"></a>
+
+#### R3b · Load and boot the composed fixture on the live scalar core
+
+**Archived estimate** · RTL · 0.2 h actual · agent-parallel
+
+On 2026-12-31 at `cae13ae81`, the [live scalar loader](../hardware/fpga-bring-up.md#live-scalar-loader)
+verified 224 bytes and refused four changed loads or release conditions
+before fetch. The fixture executed 51 steps on the staged scalar core.
+Sail and Verilator 5.054 agreed on 106 records, ten events, the console
+output and HTIF 0. The ECALL probe had reported the trap value in place
+of the instruction. Sampling the accepted decode fixed the observation.
+Retained replay detected a zero instruction at that site. All 22 focused
+RTL boot cases passed.
+
+[Live fixture and client comparison](retained-evidence/r3-scalar-loader-20261231/manifest.json), SHA256 `fead7c7939f91a6fbd9f8058daae7244ae3db4e7beffdf29fb4b5e66bdcefd20`.
+
+The previous 9–17 h allocates 1–3 h to the loader and fixture. R3 retains
+the accepted M7 image, complete platform and artifact publication.
+
+Landed: Tier A.
+
 <a id="r4-second-class-macro-architecture-specification"></a>
 
 ### R4 · Second-class macro architecture specification
@@ -6835,6 +6964,30 @@ The fixture covers three record lengths in the single-leaf layout.
 Q44-ii and M5.3d retain general trees, the installed writer, target redo
 and service reactivation. The time covers both storage sessions. No
 separate prior estimate.
+
+Landed: Tier A.
+
+<a id="q44-xvi-read-committed-redo-before-home-installation-on-both-sail-volumes"></a>
+
+### Q44-xvi · Read committed redo before home installation on both Sail volumes
+
+**Archived estimate** · Q · 0.38 h actual · agent-parallel
+
+On 2026-12-31 at `bacae510a`, the [protected reader](../../components/storage/resident-reads.md#publication-and-recovery-on-the-modeled-device)
+authenticated the committed replacement with a generation-three primary,
+a stale generation-two mirror and no grant to the home leaf. Each volume
+delivered 39 bytes. Changing ciphertext, the frame authenticator or the
+independently authenticated manifest released zero caller bytes on both
+volumes. The intact run retired 77,238,352 instructions. The four redo
+runs read 28 blocks each. The focused campaign also passed 45 native
+prefixes and 16 protected checkpoint cases. All 16 host observer
+cases passed.
+
+[Protected two-volume redo replay](retained-evidence/q44-redo-20261231/manifest.json), SHA256 `bc21acf87871ca0ff6df809c6ba989f1405d307b0bb9bf03553f7ba24077c72e`.
+
+The prior 1.1–1.9 h assigns 0.1 h to the one-frame readback. Q44-ii
+and M5.3d retain durable repair, general trees, installed publication,
+freshness and lifetime evidence.
 
 Landed: Tier A.
 

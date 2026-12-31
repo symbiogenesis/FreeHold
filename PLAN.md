@@ -538,24 +538,24 @@ that enter the totals only when priced.
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 4,870.2 |
-| Total estimate range h | 3,376.7–6,363.7 |
-| Completed scope h | 1,515.3 |
-| Complete by estimate % | 31.1 |
-| Remaining h | 3,354.9 |
-| Committed remaining h | 1,892.4 |
-| Open class I h | 502 |
+| Total estimate midpoint h | 4,868 |
+| Total estimate range h | 3,376.2–6,359.8 |
+| Completed scope h | 1,516.5 |
+| Complete by estimate % | 31.2 |
+| Remaining h | 3,351.5 |
+| Committed remaining h | 1,889 |
+| Open class I h | 498.6 |
 | Open class X h | 2,852.9 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
-| Calibrated total h | 5,922.8 |
-| Committed M8a open h | 46.2 |
-| Committed M8b open h | 36.8 |
+| Calibrated total h | 5,921.6 |
+| Committed M8a open h | 45.8 |
+| Committed M8b open h | 33.8 |
 | Other committed open h | 1,809.4 |
 | Conditional open h | 998 |
 | Unfunded option open h | 464.5 |
 | Committed M8a open class X h | 11.5 |
-| Committed M8a open range h | 29.6–62.8 |
+| Committed M8a open range h | 29.4–62.2 |
 <!-- estimate-summary:end -->
 
 **Committed remaining** covers the M8a scalar software roster, the parallel
@@ -1717,7 +1717,8 @@ The standalone [Q25 series](https://github.com/symbiogenesis/HoldFast/blob/5827a
   * [Q44-xiii](docs/implementation/completion-log.md#q44-xiii-separate-overlapping-resident-reads-across-replacement) checks overlapping reads and grant changes across replacement on both volumes.
   * [Q44-xiv](docs/implementation/completion-log.md#q44-xiv-replay-publication-and-recover-checkpoints-on-both-volumes) checks native recovery and protected checkpoint selection during replacement and deletion on both modeled volumes.
   * [Q44-xv](docs/implementation/completion-log.md#q44-xv-refuse-a-superseded-checkpoint-during-two-volume-deletion) checks that a verified deletion in either copy prevents the reader from reopening the superseded version on that volume.
-  * [ ] **Q44-ii · Complete purecap target resident-read and two-instance storage join** · 1.5 h, range 1.1–1.9 · I
+  * [Q44-xvi](docs/implementation/completion-log.md#q44-xvi-read-committed-redo-before-home-installation-on-both-sail-volumes) checks authenticated redo on both volumes before the home leaf is installed.
+  * [ ] **Q44-ii · Complete purecap target resident-read and two-instance storage join** · 1.4 h, range 1–1.8 · I
     * The [purecap resident clients](components/storage/resident-reads.md#protected-calls-during-purecap-resident-completion) completed both domains through protected imports in the [single-image replay](tools/composer/README.md#single-image-scalar-replay). Neither read window wrote common owner state. The compiled reacquisition control wrote twice in the system window and four times in the user window despite returning the correct bytes. Native successor lookup, public test keys and the post-compilation import adaptation limit this evidence.
     * **Live protected-call checkpoint:** [Live protected storage and crypto-core join](components/storage/README.md#live-protected-storage-and-crypto-core-join) ran Q39 `qual-v2-1` compiled `crypto_core.c` and switcher calls on the shared focused Sail simulator across both `slot 0` and `slot 1` (8 cases: 2 passing at `162,352` retired instructions with `1,552` scrubbed granules zeroed; 6 wrong-slot/length+1/output-substitution refusals at HTIF `91` with `512` granules zeroed and no reply digest). [Live protected storage and crypto-core Sail join](docs/implementation/retained-evidence/m53d-q44-live-protected-join-20261225/manifest.json), SHA256 `59f5ededa3855fc1f6ec2f626a94392a4d17fc0db3e7bda295ad0b35926118e3`.
     * **Acceptance remains open.** Connect the reader to the installed PIO service and publication path on both modeled volumes. Check the caller's current permissions and the authenticated version on every read. After an update, an old reservation may return the retained version or refuse the read. It must never return the replacement. Check this across arbitrary tree shapes.
@@ -1888,7 +1889,7 @@ No assessment completion automatically increases a performance estimate. For an 
     * **Reuse** the [SEC-ic3-sim and Certifaiger witness interface](docs/assurance/proof-reuse/hardware.md#sequential-equivalence-witnesses) on the selected commit. The [LRAT comparison](docs/implementation/upstream-prs.md#upstream-59) determines which proof inputs need separate capture. Replay initial states, transition closure and output agreement independently. Reject an unsupported reset or omitted constraint before comparison. Changing the recipient must defeat the witness. Extraction, cell correspondence and kernel checking remain local obligations.
     * **Start:** [digital equivalence at tapeout](docs/spec.md#r-18-013a), Q50a's reviewed manifest, Q50d's selected commit and reset boundary, and a frozen library and routed block. **Owns:** first independently extracted digital netlist and replayable certificate for a stateful authority commit across RTL, synthesized gates and routed layout. **Check:** accept the correct block, detect a changed recipient or reset behavior and refuse an unmodeled cell or mismatched extraction. **Join:** all reachable production logic, characterized cells and physical assumptions, layout identity and separate fabrication qualification. Price full-chip extraction and proof engineering against the selected flow before dispatch.
 
-**Q subtotal:** 3,103.9 h · 64% · 634.1 h complete · open range 1,388.1–3,551.5 h.
+**Q subtotal:** 3,104.2 h · 64% · 634.5 h complete · open range 1,388–3,551.4 h.
 
 ### M0 · Hardware reference
 
@@ -2276,17 +2277,19 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
   * [M7.1r](docs/implementation/completion-log.md#m71r-bind-submission-guards-and-slot-writes-to-the-original-request) follows the original request through the guards and slot writes.
   * [M7.1s](docs/implementation/completion-log.md#m71s-check-the-compiled-staging-loop-and-delivery-operands) checks the staging loop and delivery fields. [M7.1t](docs/implementation/completion-log.md#m71t-bind-delivery-to-the-acquired-tail-and-the-callers-capacity-check) checks the consumed cursor and destination capacity.
   * [M7.1u](docs/implementation/completion-log.md#m71u-check-the-live-request-window-at-submission) checks which requests the compiled copy service examines before accepting a submission. [M7.1v](docs/implementation/completion-log.md#m71v-check-publication-and-consumption-at-wrap) checks cursor updates and slot transitions at wrap. Both assume serialized access and disjoint grants. Concurrent publication and production admission remain open.
+  * [M7.1w](docs/implementation/completion-log.md#m71w-check-overlapping-copy-publication-consumption-and-sleep) checks publication against an overlapping take and sleep decision. [M7.1x](docs/implementation/completion-log.md#m71x-restart-the-decoded-copy-service-after-partial-publication) checks quiescent restart at each visible memory instruction. Installed fault handling and multicore ordering remain open.
   * [ ] **M7.1a · Compose and boot the roster through the harness**
     * [M7.1a-iii](docs/implementation/completion-log.md#m71a-iii-qualify-the-staged-signed-fixture-handoff) accepts observed-byte transport across the qualified signed fixture chain and the bounded stage refusals.
     * [M7.1a-iv](docs/implementation/completion-log.md#m71a-iv-clear-the-standalone-copy-caller-on-a-terminal-service-fault) accepts standalone terminal cleanup after a synchronous service fault on the retained Sail path.
     * [M7.1a-v](docs/implementation/completion-log.md#m71a-v-replay-the-qualified-copy-fixture-on-current-sail) checks both private-caller placements and all terminal controls on a source-bound simulator.
     * [M7.1a-vi](docs/implementation/completion-log.md#m71a-vi-exercise-protected-copy-calls-from-an-unprivileged-client) checks calls through a depth-one switcher, cleanup and rejection of invalid transfers at both physical placements.
-    * [ ] **M7.1a-ii · Authenticate and replay the complete roster** · 9.5 h, range 7–12 · I
+    * [M7.1a-vii](docs/implementation/completion-log.md#m71a-vii-check-pre-entry-refusal-of-changes-to-every-installed-roster-load) checks that a change in any physical load stops the development image before kernel entry.
+    * [ ] **M7.1a-ii · Authenticate and replay the complete roster** · 9.2 h, range 6.9–11.5 · I
       * **Boot replay.** Rerun the same FreeHold image on Sail and compare the console, event log and instruction commit trace with the recorded digests. The [single-image scalar replay](tools/composer/README.md#single-image-scalar-replay) reproduced all three digests, reached all six member roles in rank order and exited with HTIF 0.
       * **Signature verification.** The [scalar development signer](components/supervisor/README.md#signed-scalar-image-handoff) uses a disposable ML-DSA-87 key. OpenSSL and the firmware verifier must agree on the signed message and reject changes to the entry, digest or signature. In a separate untraced run, M-mode accepted the same signed payload and refused an altered signature and a changed reference image. The loader supplies the development public key and broad reset permissions. The measured RoT chain, actual descriptor and root distribution, installed storage, production admission and final boot and corpus verdicts remain open.
       * The [protected roster entry](tools/composer/README.md#copy-service-roster-entry) ran at both placements on Sail. The depth-one switcher entered the initializer, submitted and consumed a request and restored the client. Redirecting entry into the guard trapped. The other members in the physical composition check still use comparison products.
       * The [standalone handoff](docs/implementation/contracts/boot-roster.md#private-caller-frame-in-the-standalone-copy-handoff) isolates the caller's HTIF grant behind a private frame and clears a separate service stack on both sides of every normal call. Both placements replayed on Sail. Attempts to read or overwrite the private grant through the service stack or to read MTDC trapped before the attempted effect. The [protected fixture](tools/composer/README.md#protected-copy-installation) checks a fresh lowering, a single activation frame and explicit phase and edge guards. The complete roster still needs the installed kernel, real descriptor and grant wiring, cleanup across reuse and authenticated replay.
-      * **Remaining estimate basis:** 2.5–4.5 h for real installed member products, wiring and the production recipe, 3–5 h for the remaining authenticated target campaign and complete trace observations, and 1.5–2.5 h for roster digest capture, boot measurement, replay and corpus disposition using the [copy replay](tools/composer/README.md#current-copy-handoff). Producer repairs retain their component owners.
+      * **Remaining estimate basis:** 2.5–4.5 h for real installed member products, wiring and the production recipe, 2.9–4.5 h for the remaining authenticated target campaign and complete trace observations, and 1.5–2.5 h for roster digest capture, boot measurement, replay and corpus disposition using the [copy replay](tools/composer/README.md#current-copy-handoff). Producer repairs retain their component owners.
       * [The composed boot harness](docs/implementation/contracts/boot-roster.md#6-the-run-the-event-log-and-the-digests) launches the bound configuration and ELF bytes and checks issued words against executable physical loads, commit record syntax, consecutive instruction order and verdict placement before accepting or refreshing digests. Focused controls preserve reviewed expectations on refusal. The tracked Sail fixture reproduces its HTIF, console, event and trace expectations. Qualified producers, authenticated handoff and full-roster execution remain required.
       * The qualified standalone copy package activates at two fixed placements and reproduces both trace digests on the source-matched Sail model. Both runs observe the three service calls and the fixture's bounded grants and return HTIF 0. The production roster still needs its authenticated activation and authority bindings. [Qualified copy activation replay](docs/implementation/retained-evidence/m71a-qualified-copy-activation-20261204/manifest.json), SHA256 `a5c3798cc9ce8574e675077013b9047e0893bee880cdb2a3b2553ab04ed504de`.
       * **Shared boot-observer checkpoint:** [The scalar target campaign](components/supervisor/README.md#shared-boot-observations-for-the-scalar-join) streams each prepared image through the existing boot observer, retains console/event/trace identities and process/timeout findings, and combines them with the lifecycle verdict. Host scripted-process controls check entry order, complete trace delivery and refusals, and [the Q39-qualified scalar-join bundle](docs/implementation/retained-evidence/m71b-qualified-scalar-join-20261203/manifest.json) (SHA-256 `728234a19e213a63131c4701db407686183ed891f1789d9b50de26f676ba3d6a`) passes all four joined Sail cases with empty `findings`. Authenticated handoff, storage/crypto and full-roster boot remain open.
@@ -2386,6 +2389,7 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
   * **Dispatch. Start:** the [roster measurement contract](docs/implementation/contracts/roster-measurement.md#allocation-churn) fixes the capture boundary and analyzer acceptance. **Owns:** allocation-churn capture analysis and its focused boundary tests. **Check:** `run.py test --only allocation_churn` for host instrumentation, then the measurement below over the accepted capture. **Join:** M7.1's accepted roster, complete producer observations and the composition's actual background and quarantine reservations. Host comparisons alone leave the item open.
   * The kernel-mediated teardown rate and the capability-bearing footprint swept per teardown, read off the composed roster and compared against the background slot class and quarantine pool the composition sized. R-08-008a is what reads the figure: the sweep's economics are booked there as an expectation about that rate, and this is the reading that settles it. Naming the reader adds nothing to the item, the measurement and the roster being the ones it already takes.
 * [ ] **M7.3 · Measure ring parameters across the composed roster**
+  * [M7.3h](docs/implementation/completion-log.md#m73h-replay-each-timed-copy-instruction-and-its-memory-effects) matches the decoded service to the timed Sail visits, including private stack traffic.
   * [M7.3g](docs/implementation/completion-log.md#m73g-account-for-copy-and-lifecycle-activity-in-the-development-image) reconstructs queue occupancy, retirement and resident traffic from the same signed image capture.
   * [M7.3f](docs/implementation/completion-log.md#m73f-measure-interrupted-and-fresh-requests-across-scheduled-recovery) accounts for interrupted and fresh copy responses across restart on the scheduled client.
   * [M7.3e](docs/implementation/completion-log.md#m73e-follow-copy-slots-across-delivery-and-reuse) checks slot writes and deliveries through full queues, refusal and wrap at both placements.
@@ -2407,7 +2411,7 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
   * **Dispatch. Start:** the [roster measurement contract](docs/implementation/contracts/roster-measurement.md#ring-parameters) and existing ring declaration fix the analyzer's inputs and limits. **Owns:** ring capture analysis and per-operation accounting tests. **Check:** `run.py test --only ring_measurement` for host instrumentation, then the measurement below over the accepted capture. **Join:** M7.1's accepted roster and its executable queue/notification producer. Abstract declaration costs supply no target WCET or progress proof.
   * Queue depths, batch sizes, notification cadence, and slot budgets read off the composed system against the [§12](docs/spec.md#12-system-servers-contained-outside-the-tcb) per-operation accounting.
 
-**M7 subtotal:** 74.5 h · 2% · 45.2 h complete · open range 19.4–39.2 h.
+**M7 subtotal:** 74.8 h · 2% · 45.8 h complete · open range 19.3–38.7 h.
 
 ### RTL track
 
@@ -2522,7 +2526,8 @@ The RTL track, in parallel from the M0 freeze:
   * [R2c](docs/implementation/completion-log.md#r2c-check-rvfi-dii-v2-server-framing) implements the RVFI-DII v2 server framing and checks it against a fixture core.
   * [R2e](docs/implementation/completion-log.md#r2e-compare-live-scalar-capability-and-integer-retirements-with-sail) matches live scalar capability and integer programs to Sail and distinguishes probe faults from destination faults.
   * [R2f](docs/implementation/completion-log.md#r2f-check-live-memory-effects-and-replacement-instruction-models) checks live memory and revocation effects and matches the replacement instruction models and staged scalar core to the same Sail results.
-  * [ ] **R2d · Run the integrated RTL comparison and bounded-model-checking smoke** · 14 h, range 13–15 · I · beside the M8a chain
+  * [R2g](docs/implementation/completion-log.md#r2g-compare-the-compiled-client-and-terminal-writes-on-the-live-core) matches the compiled client's retirements and terminal writes to Sail.
+  * [ ] **R2d · Run the integrated RTL comparison and bounded-model-checking smoke** · 13 h, range 12.5–13.5 · I · beside the M8a chain
     * **RVFI v2 extension and F-470 oracle checkpoint:** [vos_rvfi_frame_v2_ext.sv](tools/rvfi-harness/vos_rvfi_frame_v2_ext.sv), [vos_rvfi_frame_v2_trap_tb.sv](tools/rvfi-harness/vos_rvfi_frame_v2_trap_tb.sv), and [rtl_r2_r3_cosim.py](tools/vos/rtl_r2_r3_cosim.py) pass Verilator `5.054` across 3 retirements (31-reg `cclear`, 8-beat `cbo.zero`, capability fault trap `mcause=28`/`mtval=0x142`/`T 0 28`) and 43 effects, killing `5/5` compiled mutants (`drop_trap_record`, `swap_mtval_zero`, `truncate_cbo_zero`, `omit_cclear_reg`, `drop_uart_tx`), and pass `135/135` F-470 BMC assertions across 15 edge pairs. Curated-core attachment and full corpus/Yosys smoke remain open.
     * **Start:** the [co-simulation harness contract](docs/assurance/rtl-cosimulation-harness.md), R1b's core and the standalone harness controls. **Owns:** native RTL adapters, including instruction injection and reset, the integrated trace comparison and BMC smoke. **Check:** apply the full corpus, effect, timing and BMC predicates below. **Join:** R1b, R1c-ii and R3.
   * Actual-fetch runs use the [version-2 frame and current scalar probes](docs/assurance/rtl-cosimulation-harness.md#41-the-selected-observation-boundary). Generated instruction streams retain the RVFI-DII packet route. Both use the existing adjudicator with distinct observation and fetch claims. Device monitoring and multi-hart replay require real kernel and fabric inputs.
@@ -2540,9 +2545,10 @@ The RTL track, in parallel from the M0 freeze:
     * At `75590974` the writer returned the synthetic fixture and the 20 whole members' 8,352 retirements field for field under Verilator 5.052, with 0 warning lines under `-Wall` and UNUSEDPARAM and UNUSEDSIGNAL waived.
     * At `c68e9163` the frame simulation's `--controls` run killed all 5 tracked writer mutants, none stillborn, and at `842249fd`, with R1b's root, mode and member seam merged, it killed the same 5 under the same waivers.
     * At `76a28723` an untracked scratch bench under the pinned Verilator 5.052 evaluated riscv-formal's generated division expressions as they stand at the revision HW-12 cites: `div` gave 0x5555555555555553 for -6 / 3 and 0 for -7 / -2, `rem` gave 1 for -6 rem 3 and 7 for 7 rem -2, `divw` gave 0x55555553 for -6 / 3, and `remw` gave 0 for -7 rem 2^32, where RV64M gives -2, 3, 0, 1, -2 and -7. The same expressions through a separately declared signed wire, with `remw`'s zero test on the low word, gave RV64M's values, and 6 / 3 agreed throughout. Yosys, which the smoke runs, was not run (F-402).
-* [ ] **R3 · Boot the image in co-simulation and publish the versioned RTL artifact** · 13 h, range 9–17 · I · beside the M8a chain
-  * **Boot-compare harness checkpoint:** [r3_boot_compare.py](tools/vos/r3_boot_compare.py) implements ELF readback verification and Sail-vs-RTL boot digest comparison with `6` refusal controls (`test_r3_boot_compare` passing). Live curated-core RTL boot and versioned artifact publication remain open.
-  * [R3a](docs/implementation/completion-log.md#r3a-rehearse-verified-image-loading-and-reset-release) checks staged image readback, reset release and boot observation on a simulated memory fixture. The live RTL adapter and execution remain open.
+* [ ] **R3 · Boot the image in co-simulation and publish the versioned RTL artifact** · 11 h, range 8–14 · I · beside the M8a chain
+  * **Boot-compare harness checkpoint:** [r3_boot_compare.py](tools/vos/r3_boot_compare.py) implements ELF readback verification and Sail-vs-RTL boot digest comparison with `6` refusal controls (`test_r3_boot_compare` passing).
+  * [R3a](docs/implementation/completion-log.md#r3a-rehearse-verified-image-loading-and-reset-release) checks staged image readback, reset release and boot observation on a simulated memory fixture.
+  * [R3b](docs/implementation/completion-log.md#r3b-load-and-boot-the-composed-fixture-on-the-live-scalar-core) checks the physical loader and compares execution on the staged scalar core with Sail. The accepted roster, platform bindings and versioned release remain open.
   * **Execute:** Prepare image loading and digest comparison alongside R2/M7.1. Use their accepted artifacts for the final run without waiting for M7.2/M7.3. Publish the exact RTL, configuration and image identities together with the [load, reset and observation boundaries for M9 replay](docs/hardware/fpga-bring-up.md#exercise-the-loader-end-to-end). Keep the board driver and transport checks in M9.
   * **Dispatch. Start:** the image and trace contracts for boot-harness preparation. **Owns:** the RTL image-boot comparison and artifact publication. **Check:** the console and event digest criterion below. **Join:** R2's accepted RTL and M7.1's actual composed image and reference digest. M8b has a software-artifact dependency even though it does not wait for the M8a ceremony or M7's separate measurements.
   * The composed purecap image (M7's) boots on the RTL in Verilator to the same console and event digests as the golden emulator; the **RTL artifact of record** ([§11](#11-building-an-fpga-from-it-all)) is versioned and published.
@@ -2561,7 +2567,7 @@ The RTL track, in parallel from the M0 freeze:
   * **Done when:** the evidence states a maximum confidentiality-relevant recoverability window for each claimed storage path, its tested scope and uncertainty; an operational minimum retention guarantee cannot supply it. The [remanence threat decision](docs/hardware/remanence-threat-decision.md) requires these lifetimes together with R5's bulk evidence for the production all-copy power-loss gate under Q50d. Missing evidence holds the production laptop release.
   * **Estimate boundary:** engineering protocol and evidence analysis only, sharing R5's lab infrastructure where possible. Specimen procurement, fabrication and lab calendar are external dependencies; new erase hardware, memory cryptography or laboratory campaigns receive a separate priced scope before commissioning. No physical qualification is credited at M8a.
 
-**RTL subtotal:** 121 h · 2% · 30.7 h complete · open range 61.2–119.4 h.
+**RTL subtotal:** 118.3 h · 2% · 31 h complete · open range 59.7–114.9 h.
 
 ### M8–M10 and later
 
@@ -2680,10 +2686,10 @@ against the first real clients before widening scope.
 | attended | X-read | 14 | 45.5 | 26.9 | 0.59 |
 | attended | X-authored | 3 | 18 | 25.5 | 1.42 |
 | attended | All | 63 | 323.9 | 238.4 | 0.74 |
-| agent-parallel | I | 65 | 437.4 | 134.2 | 0.31 |
+| agent-parallel | I | 69 | 440.8 | 135.2 | 0.31 |
 | agent-parallel | X-read | 11 | 107.5 | 36.9 | 0.34 |
 | agent-parallel | X-authored | 47 | 377.9 | 46.8 | 0.12 |
-| agent-parallel | All | 123 | 922.8 | 218 | 0.24 |
+| agent-parallel | All | 127 | 926.2 | 218.9 | 0.24 |
 <!-- calibration-results:end -->
 
 ### Calibration record
@@ -3082,6 +3088,13 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | R1c-ii-j | n/a | n/a |
 | Q44-xv | n/a | n/a |
 | Q49b-iii | n/a | n/a |
+| M7.1w | n/a | n/a |
+| M7.1x | n/a | n/a |
+| M7.3h | n/a | n/a |
+| Q44-xvi | I | 0.1 |
+| M7.1a-vii | I | 0.3 |
+| R2g | I | 1 |
+| R3b | I | 2 |
 
 ## Static-memory research
 
