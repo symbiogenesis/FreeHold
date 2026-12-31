@@ -4739,6 +4739,10 @@ failure word and the bounded HTIF grant. Exit code 1 took 302 to 1,083
 retired instructions. Both host cases and the six member and rebuild
 cases passed. [Kernel policy refusals and rebuilt development members](retained-evidence/m71b-policy-20261230/manifest.json), SHA256 `669d8bdba4d75328b61c16940c44be6eb6945c4b919727084138d428505777e3`.
 
+At `6cfdd5a55`, the combined sources reproduced the payload and all
+44 policy records on the same simulator. Only source, descriptor and
+projection identities changed inside the member export. Its new SHA256
+was `7d995574704b107f5deb68c7f4c07d81e52f0c1e09206d668bc696daa0f50e1e`.
 The controls entered the kernel directly with unsigned policies. The
 [separate signature checks](../../components/supervisor/README.md#signed-scalar-image-handoff)
 cover the matching development payload. Authenticated roster startup
@@ -5041,6 +5045,8 @@ Landed: Tier A.
 
 #### M7.1d-ii-o · Clear privileged copies at scalar dispatch and refusal
 
+**Archived completion**
+
 On 2026-12-30 the [adapter cleanup](../../tools/composer/README.md#exporting-the-complete-development-roster)
 at `032b86a4d` and the [grant replay](../../tools/composer/README.md#observing-installed-grants-through-restart)
 matched 38 events and commit digest `abed90c121d07480` over 10,753,259
@@ -5331,6 +5337,68 @@ The private stack pass still performs a separate analysis. The certificate
 requires the new encoding and current input bindings. Full TAL checking,
 correspondence, timing qualification and production admission remain open.
 Estimate at `a48cfcd26` was 3–7 h.
+
+Landed: Tier A.
+
+<a id="m71r-bind-submission-guards-and-slot-writes-to-the-original-request"></a>
+
+#### M7.1r · Bind submission guards and slot writes to the original request
+
+**Archived estimate** · M7 · 0.13 h actual · agent-parallel
+
+On 2026-12-30 the [request analysis](contracts/production-admission.md#request-identity-through-the-copy-guards)
+at `ef11707e1` followed both direct and batch submissions. The width of
+each spill preserves or drops its field identity. The reader checked
+operation, extent and payload limit on the original arguments and
+required the checked length and request number at the slot stores.
+The generated same-width substitutions and changes to the comparisons
+and writes were refused. The [joined checks](#m71t-bind-delivery-to-the-acquired-tail-and-the-callers-capacity-check)
+cover the installed jump. Caller stability and grant separation remain
+premises. No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="m71s-check-the-compiled-staging-loop-and-delivery-operands"></a>
+
+#### M7.1s · Check the compiled staging loop and delivery operands
+
+**Archived estimate** · M7 · 0.08 h actual · agent-parallel
+
+On 2026-12-30 the [staging check](contracts/production-admission.md#staging-and-delivery-in-the-compiled-copy-loop)
+at `ae1cc1fc4` checked the shared byte loop at both placements. The
+reader rejected reversed comparisons, a bounded but shifted index, a
+missing byte store, changed return results, capacity substitution and
+wrong delivery metadata. The [joined checks](#m71t-bind-delivery-to-the-acquired-tail-and-the-callers-capacity-check)
+cover detached replay. This recognizer covers the selected lowering
+under the external buffer and stable slot assumptions. No separate prior
+estimate.
+
+Landed: Tier A.
+
+<a id="m71t-bind-delivery-to-the-acquired-tail-and-the-callers-capacity-check"></a>
+
+#### M7.1t · Bind delivery to the acquired tail and the caller's capacity check
+
+**Archived estimate** · M7 · 0.07 h actual · agent-parallel
+
+On 2026-12-30 at `207e98cd3`, the [take analysis](contracts/production-admission.md#the-acquired-take-slot-and-its-capacity-guard)
+tracked the consumed cursor from its unique entry sample through the
+mask and byte stride. The successful comparison of the slot length
+and destination capacity supplied the staging fact. All eight argument
+cases passed, including head substitution, a second sample, a smaller
+mask, a changed stride and reversed or bypassed guards.
+
+At `6cfdd5a55` all three [detached replay cases](../../tools/tests/test_tal_copy_wire.py)
+and three [member cases](../../tools/tests/test_roster_members.py) passed
+on the joined sources. The [signed export](../../tools/admission/README.md#signed-copy-certificate-replay)
+produced 6,192 bytes including 882 stack bytes and 837 argument bytes.
+Certificate SHA256 `83454a9da13735b424ec5fef7a6b2171bfd7b83bc54a7d87853dd631086ca9c6`.
+The detached reader reproduced the result with the assembler and both
+state searches disabled.
+
+No separate prior estimate. This evidence assumes stable slots and
+disjoint grants. It leaves queue membership, concurrent publication,
+general machine correspondence and production admission open.
 
 Landed: Tier A.
 
@@ -6570,6 +6638,31 @@ all seven checkpoint cases reproduced the earlier image and trace digests.
 The privileged switcher serializes retirement. Installed kernel, context
 and device holders, target publication, scheduled sweep and service
 reactivation remain with Q44-ii and M5.3d-ii. No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="q44-xiii-separate-overlapping-resident-reads-across-replacement"></a>
+
+### Q44-xiii · Separate overlapping resident reads across replacement
+
+**Archived estimate** · Q · 0.34 h actual · agent-parallel
+
+On 2026-12-30 at `00ce4079d`, both [resident clients](../../components/storage/resident-reads.md#overlapping-reads-across-replacement)
+computed the successor digest and root from opened bytes. The two
+holders used the same sequence and interval across replacement. Both new
+reads returned 38 bytes. Only the old user read returned its original
+38 bytes. Neither instance wrote shared owner state in the read windows.
+All 12 focused WSL cases and seven checkpoint controls passed.
+
+On focused Sail the complete scan cleared 14 tags and zeroed 16,384
+bytes before reuse. HTIF reported success after 114,664,094 retirements.
+The delayed-holder control cleared 12 tags, zeroed neither buffer and
+reported HTIF 92 after 114,623,064 retirements.
+[Two-volume replacement and recovery](retained-evidence/q44-replacement-20261230/manifest.json), SHA256 `48ee59a511ad28bc0a7858bb5a58220b12a7981f811b4eb414a03594e8f3f4f4`.
+
+No separate prior estimate. Q44-ii and M5.3d retain installed authority,
+target publication, general trees, complete holder coverage, scheduling
+and refinement.
 
 Landed: Tier A.
 
