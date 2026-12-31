@@ -18,6 +18,7 @@ from vos import (
     copy_measurement,
     copy_replay,
     copy_slots,
+    copy_visit_replay,
     copy_work,
     python_dependencies,
     ring,
@@ -224,8 +225,9 @@ def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
             work_reader = copy_work.Observer(product, base + copy_activation.SERVICE_OFFSET,
                                              sites["begin_clock"], layout["drain_checkpoint"])
             slots = copy_slots.Observer(product.config, expected.layout, sites)
+            replay = copy_visit_replay.Observer(work_reader, slots, product.config, expected.layout, sites, visits)
             observed = copy_measurement.measure(elf, log, expected, sites, visits, world, divisor=divisor,
-                                                instruction=work_reader.record, traffic=slots.record)
+                                                instruction=replay.instruction, traffic=replay.traffic)
         attributed = work_reader.finish(visits, observed, divisor)
         charges = canonical({**bindings, "cost_unit": "declaration_units", "activations": observed["charges"]})
         if charges != member(f"{name}.charges.json") or digest_bytes(charges) != row["charge_evidence_sha256"]:
@@ -242,6 +244,7 @@ def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
         item["holder_history"] = history
         item["holder_inventory"] = inventory
         item["work"] = attributed
+        item["execution"] = replay.finish()
         item["slots"] = slots.finish(work_reader.calls, timing["deliveries"])
         item["response"] = _responses(timing, row["charges"], bounds["max_batch_size"], trial)
         if item["response"]["within_budget"] is False:
@@ -260,7 +263,7 @@ def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
     if helpers != file_digests(root, sources):
         raise ValueError("measurement sources changed during replay")
     return {
-        "schema_version": 5, "scope": "retained standalone copy workload and trial limits",
+        "schema_version": 6, "scope": "retained standalone copy workload and trial limits",
         "milestone_acceptance": "open", "full_roster": False, "production_admission": False,
         "installed_reservations": False, "archive_revision": _REVISION, "manifest_sha256": _MANIFEST,
         "report": reference, "profile_sha256": report["profile_sha256"], "sources_sha256": helpers,

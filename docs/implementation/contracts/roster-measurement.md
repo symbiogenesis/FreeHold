@@ -669,6 +669,13 @@ could admit the observation. Keep full capability permissions, the
 caller's register derivation, multicore execution, installed scheduling
 and production admission outside this bounded comparison.
 
+The [execution observer](../../../tools/vos/copy_visit_replay.py#Observer)
+predicts one invocation at a time. The `execution` section of each
+[replayed placement](#replay-both-measurements-from-the-retained-images)
+counts calls, instructions, scalar accesses and tagged accesses. The
+[prefix controls](../../../tools/tests/test_copy_visit_replay.py)
+exercise the first delivery and the stack activity leading to it.
+
 #### Inspecting a request offline
 
 Reconstruct a human-readable timeline from development observations. Start

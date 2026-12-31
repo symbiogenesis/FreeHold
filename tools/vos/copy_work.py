@@ -42,6 +42,7 @@ class Observer:
         checked = tal_copy_cost.check(product.body, base, entries, proof, plan, visits,
                                       copy_activation.STACK_BYTES)
         self.bounds = checked.bounds
+        self.words = checked.code
         self.limits = {loop.header: (name, checked.header_visits[loop.header])
                        for loop, name in zip(plan.loops, limits, strict=True)}
         self.code = digest_bytes(product.body)

@@ -587,6 +587,12 @@ frames, stable arguments during staging and the
 These bounded orders leave weak-memory correspondence, actual device
 notification, installed scheduling and general progress open.
 
+The [schedule comparison](../../../tools/vos/tal_copy_schedule.py#schedules)
+reports `synthetic_sc_schedules` in the
+[signed replay](../../../tools/admission/README.md#signed-copy-certificate-replay).
+The `pending_at_sleep` count covers orders in which a producer signal
+must carry the wake request past the consumer's empty recheck.
+
 ### Restart after partial publication
 
 M7.1x uses the same instruction reader on the
@@ -606,6 +612,11 @@ the cut, quiescence and new generation. Its synthetic grants extend
 the source to two bytes and the destination to three within the
 existing spacing. Actual fault handling, physical
 erasure and holder retirement remain with the installed lifecycle.
+
+The [restart comparison](../../../tools/vos/tal_copy_schedule.py#restarts)
+reports `synthetic_restart_cuts` separately. The
+[focused controls](../../../tools/tests/test_tal_copy_schedule.py)
+cover cursor zero and both wrap boundaries.
 
 ## Offline CIC consumer
 
