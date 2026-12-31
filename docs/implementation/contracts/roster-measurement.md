@@ -614,6 +614,45 @@ charge window. Instruction counts, CLINT ticks and declaration debits
 are distinct measurements. Neither workload establishes a general trip
 bound, installed timing or full roster coverage.
 
+#### Independent holder and slot coverage
+
+Use the same instruction and effect stream as the two timed measurements.
+Before accepting the finite replay, check the following against the loaded
+images and the actual calls.
+
+- Track tagged stores independently of the selected sweep ranges. Require
+  every tagged destination to lie in writable loaded memory and in the
+  scanned set. Track overwritten tags, including partial stores. Compare the
+  surviving set at retirement against the sweep and require exact coverage
+  of the retired copies at release. Decode the [capability base](../../../model/model/core/cap_common.sail#getCapBaseBits)
+  and apply the [granule rule](../../../model/model/core/revocation.sail#revocation_index)
+  to tagged memory and observed register writes. Refuse a live retired base
+  in a register at the barrier or its reappearance before release. Preserve
+  the distinction between the privileged data root and the retiring grant.
+- Attribute each [slot transition](../../../components/copy-service/src/copy_service.c)
+  to the actual producer or consumer call. Check all slot resets, the live
+  request scan, source reads, staged bytes, reader counts, destination writes,
+  terminal publication and reuse across wrap. Match each delivered slot to
+  the charged head publication and the observed tail store. Refuse missing,
+  extra or reordered effects, including any slot update by a refused call.
+- Test both placements, changed trace bytes with fresh digests, off-base
+  cursors, out-of-span tagged writes, incorrect lifecycle steps and a
+  different live identifier. Keep this evidence separate from coverage of
+  other cores, devices, initial tags, scheduled barriers and installed
+  reservations.
+
+#### Scheduled recovery measurement
+
+Use the [scheduled client](../../../components/supervisor/README.md#client-observation-across-target-recovery)
+case and its installed manifest, independently of the uninterrupted visits.
+Check the two publications against retirement and restart, the sampled
+queue, client outcomes and final delivery. Account for both responses,
+including the interrupted request through the restart observation. Report
+instruction distances separately from clock intervals. Refuse missing or
+misordered endpoints, a shifted deadline, an unmatched reset or an altered
+outcome. This comparison consumes retained observations. It cannot supply
+unrecorded charges, a scheduled background sweep or a bound on other runs.
+
 ### Shared target evidence
 
 The [joined checks](../../../tools/tests/test_roster_capture.py) compare the
