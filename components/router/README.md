@@ -35,7 +35,10 @@ conversion's resource bound. All records and buffers have separate storage.
 
 1. Call `vos_router_member_at` with a bounded ordinal. The returned count,
    label and length contain no source pointer. Render label bytes as
-   untrusted text. Even identical labels identify no object.
+   untrusted text. Even identical labels identify no object. Check the
+   separate `extraction` status. A different type or oversized member can
+   still be listed. To change the conversion, select the appropriate
+   reviewed edge and obtain a fresh selection on the same source version.
 2. Pass the selection to `vos_router_member_read`. The router repeats
    the live checks and compares the complete selection before using
    the domain's private, initially empty cache. The ordinal is the only
