@@ -1240,6 +1240,15 @@ a missing, repeated, displaced, out-of-order or altered effect, a different
 trace or input drift. Check the ordinary boot verdict and retained event,
 console and commit digests on that same run.
 
+Trace the first old root through the load before publication of the
+revocation bitmap and the reload after readback. The old memory operand
+must still be tagged and the reloaded register must lose the tag. The
+first fresh root must retain it. At each dispatch and at retirement,
+observe the null stores to the supervisor's grant slots. Check the
+terminal null stores to the private switcher slots and the caller and
+resident import slots. Reject any intervening write to these bounded
+slots outside the installation and clearing sequences.
+
 This observation covers the exercised installation sites. It cannot
 establish tag absence in other slots or a complete inventory of stopped
 machine state. The qualified rebuild owns compiler correspondence for
