@@ -8,9 +8,9 @@ adapter and its transfers have a separate [footprint check](holdfast_footprint.p
 
 import hashlib
 import json
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Callable, Generator, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass, replace
 from typing import TYPE_CHECKING, Final, Literal
 
 from vos import copy_q25bb_client
@@ -113,6 +113,53 @@ def _round_trip() -> Iterator[_Call]:
     yield _Call("Submit", "stale", False, request=0xFFFFFFFF)
     yield _Call("Submit", "first-slot", True, generation=2, request=0xFFFFFFFF, op=2)
     yield _Call("Take", "first-slot", True, request=0xFFFFFFFF, extent=0)
+
+
+def _interleaved() -> Iterator[_Call]:
+    """Predict FIFO results from immutable caller snapshots without indexing the ring."""
+    live: deque[tuple[int, bytes]] = deque()
+
+    def submit(request: int, serial: int, generation: int = 1) -> _Call:
+        op = serial % len(_LIMITS)
+        length = min(_LIMITS[op], 3 + serial % 73)
+        payload = bytes((serial * 7 + i * 13) % 256 for i in range(length))
+        live.append((request, payload))
+        return _Call("Submit", "refill" if serial >= _CAPACITY else "fill", True, generation,
+                     request, op, length, length, payload)
+
+    def take() -> _Call:
+        request, payload = live.popleft()
+        return _Call("Take", "snapshot", True, request=request, payload=payload,
+                     extent=len(payload), source=bytes(b ^ 255 for b in payload))
+
+    for i in range(_CAPACITY):
+        yield submit(0xFFFF0000 + i, i)
+    serial = _CAPACITY
+    for count in (1, 8, 17, 38):
+        yield _Call("Submit", "full", False, request=serial)
+        yield _Call("InitGeneration", "nonempty", False, generation=2)
+        recycled = []
+        for _ in range(count):
+            request, payload = live[0]
+            if payload:
+                yield _Call("Take", "short", False, extent=len(payload) - 1)
+            yield _Call("Take", "busy", False, readers=1)
+            yield take()
+            recycled.append(request)
+        # Even when space is available, the first and last surviving IDs remain reserved.
+        for request in (live[0][0], live[-1][0]):
+            yield _Call("Submit", "duplicate", False, request=request)
+        for request in reversed(recycled):
+            yield _Call("Submit", "stale", False, generation=2, request=request)
+            yield submit(request, serial)
+            serial += 1
+    while live:
+        yield take()
+    yield _Call("InitGeneration", "renew", True, generation=2)
+    yield _Call("Submit", "stale", False, request=0xFFFF0000)
+    yield submit(0xFFFF0000, serial, 2)
+    yield take()
+    yield _Call("Take", "empty", False)
 
 
 def _scan_cases() -> Iterator[tuple[int, int, int, bool]]:
@@ -330,8 +377,79 @@ def copy_trial(functions: Mapping[str, Node]) -> dict[str, object]:
             "controls": _campaign(_Trial(functions, cursor=255).run, _controls())}
 
 
-def service_checks(functions: Mapping[str, Node] | None) -> dict[str, object]:
+def _denials(
+    submit: bool,
+) -> Iterator[tuple[str, execution.Span, execution.Span, execution.Span, list[tuple[execution.Span, str]]]]:
+    """Generate single guard failures and the descriptor reads up to each failure."""
+    stage = replace(_STAGING, writable=submit)
+    caller = execution.Span(_CALLER, 3, not submit)
+    meta_reads = [(_META, field) for field in ("CanRead", "CanWrite", "Length")]
+    stage_fields = ("CanRead", "CanWrite", "Length") if submit else ("CanRead", "Length")
+    caller_fields = ("CanRead",) if submit else ("CanRead", "CanWrite")
+    for i, field in enumerate(stage_fields):
+        changed = replace(stage, readable=field != "CanRead", writable=submit and field != "CanWrite",
+                          length=stage.length - int(field == "Length"))
+        yield ("stage-" + field, _META, changed, caller,
+               [*meta_reads, *((changed, f) for f in stage_fields[:i + 1])])
+    prefix = [*meta_reads, *((stage, f) for f in stage_fields)]
+    for i, field in enumerate(caller_fields):
+        changed = replace(caller, readable=field != "CanRead", writable=not submit and field != "CanWrite")
+        yield ("caller-" + field, _META, stage, changed,
+               [*prefix, *((changed, f) for f in caller_fields[:i + 1])])
+    # Overlap one byte in each orientation. Put the third span outside both.
+    for left, right in ((0, 1), (1, 0), (0, 2), (2, 0), (1, 2), (2, 1)):
+        spans = [_META, stage, caller]
+        spans[left] = replace(spans[left], base=0)
+        spans[right] = replace(spans[right], base=spans[left].length - 1)
+        last = 3 - left - right
+        spans[last] = replace(spans[last], base=spans[right].base + spans[right].length)
+        m, s, c = spans
+        fields = [(m, f) for _, f in meta_reads] + [(s, f) for f in stage_fields]
+        if last != 2:
+            fields.extend((c, f) for f in caller_fields)
+        yield f"overlap-{left}-{right}", m, s, c, fields
+    short = replace(caller, length=2)
+    yield "short", _META, stage, short, [*prefix, *((short, f) for f in (*caller_fields, "Length"))]
+
+
+def _authority(functions: Mapping[str, Node] | None) -> dict[str, object]:
+    """Check the caller and staging guards against a ready three-byte record."""
+    trace = hashlib.sha256()
+    counts: Counter[str] = Counter()
+    for name in ("Submit", "Take"):
+        submit = name == "Submit"
+        for case, meta, stage, caller, fields in _denials(submit):
+            arena = bytearray(_CALLER + 3)
+            base = meta.base
+            arena[base:base + 16] = bytes.fromhex("07000000 01000000 03000000 03000000")
+            initial = {"Generation": 1, "Produced": 1, "Consumed": 0}
+            # The destination bound follows CanTake's state and length checks and Take's second length read.
+            reads = (12, 8, 9, 10, 11, 8, 9, 10, 11) if not submit and case == "short" else ()
+            events: list[ByteEvent] = [("R", base + i, arena[base + i]) for i in reads]
+            if functions is not None:
+                machine = execution.Machine(functions, arena.copy())
+                ring = initial.copy()
+                first, second = execution.Ref(92), execution.Ref(91)
+                args = (1, 8, 1, caller, 3, 3, first) if submit else (caller, 3, first, second)
+                result = machine.call(name, ring, meta, stage, *args)
+                label = f"Stage 0 {name} {case}"
+                if (result is not False or ring != initial or (first.value, second.value) != (92, 91)
+                        or machine.field_writes or machine.descriptor_reads != fields):
+                    raise ValueError(f"{label} guard verdict, descriptor reads or outputs differ")
+                _check_memory(label, machine, arena, events)
+            row = (name, case, *map(astuple, (meta, stage, caller)), [(astuple(s), f) for s, f in fields], events)
+            trace.update((json.dumps(row, separators=(",", ":")) + "\n").encode())
+            counts[name] += 1
+    return {"refusals": dict(counts), "trace_sha256": trace.hexdigest()}
+
+
+def service_checks(functions: Mapping[str, Node] | None, *, interleaved: bool = False) -> dict[str, object]:
     """Exercise the service projection's scan and queue cases, or rebuild their offline expectations."""
     trial = _Trial(functions if functions is not None else {}, cursor=255)
     replay = trial.run if functions is not None else trial.predict
-    return {"live_id": _scan_checks(functions), "round_trip": _campaign(replay, _round_trip())}
+    result: dict[str, object] = {"live_id": _scan_checks(functions), "round_trip": _campaign(replay, _round_trip())}
+    if interleaved:
+        trial = _Trial(functions if functions is not None else {}, cursor=253)
+        result["interleaved"] = _campaign(trial.run if functions is not None else trial.predict, _interleaved())
+        result["authority"] = _authority(functions)
+    return result

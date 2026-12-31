@@ -1494,7 +1494,9 @@ def _execute(
                         service, records=holdfast_handoff_census.requires_packet_decision(inputs["holdfast_revision"]),
                     )
                 if holdfast_handoff_census.requires_packet_instance(inputs["holdfast_revision"]):
-                    boundaries["copy_service"] = holdfast_native_copy.service_checks(service)
+                    boundaries["copy_service"] = holdfast_native_copy.service_checks(
+                        service, interleaved=holdfast_handoff_census.requires_packet_verdict(inputs["holdfast_revision"]),
+                    )
                 if holdfast_handoff_census.requires_packet_execution(inputs["holdfast_revision"]):
                     boundaries["client_histories"] = holdfast_native_history.exercise(programs)
                 if holdfast_handoff_census.requires_packet_sentry(inputs["holdfast_revision"]):
@@ -1738,7 +1740,9 @@ def verify_retained_execution(
                 records=holdfast_handoff_census.requires_packet_decision(inputs["holdfast_revision"]),
             )
         if holdfast_handoff_census.requires_packet_instance(inputs["holdfast_revision"]):
-            boundaries["copy_service"] = holdfast_native_copy.service_checks(None)
+            boundaries["copy_service"] = holdfast_native_copy.service_checks(
+                None, interleaved=holdfast_handoff_census.requires_packet_verdict(inputs["holdfast_revision"]),
+            )
         if holdfast_handoff_census.requires_packet_execution(inputs["holdfast_revision"]):
             boundaries["client_histories"] = holdfast_native_history.exercise(None)
         if holdfast_handoff_census.requires_packet_sentry(inputs["holdfast_revision"]):
