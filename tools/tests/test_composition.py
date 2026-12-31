@@ -378,6 +378,31 @@ def _graph_owner_boundary() -> None:
         _refused(lambda: c.load(root), "claims another owner")
 
 
+def _graph_defaults() -> None:
+    with _sandbox() as (root, raw):
+        _resolve_descriptors(root, raw)
+        descriptor = root / "descriptors/storage.json"
+        value = json.loads(descriptor.read_bytes())
+        original = composer.Handler(raw["members"][5]["package_id"], raw["members"][4]["package_id"],
+                                    0, 16, 32, 1)
+        value["desc_edges"].append({**value["desc_edges"][0], "edge_limit": 8})
+        descriptor.write_bytes(composer.canonical_bytes(value))
+        raw["members"][5]["descriptor"] = c.reference(root, "descriptors/storage.json")
+        _write(root, raw)
+        _refused(lambda: c.load(root), "explicit route default")
+        key = (0, "view", 0, 0)
+        raw["graph"]["route_defaults"] = [original.identity(key)]
+        _write(root, raw)
+        installed = c.review_graph(root, c.EXAMPLE)
+        ensure(installed.routes[key].selected == original, "composition lost the reviewed default")
+        projected = json.loads(c.projections(root)["graph-input.json"])["payload"]["document"]
+        ensure(composer.graph_bytes(composer.parse_document(projected)) == installed.data,
+               "projection lost the bound selection")
+        raw["graph"]["route_defaults"] = ["0" * 64]
+        _write(root, raw)
+        _refused(lambda: c.load(root), "explicit route default")
+
+
 def _descriptor_snapshot_binding() -> None:
     with _sandbox() as (root, raw):
         _resolve_descriptors(root, raw)
@@ -845,7 +870,7 @@ def cases() -> list[Case]:
             Case("placement-refusals", _placement_refusals),
             Case("stale-inputs-and-projections", _stale_inputs_and_projections),
             Case("configuration-snapshot-binding", _configuration_snapshot_binding),
-            Case("typed-handler-owner", _graph_owner_boundary),
+            Case("typed-handler-owner", _graph_owner_boundary), Case("graph-defaults", _graph_defaults),
             Case("descriptor-snapshot-binding", _descriptor_snapshot_binding),
             Case("composition-snapshot-binding", _composition_snapshot_binding),
             Case("build-composition-snapshot-binding", _build_composition_snapshot_binding),

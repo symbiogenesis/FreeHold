@@ -465,10 +465,18 @@
           "minimum": 0,
           "maximum": 4294967295
         },
+        "route_defaults": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "uniqueItems": true
+        },
         "intent_count": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 4294967295
+          "maximum": 6
         },
         "world_count": {
           "type": "integer",

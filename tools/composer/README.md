@@ -155,9 +155,40 @@ a provisioned guest; ordinary host tests exercise the source comparison.
 
 Real package descriptors, authenticated parser evidence, the real image roster,
 generation admission and signatures remain joins. Input parser flags declare the
-reference's predicates; they establish no parser proof. This tool does not choose
-an intent vocabulary or ambiguity policy, implement the object router, or claim
-the reference's media-template and runtime binding obligations.
+reference's predicates. The reference filter alone establishes no parser
+proof, selection policy or runtime binding.
+
+### Review and compare routes
+
+Use the [review policy](../../docs/implementation/contracts/service-authoring.md#reviewing-typed-routes)
+after filtering. Inspect the checked package composition on either host.
+
+```console
+python tools/run.py composer routes tools/composer/m8a-composition.json --production
+python tools/run.py composer routes out/next.json --previous out/current.json --graph out/next-graph.json
+python tools/run.py composer routes out/next.json --resolve 0 convert-to 1 0 16 1 --json
+```
+
+By default the inputs are descriptor documents. With `--production`, both
+inputs are complete composition sources. The last example requests input
+type 0, conversion to type 1 in world 0 with resource limit 16 and authority
+bound 1. These are the graph model's numeric bounds. Actual capabilities
+also require a session and permission checks. An absent or over-budget
+route fails. A comparison reports changes in alternatives and selected
+handlers. Use `--graph` to check the current graph bytes before display.
+Review reports the graph digest. It cannot authenticate a signature.
+
+Declare `route_defaults` as an optional array in the descriptor document
+or in the composition's `graph` context. The diagnostic for an unresolved
+choice lists every candidate and its ID. Choose one ID for each competing
+group. Each ID is the SHA-256 of the canonical key and handler record
+constructed by [the composer](../vos/composer.py#Handler.identity).
+It covers every edge field with owner and target named by package ID.
+Changing a bound invalidates that choice. Both the descriptor digest and
+the emitted graph bind the sorted choices. Empty choices leave the existing
+encoding unchanged. Only review and production apply this policy to graphs
+without choices. The descriptor-only reference still supports its ordered
+filtering experiments.
 
 ## Production composition checkpoint
 
@@ -299,7 +330,7 @@ composition relations supply the installed service authorities and ring limits.
 [Storage and crypto](../../components/storage/README.md#storage-calls-to-the-crypto-core) ·
 [Copy service boundary](../../components/copy-service/README.md#executable-boundary)
 
-The object router's vocabulary and ambiguity policy remain M6.3b-ii work.
+[Route review](#review-and-compare-routes) therefore returns an empty set.
 A null slot in another composition remains unresolved even when every
 inventory and the graph context are present. A resolved slot supplies
 `desc_manifest` and `desc_edges`, checked against the owner, roster and twelve

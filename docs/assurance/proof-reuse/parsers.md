@@ -78,7 +78,7 @@ Print Assumptions ARP_Packet_Header_decoder.
 
 **Artifact and terms.** `slasser/CoStar` revision `a213d4d7ef738cc56e5e73e84ca465f0e80f4583`. [parser/Parser_complete.v](https://github.com/slasser/CoStar/blob/a213d4d7ef738cc56e5e73e84ca465f0e80f4583/parser/Parser_complete.v) supplies `parse_complete`; `Parser_sound.v` includes `multistep_sound_unambig` and `multistep_sound_ambig`. README tests Coq 8.11.2, CoLoR 1.7.0 and OCaml 4.11.1. [LICENSE](https://github.com/slasser/CoStar/blob/a213d4d7ef738cc56e5e73e84ca465f0e80f4583/LICENSE) is BSD-3-Clause, copyright 2019 Samuel Lasser.
 
-**Disposition.** JSON/XML experiments and explicit ambiguity are useful references for CJ-FORMAT and input grammar review. They do not choose the ambiguous handler-routing policy that `HandlerGraph.v` deliberately leaves unsettled, nor prove fixed pool/WCET bounds. Port or oracle candidate only; no shipped parser-generator change is made.
+**Disposition.** JSON/XML experiments and explicit ambiguity are useful references for CJ-FORMAT and input grammar review. [Route review](../../implementation/contracts/service-authoring.md#reviewing-typed-routes) owns handler ambiguity. Fixed pool and WCET proofs remain separate obligations. Port or oracle candidate only; no shipped parser-generator change is made.
 
 ### EverParse and LowParse: industrial proof architecture, oracle-only here
 

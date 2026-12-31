@@ -311,9 +311,13 @@ def _graph(root: Path, raw: dict[str, Any], roster: boot.Roster) -> composer.Eva
         raise CompositionError(f"typed handler graph: {error}") from error
     # The reference filter can drop malformed edges. Production declarations must
     # retain every declared relation, rather than silently using that fixture rule.
-    evaluated = composer.evaluate(result)
-    if evaluated.refused:
-        raise CompositionError("typed handler graph: a declared edge is refused")
+    try:
+        evaluated = composer.evaluate(result)
+        if evaluated.refused:
+            raise CompositionError("typed handler graph: a declared edge is refused")
+        _ = evaluated.routes
+    except composer.ComposerError as error:
+        raise CompositionError(f"typed handler graph: {error}") from error
     placement = raw["graph_placement"]
     if placement is not None and len(evaluated.data) > placement["bytes"]:
         raise CompositionError("typed handler graph exceeds its reserved extent")
@@ -409,6 +413,16 @@ def _load(root: Path, source: str) -> tuple[dict[str, Any], dict[str, str], boot
             supervisor_manifest.manifest_bytes(_manifest(raw))
         _graph(root, raw, roster)
         return raw, {"path": source, "sha256": digest(data)}, roster, roster_binding
+
+
+def review_graph(root: Path, source: str) -> composer.Evaluation:
+    """Reconstruct the exact typed graph from checked package descriptors."""
+    with _session_scope(root):
+        raw, _, roster, _ = _load(root, source)
+        graph = _graph(root, raw, roster)
+    if graph is None:
+        raise CompositionError("unresolved typed graph or package descriptors")
+    return graph
 
 
 def load(root: Path, source: str = EXAMPLE) -> dict[str, Any]:

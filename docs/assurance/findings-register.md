@@ -284,7 +284,7 @@ indexing. Leave routine totals and decision rationale in the note.
 
 **F-223d** owed-act: the intent vocabulary a deterministic translation cache would be keyed on is still unenumerated, so the cache's key has no closed variant set to quantify over
 · Raised: S18
-· Disposition: open, the fact met a second time at the item that owns the cache rather than at the one that authored the graph
+· Disposition: closed by R-12-013a and R-12-024d. M6.3b-ii still owes authenticated translation and storage integration.
 · Restates: F-219c
 
 **F-223e** method: a predicate that would have a trace reader compute what the machine already decides is a second implementation of the same algorithm, and belongs on the side that already holds it
@@ -3462,11 +3462,11 @@ indexing. Leave routine totals and decision rationale in the note.
 
 **F-219b** owed-act: no entry says whether a graph may carry two edges matching one intent, deterministic typed routing holding of a selector over an ambiguous graph and of one over an unambiguous graph alike
 · Raised: M6.3a
-· Disposition: open, both disciplines exhibited and each proved to keep every obligation the other keeps, with the difference machine-checked on a graph carrying two edges that match one intent
+· Disposition: closed by R-12-024b. Competing edges need a unique signed default. The abstract selectors remain controls for M6.3b-ii.
 
 **F-219c** owed-act: no entry enumerates the intent variants the entry calling an intent a closed variant leaves closed, that entry excluding an executable name or command string and closing no variant set anywhere
 · Raised: M6.3a
-· Disposition: open, the intent count left a field and an intent a finite index below it
+· Disposition: closed by R-12-013a. A composition may expose a subset of the closed vocabulary.
 
 **F-219d** owed-act: whether the handler graph may carry a node for the shared service compartment is unstated, that compartment being one the duplication pass emits into the composed image and no package the composer's roster names, with no entry saying whether an edge may name it as an endpoint
 · Raised: M6.3a
@@ -3486,7 +3486,7 @@ indexing. Leave routine totals and decision rationale in the note.
 
 **F-219h** owed-act: whether an edge's declared resource limit is compared against the caller's requested bound at selection or at binding is unstated, one entry declaring the transformation's limits and the prose making routing a selection under the caller's bound with neither putting the comparison on a side
 · Raised: M6.3a
-· Disposition: open, the item comparing at selection and recording that as a reading
+· Disposition: closed by R-12-024b. Compare at selection and refuse excess without fallback.
 
 **F-219i** owed-act: whether a typed signed configuration object carries one of the three assurance tiers is unstated, every admitted artifact carrying exactly one tier and its required evidence while a configuration object is data rather than code
 · Raised: M6.3a
