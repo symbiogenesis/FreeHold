@@ -308,7 +308,7 @@ needs the slot decoder, full profile, proof checking and metatheory.
 ## Payload flow on installed calls
 
 Both certificate commands also run the [payload trial](../../docs/implementation/contracts/production-admission.md#payload-flow-through-installed-copy-calls).
-The sixth trial profile binds the interpreter, stack records and the
+The trial profile binds the interpreter, stack records and the
 [argument analysis](#argument-origins-across-branches).
 Regenerate earlier certificates for the new format.
 
@@ -403,8 +403,18 @@ For [take](../../docs/implementation/contracts/production-admission.md#the-acqui
 the single consumed cursor supplies every slot index. The mask and stride
 must match the installed ring. The unsigned capacity test must compare the
 length in that slot with the caller's capacity. Only the successful edge
-can establish the capacity fact required at the staging call. This leaves
-queue membership, the producer's slot selection and publication order open.
+can establish the capacity fact required at the staging call.
+
+The [live request scan](../vos/tal_copy_window.py#check) follows the
+adapter's fenced cursor snapshot through the validity, generation and
+occupancy checks. It checks each comparison against the request number
+of the slot at the consumer cursor plus the loop index, modulo capacity.
+On a match, both caller and callee must return failure before publication
+or notification. On exhaustion, the producer cursor selects the slot.
+The [wrap controls](../tests/test_tal_copy_flow.py#_wrapped_window)
+exercise every match position in a maximal non-full window at both
+placements. The [scope](../../docs/implementation/contracts/production-admission.md#the-live-request-window-at-submission)
+assumes serialized access. Concurrent ownership and lifecycle proofs remain open.
 
 ## Detached argument records
 

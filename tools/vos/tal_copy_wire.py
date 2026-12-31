@@ -25,7 +25,7 @@ _MAGIC: Final = b"FH-COPY\x03"
 _KINDS: Final = ("next", "branch", "jump", "call", "return", "guard")
 _ARITY: Final = (1, 2, 1, 2, 0, 0)
 _DECODER: Final = "canonical-rv64-copy-v1"
-_PROFILE: Final = "copy-frames-instructions-and-payload-v7"
+_PROFILE: Final = "copy-frames-instructions-and-payload-v8"
 
 
 def _hash(value: object) -> str:
@@ -85,6 +85,7 @@ def _inputs(root: Path, record: dict[str, Any]) -> tuple[Installation, copy_serv
                                  "tools/vos/tal_copy_flow.py", "tools/vos/copy_authority.py",
                                  "tools/vos/tal_copy_origins.py", "tools/vos/copy_envelope.py",
                                  "tools/vos/tal_copy_induction.py", "tools/vos/tal_copy_stack.py",
+                                 "tools/vos/tal_copy_window.py",
                                  "tools/vos/composition_copy_activation.py", "tools/vos/copy_activation.py"))
     home = Installation(
         text, service["address"], tuple(sorted(entries.items())), tuple(cost.premises(config).items()), stacks[0],
