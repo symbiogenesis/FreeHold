@@ -29,3 +29,21 @@ saved PC, bitmap or RAM tag and any drift from the ordinary result. These
 unsigned images enter the kernel directly. The stopped tag scan omits
 untagged data bytes. This comparison covers neither signed boot nor a
 complete installed authority or production verdict.
+
+## Save and scrub on the fault path
+
+Follow the same permission fault through the installed trap prologue.
+The [kernel adapter](../../../tools/vos/lifecycle_target.py) saves the
+registers and scrubs them before distinguishing a timer interrupt from
+a synchronous exception. Stop at the end of the save, immediately before
+the scrub, and again at scrub completion. Bind both PCs and orders to the
+straight-line prologue reached through the actual trap vector.
+
+Compare every store in this interval with the general registers at trap
+entry and the saved faulting PCC, including untagged data and register zero.
+Check the resulting tagged words independently in the stopped frame, with
+no tag changes elsewhere. Check the temporary registers after the save and
+require the private trap root in c31 and zeros in all other general registers
+after scrubbing. Preserve trap authority, frame and bitmap through the scrub.
+Refuse missing, reordered or altered stores, a substituted saved PCC, a
+changed tagged frame and any surviving general register outside c31.
