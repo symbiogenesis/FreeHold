@@ -416,6 +416,18 @@ exercise every match position in a maximal non-full window at both
 placements. The [scope](../../docs/implementation/contracts/production-admission.md#the-live-request-window-at-submission)
 assumes serialized access. Concurrent ownership and lifecycle proofs remain open.
 
+The [cursor reader](../vos/tal_copy_window.py#_cursor) checks the two
+private updates against that same view and occupancy helper. Every
+successful snapshot return follows the corresponding update call.
+The adapters check the result before publishing the cursor. The
+[slot cases](../vos/tal_copy_flow.py#lifecycle) use fresh synthetic
+inputs under the original data grants at slot and cursor wrap. Each
+case checks the ordered reads, writes, result and fences. The
+`payload_flow.synthetic_slot_cases` counts cover both decisions for
+each operation. Only `payload_flow.calls` compares the three recorded
+calls with the signed installation.
+[Scope and assumptions](../../docs/implementation/contracts/production-admission.md#publication-and-consumption-at-wrap)
+
 ## Detached argument records
 
 The [reader](../vos/tal_copy_origins.py#check) visits exports in name order

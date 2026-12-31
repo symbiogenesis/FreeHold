@@ -10,6 +10,7 @@ from tests.test_composition_copy import _refused
 from vos import (
     copy_activation,
     copy_replay,
+    copy_service,
     dialect,
     tal_copy_checker,
     tal_copy_cost,
@@ -167,6 +168,33 @@ def _window_at(product: copy_replay._Product, placement: str) -> None:
     flow._ordering(_SUBMIT, reused, ring)
 
 
+def _slot_cases() -> None:
+    product = copy_replay._load(TOOLS.parent, {})
+    for placement in ("lower", "upper"):
+        machine, entries, bounds = _inputs(product, placement, product.body)
+        counts = flow.lifecycle(machine, entries, bounds, product.config)
+        population = 2 * (len(copy_service.STATES) + 1) * 2**3
+        ensure(counts == {
+            _SUBMIT: {"accepted": 16, "refused": population - 16},
+            _TAKE: {"accepted": 4, "refused": population - 4},
+        } and not machine.cells, "lost a lifecycle decision or changed the original state")
+
+    # Mutate compiled state transitions and signal output independently
+    # of the static adapter checks. Regenerate instruction bounds each time.
+    base = min(machine.code)
+    for op, before, after, reason in (
+        ("xori", (10, 10, 5), (10, 10, 4), "submit"),
+        ("addiw", (15, 0, 3), (15, 0, 2), "take"),
+        ("sw", (6, 0, 5), (0, 0, 5), "submit"),
+    ):
+        pc, = (pc for pc, word in machine.code.items() if (word.op, word.args) == (op, before)
+               and pc < entries["vos_copy_take"])
+        data = bytearray(product.body)
+        data[pc - base:pc - base + 4] = dialect.encode(op, list(after), pc).to_bytes(4, "little")
+        changed = _inputs(product, "upper", bytes(data))
+        _refused(partial(flow.lifecycle, *changed, product.config), f"wrong vos_copy_{reason} lifecycle")
+
+
 def _payload_limits() -> None:
     """Separate synthetic grants expose the full payload and every operation's exact bound."""
     product = copy_replay._load(TOOLS.parent, {})
@@ -249,5 +277,6 @@ def cases() -> list[Case]:
     return [Case("both Sail instruction paths and all external effects", _placement),
             Case("live duplicates, consumption, full ring and cursor wrap", _history),
             Case("every live duplicate position and stale ID reuse across wrap", _wrapped_window),
+            Case("cursor wrap, lifecycle guards, transitions and signal effects", _slot_cases),
             Case("symbolic transfer at each operation limit", _payload_limits),
             Case("coherently changed code, grants and budgets", _controls)]

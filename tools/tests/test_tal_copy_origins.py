@@ -235,6 +235,33 @@ def _window() -> None:
         _refused(partial(trial.check, (pc, op, args)), reason)
 
 
+def _cursor_updates() -> None:
+    trial = _Trial(copy_replay._load(TOOLS.parent, {}), "upper")
+    take = trial.entries["vos_copy_take"]
+    updates = [pc for pc, word in trial.words.items()
+               if (word.op, word.args) == ("andi", (14, 15, trial.config.span - 1))]
+    ensure(len(updates) == 2, "expected both cursor helpers")
+    for mask in updates:
+        for pc in (mask - 32, mask - 16):
+            word = trial.words[pc]
+            ensure(word.op == "addi" and word.args[2] in (0, 4), "expected cursor member offset")
+            _refused(partial(trial.check, (pc, word.op, [*word.args[:2], 4 - word.args[2]])),
+                     "cursor field, step or wrap")
+        for op, pc, args in (
+                ("addiw", mask - 4, [15, 14, 2]),
+                ("andi", mask, [14, 15, trial.config.capacity - 1]),
+                ("sw", mask + 4, [15, 0, 13])):
+            _refused(partial(trial.check, (pc, op, args)), "cursor field, step or wrap")
+    for pc, op, args, reason in (
+        (updates[0] - 76, "addiw", [31, 0, trial.config.capacity + 1], "advancement guard"),
+        (updates[1] - 68, "sltiu", [11, 10, 2], "advancement guard"),
+        (take + 52, "bne", list(trial.words[take + 52].args), "consumption adapter"),
+        (take + 60, "lwu", [6, 24, 2], "consumption adapter"),
+        (take + 72, "fence", [3, 1], "consumption adapter"),
+    ):
+        _refused(partial(trial.check, (pc, op, args)), reason)
+
+
 def _delivery() -> None:
     trial = _Trial(copy_replay._load(TOOLS.parent, {}), "lower")
     load = trial.site("lbu", (15, 0, 15))
@@ -309,6 +336,7 @@ def cases() -> list[Case]:
     return [Case("all public copy branches at both placements", _coverage),
             Case("submission and batch request identity through guards and writes", _requests),
             Case("generation, live window, duplicate refusal and producer index", _window),
+            Case("cursor advancement helpers and consumption ordering", _cursor_updates),
             Case("byte transfer, guard directions and delivery metadata", _delivery),
             Case("acquired take cursor and caller capacity guard", _take_guard),
             Case("helper limits, submit guards, staged lengths and every slot writer", _lengths),

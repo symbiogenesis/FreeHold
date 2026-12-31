@@ -112,6 +112,10 @@ def _signed() -> None:
            {"vos_copy_submit", "vos_copy_take", "vos_copy_submit_batch"}, "missing staging length checks")
     ensure(not flow["all_paths_checked"] and list(flow["calls"]) == [
         row["entry"] for row in record["observed_calls"]], "incomplete or overstated payload trial")
+    slots = flow["synthetic_slot_cases"]
+    ensure(set(slots) == {"vos_copy_submit", "vos_copy_take"}
+           and all(row["accepted"] and row["refused"] for row in slots.values()),
+           "missing synthetic slot acceptance or refusal")
     for row in record["observed_calls"]:
         observed = flow["calls"][row["entry"]]
         entry = "_start" if row["entry"] == "vos_copy_init_generation" else row["entry"]

@@ -114,14 +114,15 @@ def _arguments() -> _Pattern:
 
 
 def _guards(code: dict[int, Word], blocks: dict[int, Block], snapshot: int, count: int,
-            config: Config, operation: tuple[int, int]) -> None:
+            config: Config, operation: tuple[int, int]) -> int:
     """Only the matching generation and a non-full view can reach the operation guard."""
     first, branch, generation, invalid, checked, call, room, failed, gate = _group(blocks, snapshot, 9)
-    _view(code, blocks, _call(first), count, config)
+    valid = _call(first)
+    _view(code, blocks, valid, count, config)
     if _body(first, code) != (
             ("cmove", (30, 2)), ("cincoffsetimm", (2, 2, -80)), ("sc", (30, 0, 2)),
             ("sc", (1, 8, 2)), ("sc", (12, 24, 2)), ("sc", (10, 40, 2)), *_arguments(),
-            ("lc", (14, 24, 2)), ("cmove", (10, 14)), ("cjal", (1, _call(first)))):
+            ("lc", (14, 24, 2)), ("cmove", (10, 14)), ("cjal", (1, valid))):
         raise ValueError("wrong private copy snapshot")
     if (_body(branch, code) != (("addi", (14, 10, 0)), ("beq", (14, 0, invalid.start)))
             or _body(generation, code) != (
@@ -140,6 +141,83 @@ def _guards(code: dict[int, Word], blocks: dict[int, Block], snapshot: int, coun
             or gate.targets != operation
             or _body(gate, code) != (("addi", (11, 13, 0)), ("bne", (11, 0, operation[1])))):
         raise ValueError("wrong full ring guard")
+    return valid
+
+
+def _take_adapter(code: dict[int, Word], blocks: dict[int, Block], entry: int) -> int:
+    snapshot, guard, consume, restore = _group(blocks, entry, 4)
+    target = _call(snapshot)
+    if (_body(snapshot, code) != (
+            ("cmove", (5, 2)), ("cincoffsetimm", (2, 2, -48)), ("sc", (1, 0, 2)),
+            ("sc", (5, 8, 2)), ("sc", (10, 16, 2)), _FENCE,
+            ("lbu", (5, 0, 10)), ("lbu", (6, 1, 10)), _FENCE, ("sw", (5, 24, 2)),
+            ("sw", (6, 28, 2)), ("cincoffsetimm", (15, 2, 24)), ("cjal", (1, target)))
+            or _body(guard, code) != (("beq", (10, 0, restore.start)),)
+            or _body(consume, code) != (
+                ("lc", (5, 16, 2)), ("lwu", (6, 28, 2)), _FENCE, ("sb", (6, 1, 5)), _FENCE)
+            or _body(restore, code) != (("lc", (1, 0, 2)), ("lc", (2, 8, 2)), ("cjalr", (0, 1, 0)))):
+        raise ValueError("wrong take snapshot, refusal or consumption adapter")
+    return target
+
+
+def _commit(code: dict[int, Word], blocks: dict[int, Block], snapshot: int, *, taking: bool) -> int:
+    """Every normal snapshot exit must either refuse or follow the single cursor call."""
+    pending = [snapshot]
+    seen: set[int] = set()
+    incoming: dict[int, set[int]] = {}
+    returns = set()
+    while pending:
+        pc = pending.pop()
+        if pc in seen:
+            continue
+        seen.add(pc)
+        block = blocks[pc]
+        if block.kind == "return":
+            returns.add(pc)
+        for target in block.targets[1:] if block.kind == "call" else block.targets:
+            incoming.setdefault(target, set()).add(pc)
+            pending.append(target)
+    if len(returns) != 1:
+        raise ValueError("expected one snapshot epilogue")
+    restore, = returns
+    successes = [pc for pc in incoming.get(restore, ()) if _body(blocks[pc], code) != (
+        ("addiw", (10, 0, 0)), ("cjal", (0, restore)))]
+    if (len(successes) != 1 or _body(blocks[restore], code) != _RETURN
+            or _body(blocks[successes[0]], code) != (("addiw", (10, 0, 1)),)
+            or len(incoming.get(successes[0], ())) != 1):
+        raise ValueError("wrong snapshot success or refusal path")
+    before, = incoming[successes[0]]
+    target = _call(blocks[before])
+    reg = 11 if taking else 12
+    if _body(blocks[before], code) != (("lc", (reg, 24, 2)), ("cmove", (10, reg)), ("cjal", (1, target))):
+        raise ValueError("wrong cursor call at snapshot success")
+    return target
+
+
+def _cursor(code: dict[int, Word], blocks: dict[int, Block], entry: int, valid: int, count: int,
+            config: Config, *, taking: bool) -> None:
+    """Check both [cursor updates](../../docs/implementation/contracts/production-admission.md#publication-and-consumption-at-wrap)."""
+    view, guard, call, test, failed, gate, refuse, advance, done = _group(blocks, entry, 9)
+    field = 4 if taking else 0
+    stop = ((("sltiu", (11, 10, 1)),) if taking else (
+        ("addiw", (31, 0, config.capacity)), ("sltu", (11, 10, 31)), ("xori", (11, 11, 1))))
+    if (_body(view, code) != (
+            ("cmove", (30, 2)), ("cincoffsetimm", (2, 2, -32)), ("sc", (30, 0, 2)), ("sc", (1, 8, 2)),
+            ("sc", (10, 16, 2)), ("lc", (10, 16, 2)), ("cmove", (10, 10)), ("cjal", (1, valid)))
+            or _body(guard, code) != (("addi", (14, 10, 0)), ("beq", (14, 0, failed.start)))
+            or _body(call, code) != (("lc", (13, 16, 2)), ("cmove", (10, 13)), ("cjal", (1, count)))
+            or _body(test, code) != (("addi", (10, 10, 0)), *stop, ("cjal", (0, gate.start)))
+            or _body(failed, code) != (("addiw", (11, 0, 1)),)
+            or _body(gate, code) != (("addi", (11, 11, 0)), ("beq", (11, 0, advance.start)))
+            or _body(refuse, code) != (("addiw", (10, 0, 0)), ("cjal", (0, done.start)))):
+        raise ValueError("wrong cursor advancement guard")
+    if (_body(advance, code) != (
+            ("lc", (11, 16, 2)), ("cmove", (13, 11)), ("addi", (12, 0, field)), ("cincoffset", (13, 13, 12)),
+            ("lc", (12, 16, 2)), ("cmove", (10, 12)), ("addi", (14, 0, field)), ("cincoffset", (15, 10, 14)),
+            ("lw", (14, 0, 15)), ("addiw", (15, 14, 1)), ("andi", (14, 15, config.span - 1)),
+            ("sw", (14, 0, 13)), ("addiw", (10, 0, 1)))
+            or _body(done, code) != _RETURN):
+        raise ValueError("wrong cursor field, step or wrap")
 
 
 def _stride(index: int, temp: int, config: Config) -> _Pattern:
@@ -152,11 +230,12 @@ def _stride(index: int, temp: int, config: Config) -> _Pattern:
 def check(code: dict[int, Word], proof: Certificate, scan: Loop, batch: Loop, config: Config,
           operation: tuple[int, int], length_branch: int) -> None:
     blocks = {b.start: b for b in proof.blocks}
-    submit = dict(proof.entries)["vos_copy_submit"]
+    entries = dict(proof.entries)
+    submit = entries["vos_copy_submit"]
     snapshot = _adapter(code, blocks, submit, batch)
     head, test, compare, duplicate, latch, producer = _group(blocks, scan.header, 6)
     count = _call(head)
-    _guards(code, blocks, snapshot, count, config, operation)
+    valid = _guards(code, blocks, snapshot, count, config, operation)
     # The counter reader already checks the test and step. In addition
     # require a read-only count of the same saved view on every visit.
     if (latch.start != scan.latch or test.targets != (compare.start, producer.start)
@@ -187,3 +266,7 @@ def check(code: dict[int, Word], proof: Certificate, scan: Loop, batch: Loop, co
         *_stride(13, 14, config), ("cincoffset", (10, 12, 13)), ("sc", (10, 16, 2)))
     if _body(producer, code)[:len(selection)] != selection:
         raise ValueError("wrong producer slot selection")
+    consume = _take_adapter(code, blocks, entries["vos_copy_take"])
+    for target, taking in ((snapshot, False), (consume, True)):
+        helper = _commit(code, blocks, target, taking=taking)
+        _cursor(code, blocks, helper, valid, count, config, taking=taking)
