@@ -538,9 +538,9 @@ that enter the totals only when priced.
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 4,869.9 |
-| Total estimate range h | 3,376.4–6,363.4 |
-| Completed scope h | 1,515 |
+| Total estimate midpoint h | 4,870.2 |
+| Total estimate range h | 3,376.7–6,363.7 |
+| Completed scope h | 1,515.3 |
 | Complete by estimate % | 31.1 |
 | Remaining h | 3,354.9 |
 | Committed remaining h | 1,892.4 |
@@ -548,7 +548,7 @@ that enter the totals only when priced.
 | Open class X h | 2,852.9 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
-| Calibrated total h | 5,922.5 |
+| Calibrated total h | 5,922.8 |
 | Committed M8a open h | 46.2 |
 | Committed M8b open h | 36.8 |
 | Other committed open h | 1,809.4 |
@@ -1789,8 +1789,8 @@ No assessment completion automatically increases a performance estimate. For an 
   * Use the [research disposition](docs/background/critique.md#selected-operating-system-research), [scalar observation](docs/implementation/completion-log.md#q49a-observe-successful-capability-traffic-in-the-scalar-corpus) and [paired workload result](docs/implementation/completion-log.md#q49g-generate-and-check-paired-ordinary-fetch-capability-workloads) at the boundaries below. The estimates cover optional bounded local trials with their named source artifacts available. Missing producers and foundations return to their existing owners or require separate scope and estimates.
   * [ ] **Q49b · Compare reachable capability authority with the composition at stopped states**
     * [Q49b-i](docs/implementation/completion-log.md#q49b-i-reconstruct-visible-authority-and-effects-of-the-private-copy-calls) checks service-visible roots, stack authority and the effects of the retained calls.
+    * [Q49b-iii](docs/implementation/completion-log.md#q49b-iii-check-read-only-supervisor-grants-across-restart) checks the supervisor's manifest and acknowledgment grants across restart, including read access, write refusal and kernel cleanup.
     * [ ] **Q49b-ii · Qualify complete stopped captures against the installed composition** · 10 h, range 5–15 · X
-      * For [Q49b-iii](docs/assurance/proof-reuse/hardware.md#read-only-supervisor-grants-across-restart), the [signed trace check](tools/tests/test_roster_grants.py#_image) confirms the two read-only grants at each supervisor entry, including both retirement acknowledgments. The separate simulator test of read access, write refusal and kernel cleanup remains open.
       * Apply the [reverse range queries](docs/assurance/proof-reuse/hardware.md#who-can-reach-a-range) to independent inventories at both installed stops. The [signed replay](docs/assurance/proof-reuse/hardware.md#old-and-fresh-grants-in-the-signed-replay) follows two kernel registers through retirement. Filtering a reload leaves the old grant in the other register until the kernel clears it.
       * Reuse the [call reader](docs/assurance/proof-reuse/hardware.md#authority-and-effects-of-the-private-copy-calls) for observed service effects. Require independent PCC, initial tags, revocation, saved-context and device holdings for the whole-machine comparison below.
       * Run [paired isolation checks](docs/assurance/proof-reuse/hardware.md#installed-authority-and-isolation-probes) on the same FreeHold development image and epochs as M7.1d. For example, the supervisor must read its manifest, and a store through the same grant must trap without changing a byte. Match each deliberate change in the test source to an independent capture of the stopped machine. For any excess permission, reproduce the shortest chain of capability grants and loads that accounts for it.
@@ -1888,7 +1888,7 @@ No assessment completion automatically increases a performance estimate. For an 
     * **Reuse** the [SEC-ic3-sim and Certifaiger witness interface](docs/assurance/proof-reuse/hardware.md#sequential-equivalence-witnesses) on the selected commit. The [LRAT comparison](docs/implementation/upstream-prs.md#upstream-59) determines which proof inputs need separate capture. Replay initial states, transition closure and output agreement independently. Reject an unsupported reset or omitted constraint before comparison. Changing the recipient must defeat the witness. Extraction, cell correspondence and kernel checking remain local obligations.
     * **Start:** [digital equivalence at tapeout](docs/spec.md#r-18-013a), Q50a's reviewed manifest, Q50d's selected commit and reset boundary, and a frozen library and routed block. **Owns:** first independently extracted digital netlist and replayable certificate for a stateful authority commit across RTL, synthesized gates and routed layout. **Check:** accept the correct block, detect a changed recipient or reset behavior and refuse an unmodeled cell or mismatched extraction. **Join:** all reachable production logic, characterized cells and physical assumptions, layout identity and separate fabrication qualification. Price full-chip extraction and proof engineering against the selected flow before dispatch.
 
-**Q subtotal:** 3,103.6 h · 64% · 633.8 h complete · open range 1,388.1–3,551.5 h.
+**Q subtotal:** 3,103.9 h · 64% · 634.1 h complete · open range 1,388.1–3,551.5 h.
 
 ### M0 · Hardware reference
 
@@ -3081,6 +3081,7 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | Q44-xiv | n/a | n/a |
 | R1c-ii-j | n/a | n/a |
 | Q44-xv | n/a | n/a |
+| Q49b-iii | n/a | n/a |
 
 ## Static-memory research
 
