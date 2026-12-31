@@ -760,6 +760,30 @@ handoff holder anywhere in the supplied inventory causes exit 1. Missing
 or inconsistent inputs yield `incomplete` and exit 1 without any intervals.
 An exit of 0 applies only to the supplied synthetic observations.
 
+### Old and fresh grants in the signed replay
+
+Run `python tools/run.py capability-reachability --retirement` to follow
+the kernel's first old and fresh grants. The [reader](../../../tools/vos/capability_reachability_retirement.py#retained)
+checks the [retained observations](../../implementation/retained-evidence/m71-cleanup-grants-20261230/grants.json)
+against the [installed recipients and their execution windows](../../../tools/composer/README.md#observing-installed-grants-through-restart).
+It reports the source slot, loaded word and destination register at each
+load, and the bounded rights held after each step.
+
+The old root reached `c17` before bitmap publication. The subsequent load
+from that same tagged slot returned an untagged value in `c16`. The fresh
+load then gave `c16` a different writable range while `c17` still held the
+old one. The old right disappeared from this pair only at the explicit
+clear. The [controls](../../../tools/tests/test_roster_grants.py#_image)
+change the observed source slot, destination, filtering and order and check
+that each discrepancy prevents the comparison.
+
+The reader infers each carried register from the
+[installed instructions](../../../tools/vos/scalar_wiring.py#_Wiring.restart)
+between loads. The [resident tag check](../../../tools/vos/lifecycle_target.py)
+confirms the clear, whose instruction order the report leaves unknown.
+These observations cover the two registers in one execution. Other holders
+and the full stopped-state inventories remain open.
+
 ### Snapshot comparison
 
 The synthetic composition schema selects the comparison. Version 1 checks

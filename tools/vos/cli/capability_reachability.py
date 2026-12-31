@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Report authority from a bounded fixture or retained private copy execution."""
+"""Report authority from a bounded fixture or retained copy and retirement observations."""
 
 import argparse
 import json
@@ -14,6 +14,7 @@ def main(argv: list[str] | None = None) -> int:
                                      description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--copy", action="store_true", help="check retained copy calls and indirect effects")
+    mode.add_argument("--retirement", action="store_true", help="follow the kernel's old and fresh loads")
     mode.add_argument("--range", dest="bounds", nargs=2, metavar=("START", "END"), type=lambda s: int(s, 0),
                       help="list direct holders on [START, END) in decimal or 0x notation")
     parser.add_argument("--after", nargs=2, type=Path, metavar=("COMPOSITION", "SNAPSHOT"),
@@ -24,15 +25,20 @@ def main(argv: list[str] | None = None) -> int:
     if args.after and not args.bounds:
         parser.error("--after requires --range")
     try:
-        if args.copy:
+        if args.copy or args.retirement:
             if args.composition or args.snapshot:
-                parser.error("--copy takes no fixture paths")
-            from vos import copy_authority, corpus
+                parser.error("--copy and --retirement take no fixture paths")
+            from vos import corpus
 
-            print(json.dumps(copy_authority.retained(corpus.find_root(Path(__file__).resolve())), indent=2))
+            if args.copy:
+                from vos.copy_authority import retained
+            else:
+                from vos.capability_reachability_retirement import retained
+
+            print(json.dumps(retained(corpus.find_root(Path(__file__).resolve())), indent=2))
             return 0
         if not args.composition or not args.snapshot:
-            parser.error("supply COMPOSITION SNAPSHOT or --copy")
+            parser.error("supply COMPOSITION SNAPSHOT, --copy or --retirement")
         composition, snapshot = args.composition.read_bytes(), args.snapshot.read_bytes()
         if args.bounds:
             after = None if not args.after else (args.after[0].read_bytes(), args.after[1].read_bytes())

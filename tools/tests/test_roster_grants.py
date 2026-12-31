@@ -24,6 +24,7 @@ from vos import (
     simulator_build,
     supervisor_context,
 )
+from vos import capability_reachability_retirement as retirement
 from vos.roster_grants import Observer, Site
 
 
@@ -58,23 +59,9 @@ def _image() -> None:
     lifecycle = roster_grants._lifecycle(root, replay)
     inventory = roster_grants._inventory(root, inputs, replay, lifecycle)
     plan = roster_grants._plan(replay.report, inventory, lifecycle.symbols)
-    capture, _ = composition_copy._retained_report(
-        root, inputs, "docs/implementation/retained-evidence/m71-cleanup-grants-20261230/grants.json",
-        "757188a36c7ed858d020d455deacf189b0bc1ce1bb16f0c75aa0f3402a9abe64")
+    capture = retirement.read_grants(root, inputs, replay, plan)
     composition_copy._stable(inputs)
     recorded = capture["observations"]
-    ensure(capture["capture_manifest_sha256"] == roster_rebuild._CAPTURE_MANIFEST
-           and capture["target_manifest_sha256"] == roster_rebuild._TARGET_MANIFEST
-           and capture["boot"] == replay.report["expected"] and capture["htif_exit"] == 0
-           and capture["payload_sha256"] == receipts.digest_bytes(replay.payload)
-           and capture["observations_sha256"] == receipts.digest_bytes(composer.canonical_bytes(recorded)),
-           "retained grant observations do not describe the signed replay")
-    previous = -1
-    for row, site in zip(recorded, plan, strict=True):
-        order = row["order"]
-        ensure(site.after < order < site.before and order > previous, "incorrect recorded grant window")
-        ensure({k: v for k, v in row.items() if k != "order"} == vars(site), "retained site differs from grant plan")
-        previous = order
     observed = replay.report["observations"]
     life = observed["lifecycle"]
     lifecycle_entries = life["entries"]
@@ -136,6 +123,28 @@ def _image() -> None:
     roots = [s for s in plan if s.holder == "kernel" and s.load_register is not None]
     ensure([s.revoked for s in roots] == [False, True, False] and roots[0].bits == roots[1].bits != roots[2].bits,
            "revoked and fresh roots conflated")
+    result = retirement._project(capture, lifecycle.symbols, life["facts"])
+    before, filtered, fresh, cleared = result["stages"]
+    ensure(before["held"] == filtered["held"] == {"old root 0": ("c17",)} and not filtered["lost"],
+           "revocation of a load erased resident c17")
+    ensure(fresh["held"] == {"old root 0": ("c17",), "fresh root 0": ("c16",)}
+           and fresh["gained"] == ["fresh root 0"] and not fresh["lost"], "fresh load erased resident c17")
+    ensure(cleared["held"] == {"fresh root 0": ("c16",)} and cleared["lost"] == ["old root 0"]
+           and cleared["order"] is None, "incorrect resident-clear projection")
+    for key in ("resident_old_root_cleared", "bitmap_and_fresh_roots"):
+        _refuse(partial(retirement._project, capture, lifecycle.symbols, life["facts"] | {key: False}),
+                "incomplete old")
+    index = plan.index(roots[1])
+    for change in ({"revoked": False}, {"address": roots[2].address}, {"load_register": 17}, {"clear": 0},
+                   {"order": recorded[index - 1]["order"]}):
+        altered = recorded.copy()
+        altered[index] = recorded[index] | change
+        changed = capture | {"observations": altered,
+                             "observations_sha256": receipts.digest_bytes(composer.canonical_bytes(altered))}
+        _refuse(partial(retirement._verify, replay, plan, changed),
+                "grant window" if "order" in change else "recorded grant differs")
+    _refuse(partial(retirement._verify, replay, plan, capture | {"simulator_sha256": "different"}),
+            "signed replay")
     records = _read(plan, _stream(plan))
     ensure(len(records) == len(plan), "missing grant observations")
     for first, second in pairwise(plan):
