@@ -533,6 +533,29 @@ reuse of a consumed request number. This check covers the selected
 lowering under serialized access. Concurrency, ownership of the snapshot
 and the complete lifecycle proof remain open.
 
+### Publication and consumption at wrap
+
+M7.1v checks the [fenced adapters](../../../components/copy-service/src/atomic_target.s)
+and cursor helpers in the offline reader. Require the same view validation
+and modular occupancy as the [live request window](#the-live-request-window-at-submission).
+The private helpers may advance only the producer on a non-full view and
+only the consumer on a nonempty view, by one modulo the declared span.
+Require a successful snapshot result before the corresponding fenced
+cursor publication. Refuse a changed guard, field, increment, wrap mask
+or ordering boundary.
+
+On both translated bodies and signed detached replay, exercise the public
+entries with synthetic ring states at slot and cursor wrap. Vary every
+declared lifecycle state, validation, reader presence and notification
+arming. Compare the ordered effects with the
+[service transitions](../../../components/copy-service/src/copy_service.c).
+Check the original payload, request and length, exact cursor and signal
+effects, and refusal without writes or payload access. Reject changed
+state transitions and wrong outputs. Report these generated cases
+separately from the signed execution. Keep the serialized access and
+external grant assumptions. These cases leave arbitrary histories,
+multicore ordering and full source correspondence open.
+
 ## Offline CIC consumer
 
 Select **the bounded Gallina PCUIC checker evaluated at composition time**
