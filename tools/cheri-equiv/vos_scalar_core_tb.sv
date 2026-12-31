@@ -42,6 +42,8 @@ module vos_scalar_core_tb #(
   logic timer_run, timer_access, timer_irq, interrupt, wake_run;
   logic response_run, response_valid, response_open, pending_response;
   int unsigned response_phase;
+  logic fault_run, drop_pending, read_valid, error_valid, error_open, error_held;
+  int unsigned fault_delay, fault_age;
   localparam addr_t TimerCompare = VosApertures[VosApClint].base + 64'h4000;
   localparam addr_t TimerCounter = VosApertures[VosApClint].base + 64'hbff8;
   localparam int TimerDivider = 16;
@@ -98,7 +100,7 @@ module vos_scalar_core_tb #(
     .ar_id_i(req.ar.id), .ar_size_i(req.ar.size), .ar_len_i(req.ar.len), .ar_burst_i(req.ar.burst),
     .ar_prot_i(req.ar.prot), .ar_user_i(req.ar.user), .ar_lock_i(req.ar.lock),
     .ar_authorized_i(1'b1), .ar_ordinary_i(1'b1), .ar_strip_i(1'b0),
-    .r_valid_o(rsp.r_valid), .r_ready_i(req.r_ready), .r_id_o(rsp.r.id), .r_resp_o(rsp.r.resp),
+    .r_valid_o(read_valid), .r_ready_i(req.r_ready && error_open), .r_id_o(rsp.r.id), .r_resp_o(rsp.r.resp),
     .r_last_o(rsp.r.last), .r_user_o(rsp.r.user), .r_data_o(rsp.r.data),
     .dtb_read_o(rom_read), .dtb_addr_o(rom_addr), .dtb_hit_o(rom_hit), .dtb_rom_i(rom),
     .route_uart_o(), .route_block_o(), .route_revocation_o(), .uart_valid_o(uart),
@@ -241,9 +243,19 @@ module vos_scalar_core_tb #(
   localparam int GrantPeriod = 64;
   // Hold the physical reply at the slave and the store at the retirement
   // head. The timer pulse and the pending CSR remain visible to the core.
-  assign response_open = !response_run || !(timer_irq || pending_response) ||
-                         stamp % GrantPeriod == response_phase;
+  assign response_open = error_open && (!response_run || !(timer_irq || pending_response) ||
+                         stamp % GrantPeriod == response_phase);
   assign rsp.b_valid = response_valid && response_open;
+  assign rsp.r_valid = read_valid && error_open;
+  // Only backpressure failing replies. The comparator keeps ticking
+  // independently and the slave must preserve the offered transaction.
+  assign error_valid = (response_valid && rsp.b.resp[1]) || (read_valid && rsp.r.resp[1]);
+  assign error_open = !fault_run || !error_valid ||
+                      ((timer_irq || `CSR.mip_q[7]) && fault_age == fault_delay);
+  always_ff @(posedge clk) begin
+    if (!running || !error_valid || error_open) fault_age <= 0;
+    else if (timer_irq || `CSR.mip_q[7]) fault_age <= fault_age + 1;
+  end
   always_ff @(posedge clk) begin
     if (!running || (rsp.b_valid && req.b_ready)) pending_response <= 0;
     else if (response_run && timer_irq) pending_response <= 1;
@@ -480,6 +492,9 @@ module vos_scalar_core_tb #(
     logic [Cfg.REGLEN-1:0] vector_state, saved_state, data_state, scratch_state;
     logic [63:0] status_state, cause_state, value_state, enable_state, pending_state;
     logic mapped_write, mapped_accepted, slave_refused, load_refused;
+    logic timer_pending;
+    logic [1:0] error_code;
+    logic [63:0] error_pc;
     logic retired_store, refused_store;
     logic [RowBits-1:0] late_row;
     addr_t waiting_pc, waiting_addr, refused_addr;
@@ -514,6 +529,12 @@ module vos_scalar_core_tb #(
     refused_store = 0;
     early = $test$plusargs("early");
     access_faults = $test$plusargs("access");
+    fault_run = $value$plusargs("fault_delay=%d", fault_delay) != 0;
+    drop_pending = $test$plusargs("drop_pending");
+    if (fault_run && (!access_faults || !timer_run || !wake_run || response_run || fault_delay >= GrantPeriod))
+      $fatal(1, "bad fault response delay");
+    error_held = 0;
+    timer_pending = 0;
     slave_refused = 0;
     load_refused = 0;
     refused_addr = 0;
@@ -703,6 +724,33 @@ module vos_scalar_core_tb #(
             `CSR.mip_q != (pending_response ? 64'd128 : 64'd0) || `CSR.mip_d != 128)
           $fatal(1, "lost pending timer or advanced past an outstanding store");
       end
+      if (fault_run) begin
+        if (drop_pending && error_held && fault_age == 1) begin
+          force `CSR.mip_d = '0;
+          #1;
+        end
+        if ((error_held || timer_irq) && !error_valid)
+          $fatal(1, "error reply missing before timer or handshake");
+        if (error_valid) begin
+          if (!error_held) begin
+            $display("Q A %0d %0d", cycle, order);
+            error_pc = `COMMIT.pc;
+            error_code = mapped_write ? rsp.b.resp : rsp.r.resp;
+          end
+          if (retired || writing || `COMMIT.pc != error_pc || trapping != (error_open && mapped_write) ||
+              response_valid != mapped_write || read_valid == mapped_write ||
+              (mapped_write ? (!req.b_ready || rsp.b.id != 3 || rsp.b.resp != error_code) :
+                              (!req.r_ready || rsp.r.id != 2 || rsp.r.resp != error_code ||
+                               !rsp.r.last || rsp.r.data != 0 || rsp.r.user)))
+            $fatal(1, "faulting access or reply changed under backpressure");
+          error_held = !error_open;
+        end
+        if (`CSR.mip_q[7] != timer_pending || (timer_irq && timer_pending))
+          $fatal(1, "timer repeated or lost during access fault");
+        if (timer_irq) timer_pending = 1;
+        if (interrupt) timer_pending = 0;
+        if (`CSR.mip_d[7] != timer_pending) $fatal(1, "bad timer transition during access fault");
+      end
       if (storing && mapped(64'(`HEAD.address))) begin
         if (!mapped_write || !mapped_accepted || !rsp.b_valid || !req.b_ready ||
             rsp.b.id != 3 || rsp.b.resp != 0 || !`STORES.req_port_i.data_gnt)
@@ -734,6 +782,9 @@ module vos_scalar_core_tb #(
           waiting = 0;
         end
         if (timer_irq) $display("Q E %0d %0d", cycle, order);
+        if (fault_run && error_valid && error_open) $display("Q R %0d %0d", cycle, order);
+        if (fault_run && trapping && !interrupt) $display("Q F %0d %0d", cycle, order);
+        if (fault_run && retired && core.eret) $display("Q M %0d %0d", cycle, order);
         if (response_run && storing && 64'(`HEAD.address) inside {TimerCompare, TimerCounter})
           $display("Q R %0d %0d", cycle, order);
         if (interrupt) $display("Q T %0d %0d", cycle, order);
@@ -841,7 +892,8 @@ module vos_scalar_core_tb #(
           $display("F %h %h", addr, addr[2] ? rsp.r.data[63:32] : rsp.r.data[31:0]);
         else $fatal(1, "unknown response");
       end
-      if (rsp.b_valid && req.b_ready && mapped_write && (deny || access_faults)) begin
+      if (rsp.b_valid && req.b_ready && mapped_write && (deny || access_faults) &&
+          !(fault_run && waiting_addr inside {TimerCompare, TimerCounter})) begin
         if (rsp.b.resp != (slave_refused ? 2 : 3) || rsp.b.id != 3 || retired || mapped_accepted ||
             !trapping || core.ex_commit.cause != riscv::ST_ACCESS_FAULT ||
             core.ex_commit.tval != waiting_addr || `STORES.req_port_i.data_gnt)
@@ -901,6 +953,7 @@ module vos_scalar_core_tb #(
       check_registers = retired && `COMMIT.op inside {ariane_pkg::CMOVZ, ariane_pkg::CMOVN, ariane_pkg::CCLEAR};
       if (|`GPR.clear_mask_i && (!check_registers || `COMMIT.op != ariane_pkg::CCLEAR || writing))
         $fatal(1, "unowned register clear");
+      if (fault_run && (error_valid || load_refused || trapping)) check_registers = 1;
       if (check_registers) begin
         registers = `GPR.mem;
         for (int i = 1; i < 32; i++)
@@ -930,7 +983,7 @@ module vos_scalar_core_tb #(
       tick();
       if (change) release core.wdata_commit_id[0][Cfg.REGLEN-1];
       if (check_registers && registers !== `GPR.mem)
-        $fatal(1, "register file failed to latch a move or clear");
+        $fatal(1, "register file differs after a move, clear or stalled fault");
       if (trap_run && committed &&
           {vector_state, saved_state, data_state, status_state, cause_state, value_state,
            scratch_state, enable_state, pending_state} !==

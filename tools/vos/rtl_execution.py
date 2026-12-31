@@ -5,6 +5,7 @@ import json
 import subprocess
 import tempfile
 from collections import deque
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field, replace
 from itertools import pairwise, zip_longest
 from pathlib import Path
@@ -255,7 +256,10 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
         # On immediate expiry the interrupted word was already queued
         # behind the comparator store. A WFI instead halts fetch, so
         # both the interrupted word and its fall-through arrive on wake.
-        if group[-1].startswith("T ") and not (expired_on_write and group[-1] == "T 1 7"):
+        # Behind a direct comparator store a stalled load holds the
+        # shared read channel until expiry. No fall-through arrives.
+        stalled_read = program.name == "timer-faults" and group[-1] == "T 0 5"
+        if group[-1].startswith("T ") and not stalled_read and not (expired_on_write and group[-1] == "T 1 7"):
             prediction = pc + 4
         elif word & 0x7F in (0x63, 0x67):
             prediction = _target(pc, word) if word & 0x8000007F == 0x80000063 else pc + 4
@@ -449,7 +453,7 @@ class Capture:
 
 def _capture(program: Program, log: str, wire: bytes, forwarded: bool, phase: int | None = None) -> Capture:
     timing: tuple[str, ...] = ()
-    if program.name in ("wakeup", "responses"):
+    if program.name in ("wakeup", "responses", "timer-faults"):
         timing = tuple(line for line in log.splitlines() if line.startswith("Q "))
         log = "\n".join(line for line in log.splitlines() if not line.startswith("Q "))
     elif program.name in ("memory-model", "fence-stores"):
@@ -650,16 +654,20 @@ def _authority_source(source: str) -> str:
     return "\n".join(lines) + "\n" + tail
 
 
-def _access_fault_source(source: str, uart: int, size: int) -> tuple[str, tuple[AccessFault, ...]]:
-    """Exercise slave and decode errors through the checked trap handler."""
+def _access_faults(uart: int, size: int) -> tuple[AccessFault, ...]:
     hole = uart + size
-    cases = (
+    return (
         AccessFault("lw t1", uart + 28, 4, 5, 2),  # write-only UART data
         AccessFault("sw zero", uart + 20, 4, 7, 2),  # read-only UART status
         AccessFault("ld t1", hole, 8, 5, 3),
         AccessFault("sd zero", hole, 8, 7, 3),
         AccessFault("lc c6", hole + 8, 8, 5, 3),
     )
+
+
+def _access_fault_source(source: str, uart: int, size: int) -> tuple[str, tuple[AccessFault, ...]]:
+    """Exercise slave and decode errors through the checked trap handler."""
+    cases = _access_faults(uart, size)
     lines = [".text", ".globl _start", "_start:", "cmove c8, c1", "li t4, handler",
              "csrw mtvec, t4", "li t1, 73", "li t2, 73"]
     for index, fault in enumerate(cases, 1):
@@ -670,6 +678,30 @@ def _access_fault_source(source: str, uart: int, size: int) -> tuple[str, tuple[
     if source.count(marker) != 1:
         raise ValueError("unexpected trap handler boundary")
     return "\n".join(lines) + "\n" + source[source.index(marker):], cases
+
+
+def _timer_fault_source(clint: int, uart: int, size: int) -> tuple[str, tuple[AccessFault, ...]]:
+    """Take the fault first and observe the pending bit before the synchronous return."""
+    cases = _access_faults(uart, size)
+    lines = [".text", ".globl _start", "_start:", "cmove c8, c1", "li t0, handler", "csrw mtvec, t0",
+             f"li t0, {clint + 0x4000}", "csetaddr c9, c8, t0",
+             f"li t0, {clint + 0xbff8}", "csetaddr c10, c8, t0",
+             "li t1, 73", "li t2, 73", "li s2, 5", "li s3, 0", "li s4, 0", "li s5, 128", "csrw mie, zero"]
+    for status in (0, 8):
+        lines.extend((f"li t0, {status}", "csrw mstatus, t0"))
+        for fault in cases:
+            lines.extend((f"li t5, {fault.cause}", f"li t6, {fault.address}", "csetaddr c11, c8, t6",
+                          "sd zero, 0(c10)", "sd s2, 0(c9)", f"{fault.instruction}, 0(c11)",
+                          "addi s4, s4, 1", "bne s3, s4, fail", "bne t1, t2, fail"))
+    lines.extend(("li t0, 1", "j exit", "handler:", "csrr t0, mcause", "blt t0, zero, interrupt",
+                  "bne t0, t5, fail", "csrr t0, mtval", "bne t0, t6, fail",
+                  "csrr t0, mepc", "addi t0, t0, 4", "csrw mepc, t0",
+                  "csrr t0, mip", "bne t0, s5, fail", "mret",
+                  "interrupt:", "csrr t0, mip", "bnez t0, fail", "bne s3, s4, fail",
+                  "addi s3, s3, 1", "mret", "fail:", "li t0, 3", "exit:", "li t1, tohost",
+                  "csetaddr c31, c8, t1", "sd t0, 0(c31)", "halt:", "j halt",
+                  ".data", ".align 3", "tohost:", ".dword 0"))
+    return "\n".join(lines) + "\n", cases * 2
 
 
 def _register_source() -> str:
@@ -779,19 +811,20 @@ def _timer_source(compare: int) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _check_timer(program: Program, capture: Capture) -> None:
+def _timer_transfers(program: Program, capture: Capture, causes: list[int]) -> list[tuple[int, int]]:
     """Pair each synchronous handler with a deferred timer and two precise returns."""
     _check_memory(program, capture)
     groups = list(trace.instruction_groups(program.golden))
     headers = [row.split() for row in capture.wire.decode("ascii").splitlines() if row.startswith("P ")]
     traps = [i for i, group in enumerate(groups) if group[-1].startswith("T ")]
-    if [groups[i][-1] for i in traps] != ["T 0 2", "T 1 7"] * 4:
+    if [groups[i][-1] for i in traps] != [row for cause in causes for row in (f"T 0 {cause}", "T 1 7")]:
         raise ValueError("wrong timer population")
     vector, = (row.split()[2] for row in program.golden if row.startswith("C 305 "))
     returns = [i for i, row in enumerate(headers) if row[4] == "30200073"]
     if len(returns) != len(traps):
         raise ValueError("missing timer return")
-    for i, (trap, ret) in enumerate(zip(traps, returns, strict=True)):
+    transfers = list(zip(traps, returns, strict=True))
+    for i, (trap, ret) in enumerate(transfers):
         pc = headers[trap][2]
         resume = f"{int(pc, 16) + (0 if i % 2 else 4):016X}"
         if (not trap < ret < len(headers) - 1 or headers[trap][3] != vector or headers[trap + 1][2] != vector
@@ -800,6 +833,11 @@ def _check_timer(program: Program, capture: Capture) -> None:
         if i % 2 and (trap != returns[i - 1] + 1 or headers[trap][4] != "00000000"
                       or groups[trap][1] != "C 344 0000000000000000"):
             raise ValueError("pending timer missed the return boundary")
+    return transfers
+
+
+def _check_timer(program: Program, capture: Capture) -> None:
+    _timer_transfers(program, capture, [2] * 4)
 
 
 def _wakeup_source(clint: int, *, responses: bool = False) -> str:
@@ -874,6 +912,54 @@ def _check_wakeup(program: Program, capture: Capture) -> list[tuple[int, int]]:
     return delays
 
 
+def _timer_edge(events: Iterator[str], kind: str, order: int) -> int:
+    line = next(events, "")
+    if len(line.split()) != 4:
+        raise ValueError(f"missing timer response {kind} at {order}")
+    clock = int(line.split()[2])
+    if line != f"Q {kind} {clock} {order}":
+        raise ValueError(f"unexpected timer response: {line}")
+    return clock
+
+
+def _check_timer_faults(program: Program, capture: Capture, clint: int,
+                        delay: int) -> list[tuple[int, int, int, int]]:
+    """Bind each failed AXI reply to both handlers and measure from actual comparator expiry."""
+    if not 0 <= delay < _GRANT_PERIOD or not program.faults:
+        raise ValueError("invalid fault response sweep")
+    transfers = _timer_transfers(program, capture, [fault.cause for fault in program.faults])
+    groups = list(trace.instruction_groups(program.golden))
+    events = iter(capture.timing)
+    previous = 0
+    delays = []
+    for index, fault in enumerate(program.faults):
+        (sync, resume), (timer, finish) = transfers[2 * index:2 * index + 2]
+        saved_enable = 128 if index >= len(program.faults) // 2 else 0
+        if (sync < 2 or groups[sync - 2][-1] != f"W {clint + 0xbff8:016X} 8 0 0000000000000000" or
+                groups[sync - 1][-1] != f"W {clint + 0x4000:016X} 8 0 0000000000000005" or
+                f"C 343 {fault.address:016X}" not in groups[sync] or
+                f"C 300 {saved_enable:016X}" not in groups[sync]):
+            raise ValueError("wrong timer setup, fault address or saved interrupt enable")
+        offered = _timer_edge(events, "A", sync)
+        expiry = _timer_edge(events, "E", sync)
+        reply = _timer_edge(events, "R", sync)
+        trap = _timer_edge(events, "F", sync)
+        handler = _timer_edge(events, "H", sync + 1)
+        returned = _timer_edge(events, "M", resume)
+        interrupt = _timer_edge(events, "T", timer)
+        entry = _timer_edge(events, "H", timer + 1)
+        done = _timer_edge(events, "M", finish)
+        if (not previous < offered < expiry or reply != expiry + delay or
+                not reply <= trap < handler < returned < interrupt < entry < done or
+                trap != reply + (2 if fault.cause == 5 else 0)):
+            raise ValueError("wrong fault response or deferred interrupt timing")
+        delays.append((reply - expiry, trap - expiry, interrupt - expiry, entry - expiry))
+        previous = done
+    if next(events, None) is not None:
+        raise ValueError("extra fault response events")
+    return delays
+
+
 def _check_responses(program: Program, capture: Capture, clint: int, phase: int) -> list[tuple[int, int, int]]:
     """Measure expiry to store retirement, trap entry and first handler retirement."""
     traps = _wakeup_traps(program, capture, responses=True)
@@ -887,30 +973,21 @@ def _check_responses(program: Program, capture: Capture, clint: int, phase: int)
         raise ValueError("wrong timer response workload")
     events = iter(capture.timing)
 
-    def edge(kind: str, order: int) -> int:
-        line = next(events, "")
-        if len(line.split()) != 4:
-            raise ValueError(f"missing timer response {kind} at {order}")
-        clock = int(line.split()[2])
-        if line != f"Q {kind} {clock} {order}":
-            raise ValueError(f"unexpected timer response: {line}")
-        return clock
-
     previous = 0
     delays = []
     for index, (order, _, _) in enumerate(writes):
-        acceptance = edge("A", order)
+        acceptance = _timer_edge(events, "A", order)
         if acceptance <= previous:
             raise ValueError("timer store accepted out of order")
         if index % 4 in (1, 2):
-            previous = edge("R", order)
+            previous = _timer_edge(events, "R", order)
             if previous != acceptance + 1:
                 raise ValueError("unexpected stall on timer setup")
             continue
-        expiry = edge("E", order)
-        reply = edge("R", order)
-        entry = edge("T", order + 1)
-        previous = edge("H", order + 2)
+        expiry = _timer_edge(events, "E", order)
+        reply = _timer_edge(events, "R", order)
+        entry = _timer_edge(events, "T", order + 1)
+        previous = _timer_edge(events, "H", order + 2)
         if (expiry != acceptance + 1 or reply != expiry + (phase - expiry) % _GRANT_PERIOD or
                 entry != reply + 1 or previous <= entry):
             raise ValueError("wrong timer expiry, response phase or interrupt timing")
@@ -1125,20 +1202,19 @@ def _stop_control(binary: Path, output: Path, program: Program, mode: str, *,
             "bus": [line for line in log.splitlines() if not line.startswith("- ")]}
 
 
-def _fence_controls(binary: Path, output: Path, program: Program) -> dict[str, str]:
+def _monitor_controls(binary: Path, output: Path, program: Program, args: tuple[str, ...],
+                      controls: dict[str, str]) -> dict[str, str]:
     """The live core must reach the intended monitor for each override."""
-    controls = {"ignore_fifo": "fence retired with outstanding stores",
-                "short_pad": "temporal fence missed its padded edge"}
     for mode, message in controls.items():
         case = output / mode
         case.mkdir()
         _install(program, case)
-        done = subprocess.run([str(binary), "+fences", "+traps", "+forward", f"+{mode}"],
+        done = subprocess.run([str(binary), *args, f"+{mode}"],
                               cwd=case, capture_output=True, text=True, check=False, timeout=30)
         log = done.stdout + done.stderr
         (case / "check.log").write_text(log, encoding="utf-8")
         if not done.returncode or log.count(message) != 1:
-            raise ValueError(f"fence control {mode} failed: {log}")
+            raise ValueError(f"{program.name} control {mode} failed: {log}")
     return controls
 
 
@@ -1217,6 +1293,7 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
     device_inputs = None
     store_controls = None
     fence_controls = None
+    timer_controls = None
     scan = None
     if integer or memory or models or prediction or capabilities or traps or device_window is not None:
         lane = env.load()
@@ -1339,6 +1416,22 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
                 raise ValueError("timer response sweep missed a stall length")
             print(f"PASS timer responses: {_GRANT_PERIOD} phases, {len(response_delays)} interrupts, "
                   f"maximum clocks to reply, trap and handler {tuple(map(max, zip(*response_delays, strict=True)))}")
+            source, faults = _timer_fault_source(clint, uart, size)
+            (output / "timer-faults.s").write_text(source, encoding="ascii")
+            program = replace(_sail(lane, output, "timer-faults", asm.Assembler(source, "timer-faults.s")),
+                              device_paths={compare: 6, clint + 0xbff8: 6}, faults=faults)
+            fault_delays = []
+            fault_args = ("+traps", "+timer", "+wake", "+access")
+            for delay in range(_GRANT_PERIOD):
+                label = f"timer-faults-{delay}"
+                capture = _simulate(binary, output / label, program, False, *fault_args, f"+fault_delay={delay}")
+                fault_delays.extend(_check_timer_faults(program, capture, clint, delay))
+                record(label, program, capture, "matched")
+            timer_controls = _monitor_controls(binary, output, program, (*fault_args, "+fault_delay=2"),
+                                               {"drop_pending": "bad timer transition during access fault"})
+            print(f"PASS timer faults: {_GRANT_PERIOD} delays, {len(fault_delays)} faults and interrupts, "
+                  "maximum clocks to reply, fault, interrupt and handler "
+                  f"{tuple(map(max, zip(*fault_delays, strict=True)))}")
         members = ["base-integer", "mul-div", "bitmanip"] if integer else []
         if capabilities:
             members.extend(("cap-inspect", "cap-derive", "cap-control", "cap-select"))
@@ -1372,7 +1465,9 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
                     print(f"PASS {label}: {len(program.golden)} records, {len(capture.timing)} drains")
                     record(label, program, capture, "matched")
             stops["starve"] = _stop_control(binary, output, stores, "starve", budget=budget)
-            fence_controls = _fence_controls(binary, output, ordering)
+            fence_controls = _monitor_controls(binary, output, ordering, ("+fences", "+traps", "+forward"),
+                                               {"ignore_fifo": "fence retired with outstanding stores",
+                                                "short_pad": "temporal fence missed its padded edge"})
             print(f"PASS temporal fence: stopped at {budget} cycles, caught early retirement and ignored FIFO")
             for program in (_member(lane, output, "base-memory"), _revocation(lane, output)):
                 for route in ("bank", "forwarded"):
@@ -1405,5 +1500,5 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
         "reference": _CAPTURE, "report_sha256": receipts.digest(root / _CAPTURE / "report.json"),
         "runs": results, "model_comparison": model_comparison, "prediction_scan": scan,
         "store_controls": store_controls, "device_inputs": device_inputs, "fail_stop": stops,
-        "fence_controls": fence_controls,
+        "fence_controls": fence_controls, "timer_controls": timer_controls,
     }
