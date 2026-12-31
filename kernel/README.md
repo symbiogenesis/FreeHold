@@ -82,21 +82,6 @@ supplies these spans after checking the read-only handoff capabilities.
 - **Group and elastic execution.** The scalar target composes single-partition tenants. [The host executive](src/elastic_exec.c) implements group rotation and elastic dispatch and models the cross-application `vmclear` and CSR restore effects. M4.4b-ii-b owns the installed dispatch, purecap lowering and target restore controls. [Kernel milestones](../PLAN.md#m4--kernel)
 - **Authenticated boot of the full roster.** The two-partition runner validates the firmware handoff's tags, sealing, bounds, cursor and permissions before C access. Its release runs on the host. M3.5b separately executes the finite measured boot chain on Sail and ends at a kernel-entry fixture. M7.1 joins the measured boot chain with the real roster. [Target boot chain](../docs/implementation/contracts/boot-handoff.md#9-the-target-chain) · [Full emulated-system milestone](../PLAN.md#m7--full-emulated-system)
 
-## Closing an elastic member
-
-The [host executive](src/elastic_exec.c) assigns a fresh domain-local
-activation number on initial placement of a live member and each dormant
-launch. A scheduling leave and rejoin keep the number. A close in the
-[session request cell](include/vos_elastic_exec.h) must carry the original
-number and member. The kernel consumes a stale request without changing
-the current dispatch or accounting. Exhaustion prevents another launch.
-
-The [host controls](test/test_elastic_exec.c) model the session manager's
-authorized cell and the kernel acting at a serialized boundary. The
-[installed path](../docs/implementation/contracts/application-host.md#closing-a-particular-activation)
-still needs authenticated delivery of the issued identity, session isolation
-across resets, and retirement of actual memory and grants.
-
 ## Bounded scalar effects and fault restart
 
 [include/vos_effects.h](include/vos_effects.h) and

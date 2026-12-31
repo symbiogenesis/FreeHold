@@ -172,6 +172,18 @@ Refusal must preserve the replacement's execution and outstanding work.
 The installed join must authenticate the issuer and carry the original
 identity all the way through the request cell to dispatch.
 
+The [host executive](../../../kernel/src/elastic_exec.c) assigns a fresh domain-local
+activation number on initial placement of a live member and each dormant
+launch. A scheduling leave and rejoin keep the number. A close in the
+[session request cell](../../../kernel/include/vos_elastic_exec.h) must carry the original
+number and member. The kernel consumes a stale request without changing
+the current dispatch or accounting. Exhaustion prevents another launch.
+
+The [host controls](../../../kernel/test/test_elastic_exec.c) model the session manager's
+authorized cell and the kernel acting at a serialized boundary. The
+installed path still needs authenticated delivery of the issued identity,
+session isolation across resets, and retirement of actual memory and grants.
+
 ### Try this edit
 
 [Violet Agent](https://github.com/Immortal-Protocols/VioletOS/blob/9dd12980b26fe04e2988a78fe897cfa14e92ebfc/companion/mac/README.md#L26-L31)
