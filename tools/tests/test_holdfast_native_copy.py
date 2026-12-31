@@ -2,13 +2,14 @@
 """Frozen copy caller, ring wrap and corruption controls for Stage 0 execution."""
 
 import json
+from dataclasses import replace
 from pathlib import PurePosixPath
 from unittest.mock import patch
 
 from tests.harness import Case, ensure
 from tests.retained import HOLDFAST_FIXTURES
 from vos import holdfast_native_copy as copy
-from vos.holdfast_native_execution import Machine
+from vos.holdfast_native_execution import Machine, Ref
 from vos.jsonutil import unique_object
 from vos.retained_evidence import read_record
 
@@ -198,6 +199,36 @@ def _interleaved() -> None:
            "expected a full cycle of slot reuse across wire wrap")
 
 
+def _stale_refill() -> None:
+    """A reused ID can return the correct status and length with an obsolete prefix."""
+    trial = copy._Trial({}, cursor=253)
+    retired: dict[int, bytes] = {}
+    for call in copy._interleaved():
+        if call.name == "Take" and call.accepted:
+            previous = retired.get(call.request)
+            if previous and call.payload and previous[0] != call.payload[0]:
+                break
+            retired[call.request] = call.payload
+        trial.predict(call)
+    else:
+        raise AssertionError("missing payload-bearing request ID reuse")
+    stale = replace(call, payload=previous[:1] + call.payload[1:])
+
+    def return_old(machine: Machine, _name: str, ring: dict[str, int], _meta: object, _staging: object,
+                   _dst: object, _capacity: int, length: Ref, request: Ref) -> bool:
+        machine.field_writes, machine.events = copy._effects(stale, ring, machine.arena)
+        length.value, request.value = len(call.payload), call.request
+        return True
+
+    with patch.object(Machine, "call", return_old):
+        try:
+            trial.run(call)
+        except ValueError as error:
+            ensure("caller bytes" in str(error), str(error))
+        else:
+            raise AssertionError("accepted an old payload under a reused ID")
+
+
 def _authority() -> None:
     expected = copy._authority(None)
     ensure(expected["refusals"] == {"Submit": 11, "Take": 11}, "missing staging or caller denial")
@@ -241,5 +272,6 @@ def cases() -> list[Case]:
         Case("holdfast-native-copy-live-id-accesses", _live_ids),
         Case("holdfast-native-copy-generation-and-maximum-round-trip", _service_boundary),
         Case("holdfast-native-copy-interleaved-refills", _interleaved),
+        Case("holdfast-native-copy-stale-refill", _stale_refill),
         Case("holdfast-native-copy-staging-and-caller-authority", _authority),
     ]
