@@ -41,6 +41,8 @@ def _vendored_revisions() -> None:
            "missing external GitFanout commit")
     identity = ("commit", "", arenaplan_pin.read(root).revision)
     ensure(arenaplan_pin.MANIFEST in inventory[identity], "missing external ArenaPlan commit")
+    proof = ("commit", "", arenaplan_pin.read(root).proof_revision)
+    ensure(arenaplan_pin.MANIFEST in inventory[proof], "missing ArenaPlan proof revision")
     ensure("tools/vos/cli/release.py" in inventory["commit", "", release.CYCLONEDX_REVISION],
            "missing CycloneDX schema commit")
     document = devtools.read(root, corpus.read_index(root).indexed)

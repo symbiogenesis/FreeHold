@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/symbiogenesis/ArenaPlan",
-  "revision": "447f16227f79a882bb50dc5177a88eb7cf59f69c",
+  "revision": "fc66877ba51655c0770c8db5387e5101c431fd78",
   "sha256": {
     "LICENSE.md": "2ac0b2fc0b42ffbebd3ccf0b5635479dd3fe20acf095b65c7fd8e4ec14633b97",
     "NOTICE": "23acecbcacc2b40b54805e4c7d50d77a5f88bece79100d0c2ce68ab29f0edd20",
@@ -23,7 +23,7 @@
     "arenaplan/_stacks.py": "6ef657a220ad164e3c7b015c75ff435072f03606eb62fc3671ce959e0629159e",
     "arenaplan/adapters.py": "8822978d346031c7e734f0a2d98063fa517650bf12ddc97ddc383acaeb4bd6cd",
     "arenaplan/certificates.py": "ef9e480c2c2927f1b1be4071dd18ff491d12beca8d69ff82ea5676595987292c",
-    "arenaplan/cli.py": "59b60deb848c28181be0d99c7b7e3d2d9ca97292d88d5e3fbd2936441f1916a7",
+    "arenaplan/cli.py": "f91e4e9f13e76b889d993347222180c00eb784879f2589f389aec96d4974fe5a",
     "arenaplan/contracts.py": "7315532ee63ee7bab4d5995ebc4ac1b246d0e59cbf6075822228d01f92e74a41",
     "arenaplan/core.py": "2db1a5a961a4f1cbf65f6ef34600a8e8ae2708330dde9434fdce16426118b821",
     "arenaplan/holdfast/__init__.py": "1d1268503dfa51e183b8b2f0e6aa7d7cffe7298645266ccd5bc1f570b4468726",
@@ -42,16 +42,24 @@
     "arenaplan/native/tflm_demo.cpp": "f04915e345f2062677919c2e8c0f29625c42503eb566911b43ae9a6f27eca17c",
     "arenaplan/proofs/Credit.hf": "96630d40bcf319484a277429a76d2b01b7a4c722320683813e9b24dc4b2cbd81",
     "arenaplan/proofs/FirstFit.hf": "a0a86288c480341091f27fe86de3406e6f70f853a3d6efa97906a3c67f0c757f",
-    "arenaplan/proofs/MemoryPlannerCertificates.v": "66dfcbd8ba9a11fbc58fde5d8f5b78097599941520b6c8202163d66c3a9c7660",
-    "arenaplan/proofs/MemoryPlannerContracts.v": "735f45c0f4d1f078bbb0865d137baf17c7ee3112079b29fc053246680a9f719a",
-    "arenaplan/proofs/MemoryPlannerPlacement.v": "1e0184f868ec452fd5d8a59983a7dbcdb14b05ead14a77957ca30b205cbc4ccf",
-    "arenaplan/proofs/MemoryPlannerQuery.v": "d1242a48a1d7cc0a1f32522fbf713c2db97d555bcedcd57cb0c9965d22af06fc",
-    "arenaplan/proofs/MemoryPlannerResources.v": "c0d5fe722d2e3739ccb62bc4c23df78c522f8bba0587e38697b226ca5a3d48ac",
+    "arenaplan/proofs/MemoryPlannerCertificates.hf": "0ee6245923221bb6121b6690680d7e8a9998f642c9c790fd843f580dbcf8f9f5",
+    "arenaplan/proofs/MemoryPlannerContracts.hf": "419bf960198c94e3a70025c6836921b1fb949d34a67c9c0d7fdf192e968c1195",
+    "arenaplan/proofs/MemoryPlannerPlacement.hf": "b310293ee032eba2546eb11825a6edffedb54bb3335c4e887654720cac1d7fb3",
+    "arenaplan/proofs/MemoryPlannerQuery.hf": "5e39c61d654018409c7e3520da67e5b3cec1b97481deb8c39f14a0e4289d50bb",
+    "arenaplan/proofs/MemoryPlannerResources.hf": "ab9d8fa846880c923dac6fb291997625c2df9a46eb68396a45d16d4429fbcbd5",
     "arenaplan/proofs/Search.hf": "9e8640bd3d7b2c136194aa67fe790a6ebbc9da0093f260d9ba7e8bac2e9dfb81",
     "arenaplan/py.typed": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "arenaplan/resources.py": "d5523cee07a2599c7231903788ad42edfde99e6f878ba701c979f4020722a1c7",
+    "arenaplan/resources.py": "81b56b703c7e9b8dfae77ec1696920423f2d3b517a2b04fda78c7c4726f25bde",
     "arenaplan/reuse.py": "63c19197eaaca13d892d122d3b2af6f2ed257937fe82dd810b9b7fbe306e57af",
     "arenaplan/structure.py": "ead2b1af81721e6f268fe52c098485c1f9d67e65a9f56f356f782243b4b9dcf4",
     "arenaplan/supermalloc.py": "e87f09aba799b8c6a48c14984879d06c04cd3849db95fe60861428d39e3b566b"
+  },
+  "rocq": {
+    "revision": "447f16227f79a882bb50dc5177a88eb7cf59f69c",
+    "sha256": {
+      "proofs/MemoryPlannerContracts.v": "735f45c0f4d1f078bbb0865d137baf17c7ee3112079b29fc053246680a9f719a",
+      "proofs/MemoryPlannerResources.v": "c0d5fe722d2e3739ccb62bc4c23df78c522f8bba0587e38697b226ca5a3d48ac",
+      "proofs/MemoryPlannerCertificates.v": "66dfcbd8ba9a11fbc58fde5d8f5b78097599941520b6c8202163d66c3a9c7660"
+    }
   }
 }

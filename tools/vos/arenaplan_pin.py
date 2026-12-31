@@ -17,11 +17,15 @@ REPOSITORY = "https://github.com/symbiogenesis/ArenaPlan"
 MANIFEST = "tools/memory-planner/arenaplan.json"
 NOTICE = "tools/memory-planner/NOTICE.md"
 PROOFS = tuple(f"proofs/MemoryPlanner{name}.v" for name in ("Contracts", "Resources", "Certificates"))
+MODELS = tuple(f"arenaplan/proofs/MemoryPlanner{name}.hf"
+               for name in ("Contracts", "Resources", "Certificates", "Placement", "Query"))
 
 
 class Pin(NamedTuple):
     revision: str
     hashes: dict[str, str]
+    proof_revision: str
+    proof_hashes: dict[str, str]
 
     @property
     def directory(self) -> str:
@@ -40,18 +44,23 @@ def _package_path(name: str) -> bool:
 
 def read(root: Path) -> Pin:
     record = json.loads((root / MANIFEST).read_bytes(), object_pairs_hook=unique_object)
-    if (not isinstance(record, dict) or set(record) != {"repository", "revision", "sha256"}
+    if (not isinstance(record, dict) or set(record) != {"repository", "revision", "sha256", "rocq"}
             or record["repository"] != REPOSITORY):
         raise ValueError("invalid ArenaPlan pin")
     hashes = record["sha256"]
-    required = {"LICENSE.md", "NOTICE", "arenaplan/__init__.py", "arenaplan/core.py",
-                *(f"arenaplan/{path}" for path in PROOFS)}
+    required = {"LICENSE.md", "NOTICE", "arenaplan/__init__.py", "arenaplan/core.py", *MODELS}
     if (not isinstance(hashes, dict) or not required <= hashes.keys()
             or any((name not in {"LICENSE.md", "NOTICE"} and not _package_path(name))
                    or not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value)
                    for name, value in hashes.items())):
         raise ValueError("invalid ArenaPlan source manifest")
-    return Pin(revision_id(record["revision"]), hashes)
+    donor = record["rocq"]
+    if (not isinstance(donor, dict) or set(donor) != {"revision", "sha256"}
+            or not isinstance(donor["sha256"], dict) or set(donor["sha256"]) != set(PROOFS)
+            or any(not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value)
+                   for value in donor["sha256"].values())):
+        raise ValueError("invalid ArenaPlan proof manifest")
+    return Pin(revision_id(record["revision"]), hashes, revision_id(donor["revision"]), donor["sha256"])
 
 
 def package(root: Path) -> str:
