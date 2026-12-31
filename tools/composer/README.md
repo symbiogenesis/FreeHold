@@ -1240,6 +1240,14 @@ a missing, repeated, displaced, out-of-order or altered effect, a different
 trace or input drift. Check the ordinary boot verdict and retained event,
 console and commit digests on that same run.
 
+Check every declared grant without a memory destination at its last
+general register write. Include the kernel private frame, handler,
+manifest and initial owned span, the private frames of both switchers
+and the copy trap and client targets. Require the predicted instruction,
+register, tag and word in the issuer's startup window. Reject a grant
+outside both recipient classes. A write to the register feeding the
+trap vector does not establish a later value of the special register.
+
 Trace the first old root through the load before publication of the
 revocation bitmap and the reload after readback. The old memory operand
 must still be tagged and the reloaded register must lose the tag. The
@@ -1254,3 +1262,10 @@ establish tag absence in other slots or a complete inventory of stopped
 machine state. The qualified rebuild owns compiler correspondence for
 the adapter call targets. The traced wrapper uses the previously checked
 reference. Production admission and authenticated release remain open.
+
+Run `python tools/run.py boot replay-roster-grants --build BUILD` with
+the simulator build directory. Supply `--build-source CHECKOUT` for a
+shared build and `--details` to include every checked slot and its
+retirement order. The [observer](../vos/roster_grants.py#Observer)
+shares the strict boot trace. Run `python tools/run.py test --only
+test_roster_grants` for [focused controls](../tests/test_roster_grants.py).
