@@ -18,7 +18,7 @@ module vos_scalar_bus
   localparam int unsigned RowBits = Rows > 1 ? $clog2(Rows) : 1
 ) (
   input logic clk_i, reset_i,
-  input logic slot_i, drain_i,
+  input logic slot_i, drain_i, stop_i,
   output logic drained_o, wbuffer_empty_o,
 
   input logic aw_valid_i,
@@ -128,7 +128,10 @@ module vos_scalar_bus
 
   // Check full-width address and natural alignment before narrowing. The
   // SRAM path independently refuses any access outside its physical window.
-  assign dispatch = !reset_i && state_q == Execute && !reject_q && !decode_error &&
+  // [Stop containment](../docs/hardware/platform-device-contracts.md#containing-scalar-bus-and-device-effects)
+  // Keep AXI handshakes live for outstanding requests and stalled replies.
+  // A reply can cause the stop, so it must never depend on that input.
+  assign dispatch = !reset_i && !stop_i && state_q == Execute && !reject_q && !decode_error &&
                     addr_q[63:VosPhysAddrBits] == 0 && (addr_q & (64'(bytes_q) - 1)) == 0;
   assign ram = dispatch && memory;
   // [CLINT register map](../model/model/sys/platform.sail)
@@ -189,12 +192,12 @@ module vos_scalar_bus
   end
 
   vos_sram_path #(.Base(Base), .Rows(Rows), .Depth(Depth), .IdBits(4)) sram(
-    .clk_i, .reset_i, .slot_i, .drain_i(sram_drain), .drained_o(sram_drained), .wbuffer_empty_o,
+    .clk_i, .reset_i, .slot_i(slot_i && !stop_i), .drain_i(sram_drain), .drained_o(sram_drained), .wbuffer_empty_o,
     .data_req_i(ram), .data_we_i(write_q), .authorized_i(authorized_q),
     .address_index_i(addr_q[11:0]), .address_tag_i(addr_q[63:12]),
     .data_id_i(id_q), .bytes_i(bytes_q), .data_be_i(strb_q),
     .data_wdata_i(data_q), .data_wuser_i(tag_q),
-    .tag_valid_i(state_q == LoadTag), .kill_req_i(1'b0), .strip_tag_i(strip_q || fetch_q),
+    .tag_valid_i(state_q == LoadTag), .kill_req_i(stop_i), .strip_tag_i(strip_q || fetch_q),
     .data_gnt_o(memory_grant_o), .store_error_o(store_error),
     .data_rvalid_o(load_valid), .load_error_o(load_error), .data_rid_o(load_id),
     .data_rdata_o(delivered), .data_ruser_o(delivered_tag), .data_strip_tag_o(stripped),
@@ -206,6 +209,13 @@ module vos_scalar_bus
   logic device_ready, device_valid, device_error, device_tag;
   logic [3:0] device_id;
   logic [63:0] device_data;
+  logic rx_ready, tx_valid;
+  logic [7:0] tx_data;
+  // Stop both halves of each character transfer, even if the UART had
+  // a byte waiting for the backend before the fault.
+  assign rx_ready_o = rx_ready && !stop_i;
+  assign tx_valid_o = tx_valid && !stop_i;
+  assign tx_data_o = tx_valid_o ? tx_data : '0;
   assign device_accept_o = device && sram_drained && device_ready;
   vos_device_port #(
     .BlockBytes(BlockBytes), .BlockCount(BlockCount), .ReadSteps(ReadSteps),
@@ -220,8 +230,9 @@ module vos_scalar_bus
     .route_uart_o, .route_block_o, .route_revocation_o, .uart_valid_o, .block_valid_o, .revocation_valid_o,
     .load_data_i(load_data), .load_tag_i(load_tag),
     .filtered_data_o(filtered_data), .filtered_tag_o(filtered_tag),
-    .rx_valid_i, .rx_data_i, .rx_ready_o, .tx_valid_o, .tx_data_o, .tx_ready_i,
-    .step_i, .backend_error_i, .backend_read_i, .backend_request_o,
+    .rx_valid_i(rx_valid_i && !stop_i), .rx_data_i, .rx_ready_o(rx_ready),
+    .tx_valid_o(tx_valid), .tx_data_o(tx_data), .tx_ready_i(tx_ready_i && !stop_i),
+    .step_i(step_i && !stop_i), .backend_error_i, .backend_read_i, .backend_request_o,
     .backend_commit_o, .backend_tear_o, .backend_command_o, .backend_block_o, .backend_payload_o);
 
   localparam logic [1:0] Okay = 2'b00, SlaveError = 2'b10, DecodeError = 2'b11;
@@ -232,6 +243,10 @@ module vos_scalar_bus
       framing_error_q <= 1'b0;
       need_b_q <= 1'b0;
       need_r_q <= 1'b0;
+    end else if (stop_i && state_q inside {LoadTag, LoadResult, DeviceResult}) begin
+      // Use the zero, untagged DecodeError initialized at address capture.
+      // Ignore any endpoint result that has not reached the AXI channel.
+      state_q <= Reply;
     end else case (state_q)
       Idle: begin
         prefer_write_q <= !prefer_write_q;

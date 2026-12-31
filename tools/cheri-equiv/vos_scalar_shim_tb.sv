@@ -66,7 +66,7 @@ module vos_scalar_shim_tb;
 
   assign rsp.b.user = '0;
   vos_scalar_bus fabric (
-    .clk_i(clk), .reset_i(reset), .slot_i(slot), .drain_i(1'b0), .drained_o(), .wbuffer_empty_o(),
+    .clk_i(clk), .reset_i(reset), .stop_i(1'b0), .slot_i(slot), .drain_i(1'b0), .drained_o(), .wbuffer_empty_o(),
     .aw_valid_i(req.aw_valid), .aw_ready_o(rsp.aw_ready), .aw_addr_i(req.aw.addr),
     .aw_id_i(req.aw.id), .aw_size_i(req.aw.size), .aw_len_i(req.aw.len), .aw_burst_i(req.aw.burst),
     .aw_prot_i(req.aw.prot), .aw_user_i(req.aw.user), .aw_lock_i(req.aw.lock), .aw_atop_i(req.aw.atop),

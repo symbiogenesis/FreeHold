@@ -172,7 +172,7 @@ class bench {
 public:
   bench(const fixture &f, const std::filesystem::path &path)
       : image(path.string(), blkdev::image::mode::open, f.geometry, {}), adapter(rtl, image), f(f) {
-    rtl.clk_i = rtl.drain_i = rtl.slot_i = rtl.ar_valid_i = rtl.aw_valid_i = rtl.w_valid_i = false;
+    rtl.clk_i = rtl.stop_i = rtl.drain_i = rtl.slot_i = rtl.ar_valid_i = rtl.aw_valid_i = rtl.w_valid_i = false;
     rtl.r_ready_i = rtl.b_ready_i = rtl.rx_valid_i = rtl.tx_ready_i = false;
     rtl.dtb_data_i = RomWord;
     rtl.dtb_present_i = true;

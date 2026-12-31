@@ -650,7 +650,10 @@ def _soc_top_inputs(root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
     bundle = sailbundle.load(root)
     _check_soc_map(root, bundle)
     flags, args = _port_fixture(root, socmap.revocation_size(root, bundle))
-    return flags, (*args, *_dtb_window(root))
+    clint = config.integer(root / socmap.COMPOSITION, "platform", "clint", "base")
+    if clint is None:
+        raise ValueError("missing CLINT base for the scalar stop campaign")
+    return flags, (*args, str(clint), *_dtb_window(root))
 
 
 def cmd_soc_io_compare(options: argparse.Namespace) -> int:
