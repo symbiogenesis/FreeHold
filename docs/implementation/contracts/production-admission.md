@@ -593,6 +593,32 @@ reports `synthetic_sc_schedules` in the
 The `pending_at_sleep` count covers orders in which a producer signal
 must carry the wake request past the consumer's empty recheck.
 
+### Duplicate checks during delivery
+
+M7.1y extends the [overlap comparison](#overlapping-publication-consumption-and-sleep)
+to every partially occupied window starting at the last wire index.
+Use a fresh identifier and the first and last queued identifiers at
+each occupancy. Exercise every possible match in the largest non-full
+window. Vary the initial armed bit. Enumerate all sequentially consistent
+orders of the two cursor snapshots, conditional publication and exchange,
+consumption, arm and recheck. Share replay only across orders preserving
+the reads from each write and the order of conflicting operations.
+
+Compare the compiled producer's actual scan with the window it acquired.
+It may read the consumer's request field while delivery changes other
+fields. Require that field to stay unchanged. A snapshot before release
+must refuse reuse of the oldest identifier even when the scan finishes
+after release. A snapshot after release must allow reuse. Refuse every
+other live match at the first occurrence without reading the source or
+writing outputs. Check delivery, the remaining ordered queue, signal and
+sleep decision against the independent queue model.
+
+Use both placements and the signed detached replay. Reject changed
+instruction copies that read a lifecycle field during the scan, miss a
+duplicate, change the consumed identifier or publish a wrong request.
+Keep this finite check separate from the installed workload, general
+progress and the multicore memory model.
+
 ### Restart after partial publication
 
 M7.1x uses the same instruction reader on the
