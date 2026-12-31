@@ -680,6 +680,20 @@ result. The [controls](../../../tools/tests/test_copy_recovery_measurement.py)
 change each stream and its bindings. The report preserves the producer's
 image and trace digests. The original raw trace is unavailable here.
 
+#### Installed development activity
+
+Measure the [six-member development replay](../../../tools/composer/README.md#single-image-scalar-replay)
+from one verified image and retained report. Check the protected copy calls
+against the installed activation and current ring declaration. Reconstruct
+the queue depth from the observed index stores. Report the per-call public
+traffic, request, byte, wake decision and terminal store. Independently
+count successful lifecycle retirements from distinct requests, their
+observed bitmap changes, owned clears and sequence-matched replies.
+Distinguish the refreshed acknowledgment from another retirement. Refuse
+an incomplete call, altered release, stale reply or duplicate retirement.
+Keep this bounded inventory separate from complete workload charges,
+installed allocation ledgers, reservation comparisons and roster acceptance.
+
 ### Shared target evidence
 
 The [joined checks](../../../tools/tests/test_roster_capture.py) compare the
