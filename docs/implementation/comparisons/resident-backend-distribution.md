@@ -1,6 +1,6 @@
 # Resident backend distribution screening
 
-This screening compares the distribution routes for [M1.10](../../../PLAN.md), which qualifies the resident backend after the M8a gate. The comparison uses HoldFast revision [`fd5e173`](https://github.com/symbiogenesis/HoldFast/tree/fd5e1735f4cf0bdedf55702de460873c8f197775). HoldFast's [Q25ba](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/PLAN.md#q25ba) and [Q25bb](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/PLAN.md#q25bb) evaluations use the contained CHERI-CompCert/Sail route.
+This screening compares the distribution routes for [M1.10](../../../PLAN.md), which qualifies the resident backend after the M8a gate. The comparison uses HoldFast revision [`76297bf`](https://github.com/symbiogenesis/HoldFast/tree/76297bf66ea3541a1bb8bb6926b9c83d7d69427c). HoldFast's [Q25ba](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/PLAN.md#q25ba) and [Q25bb](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/PLAN.md#q25bb) evaluations use the contained CHERI-CompCert/Sail route.
 
 ## 1. Routes screened
 
@@ -15,7 +15,7 @@ Three distribution routes are screened for delivering the certifying C/HoldFast 
 | Primary compiler deliverable | HoldFast-owned direct native IRs, target passes (`Q25dd`–`Q25dj`), and self-hosted compiler (`Q25dk`) | Contained `M1.2` purecap backend (`riscV/` + `M1.2b`–`M1.2g-ii`) + `M1.4′` assembler/composer | Dual-licensed frontend/support (`lib/`, `common/`, enumerated `cfrontend/`, `Cminor`, `runtime/`) without CompCert backend passes |
 | Meets `R-13-027` / `R-18-004e` alone | Only after `Q25dd`–`Q25dk` land | Only with commercial/product grant and `M1.2`/`Q39`/`M1.10` closure | No; lacks a resident purecap backend unless paired with a separate verified backend |
 | Primary license posture | `Apache-2.0` on HoldFast `tools/**` and `examples/**` (`REUSE.toml`); external development `Rocq` (`LGPL-2.1-only`) and `Menhir`; exact runtime, helper and seed dependencies audited at `Q25dj`/`Q25dk` | INRIA Non-Commercial License Agreement replaced/augmented by AbsInt commercial agreement and SECOMP rightsholder grant | `LGPL-2.1-or-later`, `LGPL-3.0-or-later` (`flocq/`, `MenhirLib/`), `BSD-3-Clause` (`runtime/`) |
-| Priced backend/bootstrap effort | HoldFast's [pinned native backend and self-hosting estimates](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/PLAN.md#q25dd) | `F-520`, `Q39`, `M1.3` and `M1.10` in the [project plan](../../../PLAN.md) | An independent verified backend over `Cminor` and dual-licensed files needs a separate estimate |
+| Priced backend/bootstrap effort | HoldFast's [pinned native backend and self-hosting estimates](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/PLAN.md#q25dd) | `F-520`, `Q39`, `M1.3` and `M1.10` in the [project plan](../../../PLAN.md) | An independent verified backend over `Cminor` and dual-licensed files needs a separate estimate |
 | `R-06-014` De Bruijn root | Relocated, not closed (`Q25dk` + `DDC` + RoT) | Relocated, not closed (`Q39` + `DDC` + RoT) | Relocated, not closed (`DDC` + RoT) |
 | Readiness | The native IR contract, compiler implementation, proofs and verified self-hosting remain open under `Q25dd`–`Q25dk` | Contained `M1.2a`–`M1.2g-ii` landed. `Q25ba` and `Q25bb` have bounded development replays. Commercial redistribution and resident target porting remain open | The dual-licensed file list is known. A verified backend still needs an implementation |
 
@@ -23,7 +23,7 @@ Three distribution routes are screened for delivering the certifying C/HoldFast 
 
 Under [R-18-004e](../../spec.md#r-18-004e) and [R-13-027](../../spec.md#r-13-027), the first-release composed configuration ships the certifying compilers, prover, composer, and package-construction passes as admitted Tier-2 compartments. Every generation the device runs must be producible offline from its authenticated store's source closure: R-18-004e requires building and launching a changed Wasm bundle in one generation (`R-14-013e`), then composing, signing, admitting, and booting two native generations (one modifying a native package, one rebuilding the base image to `R-13-026`'s reproducible bytes). Under [R-13-027a](../../spec.md#r-13-027a), toolchain compartments hold declared [R-08-046](../../spec.md#r-08-046) bounded pools, no execute, sealing, or wiring authority over outputs, and run either in an admission-proved composition mode (`R-11-018`) with step-budgeted activations or in the desktop elastic domain (`R-07-037e`) with yield bounds (`R-07-037h`), while on-device `CHERI-TAL` and `CIC` checkers remain fixed-tier (`R-07-037f`). Across all three routes, [R-06-014](../../spec.md#r-06-014) leaves the De Bruijn bootstrap root relocated rather than closed: the resident checkers cannot certify themselves and co-bootstrap with the compiler, so trust rests on reproducible builds, diverse double-compiling (`DDC`), and RoT boot-chain measurement.
 
-- **Route A** delivers HoldFast-authored IRs, optimization passes, instruction selection, register/stack allocation, assembly, linkage, image formation (`Q25dd`–`Q25dj`), and verified self-hosting (`Q25dk`) over the [native verified compiler and self-hosting contract](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/docs/extensions/unified-source-contract.md#native-verified-compiler-and-self-hosting). Proofs must bind directly to the generation's canonical Sail/machine semantics (`R-05-019b`), transport contextual security, relational leakage and hard resource bounds, and satisfy `R-05-023a` and `R-05-026` final-byte admission. Self-compilation under `Q25dk` requires the proved compiler definition, a reviewed seed and checked correspondence to successive exact compiler images.
+- **Route A** delivers HoldFast-authored IRs, optimization passes, instruction selection, register/stack allocation, assembly, linkage, image formation (`Q25dd`–`Q25dj`), and verified self-hosting (`Q25dk`) over the [native verified compiler and self-hosting contract](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/docs/extensions/unified-source-contract.md#native-verified-compiler-and-self-hosting). Proofs must bind directly to the generation's canonical Sail/machine semantics (`R-05-019b`), transport contextual security, relational leakage and hard resource bounds, and satisfy `R-05-023a` and `R-05-026` final-byte admission. Self-compilation under `Q25dk` requires the proved compiler definition, a reviewed seed and checked correspondence to successive exact compiler images.
 - **Route B** delivers the purecap backend authored in the contained `verifiedos-cheri-compcert` tree (`M1.2a`–`M1.2g-ii` over `upstream/SECOMP` at `cbef9c33`'s stock `riscV/`, paired with `M1.4′`'s in-tree assembler and composer).
   Parent `M1.2` still carries two open findings recorded in [the project plan](../../../PLAN.md): `F-520` (`upstream/SECOMP` lacks a checked robust-preservation theorem because `RSC.v` fails to build on `ccs-main`, `recomposition`/`link_compatible` axioms imply `False`, and `BacktranslationProof2.v` is excluded / `step_fix_fix` is admitted in `ccs-backtranslation`; see [SECOMP proof reuse](../../assurance/proof-reuse/languages.md#secomp-robust-preservation-components-with-an-unfinished-join)),
   and `F-521` (`Q39` still owes locked-switch qualification and binding accepted toolchain identities to target consumers).
@@ -31,7 +31,7 @@ Under [R-18-004e](../../spec.md#r-18-004e) and [R-13-027](../../spec.md#r-13-027
 
 ## 3. Attended engineering work and recurring maintenance
 
-HoldFast prices the open work in its [native backend and self-hosting checklist](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/PLAN.md#q25dd). `Q25dd`–`Q25dj` price the native compiler and `Q25dk` prices verified self-hosting. The shared semantic foundations, first-release qualification and software migration carry their own estimates.
+HoldFast prices the open work in its [native backend and self-hosting checklist](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/PLAN.md#q25dd). `Q25dd`–`Q25dj` price the native compiler and `Q25dk` prices verified self-hosting. The shared semantic foundations, first-release qualification and software migration carry their own estimates.
 
 M1.10 prices resident admission. It covers license review, dependency-closure
 audits, resumable bounded-pool passes under R-08-046 and R-13-027a, per-pass peak
@@ -50,7 +50,7 @@ Recurring maintenance differs across the three routes:
 
 Under [R-18-004e](../../spec.md#r-18-004e), shipping the resident toolchain in a product image is distribution, so the complete runtime, helper, seed, and proof-checker closure must be license-audited before porting begins:
 
-- **Route A closure:** HoldFast's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/REUSE.toml) assigns `Apache-2.0` to the tools and examples. [Copyright](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/COPYRIGHT.md) records the other path assignments. The [Menhir lock](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/tools/opam/menhir.lock) and [Rocq lock](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/tools/opam/rocq.lock) declare separate development environments. The [first-slice route](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/docs/language/first-release.md#first-slice-qualification) uses the contained CHERI-CompCert and validated Sail producers. `Q25dj` must audit commercial redistribution and rebuild rights for the exact native runtime and helper closure, and `Q25dk` must account for the reviewed seed and each compiler image. The qualifying resident rebuild uses the HoldFast-authored parser with Menhir unavailable. A whole-toolchain substitution also needs a disposition for Vélus and CertiRocq's CompCert dependencies.
+- **Route A closure:** HoldFast's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/REUSE.toml) assigns `Apache-2.0` to the tools and examples. [Copyright](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/COPYRIGHT.md) records the other path assignments. The [Menhir lock](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/tools/opam/menhir.lock) and [Rocq lock](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/tools/opam/rocq.lock) declare separate development environments. The [first-slice route](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/docs/language/first-release.md#first-slice-qualification) uses the contained CHERI-CompCert and validated Sail producers. `Q25dj` must audit commercial redistribution and rebuild rights for the exact native runtime and helper closure, and `Q25dk` must account for the reviewed seed and each compiler image. The qualifying resident rebuild uses the HoldFast-authored parser with Menhir unavailable. A whole-toolchain substitution also needs a disposition for Vélus and CertiRocq's CompCert dependencies.
 - **Route B closure:** [CompCert and SECOMP](../../../THIRD-PARTY.md#compcert-and-secomp) records that `upstream/SECOMP/LICENSE` places the verified compiler under the **INRIA Non-Commercial License Agreement** (revocable, nonexclusive, nontransferable, royalty-free for educational, research, or evaluation use; Section 4 preserves terms on redistribution; commercial use requires a separate **AbsInt Software Usage Agreement**). Because the verified backend passes, `riscV/`, and `cheririscV/` are outside the dual-licensed subset and SECOMP's own contributions carry separate rightsholders, shipping Route B in a product image requires commercial agreements covering both CompCert and SECOMP contributions.
 - **Route C closure:** Restricts CompCert material to `upstream/SECOMP/LICENSE`'s enumerated dual-licensed files: `LGPL-2.1-or-later` (`lib/`, `common/`, specified `cfrontend/` files, `backend/Cminor.v`, `backend/PrintCminor.ml`, `cparser/`, `export/`, specified architecture files, `extraction/extraction.v`, and build files), `LGPL-3.0-or-later` (`flocq/`, `MenhirLib/`), and `BSD-3-Clause` (`runtime/`). It excludes the verified backend passes, `riscV/`, `cheririscV/`, and `clightgen`, so it cannot provide a resident compiler backend on its own.
 - **Shared resident dependencies across routes:** The locked `Rocq`/`rocqchk` checker carries `LGPL-2.1-only` obligations if shipped (and `GMP` `LGPL-3.0-or-later OR GPL-2.0-or-later` obligations if linked, per [used by the build](../../../THIRD-PARTY.md#used-by-the-build-not-conveyed)). `M1.4′`'s in-tree assembler and composer are repository-authored, while deferred `M1.4` disassembly/object tooling (`upstream/llvm-project` at `a62508d7`) is `Apache-2.0 WITH LLVM-exception`. Control-plane compilation through `Vélus` retains a separate Inria Non-Commercial License Agreement ([Vélus](../../../THIRD-PARTY.md#vélus)) that CompCert agreements do not cover. The future certifying Rust producer starts from `upstream/cheri-rust` at `671b8a3a` (`Apache-2.0 OR MIT` subject to `COPYRIGHT` and dependency notices). The [Rust source review](../../assurance/proof-reuse/languages.md#cheriot-rust-selected-functional-capability-aware-compiler-baseline) identifies the separate CHERIoT LLVM dependency for [M1.10](../../../PLAN.md).
@@ -66,7 +66,7 @@ Selecting any route still leaves `M1.10`'s resident admission and offline self-b
 
 ## 6. Readiness at the pilot pin
 
-The [packet classifier proof](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/tools/rocq/packet_source_correspondence.v)
+The [packet classifier proof](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/tools/rocq/packet_source_correspondence.v)
 relates the elaborated validator to an independently written classifier. Its
 theorems establish error precedence and copied count, preservation of the
 whole destination on framing refusal, and the successful view's copied extent
@@ -87,22 +87,22 @@ The generated Rocq binding records the full SHA-256 digests of the authored
 source, parsed syntax, elaborated Gallina and lowered C. FreeHold compares
 each digest with the first-slice qualification. Full correspondence from
 authored source through parsing and erasure remains open.
-[Q25at source-core report](../retained-evidence/holdfast-q25ba-fd5e173-20261229/packet-source-core.json)
+[Q25at source-core report](../retained-evidence/holdfast-q25ba-76297bf-20261230/packet-source-core.json)
 
-The [Clight replay](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/tools/README.md#packet-clight-additions)
+The [Clight replay](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/tools/README.md#packet-clight-additions)
 binds the checksum read and length comparisons to the development compiler.
 It matches the labeled instructions to typed operations and recovers the
 original assembly by removing the labels. FreeHold checks the recorded
 identities and reconstructs the operands from the retained Clight dump.
-The [representation replay](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/tools/README.md#packet-clight-representation)
+The [representation replay](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/tools/README.md#packet-clight-representation)
 checks the expression types and span tag against a private observer build.
 FreeHold checks those annotations against the recovered operands. The
 memory theorems cover modeled stores and checksum reads in one initialized
-block. The [checksum loop replay](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/tools/README.md#packet-clight-loop)
+block. The [checksum loop replay](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/tools/README.md#packet-clight-loop)
 covers the internal call through the checksum return. The
-[validator decision](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/tools/README.md#packet-clight-decision)
+[validator decision](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/tools/README.md#packet-clight-decision)
 relates the mismatch to the erased rejection outcome and identifies the
-scrubbed memory at rejection entry. The [header replay](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/tools/README.md#packet-clight-header)
+scrubbed memory at rejection entry. The [header replay](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/tools/README.md#packet-clight-header)
 derives the four byte values and widened length from initialized spans
 after the scrub. The joint proof follows the length tests and both
 orders of the disjointness check, clears the destination prefix on
@@ -126,18 +126,18 @@ receipt identifies the owners of the missing proof inputs and outstanding
 claims. Exact-artifact acceptance requires checked source correspondence,
 deployed proofs of the packet result, descriptor validity before the first
 metadata read and returned-view authority, and admission of the exact image.
-[FreeHold packet pilot replay](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/tools/README.md#freehold-packet-pilot-replay) · [Foreign entry](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/docs/language/first-release.md#foreign-entry) · [Deployed claims](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/docs/assurance/compiler-route-contract.md#evidence-for-each-deployed-claim)
+[FreeHold packet pilot replay](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/tools/README.md#freehold-packet-pilot-replay) · [Foreign entry](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/docs/language/first-release.md#foreign-entry) · [Deployed claims](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/docs/assurance/compiler-route-contract.md#evidence-for-each-deployed-claim)
 
 The copy-service comparison still needs the qualified installed baseline and its
 frozen target envelopes, including per-case cycles and installed per-class storage
-peaks. [Packet validator](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/PLAN.md#q25ba) · [Copy-service trial](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/PLAN.md#q25bb)
+peaks. [Packet validator](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/PLAN.md#q25ba) · [Copy-service trial](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/PLAN.md#q25bb)
 
 `Q25dd` starts with an accepted source interpretation, the target contract and
 reviewed replacement duties. The direct backend still needs the admitted
 canonical semantics, concrete resource laws and final-byte preservation before
 it can replace the contained route. `Q25dk` additionally needs a qualified
 native compiler definition and an offline rebuild of its declared closure.
-[Native compiler contract](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/docs/extensions/unified-source-contract.md#native-verified-compiler-and-self-hosting) · [FreeHold producer dependencies](../../../PLAN.md#sequencing)
+[Native compiler contract](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/docs/extensions/unified-source-contract.md#native-verified-compiler-and-self-hosting) · [FreeHold producer dependencies](../../../PLAN.md#sequencing)
 
 ## 7. Resident route decision
 
@@ -148,7 +148,7 @@ proof and refusal evidence. `Q25dd` starts when the source interpretation,
 target contract and replacement duties are accepted. M1.10 qualifies the
 resident closure after M8a. The contained CHERI-CompCert/Sail route supports
 the first-slice and copy-service evaluations during that work.
-[Native backend plan](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/PLAN.md#q25dd) · [FreeHold sequencing](../../../PLAN.md#sequencing)
+[Native backend plan](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/PLAN.md#q25dd) · [FreeHold sequencing](../../../PLAN.md#sequencing)
 
 ### FreeHold inputs for native IR review
 
@@ -179,7 +179,7 @@ the declarations true for concrete memory remains with Q25dd.
 Both clients supply schema 1 and schema 2 exports.
 The schema 2 file digests cover the indented
 JSON that HoldFast supplies in its review bundle. The
-[schema 2 exporter](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/tools/README.md#stage-0-client-exports)
+[schema 2 exporter](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/tools/README.md#stage-0-client-exports)
 preserves the packet instructions. The copy-service export supplies
 typed literals at the uses of module constants, constructor names, payload
 slots and executable arms. The receipt binds both clients and the frozen
@@ -197,7 +197,7 @@ erased program and projected Rocq digests, theorem names, empty assumption
 lists and development scope. The reports retain those identities.
 Checking the raw projections requires the native work directory.
 
-The [schema 2 projection](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/docs/extensions/unified-source-contract.md#stage-0-projection)
+The [schema 2 projection](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/docs/extensions/unified-source-contract.md#stage-0-projection)
 decodes the canonical erased bytes in Rocq and compares the interpreted
 functions with the emitted terms. The [erasure reader](../../../tools/vos/holdfast_native_ir.py#_guarded_frame_input)
 matches the embedded annotated program to the prepared export. It derives
@@ -217,13 +217,19 @@ matches every `SlotIndex` argument to the source, including the produced
 and consumed ring cursors. With a mask of 63 the index fits the ring.
 With a mask of 127, input 64 reaches the fallback and the guard and
 call must remain. The proof requires sufficient evaluation depth for
-both programs.
+both programs. The [reuse check](../../../tools/vos/holdfast_native_service.py#mask_reuse)
+uses the projected calls to identify the changed provider and every
+caller that inlined it. It checks the decision for each service function.
 
 The [allocation reader](../../../tools/vos/holdfast_native_resources.py#verify)
 checks the placement of scalar and capability slots. It derives each
 frame's local spill space from the certified slot bounds and follows
 the heaviest active call chain before and after inlining. For each
 register assignment it charges both overflow and live caller saves.
+The [caller-save comparison](../../../tools/vos/holdfast_native_resources.py#_caller_saves)
+assembles the save, restore and clearing instructions from the local
+dialect table. It checks the register and spill offset in every word
+and the prefix needed by each function under each assignment.
 The [register reader](../../../tools/vos/holdfast_native_registers.py#verify)
 collects register operands in each projected function and its helpers.
 It checks both the original span and the span after exchanging the copy
@@ -238,7 +244,7 @@ masked values. Offline checks bind the counts to the reviewed certificate
 and reconstruct the staged prefix loop. Physical stack
 consumption and target latency still require target measurements.
 
-The [authority proof](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/docs/extensions/unified-source-contract.md#stage-0-authority-and-byte-histories)
+The [authority proof](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/docs/extensions/unified-source-contract.md#stage-0-authority-and-byte-histories)
 assumes an inventory of entering roots and initialized bytes. The
 [helper checks](../../../tools/vos/holdfast_native_history.py#exercise)
 compare each read with the latest write and check the destination and
@@ -252,20 +258,20 @@ effect on the private arena and no field writes.
 The service projection folds slices into parent accesses and relies on
 the declared extents.
 
-The [packet proof](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/docs/extensions/unified-source-contract.md#stage-0-packet-validator)
+The [packet proof](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/docs/extensions/unified-source-contract.md#stage-0-packet-validator)
 executes the validator and helpers on tagged spans whose cursors start
 at their bases. It relates the result and destination bytes to the
 authored core given the canonical erased steps and matching packet bytes.
 It checks packet preservation, the frame outside the work area and the
 returned read-only view. The
-[payload proof](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/docs/extensions/unified-source-contract.md#stage-0-staged-payloads)
+[payload proof](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/docs/extensions/unified-source-contract.md#stage-0-staged-payloads)
 pairs the `Submit` copy with the `Take` helper call at the same offset
 and count. When the ranges fit and staging is disjoint from both client
 ranges, every byte in the destination prefix matches the original
 source. A short stage on submission or short destination on retrieval
 traps before any write in that transfer.
 
-The [service proof](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/docs/extensions/unified-source-contract.md#stage-0-service-control-flow)
+The [service proof](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/docs/extensions/unified-source-contract.md#stage-0-service-control-flow)
 follows the request scan, generation changes, guards and queue updates
 through successful and refused calls. Its round trip uses slot zero and
 allows the source to change after submission. It assumes represented spans
@@ -275,12 +281,12 @@ The [projection reader](../../../tools/vos/holdfast_native_service.py#verify_pro
 checks the embedded slot definitions and the dispatch target and result
 register of each function. The [frame reader](../../../tools/vos/holdfast_native_service.py#verify_frames)
 checks reachability and call multiplicities against the executed program.
-The [service history proof](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/tools/README.md#stage-0-client-exports)
+The [service history proof](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/tools/README.md#stage-0-client-exports)
 covers successive operations on represented rings. FreeHold compares
 the extracted evaluator's case and ordered access digests against its
 independent executions for the frozen caller and the refusal controls.
 
-The [slot replay](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/docs/extensions/unified-source-contract.md#stage-0-copy-service-slots)
+The [slot replay](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/docs/extensions/unified-source-contract.md#stage-0-copy-service-slots)
 projects the slot transitions, ring arithmetic, scalar limits, little-endian
 word helpers and the reclamation guard in `Take` into the Stage 0
 evaluator. FreeHold checks the source, erased module and projection digests,
@@ -329,7 +335,8 @@ the copy-service loop, including their iterator slots and declared bound shapes.
 The raw IR stays in native build storage.
 [Independent reader](../../../tools/vos/holdfast_native_ir.py) ·
 [External HoldFast containment](../../../THIRD-PARTY.md#used-by-the-build-not-conveyed) ·
-[Q25dd Stage 0 replay at `fd5e173`](../retained-evidence/holdfast-native-ir-fd5e173-20261229/manifest.json), SHA256 `3874883e32e4331e72b677109d974778315d0d67b4aa832065ba19f914217f7a`.
+[Q25dd Stage 0 replay at `76297bf`](../retained-evidence/holdfast-native-ir-76297bf-20261230/manifest.json), SHA256 `6599f4458585383926d269e5dc3ee0aacb2bb6ca6a3ca28eaec47967d78aa0f3`.
+[Prior Q25dd Stage 0 replay at `fd5e173`](../retained-evidence/holdfast-native-ir-fd5e173-20261229/manifest.json), SHA256 `3874883e32e4331e72b677109d974778315d0d67b4aa832065ba19f914217f7a`.
 [Prior Q25dd Stage 0 replay at `64253b0`](../retained-evidence/holdfast-native-ir-64253b0-20261229/manifest.json), SHA256 `f97ac55e2ed2785f20d1f9989f605d54a676283a0bc6820501d96a5a1de646c1`.
 
 Offline readiness checks the observations against the active Q25ba handoff
@@ -353,7 +360,8 @@ and counts derived spans from the capability slots left after binding the
 parameters. It requires the original exports to repeat the authority checks.
 
 The interpreted packet validator matched every first-slice call
-in the [retained Sail qualification](../retained-evidence/holdfast-q25ba-fd5e173-20261229/manifest.json), SHA256 `709606dd6ca11a4832b96036420bbc722b4e0d0c9ace9c7dfcd9bf38ac5c577e`.
+in the [retained Sail qualification](../retained-evidence/holdfast-q25ba-76297bf-20261230/manifest.json), SHA256 `a4e023238d54dade8f7a540f6185dd7529f9a1d341b922b53029e461abeabfe3`.
+[Prior Sail qualification at `fd5e173`](../retained-evidence/holdfast-q25ba-fd5e173-20261229/manifest.json), SHA256 `709606dd6ca11a4832b96036420bbc722b4e0d0c9ace9c7dfcd9bf38ac5c577e`.
 [Prior Sail qualification at `64253b0`](../retained-evidence/holdfast-q25ba-64253b0-20261229/manifest.json), SHA256 `c647249c342c9eece1dc4ed2621b6cf5172e5a5c889e8a9c7fc43b1b0e5ba729`.
 [Prior Sail qualification at `b8b4875`](../retained-evidence/holdfast-q25ba-b8b4875-20261229/manifest.json), SHA256 `d5eecf018cd069824b3eb00e72577bd5bf1cfbb2bf23e08abc660058b2621403`.
 [Prior Sail qualification at `36bfa91`](../retained-evidence/holdfast-q25ba-36bfa91-20261227/manifest.json), SHA256 `18f4f864d815bb4fcc35e49d5b0f6abc9747c37d280bbb5b9b2bd0978b6af25b`.
@@ -381,6 +389,15 @@ Repeating the instruction comparison requires the portable bundle.
 The result covers the development harness. Deployed memory refinement
 remains open.
 
+The [successive packet trial](../../../tools/vos/holdfast_stream.py#exercise)
+uses one arena for a sequence of calls to the erased validator. The
+caller closes each payload view before reusing the destination, even
+when the payload is empty. The frame generator predicts each byte access
+and the next input cursor. Appending an incomplete header must preserve
+the earlier results and accesses. A refused frame leaves the cursor at
+its first byte. The offline comparison rebuilds these histories from
+the frame inputs. This trial assumes the caller enforces the loan.
+
 The interpreter checks ring occupancy for every byte cursor pair, every
 slot-state byte, generation changes, unknown operation codes, little-endian
 reads and staged prefix copies through the last full slot. It checks the
@@ -400,7 +417,8 @@ The static call graph bounds simultaneous frames and slots at 2 and 13 for
 `PrepareAndValidatePacket`, 4 and 51 for `Submit`, and 3 and 32 for `Take`.
 These are IR bounds. Physical stack bytes depend on the emitted calling
 convention, spills and frame layout.
-[Q25dd bounded execution at `fd5e173`](../retained-evidence/holdfast-native-execution-fd5e173-20261229/manifest.json), SHA256 `e9bbe0ee0b7412416047d2d0e7d480aea8eb7ba584a5f8fa470aa1729d1b68bf`.
+[Q25dd bounded execution at `76297bf`](../retained-evidence/holdfast-native-execution-76297bf-20261230/manifest.json), SHA256 `922ffb344622906fcb4e277c9ffce403e54be8d24639f2422709852f4c92bece`.
+[Prior Q25dd bounded execution at `fd5e173`](../retained-evidence/holdfast-native-execution-fd5e173-20261229/manifest.json), SHA256 `e9bbe0ee0b7412416047d2d0e7d480aea8eb7ba584a5f8fa470aa1729d1b68bf`.
 [Prior Q25dd bounded execution at `64253b0`](../retained-evidence/holdfast-native-execution-64253b0-20261229/manifest.json), SHA256 `a911ca6553e07ad2fc6a9872c78fc1b8c51bda3d319efae2a8bc55ee213660ad`.
 
 The [native IR regression tests](../../../tools/tests/test_holdfast_native_ir.py#_execution_receipts)
@@ -423,7 +441,7 @@ the historical packet manifests.
 
 The [copy-service comparison](../../../tools/vos/holdfast_native_copy.py#copy_trial)
 executes `Submit` and `Take` through their returns. It follows the
-[frozen caller](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/tools/tests/fixtures/q25bb-copy-client.c)
+[frozen caller](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/tools/tests/fixtures/q25bb-copy-client.c)
 through source mutation after submission, generation changes, full queues,
 FIFO drain across cursor wrap and the payload limit of each operation.
 Additional cases refuse a duplicate request across wrap and a take with a
@@ -445,7 +463,7 @@ fields, slots and loans to live object bounds, rights, initialized bytes and
 granule-indexed tags. A protected call also needs the composition-bound import
 sentry, the `cjalr cra, c5, 0` link, tag-preserving argument and stack transfers,
 declared capability grants, and the protected backward return.
-[Stage 0 evaluator](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/tools/rocq/native_stage0_ir.v) ·
+[Stage 0 evaluator](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/tools/rocq/native_stage0_ir.v) ·
 [Canonical tag and memory bindings](../../assurance/sail-memory-bindings.md#bound-and-remaining-acceptance) ·
 [Purecap calls and returns](../contracts/purecap-abi.md#4-calls-and-returns)
 
@@ -454,7 +472,7 @@ composition's purecap ABI. The Q25dh input review joins Q35p's live memory
 and tag bindings and Q35b's canonical term on the same qualified support.
 Instruction selection and linkage then need proofs over that term. Q25di joins
 contextual, leakage and cost preservation to admission and source correspondence
-for the exact bytes. [Q25dh target work](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/PLAN.md#q25dh) ·
+for the exact bytes. [Q25dh target work](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/PLAN.md#q25dh) ·
 [Instruction profile](../../hardware/isa-profile.md) ·
 [Final-byte correspondence](../../spec.md#r-05-026)
 
@@ -468,4 +486,4 @@ at its existing endpoint. [Resident qualification](#5-evidence-required-for-on-d
 [Decoder synthesis](../../spec.md#r-05-043) · [TCB compiler](../../spec.md#r-05-001) ·
 [Checker bootstrap](../../spec.md#r-06-014) ·
 [Required compiler duties](../../spec.md#r-18-014) ·
-[Replacement review](https://github.com/symbiogenesis/HoldFast/blob/fd5e1735f4cf0bdedf55702de460873c8f197775/docs/assurance/compiler-route-contract.md#conditional-amendment-and-reviewer-requirements)
+[Replacement review](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/docs/assurance/compiler-route-contract.md#conditional-amendment-and-reviewer-requirements)

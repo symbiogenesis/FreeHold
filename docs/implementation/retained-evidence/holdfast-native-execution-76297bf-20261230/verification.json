@@ -1,0 +1,1313 @@
+{
+  "client_schema": 2,
+  "clients": {
+    "copy_service": {
+      "borrowed_arguments": 21,
+      "erased_ghost_nodes": 0,
+      "erased_ir_sha256": "028c8a6c9f591537f234e726ff13d379b31cb25657602aa05d62622012976787",
+      "functions": 20,
+      "parameter_slots": 61,
+      "runtime_nodes": 1065,
+      "static_calls": 48
+    },
+    "first_slice": {
+      "borrowed_arguments": 3,
+      "erased_ghost_nodes": 3,
+      "erased_ir_sha256": "59c5a7dbbdad537f9630a554c459f4d0d2368bf788b6aaee7812f6bd4753283e",
+      "functions": 5,
+      "parameter_slots": 18,
+      "runtime_nodes": 239,
+      "static_calls": 2
+    }
+  },
+  "development_execution": {
+    "client_histories": {
+      "CopyStagedPrefix": [
+        {
+          "accesses": 4,
+          "after": "151664151617",
+          "bounds_trap": false
+        },
+        {
+          "accesses": 0,
+          "after": "5a5b64151617",
+          "bounds_trap": true
+        },
+        {
+          "accesses": 0,
+          "after": "5a5b64151617",
+          "bounds_trap": true
+        }
+      ],
+      "PrepareAndValidatePacket": [
+        {
+          "accesses": 22,
+          "after": "56026b0111220000aa56026b011122dead",
+          "bounds_trap": false
+        },
+        {
+          "accesses": 14,
+          "after": "0000000000000000aa56026a011122dead",
+          "bounds_trap": false
+        }
+      ],
+      "PrepareSliceHeader": [
+        {
+          "accesses": 11,
+          "after": "ffff560000010000000000ff",
+          "bounds_trap": false
+        },
+        {
+          "accesses": 4,
+          "after": "ffff560000ffffffffffffff",
+          "bounds_trap": true
+        }
+      ],
+      "WritePacket8": [
+        {
+          "accesses": 8,
+          "after": "ffff0102030405060708ffff",
+          "bounds_trap": false
+        },
+        {
+          "accesses": 7,
+          "after": "ffff01020304050607ffffff",
+          "bounds_trap": true
+        }
+      ]
+    },
+    "copy_cases": {
+      "CopyStagedPrefix": 5,
+      "DecodeSlotState": 256,
+      "InitGeneration": 3,
+      "PayloadLimit": 2,
+      "ReadU32": 3,
+      "RingOccupancy": 65538
+    },
+    "copy_entry_authority": {
+      "Submit": [
+        "refused_no_rights",
+        "refused_write_only",
+        "refused_read_only",
+        "refused_short_metadata"
+      ],
+      "Take": [
+        "refused_no_rights",
+        "refused_write_only",
+        "refused_read_only",
+        "refused_short_metadata"
+      ]
+    },
+    "copy_guard_refusals": {
+      "CanSubmit": 2,
+      "CanTake": 2
+    },
+    "copy_interpretation_gaps": {
+      "empty_match_bodies": [],
+      "missing_constructor_patterns": [],
+      "unbound_names": []
+    },
+    "copy_service": {
+      "live_id": {
+        "absent": 316,
+        "found": 69,
+        "overfull": 191,
+        "reads": 33716,
+        "trace_sha256": "9bd41ba69222071ec782e02a00197d14d2bcab6ed0d4bc6dbc58f40dde669e05"
+      },
+      "round_trip": {
+        "arena_accesses": 16498,
+        "arena_accesses_sha256": "38bcc192e3e1caef11757aed47c8058b6638d6effbb96e4919e237fedef90a17",
+        "cases_sha256": "f4370a6eaa394d8ee96a2647278b4a67152963efebb40ce9720b45587afda141",
+        "counts": {
+          "InitGeneration.accepted": 1,
+          "InitGeneration.refused": 1,
+          "Submit.accepted": 2,
+          "Submit.refused": 2,
+          "Take.accepted": 2,
+          "Take.refused": 2
+        },
+        "metadata_reads": 54
+      }
+    },
+    "copy_slots": {
+      "clear": 2,
+      "denied_words": 4,
+      "publish": 2,
+      "readback": 12,
+      "reclamation": 256,
+      "short_spans": 2,
+      "short_words": 4,
+      "stores": 2,
+      "unreadable": 1
+    },
+    "copy_transitions": {
+      "CanTransitionSlot": 108,
+      "LowByte": 258,
+      "PayloadLimit": 5,
+      "SlotIndex": 256,
+      "SlotStateCode": 6,
+      "StepSlotTransition": 108,
+      "UsizeToU32": 5,
+      "ViewValid": 256,
+      "WriteU32": 3
+    },
+    "copy_trial": {
+      "caller_sha256": {
+        "tools/tests/fixtures/q25bb-copy-client.c": "c7aa335602bc1512892c571459226a6d9d164eda8e4f6e057414a67dfb683e44",
+        "tools/tests/fixtures/q25bb-copy-client.h": "7820ab3f57345e0d3c5bb0abc360e470493e572dfde9e2309c78b6b050c2c41d"
+      },
+      "controls": {
+        "arena_accesses": 132,
+        "arena_accesses_sha256": "fa3e5cfd02af3b658cbed7c8d7173d00feba5fb7455de307d6d2dbd5cd09b9bc",
+        "cases_sha256": "f4848d0d4e27ca9ffe9d8090c0f2dd8c97402a70643d55ea18ee54c7baa2edbc",
+        "counts": {
+          "Submit.accepted": 2,
+          "Submit.refused": 1,
+          "Take.accepted": 2,
+          "Take.refused": 1
+        },
+        "metadata_reads": 64
+      },
+      "frozen": {
+        "arena_accesses": 153526,
+        "arena_accesses_sha256": "6b1636e746da19527b8ee3deb9cffdfba56ad72cc810602e1c20e70eedf626ac",
+        "cases_sha256": "d38f78a4ccf5581e2d2c2953073dfb44560b6b9a0c3f7196b29ee7f5edc7b82c",
+        "counts": {
+          "InitGeneration.accepted": 4,
+          "InitGeneration.refused": 1,
+          "Submit.accepted": 584,
+          "Submit.refused": 18,
+          "Take.accepted": 584,
+          "Take.refused": 9
+        },
+        "metadata_reads": 100658
+      }
+    },
+    "detected_packet_controls": {
+      "perturbed-empty-view-origin": "view.cursor",
+      "perturbed-full-view-origin": "view.cursor",
+      "perturbed-writable-partial-view": "view.perm_write"
+    },
+    "full_interpretation_checked": false,
+    "guard_controls": {
+      "CopyStagedPrefix.loan": {
+        "denied_offset": 1,
+        "denied_operation": "W",
+        "prior_accesses": 3
+      },
+      "CopyStagedPrefix.physical": {
+        "denied_offset": 4,
+        "denied_operation": "R",
+        "prior_accesses": 2
+      },
+      "WritePacket8.loan": {
+        "denied_offset": 9,
+        "denied_operation": "W",
+        "prior_accesses": 7
+      },
+      "WritePacket8.physical": {
+        "denied_offset": 9,
+        "denied_operation": "W",
+        "prior_accesses": 7
+      }
+    },
+    "matched_packet_calls": [
+      "empty",
+      "full",
+      "partial",
+      "short",
+      "bad-magic",
+      "oversized",
+      "checksum",
+      "overlap",
+      "bad-flags-and-oversized"
+    ],
+    "packet_boundary_cases": {
+      "BadMagicOrFlags": 5,
+      "ChecksumRejected": 5,
+      "FramingShort": 11,
+      "LengthOutOfBounds": 4,
+      "success": 10
+    },
+    "packet_memory": {
+      "bad-flags-and-oversized": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          5
+        ],
+        [
+          "R",
+          130,
+          0
+        ],
+        [
+          "R",
+          131,
+          0
+        ]
+      ],
+      "bad-magic": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          0
+        ],
+        [
+          "R",
+          129,
+          2
+        ],
+        [
+          "R",
+          130,
+          58
+        ],
+        [
+          "R",
+          131,
+          1
+        ]
+      ],
+      "checksum": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          4
+        ],
+        [
+          "R",
+          130,
+          255
+        ],
+        [
+          "R",
+          131,
+          1
+        ],
+        [
+          "R",
+          132,
+          16
+        ],
+        [
+          "R",
+          133,
+          32
+        ],
+        [
+          "R",
+          134,
+          48
+        ],
+        [
+          "R",
+          135,
+          64
+        ]
+      ],
+      "empty": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          0
+        ],
+        [
+          "R",
+          130,
+          90
+        ],
+        [
+          "R",
+          131,
+          1
+        ],
+        [
+          "W",
+          64,
+          86
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          90
+        ],
+        [
+          "W",
+          67,
+          1
+        ]
+      ],
+      "full": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          4
+        ],
+        [
+          "R",
+          130,
+          30
+        ],
+        [
+          "R",
+          131,
+          1
+        ],
+        [
+          "R",
+          132,
+          16
+        ],
+        [
+          "R",
+          133,
+          32
+        ],
+        [
+          "R",
+          134,
+          48
+        ],
+        [
+          "R",
+          135,
+          64
+        ],
+        [
+          "W",
+          64,
+          86
+        ],
+        [
+          "W",
+          65,
+          4
+        ],
+        [
+          "W",
+          66,
+          30
+        ],
+        [
+          "W",
+          67,
+          1
+        ],
+        [
+          "R",
+          132,
+          16
+        ],
+        [
+          "W",
+          68,
+          16
+        ],
+        [
+          "R",
+          133,
+          32
+        ],
+        [
+          "W",
+          69,
+          32
+        ],
+        [
+          "R",
+          134,
+          48
+        ],
+        [
+          "W",
+          70,
+          48
+        ],
+        [
+          "R",
+          135,
+          64
+        ],
+        [
+          "W",
+          71,
+          64
+        ]
+      ],
+      "overlap": [],
+      "oversized": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          5
+        ],
+        [
+          "R",
+          130,
+          95
+        ],
+        [
+          "R",
+          131,
+          1
+        ]
+      ],
+      "partial": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          2
+        ],
+        [
+          "R",
+          130,
+          107
+        ],
+        [
+          "R",
+          131,
+          1
+        ],
+        [
+          "R",
+          132,
+          17
+        ],
+        [
+          "R",
+          133,
+          34
+        ],
+        [
+          "W",
+          64,
+          86
+        ],
+        [
+          "W",
+          65,
+          2
+        ],
+        [
+          "W",
+          66,
+          107
+        ],
+        [
+          "W",
+          67,
+          1
+        ],
+        [
+          "R",
+          132,
+          17
+        ],
+        [
+          "W",
+          68,
+          17
+        ],
+        [
+          "R",
+          133,
+          34
+        ],
+        [
+          "W",
+          69,
+          34
+        ]
+      ],
+      "short": []
+    },
+    "packet_stream": {
+      "accepted": 865,
+      "byte_accesses": 19064,
+      "closed_views": 865,
+      "empty_views": 177,
+      "history_sha256": "47d8f71dd1c7457eb3365476b8923a7a26c5894b6a87efae6675d63695f6ebf0",
+      "refused": 161,
+      "streams": 316,
+      "tail_comparisons": 155
+    },
+    "qualification_sha256": "3ab64f213765301ea51f33524db83ed3cf5048dad656160aea7a594cfaf4d555",
+    "span_authority_sites": {
+      "copy_service": {
+        "branch": 100,
+        "capability": 57,
+        "derived_spans": 12,
+        "frame": 20,
+        "loop": 1,
+        "write": 15
+      },
+      "first_slice": {
+        "branch": 14,
+        "capability": 16,
+        "derived_spans": 3,
+        "frame": 5,
+        "loop": 2,
+        "write": 18
+      }
+    },
+    "static_frame_bounds": {
+      "copy_service": {
+        "CanSubmit": {
+          "cap_slots": 6,
+          "frames": 3,
+          "int_slots": 25,
+          "slots": 31
+        },
+        "CanTake": {
+          "cap_slots": 4,
+          "frames": 2,
+          "int_slots": 11,
+          "slots": 15
+        },
+        "CanTransitionSlot": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 3,
+          "slots": 3
+        },
+        "CopyStagedPrefix": {
+          "cap_slots": 4,
+          "frames": 1,
+          "int_slots": 2,
+          "slots": 6
+        },
+        "DecodeSlotState": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 1
+        },
+        "HasLiveRequestId": {
+          "cap_slots": 4,
+          "frames": 2,
+          "int_slots": 15,
+          "slots": 19
+        },
+        "InitGeneration": {
+          "cap_slots": 0,
+          "frames": 2,
+          "int_slots": 5,
+          "slots": 5
+        },
+        "LowByte": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 2,
+          "slots": 2
+        },
+        "PayloadLimit": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 1
+        },
+        "ReadU32": {
+          "cap_slots": 2,
+          "frames": 1,
+          "int_slots": 5,
+          "slots": 7
+        },
+        "RingOccupancy": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 3,
+          "slots": 3
+        },
+        "SlotIndex": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 2,
+          "slots": 2
+        },
+        "SlotStateCode": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 1
+        },
+        "StepSlotTransition": {
+          "cap_slots": 0,
+          "frames": 2,
+          "int_slots": 6,
+          "slots": 6
+        },
+        "Submit": {
+          "cap_slots": 12,
+          "frames": 4,
+          "int_slots": 39,
+          "slots": 51
+        },
+        "Take": {
+          "cap_slots": 8,
+          "frames": 3,
+          "int_slots": 24,
+          "slots": 32
+        },
+        "UsizeToU32": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 2,
+          "slots": 2
+        },
+        "ViewValid": {
+          "cap_slots": 0,
+          "frames": 2,
+          "int_slots": 5,
+          "slots": 5
+        },
+        "WriteSlotStateBytes": {
+          "cap_slots": 2,
+          "frames": 1,
+          "int_slots": 3,
+          "slots": 5
+        },
+        "WriteU32": {
+          "cap_slots": 2,
+          "frames": 2,
+          "int_slots": 4,
+          "slots": 6
+        }
+      },
+      "first_slice": {
+        "ComputePacketChecksum": {
+          "cap_slots": 1,
+          "frames": 1,
+          "int_slots": 4,
+          "slots": 5
+        },
+        "CopyPacketToDst": {
+          "cap_slots": 4,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 5
+        },
+        "PrepareAndValidatePacket": {
+          "cap_slots": 6,
+          "frames": 2,
+          "int_slots": 10,
+          "slots": 13
+        },
+        "PrepareSliceHeader": {
+          "cap_slots": 2,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 3
+        },
+        "WritePacket8": {
+          "cap_slots": 1,
+          "frames": 1,
+          "int_slots": 8,
+          "slots": 9
+        }
+      }
+    }
+  },
+  "handoff_sha256": "fb3d00cf23fd3f52cab95a6b421d873e7a0557c6c7dffb61bf7ae590250193fe",
+  "interim_compiler_retired": false,
+  "native_manifest_sha256": "6599f4458585383926d269e5dc3ee0aacb2bb6ca6a3ca28eaec47967d78aa0f3",
+  "optimizer": {
+    "checksum_offsets": [
+      4,
+      5,
+      6,
+      7
+    ],
+    "pipeline_theorems": 121,
+    "production_admission": false,
+    "providers_sha256": "ee31688515d64dc04dafdc0344c4308ba638faa46c2ecf9bcce81a41820c114e",
+    "report_sha256": "f63ac2d2d30ec7f95a416252d04fe82793333e12c20b028275db1691398c09e7",
+    "resources": {
+      "copy_service": {
+        "caller_saves": {
+          "prefix_lengths": {
+            "CanSubmit": [
+              24,
+              24
+            ],
+            "CanTake": [
+              24,
+              24
+            ],
+            "CanTransitionSlot": [
+              7,
+              7
+            ],
+            "CopyStagedPrefix": [
+              24,
+              24
+            ],
+            "DecodeSlotState": [
+              7,
+              7
+            ],
+            "HasLiveRequestId": [
+              24,
+              24
+            ],
+            "InitGeneration": [
+              24,
+              24
+            ],
+            "LowByte": [
+              7,
+              7
+            ],
+            "PayloadLimit": [
+              7,
+              7
+            ],
+            "ReadU32": [
+              24,
+              24
+            ],
+            "RingOccupancy": [
+              7,
+              7
+            ],
+            "SlotIndex": [
+              7,
+              7
+            ],
+            "SlotStateCode": [
+              7,
+              7
+            ],
+            "StepSlotTransition": [
+              7,
+              7
+            ],
+            "Submit": [
+              24,
+              24
+            ],
+            "Take": [
+              24,
+              24
+            ],
+            "UsizeToU32": [
+              7,
+              7
+            ],
+            "ViewValid": [
+              7,
+              7
+            ],
+            "WriteSlotStateBytes": [
+              23,
+              23
+            ],
+            "WriteU32": [
+              24,
+              24
+            ]
+          },
+          "transfers_sha256": "afbbac3cfb677e6e177c516b2aaf4c4b25de4a16299ef7fe5bda9da0fb7a4e07"
+        },
+        "functions": 20,
+        "peak_private_bytes": [
+          2752,
+          2176
+        ],
+        "peak_spill_bytes": [
+          512,
+          512
+        ],
+        "statement_visit_bound": {
+          "0": [
+            28624,
+            27888
+          ]
+        }
+      },
+      "first_slice": {
+        "caller_saves": {
+          "prefix_lengths": {
+            "ComputePacketChecksum": [
+              6,
+              6
+            ],
+            "CopyPacketToDst": [
+              7,
+              7
+            ],
+            "PrepareAndValidatePacket": [
+              10,
+              10
+            ],
+            "PrepareSliceHeader": [
+              3,
+              3
+            ],
+            "WritePacket8": [
+              9,
+              9
+            ]
+          },
+          "transfers_sha256": "afbbac3cfb677e6e177c516b2aaf4c4b25de4a16299ef7fe5bda9da0fb7a4e07"
+        },
+        "functions": 5,
+        "peak_private_bytes": [
+          320,
+          320
+        ],
+        "peak_spill_bytes": [
+          160,
+          160
+        ],
+        "statement_visit_bound": {
+          "3": [
+            143,
+            139
+          ],
+          "9": [
+            143,
+            139
+          ]
+        }
+      }
+    },
+    "reuse_after_mask_change": {
+      "CanSubmit": false,
+      "CanTake": false,
+      "CanTransitionSlot": true,
+      "CopyStagedPrefix": true,
+      "DecodeSlotState": true,
+      "HasLiveRequestId": false,
+      "InitGeneration": true,
+      "LowByte": true,
+      "PayloadLimit": true,
+      "ReadU32": true,
+      "RingOccupancy": true,
+      "SlotIndex": false,
+      "SlotStateCode": true,
+      "StepSlotTransition": true,
+      "Submit": false,
+      "Take": false,
+      "UsizeToU32": true,
+      "ViewValid": true,
+      "WriteSlotStateBytes": true,
+      "WriteU32": true
+    },
+    "slot_index_callers": [
+      "CanSubmit",
+      "CanTake",
+      "HasLiveRequestId",
+      "Submit",
+      "Take"
+    ],
+    "slot_index_decisions": [
+      {
+        "call_decision": "inlined",
+        "capacity": 64,
+        "decision": "eliminated",
+        "index_64": {
+          "guard": true,
+          "raw": 0,
+          "result": 0
+        },
+        "index_65": {
+          "guard": true,
+          "raw": 1,
+          "result": 1
+        },
+        "mask": 63
+      },
+      {
+        "call_decision": "retained",
+        "capacity": 64,
+        "decision": "retained",
+        "index_64": {
+          "guard": false,
+          "raw": 64,
+          "result": 0
+        },
+        "index_65": {
+          "guard": false,
+          "raw": 65,
+          "result": 0
+        },
+        "mask": 127
+      }
+    ],
+    "view_valid_frame_peak": [
+      2,
+      1
+    ]
+  },
+  "packet_annotated_sha256": "b2c0ff6a9365a9ad6e9ff6bc7c80c45e2d9a952e0a5ed2fc1298038250b30e38",
+  "packet_frame_proof_sha256": "5ceb04f7e5c15cf9318693a66fb4f1ad0a5b06a68a8a76952007952d1273e585",
+  "packet_frame_theorems": 29,
+  "packet_ordered_accesses": {
+    "cases": 9,
+    "packet_memory_sha256": "856449c9b35b0f711543b0f1f274133f8e2ee303a99dca6f7a4c080da11ab92d",
+    "proof_sha256": "5dbfdda5fc3cd562eb4ea3637dc357d1a53266aab455ba9b967f0d523520a776",
+    "theorems": [
+      "StageTrace.forget_events",
+      "StageTrace.trace_memory",
+      "packet_accesses"
+    ]
+  },
+  "packet_projection_sha256": "c05cf7adbec9e95bbd0479688cc5fb842bbf83912e7aaeabcf9857655db9d43a",
+  "packet_theorems": 7,
+  "payload_projection_sha256": "b51d79697827bfa5693e0c90f7ed084f3ba72e1e240f2f76e406d813772a6d0e",
+  "payload_theorems": 6,
+  "production_admission": false,
+  "proof_replayed": false,
+  "qualification_schema": 1,
+  "raw_ir_rechecked": true,
+  "refusal_controls": 5,
+  "revision": "76297bf66ea3541a1bb8bb6926b9c83d7d69427c",
+  "schema": "verifiedos-holdfast-native-ir/1",
+  "service_annotated_sha256": "028c8a6c9f591537f234e726ff13d379b31cb25657602aa05d62622012976787",
+  "service_frame_proof_sha256": "2d81658c956d87ef36a843296fa304e820a7b1917f0368f8f0b41b36d20ba618",
+  "service_frame_theorems": 29,
+  "service_ordered_accesses": {
+    "caller_sha256": {
+      "q25bb-copy-client.c": "c7aa335602bc1512892c571459226a6d9d164eda8e4f6e057414a67dfb683e44",
+      "q25bb-copy-client.h": "7820ab3f57345e0d3c5bb0abc360e470493e572dfde9e2309c78b6b050c2c41d"
+    },
+    "controls": {
+      "arena_accesses": 132,
+      "arena_accesses_sha256": "fa3e5cfd02af3b658cbed7c8d7173d00feba5fb7455de307d6d2dbd5cd09b9bc",
+      "calls": 6,
+      "cases_sha256": "f4848d0d4e27ca9ffe9d8090c0f2dd8c97402a70643d55ea18ee54c7baa2edbc"
+    },
+    "driver_sha256": "85d8420e0590d016cd79c9c56debecec9fdd3e4e1d907f5fa0269c2265758ad8",
+    "extracted_ml_sha256": "7e841ec8fbeb9611e6d942476110bf388cd3d48c9e9f4e50098a7f5431e0ff01",
+    "extraction_sha256": "287cf11995ae2bebec8a4fc64cb935a271d0f17870302f91a96b235cb3b7b052",
+    "frozen": {
+      "arena_accesses": 153526,
+      "arena_accesses_sha256": "6b1636e746da19527b8ee3deb9cffdfba56ad72cc810602e1c20e70eedf626ac",
+      "calls": 1200,
+      "cases_sha256": "d38f78a4ccf5581e2d2c2953073dfb44560b6b9a0c3f7196b29ee7f5edc7b82c"
+    }
+  },
+  "service_projection_sha256": "2cd42d0596272fc1fd15505258a9e72d53c44753e395190081e782ca0add5cf1",
+  "service_theorems": 27,
+  "slot_projection_sha256": "213831061757b95123ae516b7e41d4a3b924c4be7a015f9025f3d92323dbbd60",
+  "slot_theorems": 33,
+  "source_interpretation_checked": false,
+  "theorems": 8
+}

@@ -1,0 +1,100 @@
+{
+  "files": {
+    "adapter-footprint.json": {
+      "bytes": 11033,
+      "encoding": "identity",
+      "path": "adapter-footprint.json",
+      "sha256": "e180abf30c570b0ea08108e7d8ffbcb5635037b4c28676e0f1353c1622cf6c41"
+    },
+    "comparison.json": {
+      "bytes": 6262,
+      "encoding": "identity",
+      "path": "comparison.json",
+      "sha256": "9282df2ad568334588ef8032ef9d87f6cc5ea4b886e26b2439c1e5dbbbf725e6"
+    },
+    "controls.json": {
+      "bytes": 9687,
+      "encoding": "identity",
+      "path": "controls.json",
+      "sha256": "00e511af7c35f1232015a3426ff4fbecf1091c0444df1cf76c310318917f19c8"
+    },
+    "envelope.json": {
+      "bytes": 59573,
+      "encoding": "identity",
+      "path": "envelope.json",
+      "sha256": "ffa609d133f8a0bb8e3f5565c748865b8e09257b2c0f595e774da2d18388fc31"
+    },
+    "guest-focused-tests.log": {
+      "bytes": 190,
+      "encoding": "identity",
+      "path": "guest-focused-tests.log",
+      "sha256": "1a14ca4f1cd98bd1484821b1ce7989af11a8da59a4580e0077aa544ab1276068"
+    },
+    "guest-package-tests.log": {
+      "bytes": 189,
+      "encoding": "identity",
+      "path": "guest-package-tests.log",
+      "sha256": "0ef555c5c0d9c86c75b9e1fe101682adb28ad7ef4c3f310b6f052cc02721338d"
+    },
+    "holdfast-qualification.json": {
+      "bytes": 85297,
+      "encoding": "identity",
+      "path": "holdfast-qualification.json",
+      "sha256": "f47b947031a23b2bfc9ab7a9381b7bc33e937ec0f2cb68651c8608c53dfd408c"
+    },
+    "native-parity.json": {
+      "bytes": 4137,
+      "encoding": "identity",
+      "path": "native-parity.json",
+      "sha256": "6e32571dab674e6e27bcf2c19ed16dde4bae02660cce95ee77fea9a349d97741"
+    },
+    "original.lock": {
+      "bytes": 3161,
+      "encoding": "identity",
+      "path": "original.lock",
+      "sha256": "2b952329af2829866537fa312d8584f29e214a03c92528fc12db2674dc8e7291"
+    },
+    "package-cases.json": {
+      "bytes": 49428,
+      "encoding": "identity",
+      "path": "package-cases.json",
+      "sha256": "acd0b3d8fc29040ea15b645b54887eee2829f7c0ccdf020b93b641648613812d"
+    },
+    "reordered.lock": {
+      "bytes": 3163,
+      "encoding": "identity",
+      "path": "reordered.lock",
+      "sha256": "4bf2058f22fb9900bbfe27fc0c83bd225bd3f961002f552e66666fac48045427"
+    },
+    "report.json": {
+      "bytes": 3356,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "e929e073cc947d6daf63c63951200b5447628394f30adb772c776249654f9adf"
+    },
+    "retained-native-caller.json": {
+      "bytes": 4303,
+      "encoding": "identity",
+      "path": "retained-native-caller.json",
+      "sha256": "88a5f496b145594a3e104fb315b6c9f30fe2698ef01c0baca61198b3ed8418f9"
+    },
+    "source-record.json": {
+      "bytes": 15204,
+      "encoding": "identity",
+      "path": "source-record.json",
+      "sha256": "98e4dabd9845bdad73c4112ecb7d76cb8c34c7ae47b5aa26d2fbae9c80837379"
+    },
+    "stale-provider-lock.log": {
+      "bytes": 83,
+      "encoding": "identity",
+      "path": "stale-provider-lock.log",
+      "sha256": "402dd89f04b9e7dd02299a0efb14ffdb8e27d325eccb13e58e3a3b3ccd1bd77c"
+    },
+    "syntax.json": {
+      "bytes": 1157,
+      "encoding": "identity",
+      "path": "syntax.json",
+      "sha256": "e9bff9173859085ceb7efab9aac3f32699862364ce24281c0f4006d6d05d517a"
+    }
+  }
+}
