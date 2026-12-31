@@ -49,7 +49,7 @@ def _project_scalar(argv: list[str]) -> int:
 
 
 def _replay_activity(argv: list[str], *, installed: bool) -> int:
-    from vos import copy_installed_measurement, copy_recovery_measurement
+    from vos import copy_installed_measurement, copy_recovery_measurement, ipc_timeline
 
     mode = "installed" if installed else "recovery"
     parser = argparse.ArgumentParser(
@@ -58,12 +58,23 @@ def _replay_activity(argv: list[str], *, installed: bool) -> int:
                      if installed else "Measure the retained interrupted and delivered scheduled copy requests."),
     )
     parser.add_argument("--json", action="store_true", help="include identities and instruction endpoints")
+    parser.add_argument("--timeline", action="store_true", help="show ordered request events without payloads")
+    parser.add_argument("--compare", type=Path, metavar="BASELINE", help="compare against saved --timeline --json output")
     args = parser.parse_args(argv)
+    if args.compare is not None and not args.timeline:
+        parser.error("--compare requires --timeline")
     try:
         reader = copy_installed_measurement if installed else copy_recovery_measurement
-        report = reader.analyze(corpus.find_root())
+        root = corpus.find_root()
+        report = reader.analyze(root)
+        if args.timeline:
+            view = ipc_timeline.project(root, report, installed=installed)
+            if args.compare is not None:
+                view["comparison"] = ipc_timeline.compare(view, args.compare.read_bytes())
+            print(json.dumps(view, indent=2) if args.json else ipc_timeline.render(view))
+            return int(args.compare is not None and view["comparison"]["first_difference"] is not None)
         rendered = json.dumps(report, indent=2)
-    except (OSError, TypeError, ValueError, RecursionError) as error:
+    except (OSError, TypeError, ValueError, RecursionError, KeyError, IndexError) as error:
         if args.json:
             print(json.dumps({"verdict": "malformed", "reason": str(error), "milestone_acceptance": "open"}))
         else:
@@ -146,7 +157,8 @@ def main(argv: list[str] | None = None) -> int:
         return _project_scalar(args_list[1:])
     parser = argparse.ArgumentParser(
         suggest_on_error=True, prog="run.py ring-measurement", description=__doc__,
-        epilog="See --project-scalar, --replay-copy, --replay-recovery or --replay-installed with --help.",
+        epilog="See --project-scalar, --replay-copy, --replay-recovery or --replay-installed with --help. "
+               "The recovery and installed replays also support --timeline and --compare.",
     )
     parser.add_argument("capture", type=Path, help="ring capture JSON under roster-measurement")
     parser.add_argument("--expected-identity", type=Path, required=True,

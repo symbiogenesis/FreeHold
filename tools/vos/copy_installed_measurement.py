@@ -104,7 +104,13 @@ def _queue(observed: dict[str, Any], config: copy_service.Config, stack_bytes: i
             or submit[4][3] != take[3][3] or submit[6][3] != take[4][3]
             or take[-1][:3] != ["W", base + 1, 1] or take[-1][3] != head):
         raise ValueError("installed copy publication, wake decision or terminal differs")
+    # One-based public effect positions across all three calls. No instruction
+    # orders were captured for the individual stores.
+    publication, = (i for i, effect in enumerate(submit, start=len(initial) + 1)
+                    if effect[:3] == ["W", base, 1])
     return {"calls": totals, "queue_after_call": occupancy, "queue_high_water": max(occupancy),
+            "publication_effect": publication, "wake_decision_effect": len(initial) + len(submit),
+            "terminal_effect": len(initial) + len(submit) + len(take),
             "public_bytes_exclude": ["stack accesses", "ordinary reads of the first 40 ring bytes"],
             "service_stack_bytes": stack_bytes,
             "capacity": config.capacity, "generation": initial[3][3], "request": take[5][3],
@@ -152,6 +158,7 @@ def _measure(replay: roster_rebuild.Replay, config: copy_service.Config) -> dict
     activation = roster_copy.inspect(layout.sections, exports, layout.tohost, config, observed)
     stack, = (grant for grant in activation["grants"] if grant["role"] == "service_stack")
     return {"allocation": _lifecycle(report), "ring": _queue(observed, config, stack["bytes"]),
+            "declaration_sha256": report["inputs"][ring.DECLARATION],
             "protected_traffic": _traffic(report["observations"]["resident"]),
             "copy_text_sha256": structure["text_sha256"], "image_sha256": report["expected"]["image_sha256"],
             "trace_digest": report["expected"]["trace_digest"], "payload_sha256": digest_bytes(replay.payload),
