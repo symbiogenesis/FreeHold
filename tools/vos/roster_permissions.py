@@ -7,7 +7,7 @@ import struct
 import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, override
 
 from vos import (
     asm,
@@ -21,9 +21,12 @@ from vos import (
     encoding_sites,
     image,
     jsonc,
+    kernel_effects,
+    kernel_restore,
     receipts,
     roster_grants,
     roster_rebuild,
+    roster_stops,
     roster_supervisor,
     roster_target,
     shared_simulator,
@@ -37,6 +40,7 @@ _SEQUENCE: Final = (0, 1, 2, 2, 3)
 _NOW: Final = supervisor_context.ACK.index("NOW")
 _DEADLINE: Final = supervisor_context.ACK.index("DEADLINE")
 _EPOCH: Final = supervisor_context.ACK.index("EPOCH")
+_ORDINARY: Final = "ef977bbde6e51b667a8dc4e679a34b1d6eabbdd3e84616f025cf3282fe788fbf"
 
 
 @dataclass(frozen=True)
@@ -145,7 +149,8 @@ class Observer:
     """Check the dispatches in direct-entry order. The signed wrapper has a different timer origin."""
 
     def __init__(self, probe: Probe, lifecycle: roster_target.Lifecycle, plan: list[roster_grants.Site],
-                 retained: dict[str, Any], fault: tuple[int, int], tohost: int) -> None:
+                 retained: dict[str, Any], fault: tuple[int, int], tohost: int,
+                 stops: roster_stops.Observer | None = None) -> None:
         self.probe, self.symbols, self.retained = probe, lifecycle.symbols, retained
         self.fault, self.tohost = fault, tohost
         self.kernel, self.text, _, self.manifest = lifecycle.sections
@@ -156,6 +161,7 @@ class Observer:
         self.entries: list[int] = []
         self.timers: list[int] = []
         self.invalidated: list[int] = []
+        self.save_writes: list[tuple[int, ...]] = []
         self.stages: list[tuple[int, int]] = []
         self.effects: dict[int, list[tuple[str, tuple[int, ...]]]] = {}
         self.last_write: dict[int, int] = {}
@@ -168,7 +174,7 @@ class Observer:
         self.grants = roster_grants.Observer([
             replace(site, after=-1, before=_LIMIT) for site in plan
             if site.holder == "supervisor restore" and site.role in ("c10", "c11") and site.before <= last
-        ])
+        ], stops)
 
     def _instruction(self, pc: int, order: int) -> None:
         if self.faulted and not self.kernel.addr <= pc < self.text.addr:
@@ -191,6 +197,8 @@ class Observer:
 
     def _write(self, pc: int, order: int, fields: tuple[int, ...]) -> None:
         address, width, tag, value = fields
+        if self.faulted and self.symbols["lifecycle_timer_entry"] <= pc < self.symbols["lifecycle_trap_scrub_end"]:
+            self.save_writes.append((pc, order, *fields))
         if self.manifest.addr <= address < self.manifest.addr + len(self.manifest.data):
             raise ValueError("manifest modified")
         if self.ack <= address < self.ack + len(self.data):
@@ -285,7 +293,116 @@ def _result(result: boot.Observation, visit: int) -> None:
                          f"{projection.verdict}, {projection.trace_finding}, {projection.instruction_findings}")
 
 
-def run(root: Path, lane: Path, build: Path, build_source: Path | None) -> dict[str, Any]:
+@dataclass(frozen=True)
+class _StopInputs:
+    cases: list[dict[str, Any]]
+    grants: list[dict[str, Any]]
+    plane: dict[str, Any]
+
+
+class FaultStops(roster_stops.Schedule):
+    """Check [both sides of a refused store](../../docs/implementation/contracts/supervisor-fault-stops.md#acceptance)."""
+
+    def __init__(self, report: dict[str, Any], lifecycle: roster_target.Lifecycle,
+                 grants: list[dict[str, Any]], plane: dict[str, Any], probe: Probe, case: dict[str, Any]) -> None:
+        super().__init__(report, lifecycle, grants, plane)
+        self.case = case
+        if (case["grant"] != f"c{probe.register}" or case["store_pc"] != probe.labels["refusal"]
+                or case["image_sha256"] != receipts.digest_bytes(probe.blob)):
+            raise ValueError("different ordinary permission image")
+        # No guard branches on the chosen visit. The displaced prologue
+        # jumps into the padding and skips the ordinary return path.
+        start = lifecycle.sections[1].addr
+        pad = probe.labels["_start"]
+        refusal = probe.labels["refusal"]
+        order = case["entered"] + (probe.labels["hook"] - start) // 4 + 1 + (refusal - pad) // 4
+        handler = self.symbols["lifecycle_timer_entry"]
+        saved = self.symbols["lifecycle_trap_save_end"]
+        scrubbed = self.symbols["lifecycle_trap_scrub_end"]
+        self.frame = self.symbols["saved_clear"]
+        # Bind the save and scrub to the [kernel emitter](kernel_effects.py#emit_save)
+        # and locate each store before interpreting the trace.
+        offset = self.frame - (self.private & roster_stops._ADDRESS)
+        assembly = (".text\n_start:\n" + kernel_effects.emit_save("lifecycle_trap", offset)
+                    + kernel_effects.emit_scrub("lifecycle_trap"))
+        program = asm.Assembler(assembly, text_base=handler)
+        (code, _), _, _ = program.assemble()
+        kernel = lifecycle.sections[0]
+        if (program.symbols["lifecycle_trap_save_end"] != saved or program.symbols["lifecycle_trap_scrub_end"] != scrubbed
+                or kernel.data[handler - kernel.addr:scrubbed - kernel.addr] != code.data):
+            raise ValueError("different installed trap prologue")
+        sites = encoding_sites.inspect_text(bytes(code.data), handler, {})
+        self.saves = [(pc, order + 1 + (pc - handler) // 4) for pc, (op, _) in sites.items() if op == "sc"]
+        self.stops = {order: roster_stops.Stop("store", refusal),
+                      order + 1: roster_stops.Stop("handler", handler),
+                      order + 1 + (saved - handler) // 4: roster_stops.Stop("saved", saved),
+                      order + 1 + (scrubbed - handler) // 4: roster_stops.Stop("scrubbed", scrubbed)}
+        # A direct jump updates the integer PC. Reading PCC at the ninth
+        # guard instruction instead yields a copy with that instruction's cursor.
+        self.fault_pc = (self.entry & ~roster_stops._ADDRESS) | refusal
+        self.mask = self.mask if probe.visit >= 2 else 0
+        self.live = {i: self.grants[f"c{i}"] for i in (2, 10, 11, 12)}
+        self.live[20] = self.entry + 32
+        self.values = (case["reads"][0]["value"], case["publication"]["sequence"], asm.MASK64)
+        self.before: roster_stops.State | None = None
+
+    def finish(self, result: dict[str, Any], writes: list[tuple[int, ...]]) -> None:
+        if result != self.case:
+            raise ValueError("supervisor observations differ from ordinary execution")
+        if self.before is None:
+            raise ValueError("missing initial supervisor state")
+        words = (*self.before.registers[:32], (1, self.fault_pc))
+        expected = [(pc, order, self.frame + i * kernel_restore.SLOT_BYTES, kernel_restore.SLOT_BYTES, tag, bits)
+                    for i, ((pc, order), (tag, bits)) in enumerate(zip(self.saves, words, strict=True))]
+        if writes != expected:
+            raise ValueError("wrong saved supervisor stores")
+
+    @override
+    def check(self, state: roster_stops.State, interrupted: roster_stops.State | None = None) -> None:
+        stop = self.stops.get(state.order)
+        if stop is None or stop.pc != state.pc:
+            raise ValueError("wrong permission stop")
+        if len(state.bitmap) != self.words or any(
+                value != (self.mask if i == self.word else 0) for i, value in enumerate(state.bitmap)):
+            raise ValueError("wrong permission bitmap")
+        before = stop.label == "store"
+        pcc = self.entry if before else self.handler
+        mepcc = self.grants["mepcc"] if before else self.fault_pc
+        regs = state.registers
+        if regs[32:] != ((1, pcc), (1, pcc), (1, self.handler), (1, self.private), (1, mepcc)):
+            raise ValueError(f"wrong {stop.label} trap authority {regs[32:]} vs {pcc}, {mepcc}")
+        if stop.label in ("saved", "scrubbed"):
+            if self.before is None:
+                raise ValueError("missing initial supervisor state")
+            initial = self.before.registers
+            expected = (*initial[:30], (1, self.fault_pc)) if stop.label == "saved" else ((0, 0),) * 31
+            if regs[:32] != (*expected, (1, self.private)):
+                raise ValueError(f"wrong {stop.label} general registers")
+            tags = {self.frame + i * kernel_restore.SLOT_BYTES: bits
+                    for i, bits in (self.live | {32: self.fault_pc}).items()}
+            if state.tagged != self.before.tagged | tags:
+                raise ValueError(f"wrong {stop.label} tagged frame")
+            return
+        live = {i: bits for i, (tag, bits) in enumerate(regs[:32]) if tag}
+        if live != self.live or regs[5:8] != tuple((0, value) for value in self.values):
+            raise ValueError(f"wrong permission grants or operands {live} vs {self.live}")
+        if before:
+            if any(self.frame <= a < self.frame + kernel_restore.CONTEXT_BYTES for a in state.tagged):
+                raise ValueError("live tag in supervisor save area before fault")
+            self.before = state
+        elif (self.before is None or regs[:32] != self.before.registers[:32]
+              or state.tagged != self.before.tagged or state.bitmap != self.before.bitmap):
+            raise ValueError("changed general register, tagged RAM or bitmap across refused store")
+
+
+def ordinary(root: Path, inputs: dict[Path, bytes]) -> dict[str, Any]:
+    record, _ = composition_copy._retained_report(
+        root, inputs, "docs/implementation/retained-evidence/q49b-supervisor-20261231/report.json", _ORDINARY)
+    return record
+
+
+def run(root: Path, lane: Path, build: Path, build_source: Path | None, *,
+        authority_stops: bool = False) -> dict[str, Any]:
     simulator = build.resolve() / "build" / simulator_build.ARTIFACT
     receipt = build.resolve() / "simulator-build.json"
     identity = shared_simulator.read(root, simulator, receipt, build_source)
@@ -308,29 +425,60 @@ def run(root: Path, lane: Path, build: Path, build_source: Path | None) -> dict[
             or [row["words"][0] for row in retained["acknowledgments"]] != list(_SEQUENCE)):
         raise ValueError("different simulator profile, kernel entry or lifecycle")
     cases = []
+    snapshots = []
+    prior = None
+    if authority_stops:
+        from vos import capability_reachability_retirement as retirement
+
+        baseline = ordinary(root, inputs)
+        grants = retirement.read_grants(root, inputs, replay, plan)["observations"]
+        plane = platform["revocation"]
+        if not isinstance(plane, dict):
+            raise ValueError("missing revocation plane")
+        prior = _StopInputs(baseline["cases"], grants, plane)
+    lane.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="supervisor-grants-", dir=lane) as temporary:
-        work = Path(temporary)
         for visit in range(len(_SEQUENCE)):
             for register in (10, 11):
+                work = Path(temporary) / f"{visit}-{register}"
+                work.mkdir()
                 probe = variant(replay, lifecycle, visit, register)
                 executable = image.ExecutableImage(((kernel.addr, kernel.data), (text.addr, probe.code)))
-                observer = Observer(probe, lifecycle, plan, retained, _fault(root, register), layout.tohost)
-                result, drift = boot.observe_staged_image(
-                    simulator, work, config, probe.blob, entries, layout.tohost, inst_limit=_LIMIT, timeout=180,
-                    executable=executable, keep_trace=True, strict_trace=True, staging_label="supervisor inputs",
-                    temporary_prefix="supervisor-grants-")
+                stops = None
+                schedule = None
+                if prior is not None:
+                    schedule = FaultStops(replay.report, lifecycle, prior.grants, prior.plane, probe,
+                                          prior.cases[len(cases)])
+                    stops = roster_stops.Observer(schedule)
+                observer = Observer(probe, lifecycle, plan, retained, _fault(root, register), layout.tohost, stops)
+                profile_path, payload, console = work / "config.json", work / "probe.elf", work / "console.log"
+                profile_path.write_bytes(config)
+                payload.write_bytes(probe.blob)
+                if profile_path.read_bytes() != config or payload.read_bytes() != probe.blob:
+                    raise ValueError("supervisor inputs changed before execution")
+                command = [str(simulator), "--config", str(profile_path), "--trace-commit",
+                           "--terminal-log", str(console), "--inst-limit", str(_LIMIT),
+                           *(stops.arguments(work) if stops else ()), str(payload)]
+                result = boot.boot_image(command, console, entries, layout.tohost, 180, work / "trace.log",
+                                         cwd=work, image_word=executable.word, strict_trace=True)
                 _result(result, visit)
                 with (work / "trace.log").open(encoding="utf-8") as lines:
                     projected = boot.project(boot._observe(lines, observer.feed), entries, layout.tohost,
                                              image_word=executable.word, strict_trace=True)
-                if drift or projected != result.projection:
+                if (profile_path.read_bytes() != config or payload.read_bytes() != probe.blob
+                        or projected != result.projection):
                     raise ValueError("diagnostic inputs or trace changed during execution")
                 cases.append(observer.finish() | boot.expected_block(result, receipts.digest_bytes(probe.blob)))
+                if stops and schedule:
+                    states = stops.finish(work)
+                    schedule.finish(cases[-1], observer.save_writes)
+                    snapshots.append({"states": states, "save_writes": observer.save_writes})
     composition_copy._stable(inputs)
     if sources != receipts.inputs(root, *roster_target._INPUTS, *capcauses.OWNERS) or identity != shared_simulator.read(
             root, simulator, receipt, build_source):
         raise ValueError("supervisor diagnostic inputs changed")
-    return {"schema_version": 1, "scope": "read-only supervisor grants at direct kernel entry",
+    return {**({"authority_stops": snapshots, "ordinary_manifest_sha256": _ORDINARY} if authority_stops else {}),
+            "schema_version": 1, "scope": "read-only supervisor grants at direct kernel entry",
             "inputs_sha256": receipts.digest_bytes(composer.canonical_bytes(sources)),
             "capture_manifest_sha256": roster_rebuild._CAPTURE_MANIFEST,
             "target_manifest_sha256": roster_rebuild._TARGET_MANIFEST,
