@@ -30,6 +30,7 @@ from vos import (
     lifecycle_target,
     package_artifacts,
     receipts,
+    roster_cleanup,
     roster_copy,
     roster_wiring,
     scalar_wiring,
@@ -81,12 +82,27 @@ def _adapter(kernel_stream: str, supervisor_stream: str, windows: tuple[int, int
     lc c20, 96(c31)
     sc cnull, 96(c31)
     lc c1, 0(c31)
+    sc cnull, 0(c31)
+    cmove c5, cnull
+    cspecialrw cnull, mtdc, c5
     cclear 0, 0xfffd
     cclear 1, 0xffef
+roster_enter_storage:
     cjr c20"""
+    terminal = """
+    li x5, 8
+    csetbounds c20, c20, x5
+    li x5, 6
+    candperm c20, c20, x5
+    sc cnull, 96(c31)
+    sc cnull, 0(c31)
+    cmove c5, cnull
+    cspecialrw cnull, mtdc, c5
+    cclear 0, 0xffbf
+    cclear 1, 0xffef"""
     source = lifecycle_target.source(
         kernel_stream, supervisor_stream, windows, bitmap, boundary, initial_empty=True,
-        image_manifest=True, init_extra=setup, dispatch_handler=transfer)
+        image_manifest=True, init_extra=setup, dispatch_handler=transfer, before_report=terminal)
     return kernel_target.replace_once(source, "li x5, tohost", f"li x5, {tohost}")
 
 
@@ -211,6 +227,8 @@ def _execute(directory: Path, simulator: Path, profile: bytes, blob: bytes, payl
     """Dispatch each stage's records from the same stream. Keep only the bounded copy tail in RAM."""
     compare = authenticated_kernel_boot.ComparisonObserver(payload)
     resident = storage_resident_join.Observer(storage)
+    private = next(s.addr for s in storage.sections if s.name == ".storage.private")
+    slots = roster_cleanup.Observer(private, lifecycle.symbols["kernel_private"])
     copy_lines: list[str] = []
     lifecycle_log = directory / "lifecycle.log"
     stage = "boot"
@@ -238,6 +256,8 @@ def _execute(directory: Path, simulator: Path, profile: bytes, blob: bytes, payl
             if kind == "I" and fields[0] in starts and fields[1] != 0 and order is not None:
                 stage = starts[fields[0]]
                 transfers.append((stage, order))
+            if stage != "boot":
+                slots.feed(kind, order, fields)
             if stage == "kernel":
                 stream.write(line)
             elif stage == "storage":
@@ -270,7 +290,7 @@ def _execute(directory: Path, simulator: Path, profile: bytes, blob: bytes, payl
     return {"expected": boot.expected_block(observation, digest_bytes(blob)),
             "events": observation.projection.events, "htif_exit": observation.projection.htif_exit,
             "transfers": transfers, "comparison": compare.finish(), "lifecycle": effects,
-            "resident": resident.finish(), "copy": copy}
+            "resident": resident.finish(), "copy": copy, "privileged_slots": slots.finish()}
 
 
 def run(root: Path, lane: Path, build: Path, compiler: Path, output: str, *,
@@ -319,6 +339,8 @@ def run(root: Path, lane: Path, build: Path, compiler: Path, output: str, *,
         copy_bytes = next(s.data for s in image.read_fixed_loads(blob).segments if s.address == copy_entry)
         structural = tal_copy_checker.check_member(
             copy_bytes, copy_entry, {"_start": copy_entry, **member.details["public_abi_addresses"]})
+        print("Checking storage refusal with an empty provisioning fixture", flush=True)
+        refusal = roster_cleanup.refusal(work, simulator, profile_bytes, storage, sections, probe.tohost)
         print(f"Capturing {len(entries)} first entries from {len(blob):,} ELF bytes", flush=True)
         observed = _execute(work, simulator, profile_bytes, blob, payload, executable, entries,
                             storage, lifecycle, probe, member, config)
@@ -346,7 +368,7 @@ def run(root: Path, lane: Path, build: Path, compiler: Path, output: str, *,
         "copy_sources": member.producer, "installed_copy_structure": structural,
         "copy_wiring": wiring,
         "storage_source_sha256": storage.source_sha256, "installation": installed.report,
-        "observations": observed, "timer_account": lifecycle.bound,
+        "observations": observed, "storage_refusal": refusal, "timer_account": lifecycle.bound,
         "kernel_grants": lifecycle.grants, "storage_grants": storage_grants,
         "payload": [{"section": s.name, "base": s.addr, "bytes": len(s.data), "flags": s.p_flags,
                      "sha256": digest_bytes(s.data)} for s in sections],

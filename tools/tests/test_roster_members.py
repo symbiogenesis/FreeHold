@@ -18,6 +18,7 @@ from vos import (
     kernel_target,
     lifecycle_target,
     roster_bootstrap,
+    roster_cleanup,
     roster_copy,
     roster_inventory,
     roster_kernel,
@@ -130,7 +131,7 @@ def _inventory() -> None:
     grants = inspect(program, bytes(code.data), bytes(data.data))
     for original, altered, reason in (
         ("sc c20, 96(c31)", "sc c20, 88(c31)", "expected ('sc', (20, 96, 31))"),
-        ("sc cnull, 96(c31)", "sc c20, 96(c31)", "expected ('sc', (0, 96, 31))"),
+        ("sc cnull, 96(c31)\n    lc c1", "sc c20, 96(c31)\n    lc c1", "expected ('sc', (0, 96, 31))"),
         ("sc c20, 88(c19)", "sc c20, 88(c19)\n    sc c20, 112(c19)", "c14 installed acknowledgment"),
         ("sc c20, 256(c19)", "sc c18, 256(c19)", "retained bootstrap root"),
     ):
@@ -310,11 +311,30 @@ def _root_controls(replay: roster_rebuild.Replay, lifecycle: roster_target.Lifec
     check = partial(roster_roots.inspect, symbols=lifecycle.symbols, grants=grants, bounded=slots)
     first = handoffs["kernel_to_storage"]
     second = handoffs["storage_to_copy"]
-    ensure(first["data"]["clear_pc"] is None and first["sentry"]["clear_pc"] == first["sentry"]["load_pc"] + 4,
+    ensure(all(first[role]["clear_pc"] == first[role]["load_pc"] + 4 for role in ("data", "sentry")),
            "unexpected kernel root disposition")
     ensure(second["data"]["clear_pc"] == second["sentry"]["clear_pc"] < second["dispatch"]
-           and second["failure_retained_registers"] == {"data": 1, "sentry": 6}
-           and handoffs["reset_roots_eliminated"] is False, "missing privileged residual")
+           and second["failure_retained_registers"] == {}
+           and handoffs["reset_roots_eliminated"] is False, "wrong privileged disposition")
+    refusal = replay.report["storage_refusal"]
+    ensure(refusal["clear_pc"] == second["failure_clear"] and refusal["htif_exit"] == 91
+           and refusal["refused"] < refusal["clear_order"] < refusal["published"]
+           and refusal["signed"] is False, "missing storage refusal evidence")
+    verify = partial(roster_cleanup.check_refusal, layout.sections, layout.tohost, handoffs)
+    for field, value in (("htif_exit", 0), ("signed", True), ("clear_pc", second["dispatch"]),
+                         ("expected", replay.report["expected"])):
+        _refuse(partial(verify, refusal | {field: value}), "wrong storage refusal")
+    _refuse(partial(verify, refusal | {"published": refusal["clear_order"]}), "storage refusal cleanup")
+    for slot in ("storage_data", "storage_sentry"):
+        altered = deepcopy(refusal)
+        altered["slots"][slot]["address"] += 8
+        _refuse(partial(verify, altered), "storage refusal cleanup")
+    observed = inventory["observed_privileged_slots"]
+    reconcile = partial(roster_cleanup.reconcile, handoffs, transfers=inventory["observed_transfers"])
+    for name, row in observed.items():
+        for field in ("address", "store_pc", "load_pc", "clear_pc", "clear"):
+            changed = row | {field: row["load"] if field == "clear" else row[field] + 4}
+            _refuse(partial(reconcile, observed | {name: changed}), "observation differs")
 
     def damage(name: str, pc: int, operation: str, args: list[int], reason: str = "expected") -> None:
         sections = list(layout.sections)
@@ -333,12 +353,13 @@ def _root_controls(replay: roster_rebuild.Replay, lifecycle: roster_target.Lifec
                 op, args = encoding_sites.inspect_text(replay.payload[index:index + 4], pc, {})[pc]
                 ensure(op == expected, "privileged slot witness misses the installed instruction")
                 damage(holder["issuer"], pc, op, [args[0], args[1] ^ 8, args[2]])
-            clear = holder["clear_pc"]
-            if clear is not None:
-                damage(holder["issuer"], clear, "sc", [1, 0, 31])
+            damage(holder["issuer"], holder["clear_pc"], "sc", [1, 0, 31])
         damage(transfer["sentry"]["issuer"], transfer["sentry"]["store_pc"] - 4, "cmove", [7, 7])
     damage(".storage.switch", second["readiness_clear"], "cclear", [0, 0xe3e9])
     damage(".storage.switch", second["dispatch"] - 8, "bne", [10, 0, second["dispatch"]])
+    for keep in (1, 6):
+        damage(".storage.switch", second["failure_clear"], "cclear", [0, 0xfb7f ^ (1 << keep)])
+    damage(".storage.switch", second["dispatch"] - 8, "bne", [10, 0, second["failure_clear"] + 4])
     damage(".storage.switch", second["failure_halt"], "cjal", [0, second["dispatch"]])
     damage(".copy.switcher", handoffs["before_copy_client_clear"], "cclear", [0, 0xff6b])
     area = next(s for s in slots if s["holder"] == "copy client" and s["role"] == "ring")

@@ -372,7 +372,7 @@
     },
     {
       "path": "tools/vos/lifecycle_target.py",
-      "sha256": "b28305d2c1bd1dbfbcd8487bcc3cef39e85d409fae88f11b245be9c42f5280d5"
+      "sha256": "6de50d9983658f4de3b4866a30b0b9f0e8ee057ef2c5b230dd9b0ea744d6882f"
     },
     {
       "path": "tools/vos/memplan.py",
@@ -476,7 +476,7 @@
     },
     {
       "path": "tools/vos/scalar_wiring.py",
-      "sha256": "e8f251c593c0a298933bc1712b659c453e2fc739e7193aed7d83fe847aa0b286"
+      "sha256": "f29d5717a49a19015c21d27d73520718e7b8b8e206720f93f690d2a36b186302"
     },
     {
       "path": "tools/vos/schema.py",
@@ -500,7 +500,7 @@
     },
     {
       "path": "tools/vos/storage_resident_join.py",
-      "sha256": "8aa2552715b34c2f046dca8f6b2c765dd131e316f023a025c3d019f4077e82e9"
+      "sha256": "1e666bf557f447898507ba31841296e711a6caa63b330fe0b061f262bb9294e3"
     },
     {
       "path": "tools/vos/storage_resident_pio.py",

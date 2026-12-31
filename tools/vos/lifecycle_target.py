@@ -208,7 +208,7 @@ def source(kernel_stream: str, supervisor_stream: str,
            after_ack: str = "", retire_extra: str = "", fault_handler: str = "",
            dispatch_handler: str = "", supervisor_publish_extra: str = "",
            timer_extra: str = "", kernel_tail: str = "", initial_empty: bool = False, image_manifest: bool = False,
-           initial_epoch: int = 0x100000001) -> str:
+           initial_epoch: int = 0x100000001, before_report: str = "") -> str:
     """Compose original compiled units with explicit authority and timer adapters.
 
     Offline service fragments own their labels and declared extents. The default
@@ -406,6 +406,8 @@ def source(kernel_stream: str, supervisor_stream: str,
     lines += ["lifecycle_control_pass:", "    li x3, 0", "lifecycle_fail:", *_root(),
               "    slli x6, x3, 1", "    ori x6, x6, 1"]
     lines += _address(20, "tohost")
+    if before_report:
+        lines.append(before_report)
     lines += ["    sd x6, 0(c20)", "lifecycle_halt:", "    j lifecycle_halt",
               *([kernel_tail] if kernel_tail else []),
               namespace(kernel_stream, "k_"), ".align 17", "kernel_text_end:",

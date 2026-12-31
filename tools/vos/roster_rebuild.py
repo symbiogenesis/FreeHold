@@ -37,10 +37,10 @@ from vos import (
 from vos.jsonutil import unique_object
 from vos.receipts import digest_bytes
 
-_CAPTURE: Final = "docs/implementation/retained-evidence/m71-single-image-20261227"
-_CAPTURE_MANIFEST: Final = "2dfb4d463fbb38f94fc8c656c2057fd659639c46fb5b3f6f427b58d68b84b289"
-_TARGET: Final = "docs/implementation/retained-evidence/m71-target-signature-20261227/target.json"
-_TARGET_MANIFEST: Final = "4493106575252714065391ef9219ea7409572ae6ac08558d1fd265ac0f58df10"
+_CAPTURE: Final = "docs/implementation/retained-evidence/m71-single-image-20261230"
+_CAPTURE_MANIFEST: Final = "0fb7f67f5fcc08f896f4a0d6e53c954ad8359d4602dbe43ca053f35308ea052b"
+_TARGET: Final = "docs/implementation/retained-evidence/m71-target-signature-20261230/target.json"
+_TARGET_MANIFEST: Final = "337c09542129f6df48f91c9d33aa63c2fa4b8e0db7b6ef7255b55cdb04668d99"
 
 
 @dataclass(frozen=True)

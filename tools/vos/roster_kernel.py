@@ -32,7 +32,7 @@ _CALLS: Final = (
 def _adapter(text: image.FixedSection, first: int, functions: dict[str, int],
              symbols: dict[str, int]) -> list[dict[str, int | str]]:
     """Refuse calls to internal labels, exits to padding and extra indirect paths."""
-    dispatch = symbols["lifecycle_service_dispatch"] + 5 * 4
+    dispatch = symbols["roster_enter_storage"]
     restore = symbols["vos_restore_dispatch"]
     sites = encoding_sites.inspect_text(text.data[:first - text.addr], text.addr, {
         restore: ("mret", ()), dispatch: ("cjalr", (0, 20, 0)),
@@ -123,5 +123,5 @@ def export(root: Path, lifecycle: roster_target.Lifecycle, report: dict[str, Any
             "descriptor_sources": package["sources"], "harness": unit, "stream_sha256": digest_bytes(stream.encode()),
             "compiled": compiled, "padding_bytes": padding, "adapter_calls": adapter,
             "timer_entry": symbols["lifecycle_timer_entry"], "supervisor_dispatch": symbols["vos_restore_dispatch"],
-            "storage_dispatch": symbols["lifecycle_service_dispatch"] + 5 * 4, "timer_account": lifecycle.bound,
+            "storage_dispatch": symbols["roster_enter_storage"], "timer_account": lifecycle.bound,
             "handler_steps_before_padding": work, "installed_grants": lifecycle.grants}

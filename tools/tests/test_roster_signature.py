@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Independent binding controls on the [retained image](../../docs/implementation/retained-evidence/m71-single-image-20261227/manifest.json)."""
+"""Independent binding controls on the [retained image](../../docs/implementation/retained-evidence/m71-single-image-20261230/manifest.json)."""
 
 import gzip
 import json
@@ -13,7 +13,7 @@ from vos import composition_roster_image, image, roster_signature
 from vos.jsonutil import unique_object
 from vos.receipts import digest_bytes
 
-_CAPTURE = TOOLS.parent / "docs/implementation/retained-evidence/m71-single-image-20261227"
+_CAPTURE = TOOLS.parent / "docs/implementation/retained-evidence/m71-single-image-20261230"
 
 
 def _refused(operation: Callable[[], object], reason: str) -> None:
@@ -46,7 +46,7 @@ def _capture() -> None:
                                           for key in ("manifest_json_sha256", "graph_input_sha256")}}
     with patch.object(composition_roster_image, "load_checked_tables", return_value=tables):
         target, identities = roster_signature._bind(TOOLS.parent, raw, captured, profile, digest_bytes(raw))
-    result = _CAPTURE.parent / "m71-target-signature-20261227/target.json"
+    result = _CAPTURE.parent / "m71-target-signature-20261230/target.json"
     verified = json.loads(result.read_bytes(), object_pairs_hook=unique_object)
     ensure(all(verified[key] == value for key, value in identities.items()), "changed target bindings")
     cases = (("pass", None, 0), ("snapshot", handoff.SNAPSHOT, 91), ("signature", handoff.SIGNATURE, 90))

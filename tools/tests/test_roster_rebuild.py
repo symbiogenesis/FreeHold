@@ -151,6 +151,7 @@ def _storage() -> None:
             (encoded("lc", 1, 8, 30), encoded("lc", 1, 64, 30), "expected ('lc'"),
             (encoded("lc", 2, 168, 31), encoded("lc", 2, 128, 31), "expected ('lc'"),
             (encoded("cclear", 0, 0xfb3d), encoded("cclear", 0, 0x7b3d), "expected ('cclear'"),
+            (encoded("cclear", 0, 0xfb7f), encoded("cclear", 0, 0xfb3d), "expected ('cclear'"),
     ):
         ensure(switch.data.count(old) == 1, "ambiguous storage mutation")
         _refuse(partial(check, switch.data.replace(old, new)), reason)
@@ -210,7 +211,10 @@ def _kernel() -> None:
             ("j lifecycle_halt", "j lifecycle_control_pass", "expected ('cjal'"),
             (f"li x5, {storage}", f"li x5, {storage + 4}", "storage switcher"),
             ("sc c20, 96(c31)", "sc c18, 96(c31)", "expected ('sc'"),
-            ("sc cnull, 96(c31)", "sc c20, 96(c31)", "expected ('sc'"),
+            ("sc cnull, 96(c31)\n    lc c1", "sc c20, 96(c31)\n    lc c1", "expected ('sc'"),
+            ("lc c1, 0(c31)\n    sc cnull, 0(c31)", "lc c1, 0(c31)\n    sc c1, 0(c31)", "expected ('sc'"),
+            ("sc cnull, 96(c31)\n    sc cnull, 0(c31)", "sc cnull, 96(c31)\n    sc c18, 0(c31)", "expected ('sc'"),
+            ("cclear 0, 0xffbf", "cclear 0, 0xffbd", "expected ('cclear'"),
             ("cclear 0, 0xfffd", "cclear 0, 0xfff9", "expected ('cclear'"),
             ("cjr c20", "cjr c1", "expected ('cjalr'"),
     ):

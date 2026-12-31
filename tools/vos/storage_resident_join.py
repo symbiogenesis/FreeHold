@@ -330,7 +330,8 @@ def _kernel(base: int, client: copy_activation.Controller, core: copy_activation
     lines += ["cmove c5, cnull", "cspecialrw cnull, mtdc, c5",
               *copy_switch._scrub("erase", 31, 512), "cclear 0, 0xfb3d", "cclear 1, 0xffff"]
     if successor is not None:
-        lines += ["bnez x10, report", "cmove c7, cnull", "advance:", "cjr c6"]
+        lines += ["bnez x10, failed", "cmove c7, cnull", "advance:", "cjr c6",
+                  "failed:", "cclear 0, 0xfb7f"]
     if sweep:
         lines += _reclaim(base, sweep, delayed=delayed, device=device is not None)
     lines += ["report:", "slli x10, x10, 1", "ori x10, x10, 1", "sd x10, 0(c7)", "halt:", "j halt"]
