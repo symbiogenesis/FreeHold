@@ -13,7 +13,7 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [Classical integer factorization and finite-field discrete logarithms](#cogentic-factoring-dlp) | source inspection | monitor security | 2026-11-25 |
 | [Deterministic two-party communication and real rank](#cogentic-logrank) | source inspection | await workload | 2026-12-17 |
 | [Lean Comparator maintenance route](#comparator) | source inspection | evaluate now | 2026-10-20 |
-| [Immutable composer dictionary shapes](#composer-dictionaries) | independent replay | evaluate now | 2026-12-30 |
+| [Immutable composer dictionary shapes](#composer-dictionaries) | independent replay | evaluate now | 2026-12-31 |
 | [Disputed DCP attack and MLWE premise](#dcp) | source inspection | monitor security | 2026-10-20 |
 | [Dedekind zeta and finite-order Hecke zeros](#dedekind-erh) | supplied replay | await workload | 2026-12-17 |
 | [De-obfuscated proof corpora and mid-December Lean checks](#deobfuscated-corpus) | supplied replay | evaluate now | 2026-12-17 |
@@ -216,12 +216,12 @@ Next action: Use the supported core route when a new external Lean evaluation is
 
 The existing host/reference composer supplies a finite synthetic package-ID-to-descriptor-index map. The generated report binds the fixture and implementation, compares an exact packed linear map with a sorted-array lookup baseline and records absent-key behavior without timing.
 
-Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected: 2026-12-30.
+Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected: 2026-12-31.
 
 Selected sources:
 
-- [tools/vos/composer.py](../../tools/vos/composer.py); identity `36d37da1e36e0ffdf3a7d24cf68a1580aebd3c72932dea2fa79cc6161df981f3`.
-- [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v); identity `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3`.
+- [tools/vos/composer.py](../../tools/vos/composer.py); identity `6cf9aa4b101291e7e3d6c293a9e272b7ffbe4b3e1d20020093f98a492a69eab8`.
+- [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v); identity `48179bb40b24f42388f88de8204567923517b30d51eee5db28ab40d12391663e`.
 
 Assumptions and exclusions:
 
@@ -1036,8 +1036,8 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | `tools/cheriasm/image.py` | `92fe823183f10798a8e6cda667220069906e97900cd5d11b297aeaf0e45accd3` |
 | `tools/cheriasm/pin.py` | `a3fc0b9da9249d7c0b76c4e57ed9c8c377656d11298578fcf4589fc56021c7d9` |
 | `tools/cheriasm/py.typed` | `01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
-| [tools/vos/composer.py](../../tools/vos/composer.py) | `36d37da1e36e0ffdf3a7d24cf68a1580aebd3c72932dea2fa79cc6161df981f3` |
-| [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v) | `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3` |
+| [tools/vos/composer.py](../../tools/vos/composer.py) | `6cf9aa4b101291e7e3d6c293a9e272b7ffbe4b3e1d20020093f98a492a69eab8` |
+| [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v) | `48179bb40b24f42388f88de8204567923517b30d51eee5db28ab40d12391663e` |
 | [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `496b43697097bee7a4b8a43018cf0cc7510c10a0d6c14349205cad7b098a269c` |
 | [tools/vos/__init__.py](../../tools/vos/__init__.py) | `f4bf65b676335680ed2e74c496374a83a2d37380cb6bc32a0af94d192c788e36` |
 | [tools/vos/assembly_sources.py](../../tools/vos/assembly_sources.py) | `a7f1bd81d3f6485f0d33e5f8b79c44a7ed393e471d63abfddb869f04ca155d2f` |

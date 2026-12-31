@@ -92,7 +92,7 @@
     },
     {
       "path": "proofs/HandlerGraph.v",
-      "sha256": "55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3"
+      "sha256": "48179bb40b24f42388f88de8204567923517b30d51eee5db28ab40d12391663e"
     },
     {
       "path": "tools/vos/composition.py",

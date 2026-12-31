@@ -425,15 +425,15 @@
         {
           "url": "tools/vos/composer.py",
           "kind": "local-sha256",
-          "identity": "36d37da1e36e0ffdf3a7d24cf68a1580aebd3c72932dea2fa79cc6161df981f3"
+          "identity": "6cf9aa4b101291e7e3d6c293a9e272b7ffbe4b3e1d20020093f98a492a69eab8"
         },
         {
           "url": "proofs/HandlerGraph.v",
           "kind": "local-sha256",
-          "identity": "55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3"
+          "identity": "48179bb40b24f42388f88de8204567923517b30d51eee5db28ab40d12391663e"
         }
       ],
-      "inspected": "2026-12-30",
+      "inspected": "2026-12-31",
       "stage": "independent replay",
       "assumptions": [
         "Independent replay here means the finite host map and explicit query workload, not a replay of the Gallina theorem or a production dictionary implementation.",
