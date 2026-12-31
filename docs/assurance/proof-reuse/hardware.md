@@ -813,6 +813,32 @@ confirms the clear, whose instruction order the report leaves unknown.
 These observations cover the two registers in one execution. Other holders
 and the full stopped-state inventories remain open.
 
+### Stopped scalar authority on the signed development image
+
+Q49b-iv starts from the [installed grant replay](../../../tools/composer/README.md#observing-installed-grants-through-restart).
+Capture the actual single-hart model before the first instruction, at each
+supervisor entry and on both sides of revocation and retirement. The host
+emulator may inspect this state between steps only when explicitly requested.
+Keep commit bytes unchanged. Capture the PC, merged register file, PCC,
+next PCC, machine trap capabilities, every tagged RAM word and the complete
+revocation bitmap. An absent RAM address in a complete sparse scan means
+that its tag is clear. It says nothing about its data bytes.
+
+Compare the stops with the installed slot and register predictions and
+the independent commit stream in the same execution. Check that the
+supervisor receives exactly its declared data grants on every entry,
+including after restart. Follow the old and fresh loads through bitmap
+publication and the old register through explicit clearing. Refuse an
+extra or missing tag, changed word, wrong register or stop, missing
+bitmap word and truncated scan. Require the retained image, event,
+console and trace digests and HTIF success. Preserve the snapshots for
+offline checks and identify the generating simulator.
+
+This checkpoint measures the scalar hart and tagged RAM. The full
+[installed comparison](#installed-authority-and-isolation-probes) still
+needs the device and saved-continuation liveness predicates, authority
+paths, independent source changes and the installed production roster.
+
 ### Snapshot comparison
 
 The synthetic composition schema selects the comparison. Version 1 checks
