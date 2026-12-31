@@ -3,9 +3,10 @@
 
 import json
 from contextlib import redirect_stdout
+from copy import deepcopy
 from hashlib import sha256
 from io import StringIO
-from itertools import product
+from itertools import permutations, product
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, cast
@@ -372,6 +373,151 @@ def _range_cli() -> None:
                "omitted principal was treated as a loss")
 
 
+def _slots() -> tuple[dict[str, Json], dict[str, Json]]:
+    plan, snap = _roster()
+    first: dict[str, Json] = {"bounds": [128, 144], "cursor": 128, "tag": True,
+                              "permissions": ["read"], "seal_state": "unsealed"}
+    second: dict[str, Json] = first | {"cursor": 136}
+    table: dict[str, Json] = first | {"bounds": [64, 80], "cursor": 64, "permissions": LOAD}
+    slot_roots: dict[str, Json] = {"reader": {"table": table},
+                                   "next": {"left": first, "right": second, "spare": None}}
+    cells: list[Json] = [{"address": 64, "value": first}, {"address": 72, "value": second}]
+    plan["schema"] = "q49b-synthetic-roster-v2"
+    plan["ram"] = [[64, 80]]
+    plan["principals"] = {
+        "reader": {"roots": ["table"], "allowed": [{"bounds": [64, 80], "permissions": LOAD},
+                                                     {"bounds": [128, 144], "permissions": ["read"]}]},
+        "next": {"roots": ["left", "right", "spare"], "allowed": [
+            {"bounds": [128, 144], "permissions": ["read"]}]},
+    }
+    plan["slots"] = {"roots": slot_roots, "granules": cells}
+    snap["roots"] = deepcopy(slot_roots)
+    _obj(_obj(snap["roots"])["next"])["spare"] = first | {"tag": False}
+    snap["granules"] = deepcopy(cells)
+    return plan, snap
+
+
+def _slot_permutations() -> None:
+    plan, snap = _slots()
+    before = _bound(plan, snap)
+    registers = _obj(_obj(snap["roots"])["next"])
+    cells = _arr(snap["granules"])
+    names = tuple(registers)
+    values = tuple(registers.values())
+    # Each permutation preserves the union of rights on every byte.
+    for roots, ram in product(permutations(range(3)), permutations(range(2))):
+        for name, source in zip(names, roots, strict=True):
+            registers[name] = values[source]
+        for cell, source in zip(cells, ram, strict=True):
+            _obj(cell)["value"] = values[source]
+        report = query_range(*before, (128, 144), after=_bound(plan, snap))
+        ensure(not report.excess and {(h.principal, h.permission, h.change) for h in report.intervals[0].holdings}
+               == {("next", "read", "retained"), ("reader", "read", "retained")},
+               "permuting equivalent slots changed the union")
+        if report.before.slots is None or report.after is None or report.after.slots is None:
+            raise AssertionError("missing slot coverage")
+        ensure(not report.before.slots.mismatches, "initial slot mismatch")
+        expected: set[tuple[str | None, str | int]] = {
+            ("next", names[i]) for i, source in enumerate(roots) if i != source}
+        expected.update((None, 64 + 8 * i) for i, source in enumerate(ram) if i != source)
+        found = report.after.slots.mismatches
+        ensure({(m.principal, m.slot) for m in found} == expected and len(found) == len(expected),
+               f"lost a slot permutation: {roots}, {ram}")
+
+
+def _slot_retirement() -> None:
+    plan, snap = _slots()
+    before = _bound(plan, snap)
+    # A revoked memory cell still stores a tag. The reader cannot hide a
+    # raw grant change behind the effective load filter or another alias.
+    _obj(_arr(snap["revoked"])[1])["value"] = True
+    grant = _obj(_obj(_arr(snap["granules"])[0])["value"])
+    original = grant.copy()
+    changes: list[dict[str, Json]] = [{"tag": False}, {"cursor": 129}, {"bounds": [128, 145]},
+                                      {"permissions": ["read", "write"]}, {"seal_state": "sentry"}]
+    for change in changes:
+        grant.update(original)
+        grant.update(change)
+        report = query_range(*before, (128, 144), after=_bound(plan, snap))
+        if report.after is None or report.after.slots is None:
+            raise AssertionError("missing second slot check")
+        mismatch, = report.after.slots.mismatches
+        ensure(mismatch.principal is None and mismatch.slot == 64 and mismatch.expected is not None
+               and (mismatch.observed is None) == ("tag" in change), "incorrect memory slot discrepancy")
+        ensure(not report.excess and {(h.principal, h.change) for h in report.intervals[0].holdings}
+               == {("reader", "lost"), ("next", "retained")}, "filter changed unrelated holdings")
+    grant.update(original)
+    _obj(_obj(_obj(snap["roots"])["next"])["left"])["tag"] = False
+    _obj(_obj(_obj(plan["slots"])["roots"])["next"])["left"] = None
+    report = query_range(*before, (128, 144), after=_bound(plan, snap))
+    ensure(report.after is not None and report.after.slots is not None and not report.after.slots.mismatches,
+           "properly retired root failed the second policy")
+
+
+def _slot_refusals() -> None:
+    plan, snap = _slots()
+    before = _bound(plan, snap)
+
+    def refused(reason: str) -> None:
+        try:
+            query_range(*before, (128, 144), after=_bound(plan, snap))
+        except ValueError as exc:
+            ensure(reason in str(exc), f"expected {reason!r}, got {exc}")
+            return
+        raise AssertionError(f"unexpectedly accepted {reason}")
+
+    required = _obj(plan["slots"])
+    cells = _arr(required["granules"])
+    cells.append(cells[0])
+    refused("duplicate expected slot")
+    cells.pop()
+    cell = cells.pop()
+    refused("slot expectations")
+    cells.append(cell)
+    expected = _obj(_obj(required["roots"])["next"])
+    expected["spare"] = _obj(_obj(snap["roots"])["next"])["spare"]
+    refused("vacant slot")
+    del expected["spare"]
+    refused("exactly these fields")
+    del _obj(_obj(snap["roots"])["next"])["spare"]
+    _arr(_obj(_obj(plan["principals"])["next"])["roots"]).remove("spare")
+    refused("coverage differs")
+    plan, snap = _slots()
+    plan["handoff"] = snap["handoff"] = None
+    refused("coverage differs")
+    plan, snap = _slots()
+    plan["device"] = []
+    refused("coverage differs")
+    plan, snap = _slots()
+    del plan["slots"]
+    plan["schema"] = "q49b-synthetic-roster-v1"
+    refused("coverage differs")
+
+
+def _slot_cli() -> None:
+    plan, snap = _slots()
+    first, second = _bound(plan, snap)
+    with TemporaryDirectory(prefix="q49b-slots-") as temp_dir:
+        path = Path(temp_dir) / "roster.json"
+        old, new = path.with_name("old.json"), path.with_name("new.json")
+        path.write_bytes(first)
+        old.write_bytes(second)
+        new.write_bytes(second)
+        args = ("--range", "128", "144", "--after", str(path))
+        status, report = _run(path, old, *args, str(new))
+        ensure(status == 0 and report["verdict"] == "within-expected-authority", "authorized slots refused")
+        spare = _obj(_obj(_obj(snap["roots"])["next"])["spare"])
+        spare["tag"] = True
+        new.write_bytes(_encode(snap))
+        for (left, right), bounds in product(((old, new), (new, old)), (("128", "144"), ("0", "1"))):
+            status, report = _run(path, left, "--range", *bounds, "--after", str(path), str(right))
+            ensure(status == 1 and report["verdict"] == "slot-mismatch", "duplicate grant hidden by its alias")
+            stop = _obj(report["before" if left == new else "after"])
+            mismatch, = _arr(_obj(stop["slots"])["mismatches"])
+            ensure(_obj(mismatch)["slot"] == "spare" and _obj(mismatch)["expected"] is None,
+                   "missing identity for excess grant")
+
+
 def _cli_verdicts() -> None:
 
     status, report = _run(COMPOSITION, SNAPSHOT)
@@ -413,4 +559,8 @@ def cases() -> list[Case]:
         Case("generated range differences against per-byte replay", _range_partition_oracle),
         Case("inconsistent or incomplete stops", _range_refusals),
         Case("range CLI, permission vocabulary and incomplete output", _range_cli),
+        Case("identical rights under all root and RAM grant permutations", _slot_permutations),
+        Case("raw slots, revocation and expected retirement", _slot_retirement),
+        Case("incomplete or inconsistent slot coverage", _slot_refusals),
+        Case("slot identity on either side of the range CLI", _slot_cli),
     ]

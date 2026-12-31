@@ -760,6 +760,34 @@ handoff holder anywhere in the supplied inventory causes exit 1. Missing
 or inconsistent inputs yield `incomplete` and exit 1 without any intervals.
 An exit of 0 applies only to the supplied synthetic observations.
 
+### Checking individual slots
+
+The [version 2 roster](../../../tools/tests/test_capability_reachability.py#_slots)
+also checks the raw contents of every declared root and RAM slot. Use
+`q49b-synthetic-roster-v2` and add `slots` to the composition. Its `roots`
+and `granules` follow the snapshot layout. Specify a tagged capability
+for each required grant and `null` wherever the tag must be clear. Keep
+the same snapshot format, with a decoded value even for a cleared slot.
+Supply the expectations independently of that snapshot.
+
+The [comparison](../../../tools/vos/capability_reachability.py#_check_slots)
+checks bounds, cursor, permissions and seal before attenuation or revocation
+and outside the queried range. This catches two exchanged grants even if
+the effective rights on every byte stay the same. For example, if two
+roots have different cursors within the same bounds, exchanging them
+produces two slot mismatches. The report keeps the effective rights and
+names each discrepancy by principal and root or by physical address.
+The command returns `slot-mismatch` and exits 1 for a difference at either
+stop. A required vacancy checks only the tag.
+
+When comparing two stops, supply both version 2 rosters with the same
+root names per principal, RAM addresses, device intervals and handoff
+coverage. Change the required grant to `null` when retiring a root. Dropping
+the slot instead leaves the comparison incomplete. The [permutation
+controls](../../../tools/tests/test_capability_reachability.py#_slot_permutations)
+check the exact names and addresses reported for every exchange in the
+fixture. Installed use still needs independently acquired slot inventories.
+
 ### Old and fresh grants in the signed replay
 
 Run `python tools/run.py capability-reachability --retirement` to follow
@@ -767,7 +795,8 @@ the kernel's first old and fresh grants. The [reader](../../../tools/vos/capabil
 checks the [retained observations](../../implementation/retained-evidence/m71-cleanup-grants-20261230/grants.json)
 against the [installed recipients and their execution windows](../../../tools/composer/README.md#observing-installed-grants-through-restart).
 It reports the source slot, loaded word and destination register at each
-load, and the bounded rights held after each step.
+load, and the bounded rights held after each step. Each register enters the
+comparison at its first observed load.
 
 The old root reached `c17` before bitmap publication. The subsequent load
 from that same tagged slot returned an untagged value in `c16`. The fresh
@@ -797,8 +826,8 @@ route and a longer alias lead to the same authority, narrowing the root
 to exclude the shortcut must expose the remaining path. These
 [fixture controls](../../../tools/tests/test_capability_reachability.py)
 check interval unions. Another grant covering the same interval with the
-same right can mask a slot change, which the [installed wiring comparison](#installed-authority-and-isolation-probes)
-must check separately.
+same right can mask a slot change. Check [individual slots](#checking-individual-slots)
+and [installed wiring](#installed-authority-and-isolation-probes) separately.
 
 The acceptance fixture follows a readable pointer to a second bounded area,
 terminates on a cycle and reports the exact path to an unexpectedly writable

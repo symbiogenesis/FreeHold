@@ -43,10 +43,14 @@ def main(argv: list[str] | None = None) -> int:
         if args.bounds:
             after = None if not args.after else (args.after[0].read_bytes(), args.after[1].read_bytes())
             report = query_range(composition, snapshot, tuple(args.bounds), after=after)
+            stops = [stop for stop in (report.before, report.after) if stop is not None]
+            mismatch = any(stop.slots and stop.slots.mismatches for stop in stops)
+            pending = any(stop.surviving_holders for stop in stops)
             verdict = "excess-authority" if report.excess else "within-expected-authority"
-            pending = any(stop.surviving_holders for stop in (report.before, report.after) if stop is not None)
+            if mismatch:
+                verdict = "slot-mismatch"
             print(json.dumps({"verdict": verdict, **asdict(report)}, indent=2))
-            return int(report.excess or pending)
+            return int(report.excess or pending or mismatch)
         result = compare(composition, snapshot)
     except (OSError, ValueError) as exc:
         print(json.dumps({"verdict": "incomplete", "reason": str(exc)}, indent=2))
