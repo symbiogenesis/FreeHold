@@ -1,35 +1,98 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise the [shared copy replay](../vos/roster_measurements_runner.py#analyze_retained_captures)."""
 
-import io
 import json
-from contextlib import redirect_stdout
+import tempfile
 from copy import deepcopy
 from functools import partial
+from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
 from tests.test_composition_copy import _refused
-from vos import copy_measurement, ring
+from tests.test_ipc_timeline import _run
+from vos import copy_measurement, ipc_timeline, ring
 from vos import roster_measurements_runner as runner
-from vos.cli import ring_measurement
 from vos.jsonutil import unique_object
 from vos.retained_evidence import read_record
 
 _ROOT = TOOLS.parent
 
 
+def _timelines(report: dict[str, Any], args: list[str]) -> None:
+    # Reuse the checked pair for every projection and comparison.
+    with patch.object(runner, "analyze_retained_captures", return_value=report):
+        text = _run(*args, "lower", "--json")
+        lower = json.loads(text, object_pairs_hook=unique_object)
+        ensure("payload" not in text and "delivered_byte" not in text, "timeline includes data")
+        with tempfile.TemporaryDirectory(prefix="vos-timed-") as directory:
+            path = Path(directory) / "lower.json"
+            path.write_bytes(text.encode())
+            ensure("observations match" in _run(*args, "lower", "--compare", str(path)), "same timeline differs")
+            upper = json.loads(_run(*args, "upper", "--compare", str(path), "--json", status=1),
+                               object_pairs_hook=unique_object)
+            ensure(upper["comparison"]["first_difference"] == {"request": 33, "field": "request count"},
+                   "matching placements differ before the first full queue")
+        with patch.dict(report, within_trial_limits=False):
+            failed = json.loads(_run(*args, "lower", "--json", status=1), object_pairs_hook=unique_object)
+            ensure("placements" in failed and "requests" not in failed, "showed a timeline for a failed trial")
+    for name, view in (("lower", lower), ("upper", upper)):
+        item = report["placements"][name]
+        queue = item["ring"]["rings"][0]
+        rows = view["requests"]
+        ensure(view["placement"] == name and view["trial"] == report["trial"]
+               and view["within_trial_limits"] == {"lower": True, "upper": True}, "lost trial limits or verdicts")
+        ensure(len(rows) == queue["request_count"] and all(row["unobserved"] == ["session"]
+               and row["session"] is None for row in rows), "unobserved session or request lost")
+        events = [event for row in rows for event in row["events"]]
+        ensure(sum(event["event"] == "notification" for event in events) == queue["observed_notifications"]
+               and sum(event["event"] == "no wake requested" for event in events)
+               == len(rows) - queue["observed_notifications"], "coalesced wake misreported")
+        for row, delivery in zip(rows, item["response"]["deliveries"], strict=True):
+            ensure(row["publication"] == delivery["publication_order"] and row["request_id"] == delivery["request"]
+                   and row["generation"] == delivery["generation"]
+                   and row["events"][-1] == {"event": "last output read", "source": "caller",
+                                             "position": delivery["client_order"]}, "request reuse lost delivery")
+    capacity = report["placements"]["upper"]["ring"]["rings"][0]["capacity"]
+    first, reused = upper["requests"][0], upper["requests"][capacity]
+    ensure(first["events"][0]["source"] == reused["events"][0]["source"] == "slot 0"
+           and first["publication"] != reused["publication"], "merged publications after slot reuse")
+    changed = deepcopy(lower)
+    with patch.dict(changed["within_trial_limits"], upper=False):
+        _refused(partial(ipc_timeline.compare, lower, json.dumps(changed).encode()), "baseline trial verdicts")
+    with patch.dict(changed["trial"], response_budget_ticks=True):
+        _refused(partial(ipc_timeline.compare, lower, json.dumps(changed).encode()), "positive integer")
+    del changed["requests"][0]["events"][3]
+    ensure(ipc_timeline.compare(lower, json.dumps(changed).encode())["first_difference"]["event"] == 4,
+           "missing notification not localized")
+    changed["requests"][0]["operation"] = "changed"
+    ensure(ipc_timeline.compare(lower, json.dumps(changed).encode())["first_difference"]
+           == {"request": 1, "field": "operation"}, "changed operation not localized")
+    item = report["placements"]["lower"]
+    slot = item["slots"]["deliveries"][0]
+    charge = next(req for visit in item["ring"]["rings"][0]["activations"] for req in visit["requests"])
+    check = partial(ipc_timeline.timed, report, "lower")
+    with patch.dict(report["placements"]["upper"], within_trial_limits=False):
+        _refused(check, "both trial verdicts")
+    for target, key, value in ((slot, "publication_order", 0), (slot, "submitted_order", slot["reclaimed_order"]),
+                               (item["work"]["accounting"]["requests"][0], "visit", -1),
+                               (charge, "cost", 0),
+                               (charge["observed"], "notifications", 0)):
+        with patch.dict(target, {key: value}):
+            _refused(check, "timed request")
+
+
 def _retained_analysis() -> None:
     args = ["--replay-copy", "--sweep-budget-ticks", "518", "--quarantine-bytes", "8",
-            "--response-budget-ticks", "77880", "--json"]
-    with redirect_stdout(io.StringIO()) as stream:
-        status = ring_measurement.main(args)
-    report = json.loads(stream.getvalue(), object_pairs_hook=unique_object)
-    ensure(status == 0 and report["schema_version"] == 7 and report["within_trial_limits"],
+            "--response-budget-ticks", "77880"]
+    report = json.loads(_run(*args, "--json"), object_pairs_hook=unique_object)
+    ensure(report["schema_version"] == 7 and report["within_trial_limits"],
            str(report.get("reason", "trial limits exceeded")))
     ensure(not report["full_roster"] and not report["production_admission"] and not report["installed_reservations"]
            and report["milestone_acceptance"] == "open", "overstated standalone evidence")
     ensure(set(report["placements"]) == {"lower", "upper"}, "missing placements")
+    _timelines(report, [*args, "--timeline"])
     limits = ring.declaration(_ROOT)["worlds"][0]["ring"]
     archive = json.loads(read_record(_ROOT / runner.ARCHIVE / "report.json"), object_pairs_hook=unique_object)
     for name, item in report["placements"].items():

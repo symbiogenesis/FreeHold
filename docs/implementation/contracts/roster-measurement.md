@@ -813,6 +813,18 @@ placements and locate the first additional request, a missing event and
 a changed operation. Reject disagreement about a publication, visit,
 slot transition or notification. Reuse the existing trace pass.
 
+```console
+python tools/run.py ring-measurement --replay-copy --sweep-budget-ticks 518 --quarantine-bytes 8 --timeline lower --json > out/lower.json
+python tools/run.py ring-measurement --replay-copy --sweep-budget-ticks 518 --quarantine-bytes 8 --timeline upper --compare out/lower.json
+```
+
+The [timed viewer](../../../tools/vos/ipc_timeline.py#timed) numbers slots and
+visits from zero. The [paired controls](../../../tools/tests/test_roster_measurements_runner.py#_timelines)
+expect the second command to exit 1 at the first request in the additional
+full queues on the upper image. A trial limit failure returns the ordinary
+measurement report and exits 1 before comparison. Use the same replay mode
+for both displays. Positions count instructions in the standalone model.
+
 #### Scheduled recovery measurement
 
 Use the [scheduled client](../../../components/supervisor/README.md#client-observation-across-target-recovery)

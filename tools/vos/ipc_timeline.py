@@ -103,6 +103,68 @@ def project(root: Path, report: dict[str, Any], *, installed: bool) -> dict[str,
             "position_unit": "public effect number" if installed else "instruction order", "requests": requests}
 
 
+def timed(report: dict[str, Any], placement: str) -> dict[str, Any]:
+    """Join [timed delivery evidence](../../docs/implementation/contracts/roster-measurement.md#following-timed-requests-through-slot-reuse)
+    from one checked pair of traces. Each publication remains distinct across slot reuse.
+    """
+    verdicts = {name: report["placements"][name]["within_trial_limits"] for name in ("lower", "upper")}
+    if report["within_trial_limits"] is not True or any(passed is not True for passed in verdicts.values()):
+        raise ValueError("timed timeline requires both trial verdicts")
+    item = report["placements"][placement]
+    ring_row, = item["ring"]["rings"]
+    charged = ((i, request) for i, visit in enumerate(ring_row["activations"]) for request in visit["requests"])
+    offers = ((burst, j + 1) for burst in item["response"]["bursts"] for j in range(burst["offered"]))
+    requests: list[Request] = []
+    reclaimed: dict[int, int] = {}
+    for index, (delivery, slot, work, (visit, charge), (burst, number)) in enumerate(zip(
+            item["response"]["deliveries"], item["slots"]["deliveries"], item["work"]["accounting"]["requests"],
+            charged, offers, strict=True)):
+        window = item["work"]["visits"][visit]
+        publication = delivery["publication_order"]
+        notify = number == 1
+        if (delivery["request"] != number or delivery["arm_order"] != burst["arm_order"]
+                or work["visit"] != visit or slot["slot"] != index % ring_row["capacity"]
+                or work["declaration_units"] != charge["cost"]
+                or slot["submitted_order"] <= reclaimed.get(slot["slot"], 0)
+                or not slot["publication_order"] == publication == work["publication_order"]
+                or slot["tail_order"] != delivery["tail_order"]
+                or charge["observed"]["notifications"] != int(notify)
+                or (requests and requests[-1]["publication"] >= publication)):
+            raise ValueError("timed request differs across observations")
+        source = f"slot {slot['slot']}"
+        events = [
+            Event(position=slot["submitted_order"], source=source, event="submitted"),
+            Event(position=publication, source="producer", event="published"),
+            Event(position=delivery["exchange_order"], source="producer",
+                  event="wake requested" if notify else "no wake requested"),
+        ]
+        if notify:
+            events.append(Event(position=burst["send_order"], source="producer", event="notification"))
+        events.extend([
+            Event(position=window["begin_order"], source=f"visit {visit}", event="charged visit began"),
+            Event(position=delivery["service_order"], source="consumer", event="take entered"),
+            Event(position=slot["reclaimed_order"], source=source, event="reclaimed"),
+            Event(position=delivery["tail_order"], source="consumer", event="terminal store"),
+            Event(position=delivery["client_order"], source="caller", event="last output read"),
+        ])
+        orders = [event["position"] for event in events]
+        if (orders != sorted(set(orders)) or orders[0] <= burst["recheck_order"]
+                or orders[-1] >= window["end_order"]):
+            raise ValueError("timed request observations out of order")
+        reclaimed[slot["slot"]] = slot["reclaimed_order"]
+        requests.append(Request(ring=ring_row["ring_id"], session=None, generation=delivery["generation"],
+                                request_id=number, publication=publication, operation=charge["operation"],
+                                events=events, unobserved=["session"]))
+    if not requests or len(requests) != ring_row["request_count"]:
+        raise ValueError("incomplete timed request observations")
+    return {"schema": "ipc-timeline-v1", "scope": report["scope"], "image_sha256": item["elf_sha256"],
+            "placement": placement, "trial": report["trial"], "within_trial_limits": verdicts,
+            "manifest_sha256": report["manifest_sha256"], "declaration_sha256": item["ring"]["declaration_sha256"],
+            "world": ring_row["world"], "milestone_acceptance": report["milestone_acceptance"],
+            "production_admission": report["production_admission"], "full_roster": report["full_roster"],
+            "operation_source": "charged timed calls", "position_unit": "instruction order", "requests": requests}
+
+
 def compare(view: dict[str, Any], baseline: bytes) -> dict[str, Any]:
     """Compare observations only. A saved display never supplies evidence to the analyzer."""
     reference = ring_measurement._object(ring_measurement._decode(baseline), set(view), "baseline")
@@ -114,6 +176,14 @@ def compare(view: dict[str, Any], baseline: bytes) -> dict[str, Any]:
     if (reference["milestone_acceptance"] != "open" or reference["production_admission"] is not False
             or reference["full_roster"] is not False):
         raise ValueError("invalid baseline scope")
+    if "placement" in view:
+        verdicts = ring_measurement._object(reference["within_trial_limits"], {"lower", "upper"}, "baseline verdicts")
+        if reference["placement"] not in ("lower", "upper") or any(passed is not True for passed in verdicts.values()):
+            raise ValueError("invalid baseline trial verdicts")
+        limits = ring_measurement._object(reference["trial"], set(view["trial"]), "baseline trial")
+        for field, limit in limits.items():
+            if field != "response_budget_ticks" or limit is not None:
+                ring_measurement._number(limit, field, positive=True)
     expected = ring_measurement._array(reference["requests"], "baseline requests", nonempty=True)
     observed = cast(list[Request], view["requests"])
     result: dict[str, Any] = {"baseline_sha256": digest_bytes(baseline), "first_difference": None}
@@ -147,6 +217,8 @@ def compare(view: dict[str, Any], baseline: bytes) -> dict[str, Any]:
 def render(view: dict[str, Any]) -> str:
     lines = [f"{view['scope']} ({view['position_unit']}), roster acceptance open",
              f"  {view['world']} operations from {view['operation_source']}"]
+    if "placement" in view:
+        lines.append(f"  {view['placement']} image, lower and upper within trial limits")
     for request in view["requests"]:
         session = request["session"] if request["session"] is not None else "unobserved"
         lines.append(f"  {request['ring']} / session {session} / generation {request['generation']} / "
