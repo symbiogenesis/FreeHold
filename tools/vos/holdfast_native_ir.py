@@ -43,6 +43,7 @@ _GUARDED_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/8"
 _OPTIMIZER_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/9"
 _ALLOCATION_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/10"
 _WINDOW_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/11"
+_ROUTE_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/12"
 # The service proof folds local slices into indexed accesses. Keep the
 # payload and slot projections to check narrowing, spills and word access.
 _PROJECTIONS: Final = {
@@ -735,6 +736,8 @@ def _projections(revision: str) -> dict[str, tuple[str, str]]:
 
 
 def _client_schema(revision: str) -> str:
+    if holdfast_handoff_census.requires_packet_verdict(revision):
+        return _ROUTE_OBSERVATIONS
     if holdfast_handoff_census.requires_packet_schedule(revision):
         return _WINDOW_OBSERVATIONS
     if holdfast_handoff_census.requires_packet_handoff(revision):
@@ -921,9 +924,12 @@ def _read_client_proofs(ir_dir: Path, revision: str, *, optimizer: object = None
             resource = _obj(_obj(resources, "native resources").get(client), f"{client} resources")
             bodies = holdfast_native_registers.definitions(projection)
             terms = holdfast_native_registers.frames(bodies, client, _CLIENTS[client][1])
-            holdfast_native_registers.verify(terms, _obj(resource.get("registers"), "register assignments"))
-            if kind == "service":
-                budgets = _obj(resource.get("ir_budgets"), "service budgets")
+            registers = _obj(resource.get("registers"), "register assignments")
+            holdfast_native_registers.verify(terms, registers)
+            budgets = _obj(resource.get("ir_budgets"), "IR budgets")
+            if holdfast_handoff_census.requires_packet_verdict(revision):
+                holdfast_native_work.verify_routes(terms, registers, budgets, client=client)
+            elif kind == "service":
                 holdfast_native_work.verify(terms, _obj(budgets.get("0"), "service work"))
         proofs[kind] = _json((ir_dir / f"native-{kind}.json").read_bytes(), kind)
     return proofs
@@ -991,6 +997,7 @@ def _read_exports(
         allocated = holdfast_handoff_census.requires_packet_handoff(inputs["holdfast_revision"])
         extra["optimizer"] = holdfast_native_opt.observe(
             optimizer, *optimizer_inputs, allocations=programs if allocated else None, windows=windows,
+            routes=holdfast_handoff_census.requires_packet_verdict(inputs["holdfast_revision"]),
         )
     schema = _V2_OBSERVATIONS if schema2 else _OBSERVATION_SCHEMA
     if schema2:
@@ -1243,6 +1250,9 @@ def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
                 if holdfast_handoff_census.requires_packet_schedule(str(revision)):
                     expected_sources = holdfast_handoff_census.SCHEDULE_SOURCES
                     paths.extend(holdfast_native_opt.WINDOW_SOURCES)
+                if holdfast_handoff_census.requires_packet_verdict(str(revision)):
+                    expected_sources = holdfast_handoff_census.VERDICT_SOURCES
+                    paths.extend(holdfast_native_opt.ROUTE_SOURCES)
             for path in paths:
                 _equal(closure.get(path), expected_sources[path], f"native proof source {path}")
                 sources[path] = expected_sources[path]
@@ -1558,8 +1568,9 @@ def verify_active(
         fields.add("slot_replay")
     if client_proofs:
         fields.add("client_proofs")
-    windows = expected_schema == _WINDOW_OBSERVATIONS
-    if expected_schema in (_OPTIMIZER_OBSERVATIONS, _ALLOCATION_OBSERVATIONS, _WINDOW_OBSERVATIONS):
+    routes = expected_schema == _ROUTE_OBSERVATIONS
+    windows = routes or expected_schema == _WINDOW_OBSERVATIONS
+    if windows or expected_schema in (_OPTIMIZER_OBSERVATIONS, _ALLOCATION_OBSERVATIONS):
         fields.add("optimizer")
     _require(set(observations) == (fields if legacy else fields | {"call_frames"}), "native observation inventory mismatch")
     _equal(observations.get("report_sha256"), _sha(report_raw), "observations report binding")
@@ -1655,6 +1666,7 @@ def verify_active(
         execution["optimizer"] = holdfast_native_opt.verify(
             observations["optimizer"], inputs["sources_sha256"], observations["client_proofs"],
             clients, call_frames, allocated=windows or expected_schema == _ALLOCATION_OBSERVATIONS, windows=windows,
+            routes=routes,
         )
     return {"schema": SCHEMA, "revision": inputs["holdfast_revision"], "native_manifest_sha256": expected_manifest_sha256,
             "handoff_sha256": inputs["holdfast_handoff_sha256"], "clients": clients, "theorems": len(_THEOREMS),

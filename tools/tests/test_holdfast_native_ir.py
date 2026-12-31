@@ -724,16 +724,20 @@ def _optimizer_proofs() -> None:
     frames = observed["call_frames"]
     allocated = holdfast_handoff_census.requires_packet_handoff(route["revision"])
     windows = holdfast_handoff_census.requires_packet_schedule(route["revision"])
+    routes = holdfast_handoff_census.requires_packet_verdict(route["revision"])
 
     def verify(value: dict[str, Any]) -> dict[str, Any]:
         return holdfast_native_opt.verify(
             value, sources, observed["client_proofs"], execution["clients"], frames, allocated=allocated, windows=windows,
+            routes=routes,
         )
 
     report = observed["optimizer"]
     ensure(verify(report) == execution["optimizer"], "native optimizer execution binding")
     if windows:
         _incremental_proofs(report, verify)
+    if routes:
+        _route_proofs(report, verify)
     changes: tuple[Callable[[dict[str, Any]], object], ...] = (
         lambda r: r.update(production_admission=True),
         lambda r: r.update(rocq_verified=1),
@@ -789,6 +793,39 @@ def _incremental_proofs(report: dict[str, Any], verify: Callable[[dict[str, Any]
             _reject_execution(lambda: verify(report), "reservation")
 
 
+def _route_proofs(report: dict[str, Any], verify: Callable[[dict[str, Any]], object]) -> None:
+    changes: tuple[Callable[[dict[str, Any]], object], ...] = (
+        lambda r: r["pipeline_sha256"].pop("native_stage0_activation.v"),
+        lambda r: r["pipeline_theorems"].remove("StageProviders.same_copies"),
+        lambda r: r["pipeline_theorems"].remove("StageRoute.denied_after_return"),
+        lambda r: r["pipeline_theorems"].remove("packet_effects.executed_3"),
+        lambda r: r["pipeline_theorems"].remove("slots_effects.routes_0"),
+        lambda r: r["package_reuse"].update(argument=64),
+        lambda r: r["package_reuse"]["copied_providers"][1]["path"].remove("Bridge.Slot"),
+        lambda r: r["package_reuse"]["copied_providers"][0].update(id=5),
+        lambda r: r["package_reuse"]["policies"][0].update(reuse=True),
+        lambda r: r["package_reuse"]["policies"][1].update(reuse=1),
+        lambda r: r["package_reuse"]["policies"][0].update(old_caller_with_changed_provider=0),
+        lambda r: r["package_reuse"]["policies"][1].update(original_calls_remaining=0),
+        lambda r: r["package_reuse"]["policies"][1].update(rebuilt_result=1),
+    )
+    for mutate in changes:
+        altered = deepcopy(report)
+        mutate(altered)
+        _reject_execution(lambda bad=altered: verify(bad), "translation validation")
+    for name, fn in (("copy_service", "Take"), ("first_slice", "PrepareAndValidatePacket")):
+        client = report["resources"][name]
+        callee = client["callee_transfers"]
+        row = client["registers"][fn]
+        for target, field in (
+            (callee, "table_sha256"), (client, "call_registers_sha256"),
+            (callee["overflow_counts"], fn), (row, "call_word_bound"),
+            (row["before_optimization"], "call_word_bound"), (row["before_optimization"], "peak_private_bytes"),
+        ):
+            with patch.dict(target, {field: "0" * 64 if field.endswith("sha256") else [0, 1]}):
+                _reject_execution(lambda: verify(report), "reservation")
+
+
 def _caller_saves() -> None:
     reader = holdfast_native_resources
     words = reader._transfers()
@@ -813,7 +850,7 @@ def _caller_saves() -> None:
 
 def _allocation_proofs(report: dict[str, Any], verify: Callable[[dict[str, Any]], object]) -> None:
     service = report["resources"]["copy_service"]["registers"]
-    ensure(service["Take"] == {"register_span": [43, 43], "peak_private_bytes": [1872, 1552]},
+    ensure(service["Take"]["register_span"] == [43, 43] and service["Take"]["peak_private_bytes"] == [1872, 1552],
            "a nested copy reduces the caller's reservation without changing its span")
     changes: tuple[tuple[str, Callable[[dict[str, Any]], object]], ...] = (
         ("translation validation", lambda r: r["pipeline_sha256"].pop("native_stage0_bank.v")),
@@ -941,7 +978,7 @@ def _optimizer_index() -> None:
         {"op": "ret", "loans_restored": True, "value": _literal(0)},
     ]
     functions: list[dict[str, Any]] = [
-        {"name": "SlotIndex", "parameters": [{"name": "index", "mode": "byval"}],
+        {"name": "SlotIndex", "parameters": [{"name": "index", "mode": "byval"}], "result_type": "u32",
          "frame": {"body": {"op": "seq", "stmts": statements}}},
     ]
     for caller, operand in holdfast_native_opt._ARGUMENTS.items():
@@ -951,13 +988,25 @@ def _optimizer_index() -> None:
             arg = {"op": "read_field", "target": arg, "field": field}
         call = {"op": "call_static", "callee": "SlotIndex", "args": [arg], **site(f"SlotIndex({operand})")}
         functions.append({"name": caller, "frame": call})
-    program = {"functions": functions}
+    program = {"module": "Examples.CopyService", "functions": functions}
     test = holdfast_native_opt._index
     wide, expanded = holdfast_native_opt._widen(program, bytes(source))
-    original = test(program, bytes(source), 63)
-    control = test(wide, expanded, 127)
+    original = test(program, bytes(source), 63, incremental=True)
+    control = test(wide, expanded, 127, incremental=True)
     ensure(original["decision"] == "eliminated" and control["decision"] == "retained", "guard elimination")
     ensure(control["calls"][-1]["span"][0] == original["calls"][-1]["span"][0] + 1, "stale call span")
+    comparison = holdfast_native_opt._package_reuse(original, control)
+    holdfast_native_opt._check_package(comparison, original, control)
+    stale, opaque = comparison["policies"]
+    ensure(stale["old_caller_with_changed_provider"] == 1 and opaque["old_caller_with_changed_provider"] == 0,
+           "a copied call must keep the old mask after relinking")
+    with patch.dict(stale, reuse=True):
+        _reject_execution(lambda: holdfast_native_opt._check_package(comparison, original, control), "package reuse")
+    for field in ("signature_sha256", "dispatch_id", "declaration"):
+        with patch.dict(control["provider"], {field: "other"}):
+            _reject_execution(lambda: holdfast_native_opt._check_package(comparison, original, control), "package provider")
+    with patch.dict(control["provider"], frame_sha256=original["provider"]["frame_sha256"]):
+        _reject_execution(lambda: holdfast_native_opt._check_package(comparison, original, control), "provider frame")
     wide["functions"][0]["frame"]["body"]["stmts"][1]["cond"]["operator"] = "<="
     _reject_execution(lambda: test(wide, expanded, 127), "SlotIndex(64)")
     functions[-1]["frame"]["args"][0]["field"] = "Produced"
