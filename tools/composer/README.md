@@ -1040,6 +1040,15 @@ use separate timed copy captures with explicit trial limits.
 
 ### Refusal of changed physical loads
 
+Run `python tools/run.py boot replay-roster-grants --build BUILD --load-refusals`
+with the [focused simulator](#single-image-scalar-replay). The successful
+[grant replay](../vos/roster_grants.py#run) also checks the read pairs.
+The [refusal tests](../vos/roster_loads.py#run) share that run, its source
+inventory and the same simulator. The `load_refusals` report includes the
+addresses, widths, values and refusal sites. Run
+`python tools/run.py test --only test_roster_loads` for the
+[image and trace controls](../tests/test_roster_loads.py).
+
 M7.1a checks the [signed development image](#single-image-scalar-replay)
 at the last comparison before kernel entry. Reconstruct both wrappers
 from the pinned capture and signature record. Require the same comparison

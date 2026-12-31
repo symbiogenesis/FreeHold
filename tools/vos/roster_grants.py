@@ -10,6 +10,7 @@ from typing import Any, Final
 
 from vos import (
     asm,
+    authenticated_kernel_boot,
     boot,
     boot_handoff,
     composer,
@@ -25,6 +26,7 @@ from vos import (
     roster_copy,
     roster_inventory,
     roster_kernel,
+    roster_loads,
     roster_rebuild,
     roster_storage,
     roster_target,
@@ -288,7 +290,8 @@ class Observer:
         return [asdict(site) | {"order": order} for site, order in zip(self.plan, self.orders, strict=True)]
 
 
-def run(root: Path, lane: Path, build: Path, build_source: Path | None) -> dict[str, object]:
+def run(root: Path, lane: Path, build: Path, build_source: Path | None, *,
+        load_refusals: bool = False) -> dict[str, object]:
     """Replay the exact traced wrapper. The target signature verdict stays with its separate run."""
     root = root.resolve()
     simulator = build.resolve() / "build" / simulator_build.ARTIFACT
@@ -304,6 +307,13 @@ def run(root: Path, lane: Path, build: Path, build_source: Path | None) -> dict[
     inventory = _inventory(root, inputs, replay, lifecycle)
     plan = _plan(report, inventory, lifecycle.symbols)
     observer = Observer(plan)
+    comparison = authenticated_kernel_boot.ComparisonObserver(replay.payload) if load_refusals else None
+
+    def feed(line: str) -> None:
+        if comparison is not None:
+            comparison.feed(line)
+        observer.feed(line)
+
     entries = {report["entries"][name]: name for name in composition_roster_image.ROSTER_MEMBERS}
     executable = roster_target._inventory(replay.traced, layout.sections, entries, layout.tohost)
     profile = jsonc.load(root / boot_handoff.MAIN_CONFIG)
@@ -328,18 +338,26 @@ def run(root: Path, lane: Path, build: Path, build_source: Path | None) -> dict[
         command = [str(simulator), "--config", str(configuration), "--trace-commit",
                    "--terminal-log", str(console), "--inst-limit", "24000000", str(image)]
         observation = boot.boot_image(command, console, entries, layout.tohost, 900, cwd=work,
-                                      image_word=executable.word, strict_trace=True, line_observer=observer.feed)
+                                      image_word=executable.word, strict_trace=True,
+                                      line_observer=feed if load_refusals else observer.feed)
         check()
     findings = boot.run_findings(observation, {"members": [{"id": name} for name in entries.values()]})
     observed = boot.expected_block(observation, receipts.digest_bytes(replay.traced))
     if findings or observed != report["expected"]:
         raise ValueError(f"grant replay differs from retained boot: {findings}, {observed}")
     rows = observer.finish()
+    controls: dict[str, object] = {}
+    if comparison is not None:
+        measured = comparison.finish()
+        if measured != report["observations"]["comparison"]:
+            raise ValueError("fresh load comparison differs from the retained boot")
+        controls["load_refusals"] = {"successful_comparison": measured,
+                                     **roster_loads.run(root, lane, simulator, config, replay)}
     composition_copy._stable(inputs)
     if sources != receipts.inputs(root, *roster_target._INPUTS) or identity != shared_simulator.read(
             root, simulator, receipt, build_source):
         raise ValueError("grant replay inputs changed")
-    return {"schema_version": 1, "scope": "bounded grant installation in the traced development image",
+    return {**controls, "schema_version": 1, "scope": "bounded grant installation in the traced development image",
             "capture_manifest_sha256": roster_rebuild._CAPTURE_MANIFEST,
             "target_manifest_sha256": roster_rebuild._TARGET_MANIFEST,
             "payload_sha256": receipts.digest_bytes(replay.payload), "configuration_sha256": report["configuration_sha256"],

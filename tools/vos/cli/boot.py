@@ -212,9 +212,13 @@ def cmd_replay_roster_grants(args: argparse.Namespace) -> int:
     from vos import dialect, roster_grants, roster_permissions
 
     probe = args.command == "probe-supervisor-grants"
-    run = roster_permissions.run if probe else roster_grants.run
     try:
-        record = run(corpus.find_root(), env.load().lane_root, args.build, args.build_source)
+        root, lane = corpus.find_root(), env.load().lane_root
+        if probe:
+            record = roster_permissions.run(root, lane, args.build, args.build_source)
+        else:
+            record = roster_grants.run(root, lane, args.build, args.build_source,
+                                       load_refusals=args.load_refusals)
     except (OSError, subprocess.TimeoutExpired) as error:
         print(f"FAIL boot {args.command}: {error}")
         return 2
@@ -484,6 +488,8 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--build-source", type=Path, help="original checkout for a shared simulator")
         command.set_defaults(run=cmd_replay_roster_grants)
     grants.add_argument("--details", action="store_true", help="include every physical grant observation")
+    grants.add_argument("--load-refusals", action="store_true",
+                        help="check M-mode refusal after changing each installed load separately")
     installed = sub.add_parser("export-roster-copy", suggest_on_error=True,
                                help="recover the installed copy service and its grants from the signed scalar replay")
     certificates = installed.add_mutually_exclusive_group()
