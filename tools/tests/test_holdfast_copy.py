@@ -10,7 +10,7 @@ from typing import Any
 
 from tests.harness import Case, ensure
 from tests.retained import HOLDFAST_FIXTURES
-from vos import holdfast_copy, holdfast_handoff_census, holdfast_pin
+from vos import holdfast_copy, holdfast_handoff_census, holdfast_pin, holdfast_pin_replay
 from vos.corpus import find_root
 from vos.jsonutil import unique_object
 from vos.retained_evidence import read_record
@@ -265,7 +265,7 @@ def _ordered_lowering() -> None:
     ensure(result["parser_toolchain"]["binary_sha256"] == packet["parser"]["toolchain"]["binary_sha256"],
            "single-lane provider must use the same Menhir binary as the packet")
 
-    for successor in (holdfast_handoff_census.PACKET_EXECUTION_REVISION, "f" * 40):
+    for successor in (holdfast_handoff_census.PACKET_EXECUTION_REVISION, holdfast_handoff_census.ROUNDTRIP_REVISION):
         documents["comparison.json"]["holdfast_revision"] = successor
         _refuse(baseline, "ordered lowering packet revision")
         packet["producer_revision"] = successor
@@ -439,6 +439,118 @@ def _packages() -> None:
         _refuse(altered, "package observations")
 
 
+def _postconditions() -> Fixture:
+    """Project the previous package through the two new postconditions."""
+    fixture = _fixture("fd5e173-20261229")
+    documents, digests, closure = fixture
+    closure.update(holdfast_handoff_census.SCHEDULE_SOURCES)
+    closure["examples/copy_service_cases/observations.c"] = "e14732dac5a73b319a3e319bee54bb94ee013191df73aed6972cb11d453768ed"
+    closure["examples/copy_service_cases/overlapping.hf"] = "a5e2c1eda21f489445860a1ca2e3d81d90e9b72edb3df7e31acf8aa018b7e48c"
+    expected = holdfast_copy.postcondition_receipt()
+    # Bind all relocated operations and call sites to the independently emitted package.
+    encoded = json.dumps(expected, sort_keys=True, separators=(",", ":")).encode("ascii")
+    ensure(hashlib.sha256(encoded).hexdigest() == "cf545065e0621747592e1cb82c0ec5dd11137233ef3e650378c234cf6a4b91f2",
+           "postcondition projection differs from the reviewed producer")
+    example = documents["holdfast-qualification.json"]["source_example"]
+    case_report = documents["package-cases.json"]
+    case_report["manifest_sha256"] = closure["examples/copy_service.cases.toml"]
+    native, proof, refusal = case_report["cases"]
+    example["lowered_receipt"] = expected
+    native["lowering_receipt"] = deepcopy(expected)
+    native["source_sha256"] = proof["source_sha256"] = example["source_sha256"] = expected["source_sha256"]
+    proof["gallina_sha256"]["PackageCaseSource.v"] = example["gallina_sha256"] = expected["gallina_sha256"]
+    native["harness_sha256"] = closure["examples/copy_service_cases/observations.c"]
+    native["required_observations"] = list(holdfast_copy.NATIVE_OBSERVATIONS)
+    for result in native["observations"]["optimizations"].values():
+        result["observation_counts"] = dict.fromkeys(native["required_observations"], 1)
+    refusal["source_sha256"] = closure["examples/copy_service_cases/overlapping.hf"]
+    refusal["diagnostic"]["message"] += (
+        ". argument 1 'in src' at 15:26 uses arena[0..2), argument 2 'ref dst' at 15:34 uses arena[1..3), "
+        "overlapping bytes arena[1..2)"
+    )
+    comparison = documents["comparison.json"]
+    comparison["holdfast_revision"] = holdfast_handoff_census.SCHEDULE_REVISION
+    summary = comparison["holdfast_package_cases"]
+    proof["checked_claims"] = summary["checked_claims"] = 113
+    summary["required_observations"] = list(native["required_observations"])
+    _rehash(documents, digests)
+    return fixture
+
+
+def _observations() -> None:
+    baseline = _postconditions()
+    docs, digests, closure = baseline
+    ensure(holdfast_copy.check_packages(docs["package-cases.json"], docs["holdfast-qualification.json"],
+                                        docs["comparison.json"], closure, digests["package-cases.json"]) == 113,
+           "new postconditions should retain every named native observation")
+    for opt in ("-O0", "-O2"):
+        for fault in ("drop", "duplicate", "substitute", "boolean"):
+            altered = deepcopy(baseline)
+            native = altered[0]["package-cases.json"]["cases"][0]
+            counts = native["observations"]["optimizations"][opt]["observation_counts"]
+            label = "staged-snapshot-delivered"
+            if fault == "drop":
+                del counts[label]
+            elif fault == "duplicate":
+                counts[label] = 2
+            elif fault == "substitute":
+                counts["different"] = counts.pop(label)
+            else:
+                counts[label] = True
+            _refuse(altered, "package observations")
+    altered = deepcopy(baseline)
+    native = altered[0]["package-cases.json"]["cases"][0]
+    label = native["required_observations"].pop()
+    altered[0]["comparison.json"]["holdfast_package_cases"]["required_observations"].remove(label)
+    for result in native["observations"]["optimizations"].values():
+        del result["observation_counts"][label]
+    _refuse(altered, "package observations")
+    for field in ("operation_receipts", "executable_signatures", "resolved_calls", "erased_proof_sites"):
+        altered = deepcopy(baseline)
+        lowered = altered[0]["holdfast-qualification.json"]["source_example"]["lowered_receipt"]
+        lowered[field][0]["callee_span" if field == "resolved_calls" else "span"][1] += 1
+        altered[0]["package-cases.json"]["cases"][0]["lowering_receipt"] = deepcopy(lowered)
+        _refuse(altered, "postcondition lowering")
+
+
+def _transition() -> None:
+    baseline = _fixture("fd5e173-20261229")
+    previous = baseline[0]["holdfast-qualification.json"]
+    current = _postconditions()[0]["holdfast-qualification.json"]
+    binding = current["source_example"]["live_id_binding"]
+    laws = holdfast_handoff_census.SCHEDULE_SOURCES["tools/rocq/copy_service_laws.v"]
+    binding["laws_sha256"] = laws
+    revisions = holdfast_copy.POSTCONDITION_REVISIONS
+    holdfast_pin_replay._check_copy_live_id_laws(*revisions, previous, current, laws)
+    for name in ("binding_sha256", "laws_sha256"):
+        bad = deepcopy(current)
+        bad["source_example"]["live_id_binding"][name] = "a" * 64
+        try:
+            holdfast_pin_replay._check_copy_live_id_laws(*revisions, previous, bad, laws)
+        except ValueError as error:
+            ensure("live-ID binding" in str(error), f"unexpected live-ID refusal {error}")
+        else:
+            raise AssertionError("copy postconditions authorized an unrelated live-ID change")
+    prior = baseline[0]["comparison.json"]["unchanged_holdfast_client_closure_sha256"]
+    path = "tools/toolchain/__init__.py"
+    client = prior | {path: holdfast_handoff_census.SCHEDULE_SOURCES[path]}
+    ensure(set(holdfast_pin_replay._check_q25bb_client_closure(*revisions, prior, client)) == {path},
+           "the copy transition permits only the reviewed diagnostic helper change")
+    change = dict(holdfast_copy.ACCOUNTING_TEXT)
+    policy = {"accounting_threshold_section_changes": change}
+    ensure(holdfast_pin_replay._policy_sha(baseline[0]["comparison.json"]) == change["previous_sha256"]
+           and holdfast_pin_replay._policy_sha(policy) == change["current_sha256"],
+           "future comparisons must start at the reviewed accounting text")
+    for name in change:
+        bad = {"accounting_threshold_section_changes": change | {name: "f" * 64}}
+        try:
+            holdfast_pin_replay._policy_sha(bad)
+        except ValueError as error:
+            ensure("accounting text" in str(error), f"unexpected accounting refusal {error}")
+        else:
+            raise AssertionError("accepted an unrelated change to the frozen accounting rules")
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-copy-native-links-and-controls", _links),
@@ -454,4 +566,6 @@ def cases() -> list[Case]:
         Case("holdfast-copy-package-evolution", _evolution),
         Case("holdfast-copy-release-effects", _release_effects),
         Case("holdfast-copy-package-receipts", _packages),
+        Case("holdfast-copy-named-observations", _observations),
+        Case("holdfast-copy-postcondition-transition", _transition),
     ]

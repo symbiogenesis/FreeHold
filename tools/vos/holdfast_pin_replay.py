@@ -28,6 +28,7 @@ from vos import (
     copy_package,
     copy_q25bb_client,
     copy_target,
+    holdfast_copy,
     holdfast_footprint,
     holdfast_frontend,
     holdfast_handoff_census,
@@ -539,6 +540,9 @@ def _check_q25bb_client_closure(
             path: (holdfast_handoff_census.COVERAGE_SOURCES[path], holdfast_handoff_census.PACKET_SUCCESS_SOURCES[path])
             for path in ("tools/toolchain/__init__.py", _Q25BB_HASHING_PATH)
         }
+    elif (baseline_revision, target_revision) == holdfast_copy.POSTCONDITION_REVISIONS:
+        path = _DIAGNOSTIC_ELABORATOR_PATH
+        changes = {path: (holdfast_handoff_census.HANDOFF_SOURCES[path], holdfast_handoff_census.SCHEDULE_SOURCES[path])}
     elif previous == current:
         return {}
     else:
@@ -641,6 +645,11 @@ def _check_copy_live_id_laws(
         _require(old_binding == _LIVE_ID_BINDING
                  and new_binding == _LIVE_ID_BINDING | {"laws_sha256": _FREEHOLD_LAWS_SHA256},
                  "copy live-ID binding drifted during the FreeHold rename")
+    elif (baseline_revision, target_revision) == holdfast_copy.POSTCONDITION_REVISIONS:
+        path = "tools/rocq/copy_service_laws.v"
+        _require(old_binding == _LIVE_ID_BINDING | {"laws_sha256": holdfast_handoff_census.HANDOFF_SOURCES[path]}
+                 and new_binding == _LIVE_ID_BINDING | {"laws_sha256": holdfast_handoff_census.SCHEDULE_SOURCES[path]},
+                 "copy live-ID binding drifted with the new postconditions")
     else:
         _require(new_binding == old_binding, "copy live-ID binding drifted outside the reviewed transition")
     _require(current["rocq_laws_theorems"] == expected_laws, "copy-service law inventory drifted")
@@ -3064,6 +3073,15 @@ def _policy_slice(repo: Path, revision: str) -> bytes:
     return heading + rest.split(b"\n## ", 1)[0]
 
 
+def _policy_sha(comparison: Mapping[str, Any]) -> str:
+    if "accounting_threshold_section_changes" in comparison:
+        _require(comparison["accounting_threshold_section_changes"] == holdfast_copy.ACCOUNTING_TEXT
+                 and "unchanged_accounting_threshold_section_sha256" not in comparison,
+                 "unreviewed accounting text changes")
+        return holdfast_copy.ACCOUNTING_TEXT["current_sha256"]
+    return comparison["unchanged_accounting_threshold_section_sha256"]
+
+
 def _q25bb_reuse_check(
     root: Path,
     source: Path,
@@ -3098,7 +3116,7 @@ def _q25bb_reuse_check(
             return None
 
     policy_sha = _sha256(_policy_slice(source, target_revision))
-    if policy_sha != baseline_comp.get("unchanged_accounting_threshold_section_sha256"):
+    if policy_sha != _policy_sha(baseline_comp):
         return None
 
     conf = compiler.with_name("compcert.ini")
@@ -3355,8 +3373,15 @@ def _verify_q25bb_replay(
         **{p: c["current_sha256"] for p, c in previous_comp.get("holdfast_client_closure_changes", {}).items()},
     }
     closure_changes = _check_q25bb_client_closure(baseline_rev, target_revision, prior_closure, closure)
-    policy = _policy_slice(source, target_revision)
-    _require(_sha256(policy) == previous_comp["unchanged_accounting_threshold_section_sha256"], "accounting thresholds drifted")
+    postconditions = (baseline_rev, target_revision) == holdfast_copy.POSTCONDITION_REVISIONS
+    policy = _sha256(_policy_slice(source, target_revision))
+    if postconditions:
+        transition = {"previous_sha256": _policy_sha(previous_comp), "current_sha256": policy}
+        _require(transition == holdfast_copy.ACCOUNTING_TEXT, "accounting thresholds drifted")
+        policy_fields: dict[str, Any] = {"accounting_threshold_section_changes": transition}
+    else:
+        _require(policy == _policy_sha(previous_comp), "accounting thresholds drifted")
+        policy_fields = {"unchanged_accounting_threshold_section_sha256": policy}
 
     prior_report, prior_env, prior_ctrls = copy_q25bb_client.validate_bundle_dir(prev_dir, expected_revision=baseline_rev)
     report, envelope, controls = copy_q25bb_client.validate_bundle_dir(target_dir, expected_revision=target_revision)
@@ -3412,10 +3437,25 @@ def _verify_q25bb_replay(
     qual_raw = (work / "holdfast-qualification.json").read_bytes()
     qual = json.loads(qual_raw.decode("utf-8"))
     prior_qual = _bundle_member_json(prev_dir, prev_manifest, "holdfast-qualification.json")
-    reviewed_copy_change = (baseline_rev, target_revision) in (_EFFECT_SYNTAX_REVISIONS, _FREEHOLD_REVISIONS)
+    reviewed_copy_change = postconditions or (baseline_rev, target_revision) in (_EFFECT_SYNTAX_REVISIONS, _FREEHOLD_REVISIONS)
     source_example, prior_source_example = qual["source_example"], prior_qual["source_example"]
     reviewed_copy_digests = {}
-    if reviewed_copy_change:
+    if postconditions:
+        original = {
+            "source_sha256": holdfast_handoff_census.HANDOFF_SOURCES["examples/copy_service.hf"],
+            "gallina_sha256": holdfast_handoff_census.COPY_GALLINA_TRANSITION[1],
+        }
+        expected = {
+            "source_sha256": holdfast_handoff_census.SCHEDULE_SOURCES["examples/copy_service.hf"],
+            "gallina_sha256": holdfast_handoff_census.COPY_POSTCONDITIONS_GALLINA,
+        }
+        _require(all(prior_source_example[key] == old and source_example[key] == expected[key]
+                     for key, old in original.items()), "copy-service postcondition inputs drifted")
+        reviewed_copy_digests = {
+            f"copy_service.{key}": {"previous_sha256": old, "current_sha256": expected[key]}
+            for key, old in original.items()
+        }
+    elif reviewed_copy_change:
         reviewed_copy_digests = _check_effect_syntax_digests(
             baseline_rev,
             target_revision,
@@ -3466,17 +3506,35 @@ def _verify_q25bb_replay(
         if allow_gallina_change
         else pkg_cases["cases"][1] == prior_pkg_cases["cases"][1]
     )
+    scheduled = holdfast_handoff_census.requires_packet_schedule(target_revision)
+    claims = holdfast_copy.POSTCONDITION_CLAIMS if scheduled else 111
     if reviewed_copy_change:
         expected_case = prior_pkg_cases["cases"][1] | {
             "source_sha256": source_example["source_sha256"],
             "gallina_sha256": {"PackageCaseSource.v": source_example["gallina_sha256"]},
+            "checked_claims": claims,
         }
         pkg_case_match = pkg_cases["cases"][1] == expected_case
+    package_summary = {
+        "receipt_sha256": _sha256(pkg_cases_raw),
+        "checked_claims": pkg_cases["cases"][1]["checked_claims"],
+        "kernel_assumptions": pkg_cases["cases"][1]["kernel_assumptions"],
+    }
+    if scheduled:
+        package_summary["required_observations"] = list(holdfast_copy.NATIVE_OBSERVATIONS)
+        if postconditions:
+            prior_native = prior_native | {"optimizations": holdfast_copy.native_results()}
+        paths = ("examples/copy_service.hf", "examples/copy_service.cases.toml",
+                 "examples/copy_service_cases/observations.c", "examples/copy_service_cases/overlapping.hf")
+        holdfast_copy.check_packages(
+            pkg_cases, qual, {"holdfast_revision": target_revision, "holdfast_package_cases": package_summary},
+            {path: _sha256(_git(source, "show", f"{target_revision}:{path}")) for path in paths}, _sha256(pkg_cases_raw),
+        )
     _require(
         pkg_case_match
         and _without(native_observations, "compcert_sail") == _without(prior_native, "compcert_sail")
         and native_compiler == prior_native_compiler
-        and pkg_cases["cases"][1]["checked_claims"] == 111
+        and pkg_cases["cases"][1]["checked_claims"] == claims
         and pkg_cases["cases"][1]["kernel_assumptions"] == [],
         "Q25bb package cases drifted",
     )
@@ -3548,7 +3606,7 @@ def _verify_q25bb_replay(
         "verifiedos_validation_revision": _git(root, "rev-parse", "HEAD").decode("utf-8").strip(),
         "holdfast_toolchain_tree": _git(source, "rev-parse", f"{target_revision}:tools/toolchain").decode("utf-8").strip(),
         "unchanged_holdfast_client_closure_sha256": _without(closure, *closure_changes),
-        "unchanged_accounting_threshold_section_sha256": _sha256(policy),
+        **policy_fields,
         "frozen_source_revision": copy_q25bb_client.FROZEN_SOURCE_REVISION,
         "prepared_outputs_matched": len(record["outputs"]),
         "standalone_c17_syntax_exit": syntax["returncode"],
@@ -3561,11 +3619,7 @@ def _verify_q25bb_replay(
             "public_abi_offsets": entries,
         },
         "holdfast_local_qualification": local_qual,
-        "holdfast_package_cases": {
-            "receipt_sha256": _sha256(pkg_cases_raw),
-            "checked_claims": pkg_cases["cases"][1]["checked_claims"],
-            "kernel_assumptions": pkg_cases["cases"][1]["kernel_assumptions"],
-        },
+        "holdfast_package_cases": package_summary,
         "holdfast_retained_native_caller": {
             "receipt_sha256": _sha256(caller_raw),
             "independent_stale_provider_lock_log_sha256": _sha256_file(work / "stale-provider-lock.log"),

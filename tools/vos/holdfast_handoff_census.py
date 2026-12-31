@@ -1154,9 +1154,13 @@ COPY_GALLINA_TRANSITION: Final = (
     "9f42ac7acf2a2b9235f61ec06c50827743edbb3f197c8172642a1e3dd589c575",
     "1180f6527c999dbeee8424710c645904eb4322625c12a5ca28437eee7d7c8f2d",
 )
+COPY_POSTCONDITIONS_GALLINA: Final = "bbe9f25fae38dff30487f0162374d116c51ba041824444e3e4cb6d8abfb5bdb6"
 
 
 def _check_copy_report(report: Mapping[str, object], closure: Mapping[str, object], *, revision: str) -> None:
+    gallina = COPY_GALLINA_TRANSITION[1 if handoff_project(revision) == "freehold" else 0]
+    if requires_packet_schedule(revision):
+        gallina = COPY_POSTCONDITIONS_GALLINA
     expected: dict[str, object] = {
         "ran": True,
         "check": "copy-service-source-laws",
@@ -1166,7 +1170,7 @@ def _check_copy_report(report: Mapping[str, object], closure: Mapping[str, objec
         "rocq_laws_theorems": list(COPY_SERVICE_LAWS),
         "source_example": {
             "source_sha256": _closure_digest(closure, "examples/copy_service.hf"),
-            "gallina_sha256": COPY_GALLINA_TRANSITION[1 if handoff_project(revision) == "freehold" else 0],
+            "gallina_sha256": gallina,
             "solver_ledger": [],
             "rocq_replayed": True,
             "rocq_axioms": [],
