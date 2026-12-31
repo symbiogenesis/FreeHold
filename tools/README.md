@@ -583,8 +583,9 @@ inputs. `check` validates the pin, retained bundles and pinned documents.
 
 Run `holdfast-pin replay` once in the integration lane. It runs the Q35 native
 handoff, Q25ba packet and Q25bb copy-service checks in parallel in the guest.
-For an isolated HoldFast clone, the driver looks for GitFanout and
-CheriAsm beside the primary FreeHold checkout. Set `GITFANOUT_REPO` or
+In a GitFanout worktree the driver looks for HoldFast, GitFanout and
+CheriAsm beside the primary FreeHold checkout. Pass `--holdfast` to
+select another HoldFast checkout. Set `GITFANOUT_REPO` or
 `CHERIASM_REPO` in the guest to select a different location. Each
 consumer checks its own pin. Set `GITFANOUT_OFFLINE=1` and
 `CHERIASM_OFFLINE=1` to require local sources.
@@ -670,7 +671,12 @@ same decision. See the checks for the [checksum call](vos/holdfast_clight_read.p
 The [history reader](vos/holdfast_packet_history.py#verify) replays retired
 instructions across all exits. For the scheduled handoff it also checks
 the [schedule theorem](vos/holdfast_packet_execution.py#_schedule_subject)
-for each exit against the caller's trace. External call premises remain open.
+for each exit against the caller's trace. The
+[stack monitor](vos/holdfast_packet_stack.py#PhysicalStack) follows the same
+retirements, checking live parent and link capabilities, restoration and
+the final host store. The [verdict reader](vos/holdfast_packet_execution.py#_verdict_subjects)
+binds the progress, control, stack and verdict laws to each exit, including
+guard refusal. External call premises remain open.
 
 #### Protected packet package
 
@@ -719,6 +725,11 @@ exports and projections, pass the reported `native_work` directory to
 `native-ir --ir-dir <guest-directory>`. Both modes run the
 [bounded interpreter](vos/holdfast_native_execution.py) against packet
 observations and the [frozen copy caller](vos/holdfast_native_copy.py#copy_trial).
+The [interleaved caller](vos/holdfast_native_copy.py#_interleaved) predicts
+FIFO results from snapshots while the ring wraps and request IDs return
+to service. The [refusal checks](vos/holdfast_native_copy.py#_authority)
+compare every access up to refusal, including the metadata reads before
+a short destination is rejected.
 
 After publication, `holdfast-pin native-ir --prepared-pilot <guest-directory>`
 reads both schema 2 clients, the slot proof report and the projected
@@ -764,8 +775,11 @@ reconstructs each save, restore and clearing instruction and checks how
 many registers each caller needs. The
 [service comparison](vos/holdfast_native_service.py#mask_reuse) checks
 which callers need rebuilding after the slot mask changes. The
-[service counter](vos/holdfast_native_work.py#verify) reconstructs each
-visit bound before and after optimization from the same terms.
+[work counter](vos/holdfast_native_work.py#verify_routes) reconstructs the
+statement and call transfer bounds for both clients before and after
+optimization. It evaluates both register assignments. The
+[package check](vos/holdfast_native_opt.py#_package_reuse) distinguishes a
+caller that copied a provider body from one that calls through the link.
 These are IR quantities. Earlier receipts predate the allocation checks.
 Fresh qualifications request `--frames-output` for each schema 2 client.
 The [native reader](vos/holdfast_native_ir.py#verify_active) checks the
@@ -990,6 +1004,14 @@ match the [reviewed producer inventory](vos/holdfast_handoff_census.py).
 The linked client uses the new frontend. Substituting the prior lock or
 build report must fail even when the mapped values agree.
 [HoldFast interface and copy postcondition review at `76297bf`](../docs/implementation/retained-evidence/holdfast-interfaces-76297bf-20261230/manifest.json), SHA256 `b5ac94950e0dc669c558e808dc49d8ad02e27d0593077c460c740922ef14ffc0`.
+
+The [client reader](vos/holdfast_interface_review.py#_client_terms)
+reconstructs the slot proposition with its quotient and remainder witnesses,
+the two imported-field tests and the ordered boundary assertions with their
+reflexivity proofs. The arithmetic support and slot proof must match the
+reviewed bytes. The live comparison checked the four interface laws and
+the linked client's claims against a fresh export.
+[HoldFast interface witness and boundary review at `5827a8a`](../docs/implementation/retained-evidence/holdfast-interfaces-5827a8a-20261231/manifest.json), SHA256 `692997ddd3a3c4358aad08a4cef916950f20a4fdd1470ee0a969c9753906862d`.
 
 The [linked comparison](tests/test_holdfast_interfaces.py#_linked_comparison)
 checks the proofs of `Slot` and `Boundaries` and the definitions of

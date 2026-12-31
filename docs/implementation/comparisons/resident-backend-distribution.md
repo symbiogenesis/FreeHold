@@ -220,6 +220,11 @@ call must remain. The proof requires sufficient evaluation depth for
 both programs. The [reuse check](../../../tools/vos/holdfast_native_service.py#mask_reuse)
 uses the projected calls to identify the changed provider and every
 caller that inlined it. It checks the decision for each service function.
+In the [package fixture](../../../tools/vos/holdfast_native_opt.py#_package_reuse)
+the public signature stays fixed while a provider behind a forwarding
+wrapper changes. With `TwoPass`, relinking the old caller preserves its
+copied result for input 65. Rebuilding changes it. With `OpaqueCall` the
+linked call reaches the new provider and agrees with the rebuilt caller.
 
 The [allocation reader](../../../tools/vos/holdfast_native_resources.py#verify)
 checks the placement of scalar and capability slots. It derives each
@@ -236,11 +241,14 @@ It checks both the original span and the span after exchanging the copy
 loop temporaries with lower registers.
 The [packet work calculation](../../../tools/vos/holdfast_native_resources.py#_packet_visits)
 counts framed statements, loop tests and joins at both capacities.
-The [service counter](../../../tools/vos/holdfast_native_work.py#verify)
-visits the same parsed terms. It sums sequential work, takes the larger
-branch, charges each bounded loop and expands static calls. It checks
-the reductions from inlining, removing no-ops and resolving tests on
-masked values. Offline checks bind the counts to the reviewed certificate
+The [work counter](../../../tools/vos/holdfast_native_work.py#verify_routes)
+visits the parsed terms of both clients before and after optimization.
+It sums sequential work, charges each bounded loop and expands static calls.
+It maximizes statement visits and transfer words independently because
+different branches can dominate. Both register assignments must agree
+with the encoded saves, restores and clears. The counter accounts for
+inlining, removing no-ops and resolving tests on masked values.
+Offline checks bind the counts to the reviewed certificate
 and reconstruct the staged prefix loop. Physical stack
 consumption and target latency still require target measurements.
 
@@ -410,6 +418,14 @@ checks live request membership at each queue distance and across all slot
 states. It crosses cursor wrap with a full payload, overwrites the caller's
 source before retrieval and checks the destination and every arena access.
 A reader or a short destination blocks retrieval.
+The [interleaved caller](../../../tools/vos/holdfast_native_copy.py#_interleaved)
+retains independent FIFO snapshots. It refills a partially drained ring
+with the retired IDs in reverse order and new payloads. It rejects reuse of
+live IDs, stale generations and retrieval of the old bytes.
+The [authority cases](../../../tools/vos/holdfast_native_copy.py#_authority)
+check the access prefix and unchanged state on permission, overlap and
+length refusals. A short destination still allows the state and length
+reads needed to decide the refusal.
 Additional packet cases exercise adjacent and overlapping spans in both
 orders, truncation, guard precedence, scrubbing and suffix preservation.
 
@@ -454,8 +470,10 @@ Separate cases exercise every slot-state pair with and without readers,
 byte extraction and integer narrowing. These checks cover the serialized
 core. General termination and source and machine correspondence remain open.
 
-The packet and payload proofs trust the Python projection of the erased
-programs. Q25dd still needs general schema 2 termination and refinement
+Rocq checks the projected frame slots, calls and dispatch table for both
+clients against the erased programs. The isolated staged payload round
+trip still assumes the Python projection. Q25dd needs general schema 2
+termination and refinement
 and a checked mapping from logical addresses to the target.
 The evaluator addresses memory through a `nat -> N` map and calls by a static
 function index. Its target interpretation must relate the abstract capability

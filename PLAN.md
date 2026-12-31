@@ -837,13 +837,14 @@ The `76297bf` handoff reconstructs the protected component from the checked lowe
 The [packet-replay validator](tools/vos/holdfast_q25ba.py) uses the [`f594585f` fixture from the broader 159-case run](docs/implementation/retained-evidence/holdfast-q25ba-f594585-20261127/manifest.json), SHA256 `eced82532d3ad3ffa0f8535b9e3b46ba6f17dd4534e9a81c496aa10ce264c6e1`.
 
 The fixed package exports only `holdfast_packet_checked_entry`.
-For each protected exit, bind the progress, control, physical stack and
-verdict proofs to the corresponding execution and resumed caller.
-Include the guard refusal. Reject a missing law, a substituted exit or
-a changed proof input in `run.py test --only test_holdfast_packet_history`.
-Join these checks to the active package and native receipts in
-`run.py holdfast-pin readiness`. The installed switcher and caller
-still require independent qualification.
+The [verdict reader](tools/vos/holdfast_packet_execution.py#_verdict_subjects)
+matches progress, control, physical stack and final verdict laws to the
+resumed caller on each exit, including guard refusal. The
+[stack monitor](tools/vos/holdfast_packet_stack.py#PhysicalStack) checks
+the saved parent and return capabilities between save and reload, across
+nested calls. It requires the original stack on return and the exact
+untagged success word at the host store. The installed switcher and
+caller still require independent qualification.
 
 The [assembler check](tools/vos/composition_packet.py) examines untaken
 branches, restricts calls to earlier routines and checks link saves,
@@ -880,7 +881,7 @@ Repeating the decode requires the linked bytes and HoldFast's table.
 
 [Previous packet package at `b8b4875`](docs/implementation/retained-evidence/holdfast-packet-package-b8b4875-20261229/manifest.json), SHA256 `2568c5d55e29b67ded6d41b216f89590e7324cc4a941e870a394c5d8056719ef`.
 
-The [development caller check](docs/implementation/contracts/fixed-packages.md#protected-holdfast-packet-call-layout) follows the four stack-derived arguments, their packed bounds and IDL rights through the sealed call and return. It checks the forward and backward sentries and fresh initialization of both descriptors and backing spans. The assembler bounds nested frames at 240 bytes within the caller's 16,064 available bytes. The short and overlapping traces each use 112 bytes. The truncated descriptor reaches no callee frame. The reader checks each observed frame, saved link and tagged return against the caller's authority. Offline readiness reconstructs the ordered instruction words, guard path, fresh result and exit from the report-bound traces. Verifying the loaded ELF and CAS bytes requires the live package. The harness seals its own entry under shared PCC. The [installed call path](docs/implementation/contracts/purecap-abi.md#4-calls-and-returns) still requires the measured switcher, import sentry, installed caller's authority derivation, raw-entry exclusion and exact-image admission.
+The [development caller check](docs/implementation/contracts/fixed-packages.md#protected-holdfast-packet-call-layout) follows the four stack-derived arguments, their packed bounds and IDL rights through the sealed call and return. It checks the forward and backward sentries and fresh initialization of both descriptors and backing spans. The assembler bounds nested frames at 240 bytes within the caller's 16,064 available bytes. The [linked bound](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/tools/README.md#linked-packet-control-flow) includes the 320-byte caller and excludes the switcher save window. The short and overlapping traces each use 112 bytes. The truncated descriptor reaches no callee frame. The reader checks each observed frame, saved link and tagged return against the caller's authority. Offline readiness reconstructs the ordered instruction words, guard path, fresh result and exit from the report-bound traces. Verifying the loaded ELF and CAS bytes requires the live package. The harness seals its own entry under shared PCC. The [installed call path](docs/implementation/contracts/purecap-abi.md#4-calls-and-returns) still requires the measured switcher, import sentry, installed caller's authority derivation, raw-entry exclusion and exact-image admission.
 
 The [`d52b107` package fixture](docs/implementation/retained-evidence/holdfast-packet-package-d52b107-20261206/manifest.json), SHA256 `5b62fc9045f01dd638a7dc5a67c8efb624e33e60a0fb7fbf0c2a8289217cfe62`, predates the instruction-offset digest. The receipt tests use its original traces.
 
@@ -975,11 +976,17 @@ The [proof projection](tools/vos/holdfast_packet_execution.py#_roundtrip_subject
 binds those boundaries to the linked caller, its initialization stores
 and the validator transcript. The interrupted executions in the proof
 depend on the switcher premises. The Sail runs are uninterrupted.
-Bind the schedule theorem for every protected call to that call's image,
-initialization, guard and ordered effects. Check the refusal separately
-from the cases that enter the validator. Exercise changed schedule subjects
-and exchanged traces in the packet history tests. Keep the callback and
-restart costs separate from uninterrupted Sail observations.
+The [schedule check](tools/vos/holdfast_packet_execution.py#_schedule_subject)
+binds each call to its image, initialization, guard and ordered effects.
+The host word reports harness completion even when the guard refused.
+For Q25ao instantiate the [transfer laws](https://github.com/symbiogenesis/HoldFast/blob/76297bf66ea3541a1bb8bb6926b9c83d7d69427c/tools/rocq/packet_transport.v)
+through that store. Each possible target step must match a retirement
+or decrease a finite reserve for extra steps. Establish progress and
+return agreement after every prefix. Keep a successful execution fixed
+and reject an alternative abort or uncharged loop. Measure switcher
+cycles separately. For Q25aq require the installed cursor and live stack
+ranges and check every suspended caller's saved link bytes, tag and
+capability across switches.
 The [callback order checks](tools/vos/holdfast_packet_execution.py#_handoff_subjects)
 bind each transcript to the refusal or validator proof. The
 [reader and owner probes](tools/vos/holdfast_packet_loans.py#exercise)
@@ -1142,7 +1149,10 @@ The [FreeHold pool client](tools/vos/holdfast_pool.py) projects the host
 allocator's quarantine and reuse transitions onto HoldFast's checker.
 The client keeps a retained copy across release and checks both refusal
 state and memory accounting. A host close must name the holder and the
-individual borrow. A stale close after reuse must leave the new reader
+individual borrow. When one holder borrows twice, closing either loan
+leaves the other live. Both a write and reclamation must still refuse.
+After the final close, the barrier and sweep must permit reuse.
+A stale close after reuse must leave the new reader
 live through a refused write and allow a second drain after its own close.
 Only reader counts reach the pool model. The client maps the completed
 barrier and sweep to a single reclaim. The projection
