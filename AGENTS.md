@@ -4,6 +4,14 @@ Read [README.md](README.md) first for the project goals and current status.
 [PLAN.md](PLAN.md) tracks all outstanding work. Keep shared agent rules here.
 Read the relevant contract before editing and resolve disagreements at the source.
 
+FreeHold's security work is defensive engineering. When describing a test,
+name the local model, component or fixture, the protection it exercises and
+the expected result. A deliberately changed test copy checks whether the
+test detects a regression. For cryptography, identify the published standard
+and distinguish implementation conformance from the assumptions behind it.
+See the [functional reference](docs/assurance/pq-reference-contract.md) and
+[storage authentication contract](docs/assurance/aes-gcm-premise-dossier.md).
+
 Follow [GitFanout](#worktree-isolation-and-ownership) for every change.
 [Finish locally](#tool-execution-and-validation) and leave publication and hosted CI to the user.
 

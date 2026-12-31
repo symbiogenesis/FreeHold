@@ -2,6 +2,8 @@
 
 FreeHold is a CHERI-RISC-V computer and operating system in development. The first release targets a general-purpose laptop. The design puts security ahead of speed and compatibility.
 
+FreeHold applies [published CHERI designs](docs/hardware/cheri-version-matrix.md) and seL4-inspired isolation to protect the laptop's users. Tests exercise FreeHold's own models, implementations and fixtures. For example, they check which components can access memory and whether a service keeps the right permissions after a restart. [Cryptographic conformance tests](docs/assurance/pq-reference-contract.md) check implementations against published standards. The security claims still depend on the underlying [cryptographic assumptions](docs/spec.md#17-residual-risks-the-honest-ceiling).
+
 The goal is to prove that the software and hardware follow the same specification, from source code and machine instructions to the processor design. Joint tests cover the kernel, supervisor and copy service. Booting the full system remains open. Production requires proofs and measurements for the same laptop configuration. [Current progress](PLAN.md#current-summary) · [Release criteria](PLAN.md#production-security-qualification)
 
 The laptop uses open standards where they meet the project's security and verification requirements. The browser, handset and server are later projects. [Release scope](docs/spec.md#r-18-004) · [Laptop requirements](docs/spec.md#r-18-004a) · [Open standards](docs/spec.md#r-04-001a) · [Compute and graphics](docs/implementation/compute-compatibility.md)
