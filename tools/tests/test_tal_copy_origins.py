@@ -217,6 +217,32 @@ def _delivery() -> None:
         _refused(partial(trial.check, (pc, op, args)), reason)
 
 
+def _take_guard() -> None:
+    trial = _Trial(copy_replay._load(TOOLS.parent, {}), "upper")
+    take = trial.entries["vos_copy_take"]
+    stage = trial.site("lbu", (15, 0, 15))
+    enter = max(pc for pc, w in trial.words.items() if pc < stage and w.op == "cmove" and w.args[1] == 2)
+    _, call = (pc for pc, w in trial.words.items() if w.op == "cjal" and w.args == (1, enter))
+    mask, = (pc for pc, w in trial.words.items() if call - 512 < pc < call and w.op == "andi"
+             and w.args[-1] == trial.config.capacity - 1)
+    compared, = (pc for pc, w in trial.words.items() if mask < pc < call and w.op == "sltu"
+                 and w.args == (14, 15, 13))
+    gate = compared + 16
+    for pc, op, args, reason in (
+        (take + 28, "lbu", [6, 0, 10], "acquired tail"),
+        (take + 24, "lbu", [5, 1, 10], "one initial tail"),
+        (take + 40, "sw", [5, 28, 2], "acquired tail"),
+        (mask - 12, "addi", [10, 0, 0], "acquired tail"),
+        (mask, "andi", [10, 12, trial.config.capacity // 2 - 1], "acquired tail"),
+        (mask + 16, "addi", [11, 11, 16], "ring offset"),
+        (compared - 8, "addi", [14, 0, 128], "capacity comparison operands"),
+        (compared, "sltu", [14, 13, 15], "take capacity guard"),
+        (compared + 8, "addiw", [14, 0, 0], "take capacity guard"),
+        (gate, "beq", [0, 0, trial.words[gate].args[-1]], "take capacity guard"),
+    ):
+        _refused(partial(trial.check, (pc, op, args)), reason)
+
+
 def _spills() -> None:
     trial = _Trial(copy_replay._load(TOOLS.parent, {}), "lower")
     atomics = [(pc, word) for pc, word in trial.words.items() if word.op == "amoswap.w.aqrl"]
@@ -240,6 +266,7 @@ def cases() -> list[Case]:
     return [Case("all public copy branches at both placements", _coverage),
             Case("submission and batch request identity through guards and writes", _requests),
             Case("byte transfer, guard directions and delivery metadata", _delivery),
+            Case("acquired take cursor and caller capacity guard", _take_guard),
             Case("helper limits, submit guards, staged lengths and every slot writer", _lengths),
             Case("rebound batch, device and return operands", _adapters),
             Case("changed private signal origin and overlapping writes", _spills),

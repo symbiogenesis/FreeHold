@@ -45,10 +45,12 @@ class _Field(Enum):
     CHECKED = auto()
     CAPACITY = auto()
     SLOT_REQUEST = auto()
+    TAIL = auto()
+    CHECKED_CAPACITY = auto()
 
     @property
     def width(self) -> int:
-        return 4 if self in (_Field.REQUEST, _Field.OPERATION, _Field.SLOT_REQUEST) else 8
+        return 4 if self in (_Field.REQUEST, _Field.OPERATION, _Field.SLOT_REQUEST, _Field.TAIL) else 8
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,7 @@ class _Index:
 
     maximum: int
     stride: int = 1
+    from_tail: bool = False
 
 
 type _Value = int | _Kind | _Pointer | _Index | _Field
@@ -144,10 +147,10 @@ def _alu(word: Word, args: list[_Value]) -> _Value:
     if op == "addiw" and first == 0 and imm >= 0:
         return imm
     if op == "andi" and imm >= 0:
-        return _Index(imm)
+        return _Index(imm, from_tail=first is _Field.TAIL)
     if isinstance(first, _Index):
         if op == "srli" and first.stride % (1 << imm) == 0:
-            return _Index(first.maximum, first.stride >> imm)
+            return _Index(first.maximum, first.stride >> imm, first.from_tail)
         if op == "slli":
             factor = 1 << imm
         elif op == "mul" and isinstance(args[1], int) and args[1] > 0:
@@ -155,11 +158,11 @@ def _alu(word: Word, args: list[_Value]) -> _Value:
         else:
             return _Kind.PUBLIC
         if first.maximum * first.stride * factor < 1 << 64:
-            return _Index(first.maximum, first.stride * factor)
+            return _Index(first.maximum, first.stride * factor, first.from_tail)
     return _Kind.PUBLIC
 
 
-def _offset(base: _Value, delta: _Value, config: Config) -> _Pointer:
+def _offset(base: _Value, delta: _Value, config: Config, *, taking: bool = False) -> _Pointer:
     if not isinstance(base, _Pointer) or base.role == "parent":
         raise ValueError("address lacks a live argument or frame")
     if isinstance(delta, int) and -(1 << 31) <= delta < 1 << 31:
@@ -167,6 +170,9 @@ def _offset(base: _Value, delta: _Value, config: Config) -> _Pointer:
     if isinstance(delta, _Index):
         if (base == _Pointer("ring", 16) and delta.stride == 24 + config.maximum
                 and delta.maximum < config.capacity):
+            if taking and (not delta.from_tail or delta.maximum != config.capacity - 1
+                           or config.capacity & (config.capacity - 1)):
+                raise ValueError("take slot differs from the acquired tail")
             return _Pointer("slot")
         if delta.stride == 1 and delta.maximum < config.maximum:
             if base == _Pointer("slot", 24):
@@ -232,6 +238,8 @@ def _memory(entry: str, state: _State, word: Word, config: Config, outputs: set[
             outputs.add(location)
             return _Kind.PUBLIC
         if entry == _TAKE:
+            if location == _Pointer("ring", 1) and op == "lbu":
+                return _Field.TAIL
             if store and location in _DELIVERY:
                 if value is not _DELIVERY[location]:
                     raise ValueError(f"wrong delivery {location.role} origin")
@@ -302,7 +310,7 @@ def _step(entry: str, before: _State, word: Word, config: Config, outputs: set[_
         value = _Pointer("parent", _sp(state)) if args[1] == 2 else _read(state, args[1])
     elif op in ("cincoffset", "cincoffsetimm"):
         delta = args[2] if op == "cincoffsetimm" else _read(state, args[2])
-        value = _offset(_read(state, args[1]), delta, config)
+        value = _offset(_read(state, args[1]), delta, config, taking=entry == _TAKE)
     else:
         value = _alu(word, [_read(state, r) for r in word.reads])
     if dest:
@@ -420,6 +428,40 @@ class _Guard:
     accepted: int
     inputs: dict[int, dict[int, _Field]]
     staging_entry: int
+    take_comparison: int
+    take_accepted: int
+
+
+def _take_guard(code: dict[int, Word], proof: Certificate) -> tuple[int, int]:
+    """Find the [take guard](../../docs/implementation/contracts/production-admission.md#the-acquired-take-slot-and-its-capacity-guard).
+
+    A zero at the branch can only come from the unsigned comparison.
+    The argument walk checks its operands and marks the exact saved
+    capacity on this edge. No intervening instruction can change it.
+    """
+    blocks = {b.start: b for b in proof.blocks}
+    entries = dict(proof.entries)
+    if any(entries[_TAKE] in b.targets for b in proof.blocks):
+        raise ValueError("take adapter has a second entry edge")
+    guards = []
+    for compared in proof.blocks:
+        if (compared.kind != "jump" or compared.end - compared.start < 8
+                or code[compared.end - 8].op != "sltu"):
+            continue
+        merge = blocks[compared.targets[0]]
+        if merge.kind != "branch" or tal_copy_induction._body(merge, code) != (
+                ("addi", (12, 14, 0)), ("beq", (12, 0, merge.targets[1]))):
+            continue
+        incoming = [b for b in proof.blocks if merge.start in b.targets and b != compared]
+        if (len(incoming) != 1 or merge.start in entries.values()
+                or tal_copy_induction._body(incoming[0], code) != (("addiw", (14, 0, 1)),)
+                or code[compared.end - 8].args != (14, 15, 13)
+                or merge.targets[0] == merge.targets[1]):
+            raise ValueError("invalid take capacity guard")
+        guards.append((compared.end - 8, merge.end - 4))
+    if len(guards) != 1:
+        raise ValueError("expected one take capacity guard")
+    return guards[0]
 
 
 def _length_guard(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config) -> _Guard:
@@ -483,7 +525,7 @@ def _length_guard(code: dict[int, Word], proof: Certificate, plan: Plan, config:
         extent: {32: _Field.LENGTH, 56: _Field.EXTENT},
         call: {16: _Field.OPERATION},
         compared: {32: _Field.LENGTH},
-    }, max(routines))
+    }, max(routines), *_take_guard(code, proof))
 
 
 def _guarded_length(state: _State) -> _State:
@@ -520,7 +562,8 @@ def _check_stage_arguments(entry: str, state: _State, config: Config) -> None:
             raise ValueError("staging extent differs from request")
         if length is not _Field.CHECKED:
             raise ValueError("staging length differs from checked request")
-    elif (entry != _TAKE or (destination, capacity, source) != (_Pointer("destination"), _Field.CAPACITY, payload)
+    elif (entry != _TAKE or (destination, capacity, source) != (
+            _Pointer("destination"), _Field.CHECKED_CAPACITY, payload)
           or length is not _Kind.LENGTH or extent is not _Kind.LENGTH):
         raise ValueError("wrong delivery staging arguments")
 
@@ -582,6 +625,7 @@ def _entry(name: str, start: int, code: dict[int, Word], config: Config,
     if entry == _TAKE:
         initial[12] = 8, _Field.CAPACITY
     outputs: set[_Pointer] = set()
+    tail_samples: set[int] = set()
     reached: _Table = {}
     pending: deque[_Point] = deque()
     edges = 0
@@ -624,7 +668,17 @@ def _entry(name: str, start: int, code: dict[int, Word], config: Config,
             if pc == guard.staging_entry:
                 _check_stage_arguments(entry, state, config)
             for site in range(pc, end, 4):
-                state = _step(entry, state, code[site], config, outputs)
+                if site == guard.take_comparison and (
+                        entry != _TAKE or _read(state, 15) is not _Field.CAPACITY
+                        or _read(state, 13) is not _Kind.LENGTH):
+                    raise ValueError("wrong take capacity comparison operands")
+                instruction = code[site]
+                state = _step(entry, state, instruction, config, outputs)
+                if (entry == _TAKE and instruction.op == "lbu" and instruction.dest
+                        and _read(state, instruction.dest) is _Field.TAIL):
+                    tail_samples.add(site)
+                    if pc != start or len(tail_samples) != 1:
+                        raise ValueError("take needs one initial tail sample")
             pc = end - 4
             word = code[pc]
             if word.op == "cjalr":
@@ -641,6 +695,11 @@ def _entry(name: str, start: int, code: dict[int, Word], config: Config,
             else:
                 if word.op in copy_returns._BRANCH:
                     taken = _guarded_length(state) if pc == guard.accepted else state
+                    if pc == guard.take_accepted:
+                        saved = _sp(state) + 32
+                        if _read(state, saved) is not _Field.CAPACITY:
+                            raise ValueError("wrong saved take capacity")
+                        taken = {**state, saved: (8, _Field.CHECKED_CAPACITY)}
                     send(pc, word.args[-1], calls, taken)
                     if pc in guards:
                         state = {**state, 5: (8, guards[pc])}

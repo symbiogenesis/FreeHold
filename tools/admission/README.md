@@ -397,8 +397,14 @@ the compiled source and destination checks and the transfer from source
 byte `i` to destination byte `i`. It checks both return values. The take
 path must supply the caller's capacity and destination and return length
 and request fields from slot metadata. These checks assume valid live
-extents and stable inputs. They leave slot selection and publication
-order open.
+extents and stable inputs.
+
+For [take](../../docs/implementation/contracts/production-admission.md#the-acquired-take-slot-and-its-capacity-guard),
+the single consumed cursor supplies every slot index. The mask and stride
+must match the installed ring. The unsigned capacity test must compare the
+length in that slot with the caller's capacity. Only the successful edge
+can establish the capacity fact required at the staging call. This leaves
+queue membership, the producer's slot selection and publication order open.
 
 ## Detached argument records
 
