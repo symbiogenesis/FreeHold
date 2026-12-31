@@ -614,6 +614,106 @@ charge window. Instruction counts, CLINT ticks and declaration debits
 are distinct measurements. Neither workload establishes a general trip
 bound, installed timing or full roster coverage.
 
+#### Independent holder and slot coverage
+
+Use the same instruction and effect stream as the two timed measurements.
+Before accepting the finite replay, check the following against the loaded
+images and the actual calls.
+
+- Track tagged stores independently of the selected sweep ranges. Require
+  every tagged destination to lie in writable loaded memory and in the
+  scanned set. Track overwritten tags, including partial stores. Compare the
+  surviving set at retirement against the sweep and require exact coverage
+  of the retired copies at release. Decode the [capability base](../../../model/model/core/cap_common.sail#getCapBaseBits)
+  and apply the [granule rule](../../../model/model/core/revocation.sail#revocation_index)
+  to tagged memory and observed register writes. Refuse a live retired base
+  in a register at the barrier or its reappearance before release. Preserve
+  the distinction between the privileged data root and the retiring grant.
+- Attribute each [slot transition](../../../components/copy-service/src/copy_service.c)
+  to the actual producer or consumer call. Check all slot resets, the live
+  request scan, source reads, staged bytes, reader counts, destination writes,
+  terminal publication and reuse across wrap. Match each delivered slot to
+  the charged head publication and the observed tail store. Refuse missing,
+  extra or reordered effects, including any slot update by a refused call.
+- Test both placements, changed trace bytes with fresh digests, off-base
+  cursors, out-of-span tagged writes, incorrect lifecycle steps and a
+  different live identifier. Keep this evidence separate from coverage of
+  other cores, devices, initial tags, scheduled barriers and installed
+  reservations.
+
+The [holder inventory](../../../tools/vos/copy_sweep.py#_Inventory)
+and [slot observer](../../../tools/vos/copy_slots.py#Observer) run during
+the [existing replay](#publication-through-the-callers-last-read). The
+report adds `holder_inventory` and `slots` at each placement.
+The [slot controls](../../../tools/tests/test_copy_slots.py) change
+individual effects under fresh trace digests. The [joint check](../../../tools/tests/test_roster_measurements_runner.py)
+also checks the counts against both retained workloads.
+
+#### Scheduled recovery measurement
+
+Use the [scheduled client](../../../components/supervisor/README.md#client-observation-across-target-recovery)
+case and its installed manifest, independently of the uninterrupted visits.
+Check the two publications against retirement and restart, the sampled
+queue, client outcomes and final delivery. Account for both responses,
+including the interrupted request through the restart observation. Report
+instruction distances separately from clock intervals. Refuse missing or
+misordered endpoints, a shifted deadline, an unmatched reset or an altered
+outcome. This comparison consumes retained observations. It cannot supply
+unrecorded charges, a scheduled background sweep or a bound on other runs.
+
+```console
+python tools/run.py ring-measurement --replay-recovery --json
+```
+
+The [reader](../../../tools/vos/copy_recovery_measurement.py#analyze)
+pins the [scheduled report](../retained-evidence/m71b-scheduled-client-20261229/manifest.json)
+and compares both the policy bytes and the padded read-only reservation
+with the current checked supervisor projections. It reconstructs the
+[release table](../../../tools/vos/scalar_join.py#table_rows) relative
+to the observed first release. It checks the lifecycle requests, backoff
+and acknowledgment samples, matches the old and fresh grant sites to the
+retirement bitmap and separates the continuously owned private reset.
+The instruction distances sum adjacent differences in the ordered service,
+timer, retirement and client observations. The interrupted path ends at
+the first restart result and the fresh path at the successful delivery
+result. The [controls](../../../tools/tests/test_copy_recovery_measurement.py)
+change each stream and its bindings. The report preserves the producer's
+image and trace digests. The original raw trace is unavailable here.
+
+#### Installed development activity
+
+Measure the [six-member development replay](../../../tools/composer/README.md#single-image-scalar-replay)
+from one verified image and retained report. Check the protected copy calls
+against the installed activation and current ring declaration. Reconstruct
+the queue depth from the observed index stores. Report the per-call public
+traffic, request, byte, wake decision and terminal store. Independently
+count successful lifecycle retirements from distinct requests, their
+observed bitmap changes, owned clears and sequence-matched replies.
+Distinguish the refreshed acknowledgment from another retirement. Refuse
+an incomplete call, altered release, stale reply or duplicate retirement.
+Keep this bounded inventory separate from complete workload charges,
+installed allocation ledgers, reservation comparisons and roster acceptance.
+
+```console
+python tools/run.py ring-measurement --replay-installed --json
+```
+
+The [activity reader](../../../tools/vos/copy_installed_measurement.py#analyze)
+uses the [pinned image reader](../../../tools/vos/roster_rebuild.py#_replay)
+once for all three stages. It rechecks the [stage chronology](../../../tools/vos/roster_wiring.py#stages)
+and [copy activation](../../../tools/vos/roster_copy.py#inspect) against
+the signed sections. In the kernel stage the two instruction distances
+run from publication to entry into retirement finish and from that entry
+to publication of the first acknowledgment. The bitmap and owned clear
+rely on the [original observations](../../../tools/vos/lifecycle_target.py#observations).
+The [resident windows](../../../tools/vos/storage_resident_join.py)
+give instruction distances, payload bytes and observed storage calls to
+the crypto service. The account separates calls inside and outside these
+windows. The copy stage reports the decision to wake the peer. It lacks
+an observed notification count, scheduled drain or charge ledger.
+The [controls](../../../tools/tests/test_copy_installed_measurement.py)
+change the protected effects, lifecycle, releases and call counts.
+
 ### Shared target evidence
 
 The [joined checks](../../../tools/tests/test_roster_capture.py) compare the

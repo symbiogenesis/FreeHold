@@ -48,6 +48,42 @@ def _project_scalar(argv: list[str]) -> int:
     return 0
 
 
+def _replay_activity(argv: list[str], *, installed: bool) -> int:
+    from vos import copy_installed_measurement, copy_recovery_measurement
+
+    mode = "installed" if installed else "recovery"
+    parser = argparse.ArgumentParser(
+        suggest_on_error=True, prog=f"run.py ring-measurement --replay-{mode}",
+        description=("Measure the protected copy calls and lifecycle in the six-member development image."
+                     if installed else "Measure the retained interrupted and delivered scheduled copy requests."),
+    )
+    parser.add_argument("--json", action="store_true", help="include identities and instruction endpoints")
+    args = parser.parse_args(argv)
+    try:
+        reader = copy_installed_measurement if installed else copy_recovery_measurement
+        report = reader.analyze(corpus.find_root())
+        rendered = json.dumps(report, indent=2)
+    except (OSError, TypeError, ValueError, RecursionError) as error:
+        if args.json:
+            print(json.dumps({"verdict": "malformed", "reason": str(error), "milestone_acceptance": "open"}))
+        else:
+            print(f"FAIL {mode} measurement: {_display(str(error))}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(rendered)
+    elif installed:
+        print("ok installed development activity, roster acceptance open")
+        print(f"  lifecycle retirements: {report['allocation']['teardown_count']}, reservations unmeasured")
+        print(f"  queue after each call: {report['ring']['queue_after_call']}, charges unmeasured")
+    else:
+        print("ok retained scheduled recovery, roster acceptance open")
+        print(f"  publication to client retirement result: {report['interrupted']['instructions']} instructions")
+        print(f"  publication to client delivery result: {report['fresh']['instructions']} instructions")
+        clocks = report["logical_ticks"]
+        print(f"  queue samples {report['sampled_occupancy']} separated by {clocks['sample_interval']} logical ticks")
+    return 0
+
+
 def _replay_copy(argv: list[str]) -> int:
     from vos import roster_measurements_runner as runner
 
@@ -104,11 +140,13 @@ def main(argv: list[str] | None = None) -> int:
     args_list = sys.argv[1:] if argv is None else argv
     if args_list[:1] == ["--replay-copy"]:
         return _replay_copy(args_list[1:])
+    if args_list and args_list[0] in ("--replay-recovery", "--replay-installed"):
+        return _replay_activity(args_list[1:], installed=args_list[0] == "--replay-installed")
     if args_list[:1] == ["--project-scalar"]:
         return _project_scalar(args_list[1:])
     parser = argparse.ArgumentParser(
         suggest_on_error=True, prog="run.py ring-measurement", description=__doc__,
-        epilog="Use --project-scalar --help for one ring or --replay-copy --help for both retained measurements.",
+        epilog="See --project-scalar, --replay-copy, --replay-recovery or --replay-installed with --help.",
     )
     parser.add_argument("capture", type=Path, help="ring capture JSON under roster-measurement")
     parser.add_argument("--expected-identity", type=Path, required=True,

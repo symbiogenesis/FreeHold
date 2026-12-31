@@ -48,6 +48,13 @@ def _retained_analysis() -> None:
         ensure(not item["reclamation"]["scheduled_kernel_sweep"], "misreported sweep authority")
         history = item["holder_history"]
         stack, saved = history["stack"], history["saved"]
+        inventory = item["holder_inventory"]
+        ensure(inventory["retired_registers_before_clear"] == ["X10"]
+               and inventory["tagged_registers_at_barrier"] == ["S28", "X13", "X14", "X2", "X4"]
+               and inventory["cleared_addresses"] == [saved["base"], saved["base"] + 64]
+               and inventory["tagged_stores"] > inventory["tagged_destinations"] == 35
+               and inventory["tags_at_retirement"] == inventory["surviving_tags"] + 2 == 33,
+               "tag inventory differs from swept addresses or observed register clears")
         ensure(stack["checked_bytes"] + saved["checked_bytes"] == domain["swept_capability_bytes_total"]
                and stack["written_granules"] == 31 and stack["tags_before_sweep"] == 29
                and stack["cleared_tags"] == 0 and stack["stores"] == (3153 if name == "lower" else 49985)
@@ -97,6 +104,18 @@ def _retained_analysis() -> None:
         divisor = response["instructions_per_tick"]
         bursts = {burst["arm_order"]: burst for burst in response["bursts"]}
         deliveries = response["deliveries"]
+        slots = item["slots"]
+        count = observed["request_count"]
+        ensure(slots["initialized"] == limits["capacity"] and slots["used"] == min(count, limits["capacity"])
+               and slots["reuses"] == count - slots["used"]
+               and slots["full_refusals"] == (4 if name == "upper" else 0)
+               and slots["live_id_reads"] == sum(b["offered"] * (b["offered"] - 1) // 2 for b in bursts.values()),
+               "missing slot, refused submit or live request scan")
+        for index, (row, delivery) in enumerate(zip(slots["deliveries"], deliveries, strict=True)):
+            ensure(row["slot"] == index % limits["capacity"]
+                   and row["submitted_order"] < row["publication_order"] == delivery["publication_order"]
+                   < delivery["service_order"] < row["reclaimed_order"] < row["tail_order"] == delivery["tail_order"],
+                   "slot publication or completion differs from the charged request")
         ensure(response["within_budget"] is True and not response["late_publications"]
                and len(deliveries) == observed["request_count"] and len(bursts) == observed["observed_notifications"],
                "missing response or terminal equality failed")
