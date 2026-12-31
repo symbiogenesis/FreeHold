@@ -17,7 +17,6 @@ count unchanged.
 
 import json
 from collections.abc import Callable
-from contextlib import suppress
 from pathlib import Path
 from typing import Final
 
@@ -114,10 +113,9 @@ _GOLDEN: Final[tuple[tuple[str, tuple[int, ...], int, int], ...]] = (
     ("vadc.vvm", (1, 2, 3), 0x0, 0x402180D7),
 )
 
-# One operand text per spec `asm._operand` dispatches on. A spec named by a KINDS
-# row and absent here fails the structural case below with instructions.
+# Representative source spelling for each operand kind in the dialect.
 _OPERAND_TEXT: Final[dict[str, str]] = {
-    "reg": "x1", "vreg": "v1", "vm": "", "imm": "0", "sym": "0", "csr": "0x300",
+    "reg": "x1", "vreg": "v1", "vm": "v0.t", "imm": "0", "sym": ".", "csr": "0x300",
     "scr": "pcc", "index": "c1[x2 << 1]", "mem": "0(x1)", "mem0": "(x1)", "v0": "v0",
 }
 
@@ -179,19 +177,16 @@ def _row_count() -> None:
 
 
 def _operand_specs_dispatch() -> None:
-    # Exercise every generated operand kind so unsupported kinds fail here before
-    # a program uses them.
-    assembler = asm.Assembler("")
-    item = asm.Item("insn", 1, ".text", text="probe")
+    lines: list[str] = []
     for mnemonic, row in dialect.TABLE.items():
-        for spec in row.signature:
-            ensure(spec in _OPERAND_TEXT,
-                   f"{mnemonic} names operand spec {spec!r} with no representative "
-                   f"text in this module: add one to _OPERAND_TEXT")
-            # An AsmError is a fine answer (the probe text was refused as a
-            # program); only the no-such-spec AssertionError may not escape.
-            with suppress(AsmError):
-                assembler._operand(spec, _OPERAND_TEXT[spec], item, 0)
+        args = [_OPERAND_TEXT[spec] for spec in row.signature]
+        if mnemonic == "vkeccak.vi":
+            args[-1] = "12"  # The round count must be 12 or 24.
+        lines.append(f"{mnemonic} {', '.join(args)}")
+    assembler = asm.Assembler("\n".join(lines), "operand-specs.s")
+    assembler.assemble(record_sites=True)
+    ensure([site.opcode for site in assembler.sites] == list(dialect.TABLE),
+           "each dialect row must assemble to one instruction with the expected mnemonic")
 
 
 def _imm_range() -> None:
