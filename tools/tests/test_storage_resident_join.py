@@ -89,9 +89,12 @@ def _extent_open() -> None:
     tree = cp + plain + volume
     grant = resident._tree_inputs(rows[0], row, tree)
     ensure(row[:39] not in grant and request[16:55] not in grant and row[164:196] not in grant and
+           row[196:228] not in grant and row[228:260] not in grant and
            len(grant) == 768 and plain not in grant, "successor material leaked before device read")
     _refuses(lambda: resident._tree_inputs(rows[0], row, tree[:-len(plain)] + plain), "successor plaintext")
     _refuses(lambda: resident._tree_inputs(rows[0], row, tree[:-39] + row[:39]), "successor plaintext")
+    for field in (row[196:228], row[228:260]):
+        _refuses(lambda value=field: resident._tree_inputs(rows[0], row, tree[:-32] + value), "successor plaintext")
     _refuses(lambda: resident._tree_inputs(rows[0], row, tree[:-1]), "invalid resident input size")
     ensure(request[-56:-48] == b"VOSEXTA1" and request[-48:-40] == row[116:124][::-1],
            "wrong typed extent domain")
@@ -127,6 +130,10 @@ def _extent_open() -> None:
     seen.registers[12] = (1, base + 1)
     _refuses(seen._publication, "publication differs")
     seen.registers[12] = (1, base)
+    _refuses(seen._publication, "successor admission")
+    seen.admission = [(row[:39], row[196:228])] * 2 + [(row[64:228], rows[0][228:260])]
+    _refuses(seen._publication, "successor admission")
+    seen.admission[-1] = row[64:228], row[228:260]
     seen._publication()
     ensure(seen.published and seen.opens == [False, True], "extent publication lost")
 
@@ -431,6 +438,52 @@ def _sweep() -> None:
     _refuses(lambda: scan(group, 0), "surviving tags")
 
 
+def _replacement() -> None:
+    """Mutate each authority, receipt, grant change, completion argument and reply boundary."""
+    core, rows = resident._rows(_ROOT, authenticated=True)
+    base = 0x80600000
+    sections = (image.FixedSection(".storage.fixture", base + resident._KEYS, core),)
+    seen = resident.PairedObserver(resident.Product(base, 0, 0, sections, {}, rows, "", ""))
+    seen.bounds = (0x9000, 0x9060)
+    owner = (1, 0x3000)
+    dest = (1, seen.bounds[1])
+    handles = [(1, 0x4000), (1, 0x4100)]
+    receipts = [(1, 0x8000), (1, 0x8100)]
+    for row in rows[1::2]:
+        domain = int.from_bytes(row[116:124], "big")
+        seen.after_replace.clear()
+        for holder, caller, now, receipt, writes in (
+            (0, domain, 3, 0, 10), (1, domain ^ 1, 4, 1, 10), (1, domain, 4, 0, 10),
+            (0, domain, 4, 1, 10), (0, domain, 4, 0, 10), (1, domain, 4, 1, 10),
+            (0, domain, 5, 0, 49),
+        ):
+            if len(seen.after_replace) == 4:
+                seen.after_replace.append(("vos_resident_grants", (owner, (0, 2)), 10))
+            if now == 5:
+                seen.after_replace.append(("vos_resident_grants", (owner, (0, 3)), 48))
+            mode = 1 if holder or now == 3 else 2
+            args = (owner, handles[holder], (0, caller), (0, 1), (0, now), (0, mode), receipts[receipt], dest)
+            seen.after_replace.append(("vos_resident_complete", args, writes))
+        seen._check_replacement(domain)
+        baseline = seen.after_replace.copy()
+        for index in (1, 6):
+            seen.after_replace = baseline.copy()
+            name, args, writes = baseline[1]
+            alias = (*args[:index], baseline[0][1][index], *args[index + 1:])
+            seen.after_replace[1] = (name, alias, writes)
+            _refuses(lambda d=domain: seen._check_replacement(d), "wrong replacement grants")
+        for i, (name, args, writes) in enumerate(baseline):
+            seen.after_replace = baseline[:i] + baseline[i + 1:]
+            _refuses(lambda d=domain: seen._check_replacement(d), "incomplete replacement")
+            seen.after_replace = baseline.copy()
+            seen.after_replace[i] = (name, args, writes + 1)
+            _refuses(lambda d=domain: seen._check_replacement(d), "replacement")
+            for j, (tag, value) in enumerate(args):
+                changed = (*args[:j], (tag, value ^ 1), *args[j + 1:])
+                seen.after_replace[i] = (name, changed, writes)
+                _refuses(lambda d=domain: seen._check_replacement(d), "replacement")
+
+
 def _compare_reuse() -> None:
     held = {"scanned_bytes": 1000, "cleared_tags": 8, "zeroed_bytes": 0, "reused_services": []}
     skipped, = (size for offset, size, _, _ in resident._grants(True) if offset == 0)
@@ -456,6 +509,7 @@ def cases() -> list[Case]:
             Case("resident_device_snapshot", _device),
             Case("resident_device_grants", _device_grants),
             Case("resident_checkpoint_selection", _checkpoint_selection),
+            Case("resident_replacement_requests", _replacement),
             Case("resident_retired_store_coverage", _writers), Case("resident_paired_sources", _paired_sources),
             Case("resident_native_successor", _native_successor, lane="guest"),
             Case("resident_reclamation_coverage", _sweep), Case("paired_authenticated_retirement", _compare_reuse)]
