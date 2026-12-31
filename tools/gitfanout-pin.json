@@ -2,16 +2,16 @@
   "files": {
     "__init__.py": "757d327867113c799501f0173bf5408fead079449d71b845c03a32c0fde1fe4c",
     "__main__.py": "c41eafe2083aa0d035281dbee88be23502c45b0b3858f1a94605805daf096ffa",
-    "_journal.py": "fdff683419741f54d3b3369ccb145d785fafcdcace1a4e2dbccef88e1d62f19b",
+    "_journal.py": "81682ab52f0fd62615dda089c49011234e4eb3c134aab739a80b2252208b4b6d",
     "_local.py": "b13703d20fb28f129f3b24e40a8eece495276f02c32c7256770e5c1cb2ec21b4",
     "atomic.py": "682cb3877a34549d346ce0ac595aaa925ed28d63192030cb210e3c50ad690ab2",
     "bootstrap.py": "6f7bb30d8c941b5d7f44e2267da699f525dafda0ccf58d3c0f229e9fb86ba176",
-    "manager.py": "45bed241837b4d2a67482c048950a7386fb8b886ed5d32d0d049f45f25d39049",
+    "manager.py": "5e571de0b0c28701044c5d0416ec6cb99f79f5b7fe84806b45bf9ad194556f95",
     "native.py": "eb8b813d36c474b1abc87077acf8ab864a65380d4e4259b564b91edea551551b",
     "pin.py": "bf02bcaec2a96845ed69a121432e8917d47a708a791eca516a4551fb7d8a4372",
     "retire.py": "4ecf42a6a860d07c7dcd990764f50444963130c7d15e2f9528656970ce521993",
-    "worktree.py": "5d8dc9eebe23b2360d6a8661c5d78164ae0368bae8797ef4240c6f5ab34845d2"
+    "worktree.py": "fef2c249494b2cbd14d477e14bd29ef35cd96be9eceb9da1e06e252fc4654492"
   },
   "repository": "https://github.com/symbiogenesis/GitFanout",
-  "revision": "af1519bae2da79cc8904391e26ad7ced412ca668"
+  "revision": "e72b4a71ebfd555ad0649ed85b2e0d7f73e96e37"
 }
