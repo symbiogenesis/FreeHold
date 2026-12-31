@@ -382,6 +382,84 @@ def _linked() -> None:
             raise AssertionError("accepted altered linked packet authority or peak")
 
 
+def _storage() -> None:
+    """Check all linked word counts against the reviewed report, including unvisited words."""
+    report, _, protected, receipt, logs, core = _fixture()
+    layout = json.loads((find_root() / composition_packet.CALL_LAYOUT_REL).read_bytes(), object_pairs_hook=unique_object)
+    calls = receipt["target_entry_observations"]["first_slice"]["calls"]
+    scenarios = {item["case"]: item for item in calls}
+    accesses = holdfast_native_execution.expected_packet_memory(calls)
+
+    def reader() -> execution.Linked:
+        return execution.Linked(None, calls, sentry=True, roundtrip=True, handoff=True, schedule=True,
+                                verdict=True, storage=True)
+
+    linked = reader()
+    visits = {}
+    declarations = []
+    for name in history.ALL_CASES:
+        row = report["cases"][name]
+        records = history._records(report, name, row, logs[name], None)
+        call = caller.invocation(records, name, row["symbols"], row["result_address"], layout)
+        _, row["guard_data_authority"] = history._replay(records, call)
+        row["observed_peak_frame_bytes"] = {
+            "truncated": 320, "empty": 560, "full": 560, "partial": 560, "checksum": 496,
+        }.get(name, 432)
+        counts = [0] * row["scalar_words"]
+        for record in records:
+            if record.startswith("I "):
+                counts[(int(record.split()[1], 16) - asm.TEXT_BASE) // 4] += 1
+        visits[name] = row["retirements_by_word"] = counts
+        scenario = scenarios["short" if name == "truncated" else name]
+        review, _, _ = history._case(name, report, scenario, protected, logs, layout, b"", None,
+                                     accesses.get(name, []), linked)
+        declarations.append(review)
+        if name not in {"truncated", "full"}:
+            continue
+        shifted = counts.copy()
+        shifted[0] -= 1
+        shifted[counts.index(0)] += 1
+        row["retirements_by_word"] = shifted
+        try:
+            history._case(name, report, scenario, protected, logs, layout, b"", None, accesses.get(name, []), reader())
+        except ValueError as error:
+            ensure("instructions, entry or result" in str(error), f"unexpected retirement failure: {error}")
+        else:
+            raise AssertionError(f"accepted shifted {name} retirement with unchanged total")
+        row["retirements_by_word"] = counts
+        base = (execution._transcript(name, records) + execution._schedule_subject(name)
+                + "".join(execution._verdict_subjects(name)).encode("ascii"))
+        subjects = "".join(execution._storage_subjects(name, counts)).encode("ascii")
+        linked.units["ExecutedPacket.v"] = base + subjects
+        linked.check_transcript(name, records, counts)
+        for field in ("image", "checked_sentry", "independent", "transcript", "visits"):
+            linked.units["ExecutedPacket.v"] = base + subjects.replace(f"{field}_{name}".encode(), b"other")
+            try:
+                linked.check_transcript(name, records, counts)
+            except ValueError as error:
+                ensure("observation projection" in str(error), f"unexpected storage failure: {error}")
+            else:
+                raise AssertionError(f"accepted changed {name} storage subject {field}")
+    ensure(digest_bytes(history._canonical(visits)) == "7545fed34ed22d705870dd88579f8c449fbe4cf89bda5ba69dcc6c093df766c1",
+           "per-word counts differ from the reviewed storage replay")
+    sources = holdfast_handoff_census.STORAGE_SOURCES
+    proof = linked.proof(sources, core["rocq"]["unit_sha256"], history._review_source(declarations, linked=True))
+    ensure(digest_bytes(history._canonical(proof["theorems"])) ==
+           "1483cb02f6191eba4ae38b378a0d295bee58b5363738422d3ac6925d9cfeb9ab",
+           "storage proof inventory differs from the reviewed history")
+    for law in ("PacketObservation.frequency", "PacketCapabilityBits.reload", "PacketStorage.other_granule",
+                "PacketStorageReplay.prefix", "PacketGuardExecution.first_fault", "ExecutedPacket.storage_truncated",
+                "ExecutedPacket.observations_full", "ExecutedPacket.disclosure_empty"):
+        altered = deepcopy(proof)
+        altered["theorems"].remove(law)
+        try:
+            history._proof({"rocq": altered}, sources, core, declarations, None, linked)
+        except ValueError as error:
+            ensure("projection inventory" in str(error), f"unexpected storage inventory failure: {error}")
+        else:
+            raise AssertionError(f"accepted missing storage law {law}")
+
+
 def _schedule() -> None:
     """Bind both schedule routes to the exact transcripts in the reviewed proof unit."""
     report, _, _, _, logs, _ = _fixture()
@@ -674,6 +752,7 @@ def cases() -> list[Case]:
         Case("protected history rehashed spills, payload access, publication and caller readback", _effects),
         Case("protected history rehashed root, arithmetic, capability and control effects", _execution),
         Case("linked packet guard authority, stack, execution and successive reader proofs", _linked),
+        Case("linked packet word counts, guard disclosure and storage replay on every exit", _storage),
         Case("packet schedules bind the guard, caller stores and uninterrupted Sail retirements", _schedule),
         Case("packet frame reservations, suspended return authority and final host verdict", _physical_stack),
         Case("packet sentry and guard refusal edges from the observed caller grants", _sentry),
