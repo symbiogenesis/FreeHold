@@ -45,7 +45,8 @@ def _controls() -> None:
         work = copy_work.Observer(product, base, sites["begin_clock"], layout.drain_checkpoint)
         slots = copy_slots.Observer(product.config, layout, sites)
         reader = copy_visit_replay.Observer(work, slots, product.config, layout, sites, visits)
-        for order, pc, kind, fields in records:
+        for record in records:
+            order, pc, kind, fields = record
             if kind == "I":
                 if change == "branch" and pc == layout.initialize.start + 4:
                     # The zero-generation branch leads to a real refusal return.
