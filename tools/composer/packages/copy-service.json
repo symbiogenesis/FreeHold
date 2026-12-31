@@ -500,7 +500,7 @@
     },
     {
       "path": "tools/vos/storage_resident_join.py",
-      "sha256": "e087311bab6a2d72404fc33325c4e59472e7a6c6e8c1a6641dc8309c6f517b12"
+      "sha256": "8eab574e8a61652dfe3c0acb6929aa2797641add3d96e9331c800506bdb5de90"
     },
     {
       "path": "tools/vos/storage_resident_pio.py",
@@ -508,7 +508,7 @@
     },
     {
       "path": "tools/vos/storage_resident_tree.py",
-      "sha256": "955daf4b5f18807060f9347dfb75ca852ade524a89d520fba72cba68b81d1e3c"
+      "sha256": "ba0e7a07534ca4563b0e07906d805a36ef3e9754d5a1f9a49017f9f34f75e32f"
     },
     {
       "path": "tools/vos/storage_target_join.py",
