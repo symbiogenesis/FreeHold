@@ -768,6 +768,13 @@ bounds to the reviewed certificate.
 Measure target cycles and physical stack use separately.
 The [helper histories](tools/vos/holdfast_native_history.py#exercise)
 check writes visible before a bounds trap as well as successful returns.
+Exercise successive packets against the erased packet program in one
+arena. For each accepted frame check the ordered accesses, payload view,
+cursor advance and preserved destination suffix. Close the view before
+reuse. Change the unread tail and require identical prefix effects. A
+refusal must leave the cursor in place. Use generated frame sequences
+and negative controls in `run.py test --only test_holdfast_stream`.
+This replay checks the interpreter under its caller assumptions.
 For a loan conflict or a physical address outside memory, check that the
 rejected access leaves exactly the preceding byte effects visible.
 The [service checks](tools/vos/holdfast_native_copy.py#service_checks)
