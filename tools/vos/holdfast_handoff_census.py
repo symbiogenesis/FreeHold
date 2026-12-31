@@ -769,7 +769,7 @@ SCHEDULE_SOURCES: Final = {
     **HANDOFF_SOURCES,
     "examples/copy_service.cases.toml": "3bde97dfae8ff1d2dffd59deb2d8ce8d96f8a68a4a2230677eef664bf211f426",
     "examples/copy_service.hf": "1f89990759f24146a54f180fa31cd7b5b0ddd8f76e5af8ea7451953c51b6f620",
-    "tools/cheriasm-pin.json": "85dd364efffece58c2ea904fa5cd449a388cb8985d2b9e4dcb6fbfd519fb1a61",
+    "tools/cheriasm-pin.json": "6d2cf1efa32dbfcabe48452fa2c267485a38fde1c35a775e71c413bb3b95e090",
     "tools/rocq/copy_service_laws.v": "4398bf03392aed6387207cece74fd481ec38cac52aea7ae6014cbf1b92d81c8c",
     "tools/rocq/find_byte_mmio.v": "9320bb34589a899f248c8239495af6512bd254a18c1db3b8eeb640473494efc3",
     "tools/rocq/find_rv64.v": "a4a8ccda1651b86e244ba2064a097799c1f509c21772ae6bc29776335518e479",
