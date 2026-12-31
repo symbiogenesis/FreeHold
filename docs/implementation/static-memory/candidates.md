@@ -3,7 +3,7 @@
 The portable planner can consume the real pinned
 [idealloc](https://github.com/pxanthopoulos/idealloc/tree/ded85a7555f893c7e5f277d8b0911d5d6a7e3165)
 implementation as an untrusted candidate generator. The seeded algorithm runs
-through ArenaPlan's [Rust bridge](https://github.com/symbiogenesis/ArenaPlan/blob/bfaeb4385cc4956627f383ea277b96117224f123/arenaplan/native/idealloc/bridge.rs).
+through ArenaPlan's [Rust bridge](https://github.com/symbiogenesis/ArenaPlan/blob/9e913476a535493267213b4850b5d236176b8887/arenaplan/native/idealloc/bridge.rs).
 The [portable checker](../portable-memory-planner.md) checks every returned identity,
 offset and original constraint before selecting a result. Failure, timeout,
 unsupported input or a worse candidate preserves the checked baseline. This is
@@ -98,7 +98,7 @@ still return a successful checked plan by retaining its valid baseline.
 
 ## Supported semantics and execution limits
 
-The [ArenaPlan adapter](https://github.com/symbiogenesis/ArenaPlan/blob/bfaeb4385cc4956627f383ea277b96117224f123/arenaplan/idealloc.py)
+The [ArenaPlan adapter](https://github.com/symbiogenesis/ArenaPlan/blob/9e913476a535493267213b4850b5d236176b8887/arenaplan/idealloc.py)
 accepts a single unreserved pool, positive sizes, one nonempty lifetime
 interval per object, and no aliases, extra conflict edges or fixed offsets.
 It checks the object count and total byte size before converting jobs.
