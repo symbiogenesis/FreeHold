@@ -500,6 +500,27 @@ No installed artifact or generation receives a verdict. The
 [offline consumer](../implementation/contracts/production-admission.md#offline-cic-consumer)
 still needs those proofs and bindings before it can apply this account.
 
+#### Independent serialization and opaque dependencies
+
+For M6.2b-0a-ii, require the [standalone checker](../../tools/cic-wire/bounded.ml)
+to serialize its own decoded declarations, proposition and proof under the
+same cumulative limits. Reconstruct the entire envelope from those values
+and the expected build identity. Recover binder names, case styles,
+constructor references, application spines, template defaults, opacity and
+sealing. Regenerate the environment commitment. Require byte equality before
+the final judgment, including on the sealed input. Refuse reordered levels
+and constraints even when the environment commitment matches. Test a
+changed decoded value and a limit exhausted during serialization.
+
+Use the [native exporter](../../tools/cic-wire/fh_cic_wire.ml) to select
+[addition monotonicity](../../proofs/ProofSupport.v#nat_leb_add_mono)
+with its own ordered closure. Check the actual opaque dependencies before
+using their types. Require both readers to refuse a changed opaque proof
+body at declaration checking and recover on the unchanged export.
+Run these controls with `cic-corpus wire`. They check the selected bytes
+and costs. The general serializer theorem, PCUIC correspondence and the
+instantiated soundness judgment remain with M6.2b-0a-ii.
+
 ### Byte-backed term comparison
 
 Q48g's native comparison uses one header grammar over the identical
