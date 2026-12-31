@@ -810,8 +810,8 @@ The reader infers each carried register from the
 [installed instructions](../../../tools/vos/scalar_wiring.py#_Wiring.restart)
 between loads. The [resident tag check](../../../tools/vos/lifecycle_target.py)
 confirms the clear, whose instruction order the report leaves unknown.
-These observations cover the two registers in one execution. Other holders
-and the full stopped-state inventories remain open.
+The [stopped comparison](#stopped-scalar-authority-on-the-signed-development-image)
+observes the clear directly and includes the rest of the scalar register file.
 
 ### Stopped scalar authority on the signed development image
 
@@ -833,6 +833,18 @@ extra or missing tag, changed word, wrong register or stop, missing
 bitmap word and truncated scan. Require the retained image, event,
 console and trace digests and HTIF success. Preserve the snapshots for
 offline checks and identify the generating simulator.
+
+Run `python tools/run.py boot replay-roster-grants --build BUILD --authority-stops`.
+The [schedule](../../../tools/vos/roster_stops.py#Schedule) selects the next
+instruction by its zero-based commit order. The [emulator](../../../model/c_emulator/riscv_model_impl.cpp)
+writes each snapshot to a new file before that step. Each header gives
+the order and PC. Register rows give index, tag and packed word for
+c0–c31, PCC, next PCC, MTCC, MTDC and MEPCC, in order. The bitmap
+precedes the sparse tagged words and their final count. The
+[comparison](../../../tools/vos/roster_stops.py#Observer) separately
+tracks committed changes from the initial grants, the device-tree
+address in x11 and empty tag memory. The trace supplies the integer PC.
+The installed code and transfers supply the expected PCC.
 
 This checkpoint measures the scalar hart and tagged RAM. The full
 [installed comparison](#installed-authority-and-isolation-probes) still
@@ -856,6 +868,22 @@ path for each reachable grant, including spills. Exercise changed copies
 of the stops with an extra live alias, a revoked load, a widened grant and
 a misplaced tag. Keep the measured scope separate from the kernel's ability
 to use its own trap registers, actual resumability and device completion.
+
+Run `python tools/run.py capability-reachability --supervisor`. The
+[reader](../../../tools/vos/capability_reachability_stops.py#retained)
+checks the retained manifest, boot identity and physical grant digest
+before consuming the stops. It recognizes only the installed encodings,
+in-bounds or one-past cursors and the supervisor's return sentries.
+At timer entry the interrupted PCC is in MEPCC. The handler has yet to
+exchange c31. A subsequent save must add exactly the interrupted tagged
+registers to the frame and leave only the private c31 tagged among the
+general registers. Untagged RAM bytes are outside this comparison.
+
+The [controls](../../../tools/tests/test_capability_reachability_stops.py)
+place the same old grant into spare stack space on either side of
+revocation. Only the earlier walk may load that grant. A copy already
+in a live register still counts on either side. The separate dispatch
+check rejects even a revoked tag on an initially empty stack.
 
 ### Snapshot comparison
 

@@ -195,12 +195,17 @@ class Schedule:
         if label == "interrupt":
             if regs[36] != (1, (self.entry & ~_ADDRESS) | self.interrupts[order]):
                 raise ValueError(f"wrong interrupted supervisor PCC at {order}")
+            if frame("saved_clear"):
+                raise ValueError(f"occupied save frame before interrupt handling at {order}")
         elif label == "saved":
-            if interrupted is None:
+            if interrupted is None or order - interrupted.order != (stop.pc - interrupted.pc) // 4:
                 raise ValueError("missing interrupted state")
             saved = {i: bits for i, (tag, bits) in enumerate(interrupted.registers[:32]) if tag}
             saved[32] = interrupted.registers[36][1]
-            if frame("saved_clear") != saved or regs[:32] != (*([_NULL] * 31), (1, self.private)):
+            base = self.symbols["saved_clear"]
+            additions = {base + 8 * i: bits for i, bits in saved.items()}
+            if (ram != interrupted.tagged | additions or regs[36] != interrupted.registers[36]
+                    or regs[:32] != (*([_NULL] * 31), (1, self.private))):
                 raise ValueError(f"incorrect saved frame or uncleared register at {order}")
         else:
             if regs[17] != (_NULL if label == "cleared" else (1, self.old)):

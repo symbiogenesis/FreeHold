@@ -1358,6 +1358,13 @@ retirement order. The [observer](../vos/roster_grants.py#Observer)
 shares the strict boot trace. Run `python tools/run.py test --only
 test_roster_grants` for [focused controls](../tests/test_roster_grants.py).
 
+Add `--authority-stops` to sample the same run between instructions.
+The [stop comparison](../../docs/assurance/proof-reuse/hardware.md#stopped-scalar-authority-on-the-signed-development-image)
+checks merged registers, trap state, tagged memory and the revocation
+bitmap against the installation and trace. Use
+`python tools/run.py capability-reachability --supervisor` to inspect
+the retained captures without rebuilding or rerunning Sail.
+
 The December 30 replay checks the same grant destinations on the image
 with the kernel and storage cleanup instructions. The grant test binds
 the observations to both the capture and target verification manifests.
