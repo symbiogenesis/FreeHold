@@ -538,9 +538,9 @@ that enter the totals only when priced.
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 4,869.7 |
-| Total estimate range h | 3,376.2–6,363.2 |
-| Completed scope h | 1,514.8 |
+| Total estimate midpoint h | 4,869.9 |
+| Total estimate range h | 3,376.4–6,363.4 |
+| Completed scope h | 1,515 |
 | Complete by estimate % | 31.1 |
 | Remaining h | 3,354.9 |
 | Committed remaining h | 1,892.4 |
@@ -548,7 +548,7 @@ that enter the totals only when priced.
 | Open class X h | 2,852.9 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
-| Calibrated total h | 5,922.3 |
+| Calibrated total h | 5,922.5 |
 | Committed M8a open h | 46.2 |
 | Committed M8b open h | 36.8 |
 | Other committed open h | 1,809.4 |
@@ -1716,6 +1716,7 @@ The standalone [Q25 series](https://github.com/symbiogenesis/HoldFast/blob/5827a
   * [Q44-xii](docs/implementation/completion-log.md#q44-xii-compare-authenticated-resident-reads-through-physical-reuse) checks both read histories through quarantine and compares physical reuse with a delayed holder.
   * [Q44-xiii](docs/implementation/completion-log.md#q44-xiii-separate-overlapping-resident-reads-across-replacement) checks overlapping reads and grant changes across replacement on both volumes.
   * [Q44-xiv](docs/implementation/completion-log.md#q44-xiv-replay-publication-and-recover-checkpoints-on-both-volumes) checks native recovery and protected checkpoint selection during replacement and deletion on both modeled volumes.
+  * [Q44-xv](docs/implementation/completion-log.md#q44-xv-refuse-a-superseded-checkpoint-during-two-volume-deletion) checks that a verified deletion in either copy prevents the reader from reopening the superseded version on that volume.
   * [ ] **Q44-ii · Complete purecap target resident-read and two-instance storage join** · 1.5 h, range 1.1–1.9 · I
     * The [purecap resident clients](components/storage/resident-reads.md#protected-calls-during-purecap-resident-completion) completed both domains through protected imports in the [single-image replay](tools/composer/README.md#single-image-scalar-replay). Neither read window wrote common owner state. The compiled reacquisition control wrote twice in the system window and four times in the user window despite returning the correct bytes. Native successor lookup, public test keys and the post-compilation import adaptation limit this evidence.
     * **Live protected-call checkpoint:** [Live protected storage and crypto-core join](components/storage/README.md#live-protected-storage-and-crypto-core-join) ran Q39 `qual-v2-1` compiled `crypto_core.c` and switcher calls on the shared focused Sail simulator across both `slot 0` and `slot 1` (8 cases: 2 passing at `162,352` retired instructions with `1,552` scrubbed granules zeroed; 6 wrong-slot/length+1/output-substitution refusals at HTIF `91` with `512` granules zeroed and no reply digest). [Live protected storage and crypto-core Sail join](docs/implementation/retained-evidence/m53d-q44-live-protected-join-20261225/manifest.json), SHA256 `59f5ededa3855fc1f6ec2f626a94392a4d17fc0db3e7bda295ad0b35926118e3`.
@@ -1887,7 +1888,7 @@ No assessment completion automatically increases a performance estimate. For an 
     * **Reuse** the [SEC-ic3-sim and Certifaiger witness interface](docs/assurance/proof-reuse/hardware.md#sequential-equivalence-witnesses) on the selected commit. The [LRAT comparison](docs/implementation/upstream-prs.md#upstream-59) determines which proof inputs need separate capture. Replay initial states, transition closure and output agreement independently. Reject an unsupported reset or omitted constraint before comparison. Changing the recipient must defeat the witness. Extraction, cell correspondence and kernel checking remain local obligations.
     * **Start:** [digital equivalence at tapeout](docs/spec.md#r-18-013a), Q50a's reviewed manifest, Q50d's selected commit and reset boundary, and a frozen library and routed block. **Owns:** first independently extracted digital netlist and replayable certificate for a stateful authority commit across RTL, synthesized gates and routed layout. **Check:** accept the correct block, detect a changed recipient or reset behavior and refuse an unmodeled cell or mismatched extraction. **Join:** all reachable production logic, characterized cells and physical assumptions, layout identity and separate fabrication qualification. Price full-chip extraction and proof engineering against the selected flow before dispatch.
 
-**Q subtotal:** 3,103.4 h · 64% · 633.6 h complete · open range 1,388.1–3,551.5 h.
+**Q subtotal:** 3,103.6 h · 64% · 633.8 h complete · open range 1,388.1–3,551.5 h.
 
 ### M0 · Hardware reference
 
@@ -3079,6 +3080,7 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | R1b-xvi | n/a | n/a |
 | Q44-xiv | n/a | n/a |
 | R1c-ii-j | n/a | n/a |
+| Q44-xv | n/a | n/a |
 
 ## Static-memory research
 

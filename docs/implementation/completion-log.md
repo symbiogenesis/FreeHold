@@ -6790,6 +6790,29 @@ recovery, Fresh seals and full target reopen.
 
 Landed: Tier A.
 
+<a id="q44-xv-refuse-a-superseded-checkpoint-during-two-volume-deletion"></a>
+
+### Q44-xv · Refuse a superseded checkpoint during two-volume deletion
+
+**Archived estimate** · Q · 0.19 h actual · agent-parallel
+
+On 2026-12-31 at `6e53d90ae`, the [protected readers](../../components/storage/resident-reads.md#publication-and-recovery-on-the-modeled-device)
+passed all 16 checkpoint cases on Sail. While deletion was incomplete
+both volumes recovered generation 3 from their mirrors. Once generation 4
+authenticated on one volume, only that volume refused generation 3.
+After both deletions, both readers refused the old version even with all
+four copies authenticated and the copy order reversed. Native recovery
+passed all 45 readbacks and the reversed-copy control. All 88 recorded
+inputs matched the integrated checkout.
+[Two-volume deletion replay](retained-evidence/q44-deletion-20261231/manifest.json), SHA256 `67f32ea70286fdeb15324c38aca408d6b1906e093cf59b724c05aa3d22ae3e23`.
+
+The fixture covers three record lengths in the single-leaf layout.
+Q44-ii and M5.3d retain general trees, the installed writer, target redo
+and service reactivation. The time covers both storage sessions. No
+separate prior estimate.
+
+Landed: Tier A.
+
 <a id="q44-ix-open-authenticated-successor-extents-through-protected-calls-on-purecap"></a>
 
 ### Q44-ix · Open authenticated successor extents through protected calls on purecap
