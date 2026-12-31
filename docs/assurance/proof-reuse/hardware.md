@@ -810,8 +810,104 @@ The reader infers each carried register from the
 [installed instructions](../../../tools/vos/scalar_wiring.py#_Wiring.restart)
 between loads. The [resident tag check](../../../tools/vos/lifecycle_target.py)
 confirms the clear, whose instruction order the report leaves unknown.
-These observations cover the two registers in one execution. Other holders
-and the full stopped-state inventories remain open.
+The [stopped comparison](#stopped-scalar-authority-on-the-signed-development-image)
+observes the clear directly and includes the rest of the scalar register file.
+
+### Stopped scalar authority on the signed development image
+
+Q49b-iv starts from the [installed grant replay](../../../tools/composer/README.md#observing-installed-grants-through-restart).
+Capture the actual single-hart model before the first instruction, at each
+supervisor entry and on both sides of revocation and retirement. The host
+emulator may inspect this state between steps only when explicitly requested.
+Keep commit bytes unchanged. Capture the PC, merged register file, PCC,
+next PCC, machine trap capabilities, every tagged RAM word and the complete
+revocation bitmap. An absent RAM address in a complete sparse scan means
+that its tag is clear. It says nothing about its data bytes.
+
+Compare the stops with the installed slot and register predictions and
+the independent commit stream in the same execution. Check that the
+supervisor receives exactly its declared data grants on every entry,
+including after restart. Follow the old and fresh loads through bitmap
+publication and the old register through explicit clearing. Refuse an
+extra or missing tag, changed word, wrong register or stop, missing
+bitmap word and truncated scan. Require the retained image, event,
+console and trace digests and HTIF success. Preserve the snapshots for
+offline checks and identify the generating simulator.
+
+Run `python tools/run.py boot replay-roster-grants --build BUILD --authority-stops`.
+The [schedule](../../../tools/vos/roster_stops.py#Schedule) selects the next
+instruction by its zero-based commit order. The [emulator](../../../model/c_emulator/riscv_model_impl.cpp)
+writes each snapshot to a new file before that step. Each header gives
+the order and PC. Register rows give index, tag and packed word for
+c0–c31, PCC, next PCC, MTCC, MTDC and MEPCC, in order. The bitmap
+precedes the sparse tagged words and their final count. The
+[comparison](../../../tools/vos/roster_stops.py#Observer) separately
+tracks committed changes from the initial grants, the device-tree
+address in x11 and empty tag memory. The trace supplies the integer PC.
+The installed code and transfers supply the expected PCC.
+
+This checkpoint measures the scalar hart and tagged RAM. The full
+[installed comparison](#installed-authority-and-isolation-probes) still
+needs the device and saved-continuation liveness predicates, authority
+paths, independent source changes and the installed production roster.
+
+### Supervisor authority from stopped state
+
+Q49b-v uses Q49b-iv's retained stops and the
+[installed supervisor grants](../../../tools/composer/README.md#exporting-the-installed-supervisor).
+At every dispatch and timer interruption, start the supervisor walk from
+all merged registers and its executing or interrupted PCC. Keep privileged
+trap state separate. Compare each saved frame with the interrupted register
+file. Admit only understood capability encodings. Account for every tagged
+word in the capability-readable regions, including tags in unused stack
+slots. Use the observed bitmap to filter loads by the loaded base.
+
+Check the resulting permissions against each physical grant, with independent
+write refusals for the manifest and acknowledgment. Report the shortest
+path for each reachable grant, including spills. Exercise changed copies
+of the stops with an extra live alias, a revoked load, a widened grant and
+a misplaced tag. Keep the measured scope separate from the kernel's ability
+to use its own trap registers, actual resumability and device completion.
+
+Run `python tools/run.py capability-reachability --supervisor`. The
+[reader](../../../tools/vos/capability_reachability_stops.py#retained)
+checks the retained manifest, boot identity and physical grant digest
+before consuming the stops. It recognizes only the installed encodings,
+in-bounds or one-past cursors and the supervisor's return sentries.
+At timer entry the interrupted PCC is in MEPCC. The handler has yet to
+exchange c31. A subsequent save must add exactly the interrupted tagged
+registers to the frame and leave only the private c31 tagged among the
+general registers. Untagged RAM bytes are outside this comparison.
+
+The [controls](../../../tools/tests/test_capability_reachability_stops.py)
+place the same old grant into spare stack space on either side of
+revocation. Only the earlier walk may load that grant. A copy already
+in a live register still counts on either side. The separate dispatch
+check rejects even a revoked tag on an initially empty stack.
+
+### Supervisor state at privileged transfers
+
+Q49b-viii follows the [installed save and restore slots](../../../tools/vos/roster_slots.py#context_cycle)
+and the private supervisor stack through each subsequent stop. At dispatch
+require the acknowledgments' policy in x13, the exact merge of the four
+data grants and no other nonzero general register. Until retirement
+preserve each tagged frame and stack word at the observed boundaries.
+Check the frame clears and MEPCC separately from the later stack clear.
+At storage and copy entry report every remaining tagged word in these
+three regions and the interrupted PCC. Test a changed policy, an early
+or late clear, a replaced spill and an unexpected trap grant. A surviving
+copy rules out an empty inventory. Raw storage alone cannot decide whether
+the scheduler can resume an old continuation or a device is quiescent.
+
+The `contexts` section of `capability-reachability --supervisor` gives
+the [observed counts and remaining words](../../../tools/vos/capability_reachability_stops.py#_contexts).
+Retirement cleared both frames and MEPCC before the last old register
+clear. Stack tags remained until the next dispatch setup. After the last
+timer visit, both frames and the stack still held tagged words at entry
+to the storage and copy switchers. Storage replaced the trap vector
+and cleared MEPCC before entering copy. The switchers receive the
+development data root. Their own cleared transfer slots give no basis
+for assuming an empty supervisor context.
 
 ### Snapshot comparison
 

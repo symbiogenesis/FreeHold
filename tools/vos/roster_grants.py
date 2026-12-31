@@ -28,6 +28,7 @@ from vos import (
     roster_kernel,
     roster_loads,
     roster_rebuild,
+    roster_stops,
     roster_storage,
     roster_target,
     scalar_wiring,
@@ -233,8 +234,9 @@ def _plan(report: dict[str, Any], inventory: dict[str, Any], symbols: dict[str, 
 class Observer:
     """Read the selected effects alongside the ordinary strict boot projection."""
 
-    def __init__(self, plan: list[Site]) -> None:
+    def __init__(self, plan: list[Site], stops: roster_stops.Observer | None = None) -> None:
         self.plan = plan
+        self.stops = stops
         self.watched = {s.pc for s in plan if not s.clear}
         self.addresses = {s.address for s in plan if s.address is not None}
         self.pc = -1
@@ -254,12 +256,15 @@ class Observer:
         return site
 
     def feed(self, line: str) -> None:
-        if not self.active and not line.startswith(("I ", "W ")):
+        if not self.active and not line.startswith(("I ", "W ")) and not (
+                self.stops and line.startswith(("X ", "S "))):
             return
         parsed = trace.parse_commit_line(line)
         if parsed is None:
             return
         kind, order, fields, _ = parsed
+        if self.stops:
+            self.stops.feed(kind, order, fields)
         if kind == "I":
             if self.expected:
                 raise ValueError(f"missing grant effect at {self.plan[len(self.orders) - 1]}")
@@ -291,7 +296,7 @@ class Observer:
 
 
 def run(root: Path, lane: Path, build: Path, build_source: Path | None, *,
-        load_refusals: bool = False) -> dict[str, object]:
+        load_refusals: bool = False, authority_stops: bool = False) -> dict[str, object]:
     """Replay the exact traced wrapper. The target signature verdict stays with its separate run."""
     root = root.resolve()
     simulator = build.resolve() / "build" / simulator_build.ARTIFACT
@@ -306,7 +311,6 @@ def run(root: Path, lane: Path, build: Path, build_source: Path | None, *,
     lifecycle = _lifecycle(root, replay)
     inventory = _inventory(root, inputs, replay, lifecycle)
     plan = _plan(report, inventory, lifecycle.symbols)
-    observer = Observer(plan)
     comparison = authenticated_kernel_boot.ComparisonObserver(replay.payload) if load_refusals else None
 
     def feed(line: str) -> None:
@@ -323,6 +327,17 @@ def run(root: Path, lane: Path, build: Path, build_source: Path | None, *,
     config = composer.canonical_bytes(profile)
     if receipts.digest_bytes(config) != report["configuration_sha256"]:
         raise ValueError("current simulator profile differs from retained roster")
+    stops = None
+    if authority_stops:
+        from vos import capability_reachability_retirement as retirement
+
+        prior = retirement.read_grants(root, inputs, replay, plan)
+        plane = platform["revocation"]
+        if not isinstance(plane, dict):
+            raise ValueError("missing revocation plane")
+        stops = roster_stops.Observer(roster_stops.Schedule(report, lifecycle, prior["observations"], plane))
+    observer = Observer(plan, stops)
+    controls: dict[str, object] = {}
     lane.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="roster-grants-", dir=lane) as temporary:
         work = Path(temporary)
@@ -336,17 +351,19 @@ def run(root: Path, lane: Path, build: Path, build_source: Path | None, *,
 
         check()
         command = [str(simulator), "--config", str(configuration), "--trace-commit",
-                   "--terminal-log", str(console), "--inst-limit", "24000000", str(image)]
+                   "--terminal-log", str(console), "--inst-limit", "24000000",
+                   *(stops.arguments(work) if stops else ()), str(image)]
         observation = boot.boot_image(command, console, entries, layout.tohost, 900, cwd=work,
                                       image_word=executable.word, strict_trace=True,
                                       line_observer=feed if load_refusals else observer.feed)
         check()
+        if stops:
+            controls["authority_stops"] = stops.finish(work)
     findings = boot.run_findings(observation, {"members": [{"id": name} for name in entries.values()]})
     observed = boot.expected_block(observation, receipts.digest_bytes(replay.traced))
     if findings or observed != report["expected"]:
         raise ValueError(f"grant replay differs from retained boot: {findings}, {observed}")
     rows = observer.finish()
-    controls: dict[str, object] = {}
     if comparison is not None:
         measured = comparison.finish()
         if measured != report["observations"]["comparison"]:

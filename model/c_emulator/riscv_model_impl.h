@@ -108,6 +108,7 @@ public:
   bool rot_released() const;
   bool had_exception() const;
   uint64_t pc() const;
+  void capture_authority(const std::string &prefix, uint64_t order);
 
   // These state accessors are not const due to the generated read
   // accessors not being marked const in hart::Model.

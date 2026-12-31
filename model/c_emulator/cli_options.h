@@ -17,6 +17,8 @@ struct CLIOptions {
   bool do_validate_config = false;
   bool do_print_isa = false;
   std::string dump_memory_prefix = {};
+  std::string authority_prefix = {};
+  std::vector<uint64_t> authority_orders = {};
   bool do_print_gdb_target_xml = false;
   bool disable_trap_loop_detection = false;
   std::string config_file = {};

@@ -444,6 +444,7 @@ void run_sail(
 
   auto interval_start = steady_clock::now();
   uint64_t watchdog_poll_cnt = 0;
+  auto stop = opts.authority_orders.begin();
 
   while (!model.htif_done() && !(stop_at_pc && stop_at_pc->stop_requested()) &&
          (opts.insn_limit == 0 || run_info.total_insns < opts.insn_limit)) {
@@ -462,6 +463,9 @@ void run_sail(
       }
     }
 
+    if (stop != opts.authority_orders.end() && !is_waiting && *stop == run_info.total_insns) {
+      model.capture_authority(opts.authority_prefix, *stop++);
+    }
     model.call_pre_step_callbacks(is_waiting);
 
     { /* run a Sail step */

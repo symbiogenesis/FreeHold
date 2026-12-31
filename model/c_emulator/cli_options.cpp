@@ -1,5 +1,6 @@
 #include "cli_options.h"
 #include <CLI/CLI.hpp>
+#include <algorithm>
 
 CLIOptions parse_cli(int argc, char **argv) {
   CLI::App app("Sail RISC-V Model");
@@ -180,6 +181,13 @@ CLIOptions parse_cli(int argc, char **argv) {
     ->excludes("--rvfi-dii")
     ->excludes("--inst-limit");
 
+  auto *authority = app.add_option("--authority-prefix", opts.authority_prefix, "New files for scalar authority stops");
+  auto *orders =
+    app.add_option("--authority-order", opts.authority_orders, "Capture before this commit order (repeatable)")
+      ->allow_extra_args(false)
+      ->needs(authority);
+  authority->needs(orders)->needs("--trace-commit")->excludes("--rvfi-dii")->excludes("--gdb-server-port");
+
   // All positional arguments are treated as ELF files.  All ELF files
   // are loaded into memory, but only the first is scanned for the
   // magic `tohost/{begin,end}_signature` symbols.
@@ -206,5 +214,12 @@ CLIOptions parse_cli(int argc, char **argv) {
     exit(app.exit(e));
   }
 
+  if (
+    !opts.authority_orders.empty() &&
+    (opts.authority_prefix.empty() || !std::is_sorted(opts.authority_orders.begin(), opts.authority_orders.end()) ||
+     std::adjacent_find(opts.authority_orders.begin(), opts.authority_orders.end()) != opts.authority_orders.end())
+  ) {
+    throw std::runtime_error("Authority snapshots require a prefix and strictly increasing orders");
+  }
   return opts;
 }
