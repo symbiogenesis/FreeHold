@@ -1,7 +1,9 @@
 #include "riscv_model_impl.h"
 #include <algorithm>
 #include <cassert>
+#include <cinttypes>
 #include <cstring>
+#include <stdexcept>
 #include <unistd.h>
 
 #include "config_utils.h"
@@ -825,6 +827,48 @@ int64_t ModelImpl::physaddrbits_len() const {
 // `sbits`, and these accessors hand them back unchanged.
 uint64_t ModelImpl::pc() const {
   return zPC;
+}
+
+// [Stopped scalar
+// state](../../docs/assurance/proof-reuse/hardware.md#stopped-scalar-authority-on-the-signed-development-image).
+// Inspect the RAM backing store directly without issuing a modeled load or
+// applying the load-time revocation filter to the stored tag.
+void ModelImpl::capture_authority(const std::string &prefix, uint64_t order) {
+  const std::string path = prefix + "." + std::to_string(order);
+  FILE *out = fopen(path.c_str(), "wx");
+  if (!out) {
+    throw std::runtime_error("Cannot create authority snapshot " + path);
+  }
+  fprintf(out, "H %" PRIu64 " %" PRIu64 "\n", order, pc());
+  auto reg = [&](int index, const hart::zCapability &cap) {
+    fprintf(out, "C %d %d %" PRIu64 "\n", index, int(cap.ztag), zcapToMemBits(cap));
+  };
+  for (int i = 0; i < 32; ++i) {
+    reg(i, zrC(i));
+  }
+  reg(32, zPCC);
+  reg(33, znextPCC);
+  reg(34, zMTCC);
+  reg(35, zMTDC);
+  reg(36, zMEPCC);
+  for (int64_t i = 0; i < zrevocation_words; ++i) {
+    fprintf(out, "B %" PRId64 " %" PRIu64 "\n", i, zrevocation_read_word(i));
+  }
+  uint64_t count = 0;
+  for (const auto *block = sail_tags; block != nullptr; block = block->next) {
+    for (uint64_t i = 0; i <= MASK; ++i) {
+      if (block->mem[i]) {
+        const uint64_t addr = (block->block_id + i) << 3U;
+        fprintf(out, "M %" PRIu64 " %" PRIu64 "\n", addr, vos_read_ram_u64(addr, 8));
+        ++count;
+      }
+    }
+  }
+  fprintf(out, "E %" PRIu64 "\n", count);
+  const bool failed = ferror(out);
+  if (fclose(out) != 0 || failed) {
+    throw std::runtime_error("Cannot write authority snapshot " + path);
+  }
 }
 
 // The saved program counter is the address field of `MEPCC`: a trap saves the
