@@ -3,6 +3,7 @@
 
 import hmac
 import json
+import subprocess
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -665,11 +666,17 @@ def _native_successor() -> None:
         for cut in repairs:
             again = publication.repair(work / "publisher", cut.medium, published, deleted)
             ensure(again[-1].medium == published, "repair could not resume")
-        for offset in (20 * 128 + 96, 28 * 128, 4096 + 20 * 128 + 416, 4096 + 28 * 128):
-            corrupt = bytearray(interrupted)
-            corrupt[offset] ^= 1
-            _refuses(lambda data=bytes(corrupt): publication.repair(
-                work / "publisher", data, published, deleted), "native replacement repair failed")
+        # In particular, a damaged user volume must refuse before *either*
+        # repair stream starts, even though both system lookups succeeded.
+        for start in (0, 4096):
+            for offset in (20 * 128 + 96, 20 * 128 + 416, 28 * 128):
+                corrupt = bytearray(interrupted)
+                corrupt[start + offset] ^= 1
+                result = subprocess.run([work / "publisher", "replacement-repair"], cwd=work, input=bytes(corrupt),
+                                        capture_output=True, timeout=15, check=False)
+                failure = b"vos_storage_typed_read_pio(" if offset == 28 * 128 else b"reopen_pio(capture)"
+                ensure(result.returncode == 1 and failure in result.stderr and result.stdout == b"",
+                       "unexpected refusal site or repair output after corrupt input")
         both, reversed_copies = probes["both-deletions"][0], probes["mirrored-deletions"][0]
         publication.recover(work / "publisher", reversed_copies, (4, 4), 4)
         for start in (256, 4352):
