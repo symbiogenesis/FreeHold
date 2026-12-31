@@ -6,7 +6,7 @@
 module vos_scalar_core_tb #(
   parameter int unsigned BlockBytes = 8, BlockCount = 1,
   parameter int unsigned ReadSteps = 1, WriteSteps = 1, FlushSteps = 1,
-  parameter int unsigned WatchdogEarly = 1, WatchdogLate = 2
+  parameter int unsigned RotHart = 65536, WatchdogEarly = 1, WatchdogLate = 2
 );
   import vos_rvfi_frame_v2_pkg::*;
   import vos_cheri_pkg::*;
@@ -39,6 +39,10 @@ module vos_scalar_core_tb #(
   int unsigned fence_age, release_age;
   logic deny, early, access_faults, late, nested, fail_stop, rot_fail_stop;
   logic rot_clk = 0, rot_reset = 1, bite;
+  logic rot_valid = 0, rot_authorized = 0, rot_write = 0;
+  logic rot_ready, rot_reply, rot_error, rot_route, rot_arm, rot_pet;
+  addr_t rot_addr = 0;
+  data_t rot_data, rot_challenge, rot_ticks;
   logic timer_run, timer_access, timer_irq, interrupt, wake_run;
   logic response_run, response_valid, response_open, pending_response;
   int unsigned response_phase;
@@ -81,12 +85,18 @@ module vos_scalar_core_tb #(
   assign req = running ? from_core : boot;
   assign rsp.b.user = '0;
   vos_scalar_soc_top #(.Base(Base), .Rows(Rows), .Depth(Depth),
-    .WatchdogEarly(WatchdogEarly), .WatchdogLate(WatchdogLate),
+    .RotHart(RotHart), .WatchdogEarly(WatchdogEarly), .WatchdogLate(WatchdogLate),
     .BlockBytes(BlockBytes), .BlockCount(BlockCount), .TimerDivider(TimerDivider), .ReadSteps(ReadSteps),
     .WriteSteps(WriteSteps), .FlushSteps(FlushSteps)) soc (
     .clk_i(clk), .reset_i(reset), .slot_i(slot), .fail_stop_i(fail_stop), .rot_fail_stop_o(rot_fail_stop),
-    .rot_clk_i(rot_clk), .rot_reset_i(rot_reset), .rot_bite_o(bite), .rot_arm_i(1'b0), .rot_pet_i(1'b0),
-    .rot_entropy_valid_i(1'b0), .rot_entropy_i('0), .rot_response_i('0), .rot_challenge_o(), .rot_ticks_o(),
+    .rot_clk_i(rot_clk), .rot_reset_i(rot_reset), .rot_bite_o(bite),
+    .rot_req_valid_i(rot_valid), .rot_req_ready_o(rot_ready), .rot_req_hart_i(16'(RotHart)),
+    .rot_req_addr_i(rot_addr), .rot_req_data_i('0), .rot_req_bytes_i(5'd8), .rot_req_strb_i('1),
+    .rot_req_authorized_i(rot_authorized), .rot_req_ordinary_i(1'b1), .rot_req_write_i(rot_write),
+    .rot_req_fetch_i(1'b0), .rot_req_tag_i(1'b0), .rot_rsp_ready_i(1'b1),
+    .rot_rsp_valid_o(rot_reply), .rot_rsp_error_o(rot_error), .rot_rsp_data_o(rot_data),
+    .rot_route_o(rot_route), .rot_arm_o(rot_arm), .rot_pet_o(rot_pet),
+    .rot_entropy_valid_i(1'b1), .rot_entropy_i(64'd123), .rot_challenge_o(rot_challenge), .rot_ticks_o(rot_ticks),
     .drain_i(drain), .drained_o(drained), .wbuffer_empty_o(empty),
     .aw_valid_i(req.aw_valid), .aw_ready_o(rsp.aw_ready), .aw_addr_i(req.aw.addr),
     .aw_id_i(req.aw.id), .aw_size_i(req.aw.size), .aw_len_i(req.aw.len), .aw_burst_i(req.aw.burst),
@@ -121,6 +131,22 @@ module vos_scalar_core_tb #(
 
   task automatic rot_tick;
     #1; rot_clk = 1; #1; rot_clk = 0; #1;
+  endtask
+
+  // [Register protocol](../../docs/hardware/platform-device-contracts.md#watchdog-register-port)
+  // Drive management requests independently of the stopped scalar pipeline.
+  task automatic check_watchdog(input addr_t offset, input logic grant, input logic arm, input data_t expected);
+    rot_valid = 1;
+    rot_authorized = grant;
+    rot_write = arm;
+    rot_addr = VosApertures[VosApWatchdog].base + offset;
+    #1;
+    if (!rot_ready || !rot_route || rot_arm != (grant && arm) || rot_pet)
+      $fatal(1, "bad management request at scalar stop");
+    rot_tick();
+    rot_valid = 0;
+    if (!rot_reply || rot_error != !grant || rot_data != expected)
+      $fatal(1, "bad watchdog reply at scalar stop");
   endtask
 
   task automatic install(input addr_t address, input data_t data);
@@ -456,16 +482,16 @@ module vos_scalar_core_tb #(
       tick();
     end
     if (req.ar_valid || req.r_ready || req.b_ready) $fatal(1, "undrained stop");
-    // Advance only the RoT clock, with no running-core or firmware assistance.
-    repeat (2) begin
-      rot_tick();
-      if (bite) $fatal(1, "premature watchdog bite");
-    end
-    rot_tick();
-    if (!bite) $fatal(1, "scalar stop did not reach the watchdog");
+    // Advance only the RoT clock. The stop must win over simultaneous rearming.
+    check_watchdog(device_registers_pkg::WATCHDOG_ARM_OFFSET, 0, 1, 0);
+    if (bite || rot_ticks != 1 || rot_challenge != 0) $fatal(1, "watchdog command without grant");
+    check_watchdog(device_registers_pkg::WATCHDOG_ARM_OFFSET, 1, 1, 0);
+    if (bite || rot_ticks != 0 || rot_challenge != 123) $fatal(1, "premature watchdog bite");
+    check_watchdog(device_registers_pkg::WATCHDOG_ARM_OFFSET, 1, 1, 0);
+    if (!bite || rot_challenge != 0) $fatal(1, "scalar stop did not reach the watchdog");
     running = 0;
     tick();
-    rot_tick();
+    check_watchdog(device_registers_pkg::WATCHDOG_BITTEN_OFFSET, 1, 0, 1);
     if (fail_stop || !rot_fail_stop || !bite || core.stopped || core.i_fault_guard.trap_live_q)
       $fatal(1, "reset did not clear fault state");
     if (starve) begin

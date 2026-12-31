@@ -317,10 +317,11 @@ controls for a skipped synchronizer stage, a lost bite, a stale challenge
 and an incorrect window. Under `rtl scalar-run --memory --traps`, follow
 the late store, nested fault and fence timeout through the same bite.
 
-The benches supply synchronized local resets, RoT commands and entropy
-results directly. The installed MMIO and holder checks, entropy source,
-schedule-derived window, physical clock separation and synchronizer
-qualification, die-wide reset and boot-counted recovery remain open.
+The benches supply synchronized local resets and entropy results. The
+[watchdog register port](#watchdog-register-port) checks management
+requests. The installed holder and fabric, entropy source, schedule-derived
+window, physical clock separation and synchronizer qualification,
+die-wide reset and boot-counted recovery remain open.
 These digital tests establish no fixed crossing time.
 
 On 2026-12-30 at `5a4a8a264`, Verilator 5.054 exercised the
@@ -339,6 +340,54 @@ each stop. The device, memory and trap comparisons with Sail passed.
 The staged core still reports CSR latch and load-port combinational
 loop warnings. This comparison supplies simulation evidence only.
 [Scalar stop and watchdog comparison](../implementation/retained-evidence/r1c-watchdog-20261230/manifest.json), SHA256 `8f236ea2537a6e433f7ab3adbf8120d51ff0e7fb721eb94237ee3650cdeec3d5`.
+
+### Watchdog register port
+
+For R1c-ii-j, replace direct commands in the
+[scalar top](../../rtl/vos_scalar_soc_top.sv) with a request and response
+port in the watchdog clock domain. Use the
+[composed roster](../../model/config/verifiedos.json) to identify the
+[sole management hart](../../model/model/sys/rot.sail#rot_is_composed_hart).
+Require that trusted source ID and a separate authorization for the whole
+operation. The scalar AXI port must still refuse every watchdog access.
+Apply the [device route](../../rtl/vos_device_route.sv) to the full
+physical request and use the [checked register layout](../implementation/contracts/device-registers.md#generated-contract-and-verification).
+Accept only ordinary, aligned doublewords. Writes require all strobes and
+a clear tag. Check [loads](../../model/model/sys/platform.sail#watchdog_load)
+and [stores](../../model/model/sys/platform.sail#watchdog_store) separately.
+
+Sample the register value or perform the command once on the slow edge
+that accepts the request. A legal pet store completes even when its value
+or timing causes a bite. Reads, refusals and stalled responses cannot pause
+the counter. Hold the reply until consumed or until watchdog reset, with
+zero data on writes and refusals. Preserve the [stop priority](#scalar-stop-delivery-to-the-root-of-trust)
+and check that a stalled command cannot issue again.
+
+Run `rtl soc-top-check` through the register port. Compare the successful
+transactions with the observed counter, challenge and bite. Exercise
+wrong directions, holes, malformed transfers, missing authority, other
+harts, pending replies, reset and competing stop events. Kill compiled
+changes to the holder check, authority, decode and command acceptance.
+The fixture supplies trusted request metadata, slow clock and draw result.
+Production still needs the management core, fabric identity and capability
+derivation, entropy source, physical crossing and reset sequencer.
+
+At `f5fa9307c` on 2026-12-31, Verilator 5.054 checked a challenge read
+for every 16-bit hart ID. Only the composed management hart succeeded.
+The [SoC bench](../../tools/cheri-equiv/vos_soc_top_test.cpp) exercised
+both directions at every byte offset in the aperture, denied partial
+strobes and held a read reply through expiry. All 19 compiled controls
+failed at the expected checks.
+
+In `rtl scalar-run`, the [live core](../../tools/cheri-equiv/vos_scalar_core_tb.sv)
+stopped after a retired capability store failed. The bench stopped the
+scalar clock and issued management requests. An arm without a grant
+failed. An authorized arm succeeded and the next coincided with delivery
+of the stop. The watchdog latched the bite, cleared the challenge and
+returned the latched bit after the core reset. The capability traffic
+comparison used retained Sail traces. The staged core still reports
+width and CSR latch warnings.
+[Watchdog MMIO and live scalar stop](../implementation/retained-evidence/r1c-watchdog-mmio-20261231/manifest.json), SHA256 `a3f9e1632f272a5b640c928b0cd254d3c075b717edfbe3fbf7900ec1fb12ef75`.
 
 ## Mapped revocation and load filter
 
