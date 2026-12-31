@@ -96,6 +96,18 @@ static struct vos_whost_consent make_consent(const struct vos_whost_hash *digest
     return c;
 }
 
+static struct vos_whost_activation activation(const struct vos_whost_slot *slot)
+{
+    return (struct vos_whost_activation){
+        .slot_id = slot->slot_id, .act_id = slot->act_id, .epoch = slot->epoch
+    };
+}
+
+static struct vos_whost_close_req close_request(struct vos_whost_activation target)
+{
+    return (struct vos_whost_close_req){.target = target, .authorized = 1u};
+}
+
 static struct vos_whost_import_call bound_call(const struct vos_whost_slot *slot, uint32_t bit)
 {
     return (struct vos_whost_import_call){
@@ -135,22 +147,29 @@ static int try_edit(const struct vos_whost_bundle *original, const struct vos_wh
           matches_edit(&pool.slots[1], edit) && pool.slots[1].group_id != live.handle.group_id &&
           pool.slots[1].act_id != live.handle.act_id && pool.slots[1].active_grants_mask == 0u &&
           pool.avail_pages == 0u, "preview did not get a separate grant-free activation");
+    const struct vos_whost_activation original_id = activation(&pool.slots[0]);
+    const struct vos_whost_activation preview_id = activation(&pool.slots[1]);
+    struct vos_whost_activation wrong_slot = original_id;
+    wrong_slot.slot_id = preview_id.slot_id;
+    CHECK(vos_whost_cancel_begin(&pool, close_request(wrong_slot)) == VOS_WHOST_ERR_EPOCH_MISMATCH,
+          "close accepted another slot at the same epoch");
     const struct vos_whost_import_call denied = bound_call(&pool.slots[1], 0x04u);
     uint32_t reply = 0u;
     CHECK(vos_whost_invoke_import(&pool, 1u, &live, &reply) == VOS_WHOST_ERR_HANDLE_SCOPE &&
           vos_whost_invoke_import(&pool, 1u, &denied, &reply) == VOS_WHOST_ERR_OVER_SCOPED_GRANT &&
           reply == 0u, "preview accepted live authority or answered an ungranted import");
     CHECK(vos_whost_invoke_import(&pool, 0u, &live, &reply) == VOS_WHOST_OK &&
-          vos_whost_cancel_begin(&pool, 1u) == VOS_WHOST_OK &&
+          vos_whost_cancel_begin(&pool, close_request(preview_id)) == VOS_WHOST_OK &&
           vos_whost_invoke_import(&pool, 0u, &live, &reply) == VOS_WHOST_OK &&
-          vos_whost_enter_sweeping(&pool, 1u) == VOS_WHOST_OK &&
-          vos_whost_sweep_and_zeroize(&pool, 1u) == VOS_WHOST_OK &&
-          vos_whost_complete_reuse(&pool, 1u) == VOS_WHOST_OK &&
+          vos_whost_enter_sweeping(&pool, preview_id) == VOS_WHOST_OK &&
+          vos_whost_sweep_and_zeroize(&pool, preview_id) == VOS_WHOST_OK &&
+          vos_whost_complete_reuse(&pool, preview_id) == VOS_WHOST_OK &&
           pool.avail_pages == edit->init_mem_pages && pool.slots[1].session_key == 0u,
           "preview cancellation disturbed the original or failed to release its reservation");
 
     const struct vos_whost_consent keep = make_consent(&edit->bundle_digest, "AppAlpha", 3u);
     struct vos_whost_replace_req request = {
+        .target = original_id,
         .candidate = *edit, .consent = &keep, .new_grants_mask = 0x04u,
         .transition_reserved = 1u, .commit_authorized = 1u, .durable_policy_ok = 1u,
         .post_commit_ok = 1u, .acked_durable_digest = make_digest(0x74u)
@@ -159,14 +178,17 @@ static int try_edit(const struct vos_whost_bundle *original, const struct vos_wh
     changed->assets_bytes[0] ^= 1u;
     CHECK(vos_whost_compute_closure_digest(changed, &changed->closure_digest) == VOS_WHOST_OK &&
           vos_whost_compute_bundle_digest(changed, &changed->bundle_digest) == VOS_WHOST_OK &&
-          vos_whost_replace(&pool, 0u, &request, 73u) == VOS_WHOST_ERR_CONSENT_DIGEST_MISMATCH &&
+          vos_whost_replace(&pool, &request, 73u) == VOS_WHOST_ERR_CONSENT_DIGEST_MISMATCH &&
           vos_whost_invoke_import(&pool, 0u, &live, &reply) == VOS_WHOST_OK,
           "asset substitution bypassed Keep consent or closed the original");
     request.candidate = *edit;
-    CHECK(vos_whost_replace(&pool, 0u, &request, 73u) == VOS_WHOST_OK &&
+    CHECK(vos_whost_replace(&pool, &request, 73u) == VOS_WHOST_OK &&
           pool.slots[0].act_id != live.handle.act_id && pool.slots[0].act_id != denied.handle.act_id &&
           pool.slots[0].active_grants_mask == 0x04u && pool.slots[0].session_key == 73u &&
           matches_edit(&pool.slots[0], edit), "Keep did not start the reviewed edit fresh");
+    CHECK(vos_whost_replace(&pool, &request, 73u) == VOS_WHOST_ERR_EPOCH_MISMATCH &&
+          vos_whost_cancel_begin(&pool, close_request(original_id)) == VOS_WHOST_ERR_EPOCH_MISMATCH,
+          "replayed Keep or close retired the replacement");
     struct vos_whost_import_call current = bound_call(&pool.slots[0], 0x04u);
     current.reply_epoch = denied.reply_epoch;
     reply = 0u;
@@ -287,8 +309,10 @@ int main(void)
           "stale reply epoch accepted");
 
     /* 5. Transactional Replace: pre-commit failure keeps old binding live; commit switches cleanly. */
+    const struct vos_whost_activation original_id = activation(&pool.slots[0]);
     struct vos_whost_replace_req rep_req;
     memset(&rep_req, 0, sizeof(rep_req));
+    rep_req.target = original_id;
     rep_req.candidate = app_b;
     rep_req.consent = NULL;
     rep_req.new_grants_mask = 0x04u;
@@ -298,7 +322,7 @@ int main(void)
     rep_req.post_commit_ok = 1u;
     rep_req.acked_durable_digest = make_digest(0x71u);
 
-    CHECK(vos_whost_replace(&pool, 0u, &rep_req, 888u) == VOS_WHOST_ERR_NO_CONSENT,
+    CHECK(vos_whost_replace(&pool, &rep_req, 888u) == VOS_WHOST_ERR_NO_CONSENT,
           "pre-commit replace without consent succeeded");
     CHECK(pool.slots[0].phase == VOS_WHOST_PHASE_ACTIVE &&
           pool.slots[0].epoch == 1u &&
@@ -307,7 +331,14 @@ int main(void)
           "pre-commit replace failure damaged old binding");
 
     rep_req.consent = &consent_b;
-    CHECK(vos_whost_replace(&pool, 0u, &rep_req, 888u) == VOS_WHOST_OK,
+    const uint64_t saved_next = pool.next_act_id;
+    pool.next_act_id = UINT64_MAX;
+    CHECK(vos_whost_replace(&pool, &rep_req, 888u) == VOS_WHOST_ERR_EPOCH_EXHAUSTED &&
+          pool.next_act_id == UINT64_MAX && pool.slots[0].act_id == original_id.act_id &&
+          vos_whost_invoke_import(&pool, 0u, &call, &rep_ep) == VOS_WHOST_OK,
+          "activation counter exhausted during replace");
+    pool.next_act_id = saved_next;
+    CHECK(vos_whost_replace(&pool, &rep_req, 888u) == VOS_WHOST_OK,
           "valid replace failed");
     CHECK(pool.slots[0].epoch == 2u &&
           pool.slots[0].active_grants_mask == 0x04u &&
@@ -320,9 +351,10 @@ int main(void)
           "stale handle survived replace");
 
     /* Post-commit failure on slot 1: closes cleanly with acknowledged durable work. */
+    rep_req.target = activation(&pool.slots[1]);
     rep_req.post_commit_ok = 0u;
     rep_req.acked_durable_digest = make_digest(0x72u);
-    CHECK(vos_whost_replace(&pool, 1u, &rep_req, 999u) == VOS_WHOST_ERR_POST_COMMIT_CLOSED,
+    CHECK(vos_whost_replace(&pool, &rep_req, 999u) == VOS_WHOST_ERR_POST_COMMIT_CLOSED,
           "post-commit failure did not return closed status");
     CHECK(pool.slots[1].phase == VOS_WHOST_PHASE_SANITIZED &&
           pool.slots[1].active_grants_mask == 0u &&
@@ -342,22 +374,29 @@ int main(void)
     CHECK(vos_whost_invoke_import(&pool, 0u, &call, &delayed_epoch) == VOS_WHOST_OK &&
           delayed_epoch == call.handle.epoch,
           "import before cancellation failed");
-    CHECK(vos_whost_cancel_begin(&pool, 0u) == VOS_WHOST_OK, "cancel_begin failed");
+    const struct vos_whost_activation prior = activation(&pool.slots[0]);
+    const struct vos_whost_close_req delayed = close_request(prior);
+    const struct vos_whost_close_req denied = {.target = prior, .authorized = 0u};
+    CHECK(vos_whost_cancel_begin(&pool, denied) == VOS_WHOST_ERR_COMMIT_UNAUTHORIZED,
+          "unauthorized close accepted");
+    CHECK(vos_whost_cancel_begin(&pool, delayed) == VOS_WHOST_OK, "cancel_begin failed");
+    CHECK(vos_whost_cancel_begin(&pool, delayed) == VOS_WHOST_ERR_BAD_PHASE,
+          "duplicate close accepted");
     pool.slots[0].pending_imports = 2u;
     CHECK(vos_whost_invoke_import(&pool, 0u, &call, &rep_ep) == VOS_WHOST_ERR_BAD_PHASE,
           "invoke allowed during cancelling");
-    CHECK(vos_whost_enter_sweeping(&pool, 0u) == VOS_WHOST_ERR_PENDING_IMPORTS,
+    CHECK(vos_whost_enter_sweeping(&pool, prior) == VOS_WHOST_ERR_PENDING_IMPORTS,
           "sweeping entered with pending imports");
-    CHECK(vos_whost_complete_reuse(&pool, 0u) == VOS_WHOST_ERR_NOT_SANITIZED,
+    CHECK(vos_whost_complete_reuse(&pool, prior) == VOS_WHOST_ERR_NOT_SANITIZED,
           "reuse allowed before sweep/sanitize");
 
-    CHECK(vos_whost_drain_imports(&pool, 0u) == VOS_WHOST_OK, "drain_imports failed");
-    CHECK(vos_whost_enter_sweeping(&pool, 0u) == VOS_WHOST_OK, "enter_sweeping failed");
-    CHECK(vos_whost_sweep_and_zeroize(&pool, 0u) == VOS_WHOST_OK, "sweep_and_zeroize failed");
+    CHECK(vos_whost_drain_imports(&pool, prior) == VOS_WHOST_OK, "drain_imports failed");
+    CHECK(vos_whost_enter_sweeping(&pool, prior) == VOS_WHOST_OK, "enter_sweeping failed");
+    CHECK(vos_whost_sweep_and_zeroize(&pool, prior) == VOS_WHOST_OK, "sweep_and_zeroize failed");
     for (size_t i = 0u; i < sizeof(pool.slots[0].arena_canary); ++i) {
         CHECK(pool.slots[0].arena_canary[i] == 0u, "arena canary not zeroized");
     }
-    CHECK(vos_whost_complete_reuse(&pool, 0u) == VOS_WHOST_OK, "complete_reuse failed");
+    CHECK(vos_whost_complete_reuse(&pool, prior) == VOS_WHOST_OK, "complete_reuse failed");
     CHECK(pool.slots[0].phase == VOS_WHOST_PHASE_REUSABLE &&
           pool.slots[0].epoch == 2u &&
           pool.avail_pages == 64u,
@@ -426,11 +465,29 @@ int main(void)
     CHECK(vos_whost_invoke_import(&pool, 0u, &restored, &rep_ep) == VOS_WHOST_OK &&
           rep_ep == restored.handle.epoch, "current reply refused after restore");
 
+    /* A delayed request must keep its original identity through every stage. */
+    const struct vos_whost_activation live = activation(&pool.slots[0]);
+    pool.slots[0].pending_imports = 1u;
+    struct vos_whost_activation wrong_epoch = live;
+    wrong_epoch.epoch = prior.epoch;
+    CHECK(vos_whost_cancel_begin(&pool, close_request(wrong_epoch)) == VOS_WHOST_ERR_EPOCH_MISMATCH,
+          "close ignored stale epoch");
+    CHECK(vos_whost_cancel_begin(&pool, delayed) == VOS_WHOST_ERR_EPOCH_MISMATCH &&
+          pool.slots[0].pending_imports == 1u && pool.slots[0].session_key == 321u &&
+          vos_whost_invoke_import(&pool, 0u, &restored, &rep_ep) == VOS_WHOST_OK,
+          "delayed close disrupted restored app");
+    CHECK(vos_whost_cancel_begin(&pool, close_request(live)) == VOS_WHOST_OK, "cancel_begin 2");
+    CHECK(vos_whost_drain_imports(&pool, prior) == VOS_WHOST_ERR_EPOCH_MISMATCH &&
+          pool.slots[0].pending_imports == 1u &&
+          vos_whost_drain_imports(&pool, live) == VOS_WHOST_OK, "stale import drain");
+    CHECK(vos_whost_enter_sweeping(&pool, prior) == VOS_WHOST_ERR_EPOCH_MISMATCH &&
+          vos_whost_enter_sweeping(&pool, live) == VOS_WHOST_OK, "stale sweep entry");
+    CHECK(vos_whost_sweep_and_zeroize(&pool, prior) == VOS_WHOST_ERR_EPOCH_MISMATCH &&
+          vos_whost_sweep_and_zeroize(&pool, live) == VOS_WHOST_OK, "stale sweep");
+    CHECK(vos_whost_complete_reuse(&pool, prior) == VOS_WHOST_ERR_EPOCH_MISMATCH &&
+          vos_whost_complete_reuse(&pool, live) == VOS_WHOST_OK, "stale reuse");
+
     /* 8. Epoch exhaustion retires handle namespace without wraparound. */
-    CHECK(vos_whost_cancel_begin(&pool, 0u) == VOS_WHOST_OK, "cancel_begin 2");
-    CHECK(vos_whost_enter_sweeping(&pool, 0u) == VOS_WHOST_OK, "enter_sweeping 2");
-    CHECK(vos_whost_sweep_and_zeroize(&pool, 0u) == VOS_WHOST_OK, "sweep 2");
-    CHECK(vos_whost_complete_reuse(&pool, 0u) == VOS_WHOST_OK, "reuse 2");
     CHECK(vos_whost_prepare(&pool, 0u, &app_a) == VOS_WHOST_OK, "prepare after max_epoch");
     CHECK(vos_whost_launch(&pool, 0u, &consent_a, 0x01u, 0u, 111u) ==
           VOS_WHOST_ERR_EPOCH_EXHAUSTED,

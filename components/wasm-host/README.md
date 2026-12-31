@@ -36,6 +36,17 @@ adapter refinement and target measurements remains open under Q34f-ii.
   supplies the new activation's current grants and session key. The durable
   record retains the authenticated state digest.
 
+The [close request](../../docs/implementation/contracts/application-host.md#closing-a-particular-activation)
+carries the slot, activation ID and epoch captured when issued. The host
+rechecks them for replacement, cancellation, draining, sweeping, sanitizing
+and reuse. The same bundle in the same slot receives a fresh identity.
+The [controls](test/test_wasm_host.c) replay a close at each retirement
+stage after restore, swap slots at equal epochs and repeat replacement.
+A refused close preserves pending imports and the live guest's next call.
+The harness supplies the authorization verdict. The installed adapter must
+authenticate the issuer, isolate each pool lifetime and serialize the checks
+with the transitions.
+
 The harness saves a valid reply epoch before cancellation and restores the same
 bundle, slot, group and grant. It checks the old reply, activation and handle
 epoch independently against the new binding, then accepts a fresh reply. This

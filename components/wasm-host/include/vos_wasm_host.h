@@ -182,7 +182,21 @@ struct vos_whost_pool {
     struct vos_whost_slot slots[VOS_WHOST_MAX_HOSTS];
 };
 
+/* Issued by the host within one pool lifetime. The caller supplies the
+ * original activation at every stage of a serialized retirement. */
+struct vos_whost_activation {
+    uint64_t act_id;
+    uint32_t epoch;
+    uint32_t slot_id;
+};
+
+struct vos_whost_close_req {
+    struct vos_whost_activation target;
+    uint32_t authorized;
+};
+
 struct vos_whost_replace_req {
+    struct vos_whost_activation target;
     struct vos_whost_bundle candidate;
     const struct vos_whost_consent *consent;
     uint32_t new_grants_mask;
@@ -225,24 +239,23 @@ enum vos_whost_status vos_whost_invoke_import(const struct vos_whost_pool *pool,
                                               uint32_t *out_reply_epoch);
 
 enum vos_whost_status vos_whost_replace(struct vos_whost_pool *pool,
-                                        uint32_t slot_id,
                                         const struct vos_whost_replace_req *req,
                                         uint64_t new_session_key);
 
 enum vos_whost_status vos_whost_cancel_begin(struct vos_whost_pool *pool,
-                                             uint32_t slot_id);
+                                             struct vos_whost_close_req request);
 
 enum vos_whost_status vos_whost_drain_imports(struct vos_whost_pool *pool,
-                                              uint32_t slot_id);
+                                              struct vos_whost_activation target);
 
 enum vos_whost_status vos_whost_enter_sweeping(struct vos_whost_pool *pool,
-                                               uint32_t slot_id);
+                                               struct vos_whost_activation target);
 
 enum vos_whost_status vos_whost_sweep_and_zeroize(struct vos_whost_pool *pool,
-                                                  uint32_t slot_id);
+                                                  struct vos_whost_activation target);
 
 enum vos_whost_status vos_whost_complete_reuse(struct vos_whost_pool *pool,
-                                               uint32_t slot_id);
+                                               struct vos_whost_activation target);
 
 enum vos_whost_status vos_whost_restore(struct vos_whost_pool *pool,
                                         uint32_t slot_id,
