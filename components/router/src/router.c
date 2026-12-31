@@ -582,7 +582,7 @@ vos_router_status vos_router_member_at(
         return VOS_ROUTER_ERR_DENIED;
     }
     if (p->size > view->input_limit || p->count > view->composition->result_bound
-        || route->limit == 0U || route->limit > view->output_limit) {
+        || route->limit == 0U) {
         return VOS_ROUTER_ERR_CAPACITY;
     }
     if (p->members == NULL || p->bytes == NULL || ordinal >= p->count) {
@@ -593,13 +593,15 @@ vos_router_status vos_router_member_at(
         || member->label_size > VOS_MEMBER_LABEL) {
         return VOS_ROUTER_ERR_INVALID;
     }
+    /* The bounded metadata fits independently of the selected byte conversion. */
+    vos_router_status extraction = VOS_ROUTER_OK;
     if (member->type != route->output_type) {
-        return VOS_ROUTER_ERR_DENIED;
-    }
-    if (member->length > route->limit) {
-        return VOS_ROUTER_ERR_CAPACITY;
+        extraction = VOS_ROUTER_ERR_DENIED;
+    } else if (member->length > route->limit || route->limit > view->output_limit) {
+        extraction = VOS_ROUTER_ERR_CAPACITY;
     }
     *out = (vos_member_info){
+        .extraction = extraction,
         .selection = {
             .key = {
                 .content = p->content, .edge = route->edge,
@@ -629,6 +631,9 @@ vos_router_status vos_router_member_read(
     const vos_router_status status = vos_router_member_at(view, selection->key.ordinal, &info);
     if (status != VOS_ROUTER_OK) {
         return status;
+    }
+    if (info.extraction != VOS_ROUTER_OK) {
+        return info.extraction;
     }
     const vos_member_selection *current = &info.selection;
     if (selection->session != current->session || selection->epoch != current->epoch

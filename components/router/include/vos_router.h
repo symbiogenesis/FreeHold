@@ -286,6 +286,7 @@ typedef struct {
 
 typedef struct {
     vos_member_selection selection;
+    vos_router_status extraction;
     size_t count;
     size_t length;
     uint8_t label_size;

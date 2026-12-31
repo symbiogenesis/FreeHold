@@ -700,6 +700,24 @@ static int test_members(void)
     size_t length = 0U;
     vos_member_info info = {0};
     CHECK(vos_router_member_at(&view, 2U, &info) == VOS_ROUTER_ERR_INVALID, "past last member");
+    for (size_t kind = 0U; kind < 2U; ++kind) {
+        const vos_member_record saved = records[0];
+        const vos_router_status reason = kind == 0U ? VOS_ROUTER_ERR_DENIED : VOS_ROUTER_ERR_CAPACITY;
+        if (kind == 0U) {
+            records[0].type++;
+        } else {
+            records[0].length++;
+        }
+        CHECK(vos_router_member_at(&view, 0U, &info) == VOS_ROUTER_OK
+              && info.count == 2U && info.extraction == reason
+              && info.length == records[0].length && info.selection.key.type == records[0].type,
+              "unavailable first member hid the listing");
+        CHECK(vos_router_member_read(&view, &info.selection, &cache, out, 2U, &length) == reason
+              && length == 0U && cache.valid == 0U, "metadata permitted extraction");
+        CHECK(vos_router_member_at(&view, 1U, &info) == VOS_ROUTER_OK
+              && info.extraction == VOS_ROUTER_OK, "sibling member lost");
+        records[0] = saved;
+    }
     for (size_t i = 0U; i < p.count; ++i) {
         CHECK(vos_router_member_at(&view, i, &info) == VOS_ROUTER_OK
               && info.count == p.count && info.length == 2U && info.label_size == 2U
