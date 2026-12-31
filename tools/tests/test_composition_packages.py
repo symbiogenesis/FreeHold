@@ -178,7 +178,14 @@ def _wrapped_graph_agreement() -> None:
                 "edge_bounds": 16, "edge_ring": 1}
         inventory["handler_graph"]["desc_edges"] = [edge]
         _save(root, raw, path, inventory)
+        _refused(lambda: c.projections(root), "explicit route default")
+        key = (0, "view", 0, 0)
+        storage = composer.Handler("storage", "crypto-core", 0, 16, 32, 1)
+        raw["graph"]["route_defaults"] = [storage.identity(key)]
+        _write(root, raw)
         graph = json.loads(c.projections(root)["graph-input.json"])["payload"]["document"]
+        ensure(composer.evaluate(composer.parse_document(graph)).routes[key].selected == storage,
+               "an earlier wrapped handler cannot displace the explicit default")
         ensure(composer.compose(composer.parse_document(graph)).graph_edges[0].edge_owner == 3,
                "wrapper adapter retains real-roster owner index")
         for field, value, phrase in (("edge_owner", 4, "claims another owner"),
