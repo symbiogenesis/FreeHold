@@ -34,6 +34,8 @@ module vos_scalar_core_tb #(
   data_t raw;
   logic raw_tag, forwarded;
   logic slot;
+  logic fence_run, starve, ignore_fifo, short_pad;
+  int unsigned fence_age, release_age;
   logic deny, early, access_faults, late, nested, fail_stop;
   logic timer_run, timer_access, timer_irq, interrupt, wake_run;
   localparam addr_t TimerCompare = VosApertures[VosApClint].base + 64'h4000;
@@ -64,6 +66,7 @@ module vos_scalar_core_tb #(
   cva6 #(.CVA6Cfg(Cfg), .noc_req_t(bus_req_t), .noc_resp_t(bus_resp_t)) core (
     .clk_i(clk), .rst_ni(running),
     .fail_stop_o(fail_stop),
+    .store_fifo_empty_i(empty || ignore_fifo),
     .boot_addr_i(set_cap_addr_checked(RootCodeCap, entry)), .hart_id_i('0),
     .irq_i('0), .ipi_i('0), .time_irq_i(timer_irq), .debug_req_i('0),
     .rvfi_probes_o(), .cvxif_req_o(), .cvxif_resp_i('0),
@@ -226,7 +229,13 @@ module vos_scalar_core_tb #(
   // Force forwarding between device accesses. The ordered bus requires
   // outstanding writes to drain before it grants any device operation.
   assign slot = !running || (scheduled ? stamp % GrantPeriod == grant_phase :
-                             !forward_run || finished || soc.bus.sram_drain);
+                             !forward_run || finished || soc.bus.sram_drain ||
+                             (core.fence_head && !starve && fence_age >= release_age));
+
+  always_ff @(posedge clk) begin
+    if (!running || !core.fence_head || retired) fence_age <= 0;
+    else fence_age <= fence_age + 1;
+  end
 
   // Sample at the edge where the SRAM sees each access. A load sees
   // pending bytes even when their codeword is issued on that same edge.
@@ -401,7 +410,7 @@ module vos_scalar_core_tb #(
     for (int i = 0; i <= GrantPeriod; i++) begin
       if (!fail_stop || core.commit_ack[0] || core.ex_commit.valid || core.eret || writing ||
           core.csr_commit_commit_ex || `STORES.req_port_i.data_gnt || `STORES.req_port_i.data_fault ||
-          req.aw_valid || req.w_valid || issued || !empty || accepted || backend_commit || tx ||
+          req.aw_valid || req.w_valid || issued || (starve ? empty : !empty) || accepted || backend_commit || tx ||
           (req.ar_valid && (!req.ar.prot[2] || i > 1)))
         $fatal(1, "core advanced on or after fail-stop");
       if (i > 0 && (!core.stopped || !core.fault_halt ||
@@ -470,6 +479,14 @@ module vos_scalar_core_tb #(
     forward_run = $test$plusargs("forward");
     prediction_run = $test$plusargs("prediction");
     trap_run = $test$plusargs("traps");
+    fence_run = $test$plusargs("fences");
+    starve = $test$plusargs("starve");
+    ignore_fifo = $test$plusargs("ignore_fifo");
+    short_pad = $test$plusargs("short_pad");
+    release_age = 8;
+    void'($value$plusargs("release_age=%d", release_age));
+    if (core.i_scalar_fence.TemporalCycles != `VOS_FENCE_CYCLES)
+      $fatal(1, "temporal fence hardware and timing profile disagree");
     void'($value$plusargs("probe=%d", probe_fault));
     void'($value$plusargs("delivery=%d", delivery_fault));
     if (Cfg.NrCommitPorts != 1 || Cfg.RVFI_DII || Cfg.RVC || Cfg.FpgaEn)
@@ -501,6 +518,22 @@ module vos_scalar_core_tb #(
     running = 1;
     for (int cycle = 0; cycle < (devices ? 1000000 : 5000); cycle++) begin
       #1;
+      if (core.fence_head) begin
+        if (short_pad && `COMMIT.ex.tval[31:0] == 32'h0000400f && fence_age == 1) begin
+          force core.no_st_pending_commit = 1'b1;
+          #1;
+        end
+        if (trapping || writing || `STORES.commit_i || `SB.decoded_instr_ack_o[0] ||
+            (req.ar_valid && !req.ar.prot[2]))
+          $fatal(1, "work passed a draining fence");
+        if (retired) begin
+          if (!core.no_st_pending_ex || !core.dcache_commit_wbuffer_empty || !empty)
+            $fatal(1, "fence retired with outstanding stores");
+          if (`COMMIT.ex.tval[31:0] == 32'h0000400f && fence_age + 1 != `VOS_FENCE_CYCLES)
+            $fatal(1, "temporal fence missed its padded edge");
+          $display("G %0d %h %h %0d", order, `COMMIT.pc, `COMMIT.ex.tval[31:0], fence_age + 1);
+        end
+      end else if (fence_age != 0) $fatal(1, "stalled fence disappeared");
       if (late && (issued || soc.bus.sram.store || !empty))
         $fatal(1, "rejected store reached the SRAM FIFO");
       if (late && storing) begin
@@ -521,7 +554,13 @@ module vos_scalar_core_tb #(
         refused_store = 1;
       end
       if (fail_stop) begin
-        if (late) begin
+        if (starve) begin
+          if (!core.fence_expired || fence_age + 1 != `VOS_FENCE_CYCLES ||
+              `COMMIT.ex.tval[31:0] != 32'h0000400f || core.memory_failure || empty)
+            $fatal(1, "incorrect temporal fence timeout");
+          $display("STOP FENCE %h %0d", `COMMIT.pc, fence_age + 1);
+          check_stopped();
+        end else if (late) begin
           if (!refused_store || !rsp.b_valid || !req.b_ready || rsp.b.id != 3 || rsp.b.resp != 2 ||
               !core.memory_failure || !core.fault_halt || `STORES.commit_status_cnt_q == 0)
             $fatal(1, "missing late store failure on response edge");
@@ -547,7 +586,7 @@ module vos_scalar_core_tb #(
           (`STORES.commit_i && (!mapped_write || !rsp.b_valid || !req.b_ready || !rsp.b.resp[1]))))
         $fatal(1, "trap pc %h cause %h tval %h",
         `COMMIT.pc, core.ex_commit.cause, core.ex_commit.tval);
-      if (trap_run && !access_faults && !timer_run &&
+      if (trap_run && !access_faults && !timer_run && !fence_run &&
           ((req.ar_valid && !req.ar.prot[2]) || (req.aw_valid && req.aw.addr != tohost)))
         $fatal(1, "faulting access reached data bus");
       if (load_refused) begin

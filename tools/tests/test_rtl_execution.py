@@ -123,6 +123,24 @@ def _memory() -> None:
         raise AssertionError(f"changed memory event accepted: {target}")
 
 
+def _fence_decisions() -> None:
+    for pred in range(16):
+        for succ in range(16):
+            writes = bool({"w", "o"} & {letter for i, letter in enumerate("wroi") if pred >> i & 1})
+            reads = bool({"r", "i"} & {letter for i, letter in enumerate("wroi") if succ >> i & 1})
+            for fields in (0, 0xF8F80):
+                word = (pred << 24) | (succ << 20) | fields | 0x0F
+                ensure(execution._drains(word) == (writes and reads), f"ordinary fence {word:x}")
+                for mode in range(1, 16):
+                    ensure(not execution._drains(word | mode << 28), f"unexpected mode {mode}")
+    ensure(execution._drains(0x400F), "temporal fence must always drain")
+    for bit in (*range(7, 12), *range(15, 32)):
+        ensure(not execution._drains(0x400F | 1 << bit), "reserved temporal fence")
+    assembler = asm.Assembler(execution._fence_source(), "fence-stores.s")
+    _, symbols, _ = assembler.assemble()
+    ensure(symbols["scratch"][1] == symbols["tohost"][1] + 8, "separate tagged granule")
+
+
 def _displacements() -> None:
     assembler = asm.Assembler(execution._prediction_source(), "prediction.s")
     assembler.assemble(record_sites=True)
@@ -515,6 +533,7 @@ def _fail_stop() -> None:
 
 def cases() -> list[Case]:
     return [Case("observed-bus-and-load-controls", _observations),
+            Case("ordinary-and-temporal-fence-decisions", _fence_decisions),
             Case("static-prediction-displacements", _displacements),
             Case("static-prediction-replay", _prediction_replay),
             Case("synchronous-trap-replay", _trap_replay),

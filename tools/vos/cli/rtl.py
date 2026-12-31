@@ -91,6 +91,7 @@ DEVICE_SOURCES = (
 SRAM_SOURCES = ("rtl/vos_sram_fifo.sv", "rtl/vos_sram_path.sv")
 SCALAR_BUS = "rtl/vos_scalar_bus.sv"
 FAULT_GUARD = "rtl/vos_scalar_fault_guard.sv"
+FENCE = "rtl/vos_scalar_fence.sv"
 
 # Standalone-lintable authored sources in dependency order.
 AUTHORED: tuple[str, ...] = (
@@ -102,6 +103,7 @@ AUTHORED: tuple[str, ...] = (
     *SRAM_SOURCES,
     SCALAR_BUS,
     FAULT_GUARD,
+    FENCE,
     "rtl/vos_scalar_soc_top.sv",
 )
 
@@ -142,7 +144,7 @@ FLAT_PORT = Substitution(
     imported=tuple(f"core/cache_subsystem/{module}.sv" for module in (
         "wt_dcache_ctrl", "wt_dcache_mem", "wt_dcache_missunit", "wt_dcache_wbuffer",
         "wt_dcache", "cva6_icache", "wt_cache_subsystem", "wt_axi_adapter")),
-    authored="rtl/wt_cache_subsystem.sv", requires=(FAULT_GUARD,))
+    authored="rtl/wt_cache_subsystem.sv", requires=(FAULT_GUARD, FENCE))
 
 HARNESS = "tools/cheri-equiv/vos_cheri_vectors_tb.sv"
 HARNESS_TOP = "vos_cheri_vectors_tb"
@@ -1106,7 +1108,7 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
               "corpus/manifest.json", "corpus/base-integer.s", "corpus/base-memory.s", "corpus/mul-div.s",
               "corpus/cap-memory.s", "corpus/cap-revoke.s", "corpus/bitmanip.s",
               "corpus/cap-inspect.s", "corpus/cap-derive.s", "corpus/cap-control.s", "corpus/cap-trap.s",
-              "corpus/cap-select.s",
+              "corpus/cap-select.s", "corpus/memory-model.s",
               "corpus/zicond-csr.s")
     revisions = {name: subprocess.run(["git", "-C", str(root / name), "rev-parse", "HEAD"],
                                       capture_output=True, text=True, check=True).stdout.strip()
@@ -1161,7 +1163,11 @@ def _scalar_run(args: argparse.Namespace) -> int:
     listing = work / "core.f"
     listing.write_text("\n".join(staged.lines) + "\n", encoding="utf-8")
     prim = root / PRIM
+    cycles = config.integer(lane.profile, "timing", "switch", "c", "fence_t_cycles")
+    if cycles is None or cycles <= 0:
+        raise ValueError("missing positive C-class temporal fence budget")
     flags = ("-Wno-fatal", "-j", str(env.worker_jobs(2048, label="scalar execution")),
+             f"+define+VOS_FENCE_CYCLES={cycles}",
              f"+define+VOS_TEST_BASE=64'h{asm.TEXT_BASE:x}", *device_flags,
              *(arg for rel in PRIM_LIBRARIES for arg in ("-y", str(prim / rel))),
              f"+incdir+{(prim / PRIM_ASSERTIONS).parent}",
@@ -1664,7 +1670,7 @@ def _flags(name: str, sub: argparse.ArgumentParser) -> None:
         sub.add_argument("--models", action="store_true",
                          help="also execute the replacement RVFI model vectors on the staged core and Sail")
         sub.add_argument("--memory", action="store_true",
-                         help="also compare base-memory and mapped revocation against live Sail")
+                         help="compare base-memory, memory-model, fence drains and mapped revocation against live Sail")
         sub.add_argument("--devices", action="store_true",
                          help="compare the scalar core on the SoC top with Sail for DTB, UART and block IO")
         sub.add_argument("--integer", action="store_true",

@@ -1366,7 +1366,7 @@
     {
       "path": "core/cva6.sv",
       "source_sha256": "ef0401dbbd06fc459445b6093dd8b900036bd79863d54c1175bed03dc3dfe14e",
-      "output_sha256": "3e2b0ed21f2758a03db60f5aa38cade94ab116066219b3088e07a4db4f667142",
+      "output_sha256": "e4217d38191103fbc1e3817b98e0d8938ae226e32f6ef014de6026265d2c102d",
       "edits": [
         {
           "old": "      logic                             clr_elevate;\n      logic                             clr_cap_level;\n",
@@ -1465,7 +1465,7 @@
         },
         {
           "old": "    input logic time_irq_i,\n",
-          "new": "    input logic time_irq_i,\n    `ifdef VOS_FLAT_PORT\n    output logic fail_stop_o,\n    `endif\n",
+          "new": "    input logic time_irq_i,\n    `ifdef VOS_FLAT_PORT\n    input logic store_fifo_empty_i,\n    output logic fail_stop_o,\n    `endif\n",
           "count": 1
         },
         {
@@ -1490,7 +1490,7 @@
         },
         {
           "old": "  assign commit_ack = commit_macro_ack & ~commit_drop_id_commit;\n",
-          "new": "  assign commit_ack = commit_macro_ack & ~commit_drop_id_commit;\n\n  `ifdef VOS_FLAT_PORT\n  vos_scalar_fault_guard i_fault_guard (\n      .clk_i, .rst_ni, .memory_failure_i(memory_failure),\n      .trap_i(pending_trap.valid), .interrupt_i(pending_trap.cause[CVA6Cfg.XLEN-1]),\n      .mret_i(eret && commit_ack[0]), .take_trap_o(take_trap),\n      .halt_o(fault_halt), .stopped_o(stopped), .fail_stop_o\n  );\n  assign ex_commit = take_trap ? pending_trap : '0;\n  `endif\n",
+          "new": "  assign commit_ack = commit_macro_ack & ~commit_drop_id_commit;\n\n  `ifdef VOS_FLAT_PORT\n  vos_scalar_fault_guard i_fault_guard (\n      .clk_i, .rst_ni, .memory_failure_i(memory_failure || fence_expired),\n      .trap_i(pending_trap.valid), .interrupt_i(pending_trap.cause[CVA6Cfg.XLEN-1]),\n      .mret_i(eret && commit_ack[0]), .take_trap_o(take_trap),\n      .halt_o(fault_halt), .stopped_o(stopped), .fail_stop_o\n  );\n  assign ex_commit = take_trap ? pending_trap : '0;\n  `endif\n",
           "count": 1
         },
         {
@@ -1500,7 +1500,7 @@
         },
         {
           "old": "  logic memory_failure, stopped, take_trap;",
-          "new": "  logic memory_failure, stopped, take_trap, trap_live;",
+          "new": "  logic memory_failure, stopped, take_trap, trap_live;\n  logic fence_expired, fence_head;",
           "count": 1
         },
         {
@@ -1540,7 +1540,7 @@
         },
         {
           "old": "  issue_stage #(",
-          "new": "  scoreboard_entry_t [CVA6Cfg.NrIssuePorts-1:0] selected_entry;\n  logic [CVA6Cfg.NrIssuePorts-1:0] selected_valid;\n  logic wait_head;\n  `ifdef VOS_FLAT_PORT\n  // Just one issue port. Recheck the timer here because a decoded word\n  // can wait for older instructions. An interrupted word never starts a\n  // functional unit. A WFI already issued must retire before the trap.\n  always_comb begin\n    selected_entry = issue_entry_id_issue;\n    selected_valid = issue_entry_valid_id_issue;\n    // Wait for the result of a direct store before issuing its successor.\n    // An ordinary SRAM store can still issue behind a ready FIFO entry.\n    if (wait_issued_q || (lsu_commit_commit_ex && !lsu_commit_ready_ex_commit))\n      selected_valid = '0;\n    if (!trap_live && (time_irq_i || irq_ctrl_csr_id.mip[riscv::IRQ_M_TIMER])) begin\n      selected_entry[0].valid = 1'b1;\n      selected_entry[0].ex.valid = 1'b1;\n      selected_entry[0].ex.cause = INTERRUPTS.M_TIMER;\n    end\n  end\n\n  assign wait_head = wait_issued_q && commit_instr_id_commit[0].valid &&\n                     !commit_instr_id_commit[0].ex.valid &&\n                     commit_instr_id_commit[0].op == ariane_pkg::WFI &&\n                     !irq_ctrl_csr_id.mip[riscv::IRQ_M_TIMER];\n  always_ff @(posedge clk_i or negedge rst_ni) begin\n    if (!rst_ni) wait_issued_q <= 1'b0;\n    else if (flush_ctrl_id || (commit_ack[0] && commit_instr_id_commit[0].op == ariane_pkg::WFI))\n      wait_issued_q <= 1'b0;\n    else if (selected_valid[0] && issue_instr_issue_id[0] && !flush_unissued_instr_ctrl_id &&\n             !selected_entry[0].ex.valid && selected_entry[0].op == ariane_pkg::WFI)\n      wait_issued_q <= 1'b1;\n  end\n  `else\n  assign selected_entry = issue_entry_id_issue;\n  assign selected_valid = issue_entry_valid_id_issue;\n  assign wait_head = 1'b0;\n  assign wait_issued_q = 1'b0;\n  `endif\n\n  issue_stage #(",
+          "new": "  scoreboard_entry_t [CVA6Cfg.NrIssuePorts-1:0] selected_entry;\n  logic [CVA6Cfg.NrIssuePorts-1:0] selected_valid;\n  logic wait_head;\n  `ifdef VOS_FLAT_PORT\n  // Just one issue port. Recheck the timer here because a decoded word\n  // can wait for older instructions. An interrupted word never starts a\n  // functional unit. A WFI already issued must retire before the trap.\n  always_comb begin\n    selected_entry = issue_entry_id_issue;\n    selected_valid = issue_entry_valid_id_issue;\n    // Wait for the result of a direct store before issuing its successor.\n    // An ordinary SRAM store can still issue behind a ready FIFO entry.\n    // A draining fence also holds every younger instruction until retirement.\n    if (wait_issued_q || (lsu_commit_commit_ex && !lsu_commit_ready_ex_commit))\n      selected_valid = '0;\n    if (!trap_live && (time_irq_i || irq_ctrl_csr_id.mip[riscv::IRQ_M_TIMER])) begin\n      selected_entry[0].valid = 1'b1;\n      selected_entry[0].ex.valid = 1'b1;\n      selected_entry[0].ex.cause = INTERRUPTS.M_TIMER;\n    end\n  end\n\n  assign wait_head = wait_issued_q && commit_instr_id_commit[0].valid &&\n                     !commit_instr_id_commit[0].ex.valid &&\n                     commit_instr_id_commit[0].op == ariane_pkg::WFI &&\n                     !irq_ctrl_csr_id.mip[riscv::IRQ_M_TIMER];\n  always_ff @(posedge clk_i or negedge rst_ni) begin\n    if (!rst_ni) wait_issued_q <= 1'b0;\n    else if (flush_ctrl_id || (commit_ack[0] && commit_instr_id_commit[0].op inside {ariane_pkg::WFI, ariane_pkg::FENCE}))\n      wait_issued_q <= 1'b0;\n    else if (selected_valid[0] && issue_instr_issue_id[0] && !flush_unissued_instr_ctrl_id &&\n             !selected_entry[0].ex.valid && selected_entry[0].op inside {ariane_pkg::WFI, ariane_pkg::FENCE})\n      wait_issued_q <= 1'b1;\n  end\n  `else\n  assign selected_entry = issue_entry_id_issue;\n  assign selected_valid = issue_entry_valid_id_issue;\n  assign wait_head = 1'b0;\n  assign wait_issued_q = 1'b0;\n  `endif\n\n  issue_stage #(",
           "count": 1
         },
         {
@@ -1551,6 +1551,11 @@
         {
           "old": "      .halt_frontend_i(halt_frontend),",
           "new": "      .halt_frontend_i(halt_frontend || wait_issued_q),",
+          "count": 1
+        },
+        {
+          "old": "  assign no_st_pending_commit = no_st_pending_ex & dcache_commit_wbuffer_empty;",
+          "new": "  `ifdef VOS_FLAT_PORT\n  assign fence_head = commit_instr_id_commit[0].valid && !commit_instr_id_commit[0].ex.valid &&\n                      commit_instr_id_commit[0].op == ariane_pkg::FENCE && !commit_drop_id_commit[0];\n  vos_scalar_fence i_scalar_fence (\n      .clk_i, .rst_ni, .head_i(fence_head),\n      .temporal_i(commit_instr_id_commit[0].ex.tval[31:0] == 32'h0000400f),\n      .stores_done_i(no_st_pending_ex && dcache_commit_wbuffer_empty),\n      .fifo_empty_i(store_fifo_empty_i), .ready_o(no_st_pending_commit), .expired_o(fence_expired)\n  );\n  `else\n  assign no_st_pending_commit = no_st_pending_ex & dcache_commit_wbuffer_empty;\n  `endif",
           "count": 1
         }
       ]
@@ -1632,7 +1637,7 @@
     {
       "path": "core/decoder.sv",
       "source_sha256": "1e6065d48ba93e5a011a3442ab3c3bd821c14f5aa7e3e4a55273423502a698a3",
-      "output_sha256": "c26ea5bb693ecb4691da40eeed4ccf0418862af053d4a4142fd4ecf6e41b514a",
+      "output_sha256": "1dd58c3bc27e68662b6832148cacd501f1c10e0eca976e91ead91cbb25056304",
       "edits": [
         {
           "old": "        end\n        // Memory ordering instructions\n",
@@ -1802,6 +1807,11 @@
         {
           "old": "    endcase\n\n    if (CVA6Cfg.EnableAccelerator) begin\n      if (is_accel) begin",
           "new": "    endcase\n    if (instruction_o.op == ariane_pkg::CCLEAR)\n      instruction_o.result[31:0] = {16'b0, instruction_i[23:20], instruction_i[31:25],\n                                    instruction_i[11:7]} << {instruction_i[24], 4'b0};\n\n    if (CVA6Cfg.EnableAccelerator) begin\n      if (is_accel) begin",
+          "count": 1
+        },
+        {
+          "old": "            // FENCE\n            // Currently implemented as a whole DCache flush boldly ignoring other things\n            3'b000: instruction_o.op = ariane_pkg::FENCE;",
+          "new": "            3'b000: begin\n              if (instruction_i[31:28] != 0 && instruction_i != 32'h8330000f)\n                illegal_instr = 1'b1;\n              else if (instruction_i[31:28] == 0 && |(instruction_i[27:24] & 4'b0101) &&\n                       |(instruction_i[23:20] & 4'b1010))\n                instruction_o.op = ariane_pkg::FENCE;\n              else begin\n                // A semantic no-op reads and writes only register zero.\n                instruction_o.fu = ALU;\n                instruction_o.op = ariane_pkg::ADD;\n              end\n            end\n            3'b100: begin\n              if (instruction_i == 32'h0000400f) instruction_o.op = ariane_pkg::FENCE;\n              else illegal_instr = 1'b1;\n            end",
           "count": 1
         }
       ]
