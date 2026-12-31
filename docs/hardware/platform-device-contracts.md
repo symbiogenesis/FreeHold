@@ -323,6 +323,23 @@ schedule-derived window, physical clock separation and synchronizer
 qualification, die-wide reset and boot-counted recovery remain open.
 These digital tests establish no fixed crossing time.
 
+On 2026-12-30 at `5a4a8a264`, Verilator 5.054 exercised the
+[watchdog](../../rtl/vos_rot_watchdog.sv) across the three clock-edge
+orders and both inclusive bounds. The [SoC bench](../../tools/cheri-equiv/vos_soc_top_test.cpp)
+refused eight requests on the stop edge and again after withdrawal.
+It preserved stalled replies and checked reopened bytes after each
+of three read, four write and two flush cuts. All 15 compiled controls
+failed at their expected checks.
+
+With `rtl scalar-run --memory --traps --devices`, the
+[live core](../../tools/cheri-equiv/vos_scalar_core_tb.sv) latched the
+bite on a denied retired store, both nested trap cases and a temporal
+fence timeout. The bench advanced only the watchdog clock to receive
+each stop. The device, memory and trap comparisons with Sail passed.
+The staged core still reports CSR latch and load-port combinational
+loop warnings. This comparison supplies simulation evidence only.
+[Scalar stop and watchdog comparison](../implementation/retained-evidence/r1c-watchdog-20261230/manifest.json), SHA256 `8f236ea2537a6e433f7ab3adbf8120d51ff0e7fb721eb94237ee3650cdeec3d5`.
+
 ## Mapped revocation and load filter
 
 Use the [mapped port](#mapped-device-port) for the kernel's ordinary
