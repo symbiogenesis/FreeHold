@@ -216,6 +216,27 @@ pair. It checks both native exports against independently encoded objects
 and hashes. The native compiler controls also export the path from the
 relocated package below.
 
+The [PIO sender](../../tools/vos/storage_integrity_pio.py#build) reads the
+untrusted witness and objects from the [modeled block device](../../interfaces/block-device-contract.md#bus-access-and-authority).
+Each case occupies a single 320-byte sector containing a short witness
+and up to three opened object prefixes. This is a transport fixture.
+Typed ciphertext, checkpoint authentication and volume reopening stay
+with the native publisher. The [resident read campaign](resident-reads.md#protected-reads-from-both-modeled-volumes)
+exercises protected decryption separately.
+
+The ELF starts with zero bytes in every staging window. A serialized
+sender runs under a separate sentry without system-register access.
+It receives a sector number, a capability for the device registers and
+data window, and a writable capability for just the current staging
+window. It checks the geometry, reads the sector, scatters the words to
+the reader's in-memory layout, acknowledges the command and drops both
+grants. The [transport observer](../../tools/vos/storage_integrity_pio.py#verify)
+checks register order and every read and staging write against the
+expanded native replies and refusal cases. The target observer also
+checks fences around MMIO and register clearing before the switcher
+passes read-only grants to the reader. Block numbers carry no authority
+over the selected boot root or requested object.
+
 The [bridge](test/integrity_target.c) lets the compiler pass the reader's
 ninth argument on the bounded stack. The [linker](../../tools/vos/storage_integrity_target.py#_reader)
 substitutes the [SHA-256 import](test/integrity_import.s) for a refusing C
@@ -235,21 +256,56 @@ boot root, target, witness, objects or SHA input must raise a store permission
 fault. A read of the switcher's private MTDC register by either service must
 raise a system register access fault. The [terminal trace](../../tools/vos/storage_integrity_target.py#_terminal)
 checks the saved PC, capability fault and register, clears the saved fault
-capability and checks every subsequent effect. Normal and fault exits clear
+capability and checks every subsequent effect. The sender controls try
+to read MTDC and store to the independently supplied boot root through
+the staging grant. Two device controls keep the ELF unchanged, remove the
+last sector or delay completion beyond 64 polls and require refusal before
+reader entry. The timeout leaves the pending device command to reset.
+Normal and fault exits clear
 both stacks, the switch frame and MTDC before reporting. A write to a special
 register uses a general register holding zero because a `cnull` source
 suppresses the write.
 
-The focused Q39 and Sail run at `0f2b0d6d8` passed all 24 cases on the two
-reopened stores. Both supplied the same object path. The reader returned
-the signed successor's 112-byte payload and reached the same four-byte
-descendant after commit and after fallback. All 18 refusals left length
-and payload untouched. The observer checked 42 protected SHA-256 calls
-over 2,828,900 retirements through HTIF exit 0. Each of the seven separate
-controls trapped at its injected instruction with cause 28 and reached
-the expected HTIF exit 111 after cleanup.
+The initial Q39 and Sail run at `0f2b0d6d8` used preloaded replies.
+Its [PIO successor](#pio-delivery-after-typed-deletion) checks the same
+paths with a separate sender.
 
 [Isolated integrity reads on both reopened stores](../../docs/implementation/retained-evidence/m53d-integrity-reader-20261229/manifest.json), SHA256 `38f7493ca95bf57779c5cac92b56d8a1c98bac8ae744df605457e552d3cccca2`.
+
+#### PIO delivery after typed deletion
+
+After the native health check selects fallback, the
+[deletion campaign](host/storage_integrity.c) removes the successor object
+on each volume. Each trial starts with the same acknowledged store.
+The [rollbackable recovery policy](../../docs/implementation/storage-recovery-policy.md#selected-policy-and-implementation-criteria)
+requires a complete transaction after a cut. The fixture keeps the extent
+ciphertext separate and reopens a new store from the saved typed medium.
+
+Cuts after reservation, during journal publication and immediately before
+checkpoint publication retain the successor. After checkpoint publication,
+both the cut before acknowledgment and the acknowledged delete recover a
+missing successor. In all trials recovery preserves the generation
+reservation. Looking up the deleted key must leave the filesystem reply
+unchanged even with the earlier ciphertext still available.
+
+The [export comparison](../../tools/vos/storage_integrity_cases.py#campaigns)
+checks generation, acknowledgment, reservation and every recovered object
+against the acknowledged path. The second Sail run uses these replies
+with the same sender, reader and crypto code. It varies the trusted request
+and the sector contents. A probe under the previous successor root must
+refuse both a missing object and a complete shorter path rooted at its
+parent. Only the independently supplied fallback root authorizes that
+shorter path. These probes test the reader under both root inputs. The
+target does not select a boot slot or publish the deletion.
+
+At `ecd09b0a6`, the focused Q39 and Sail runs completed the original
+24 cases in 2,838,954 retirements and the 24 recovery cases in 2,086,424.
+Both ended at HTIF 0. The observer checked 84 protected SHA-256 calls.
+All 26 refusals left the output and length untouched. The nine isolation
+controls trapped with cause 28 and reached HTIF 111 after cleanup.
+The geometry and timeout controls stopped before reader entry at HTIF 91.
+
+[Integrity reads and deletion recovery on the modeled PIO device](../../docs/implementation/retained-evidence/m53d-integrity-pio-20261230/manifest.json), SHA256 `9ea001e0cfe6493f30aa7d6c726ac95f528793a69801eb40ae9d10a69a4ed197`.
 
 #### Native reader and typed handoff
 

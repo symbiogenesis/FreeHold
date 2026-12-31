@@ -145,6 +145,67 @@ static void export_hex(const uint8_t *bytes, size_t length)
     }
 }
 
+/* Fork the same rollbackable deletion at each boundary. Recovery reads
+ * only the durable medium and the separately held extent ciphertext. */
+static void deletion_cuts(uint32_t slot, uint64_t domain,
+                          const struct vos_storage_typed_medium *initial,
+                          struct vos_crypto_core *crypto,
+                          const struct vos_storage_typed_tx_spec *insert,
+                          uint8_t ciphertext[4][VOS_BASE_OBJECT_BYTES], int export_path)
+{
+    const uint32_t cuts[] = {
+        VOS_STORAGE_CUT_AFTER_RESERVE, VOS_STORAGE_CUT_MID_PAYLOAD,
+        VOS_STORAGE_CUT_BEFORE_CHECKPOINT, VOS_STORAGE_CUT_BEFORE_ACK, VOS_STORAGE_CUT_NONE
+    };
+    const struct vos_storage_typed_tx_spec deletion = {
+        .op_kind = VOS_STORAGE_OP_DELETE, .commit_mode = VOS_STORAGE_COMMIT_ROLLBACKABLE,
+        .key = insert->entries[3].key
+    };
+    static struct vos_storage_typed_medium durable;
+    static struct vos_storage_typed_store writer, recovered;
+    for (size_t i = 0u; i < sizeof(cuts) / sizeof(cuts[0]); ++i) {
+        durable = *initial;
+        CHECK(vos_storage_typed_reopen(&durable, &writer, crypto, slot, domain));
+        CHECK(vos_storage_typed_reserve(&writer, domain, &deletion));
+        CHECK(vos_storage_typed_stage(&writer, domain));
+        const int published = cuts[i] == VOS_STORAGE_CUT_NONE;
+        const int deleted = published || cuts[i] == VOS_STORAGE_CUT_BEFORE_ACK;
+        uint64_t ack = 0u;
+        CHECK(vos_storage_typed_publish(&writer, domain, cuts[i], &ack) == published);
+        CHECK(ack == (published ? 3u : 0u));
+        CHECK(vos_storage_typed_reopen(&durable, &recovered, crypto, slot, domain));
+        CHECK(recovered.committed_generation == (deleted ? 3u : 2u));
+        CHECK(durable.nonce_record.reserved_generation == 3u && durable.journal_reusable);
+        struct vos_storage_base_object replies[4];
+        for (size_t j = 0u; j < 4u; ++j) {
+            const struct vos_typed_tree_entry *entry = &insert->entries[j];
+            const int missing = deleted && j == 3u;
+            struct vos_storage_extent extent;
+            CHECK(vos_storage_typed_lookup(&recovered, domain, &entry->key, &extent) ==
+                  (missing ? VOS_TREE_MISSING : VOS_TREE_FOUND));
+            memset(&replies[j], 0xa5, sizeof(replies[j]));
+            const struct vos_storage_base_object before = replies[j];
+            const size_t n = entry->extent.byte_length;
+            CHECK(vos_storage_fs_entry(&recovered, slot, domain, &entry->key, ciphertext[j],
+                                       n, &replies[j]) == !missing);
+            if (missing) {
+                CHECK(memcmp(&before, &replies[j], sizeof(before)) == 0);
+            } else {
+                CHECK(replies[j].length == n);
+            }
+        }
+        if (export_path) {
+            printf("cut %u %u %u %u %u", (unsigned)slot, (unsigned)cuts[i],
+                   (unsigned)ack, (unsigned)recovered.committed_generation,
+                   (unsigned)durable.nonce_record.reserved_generation);
+            for (size_t j = 0u; j < (deleted ? 3u : 4u); ++j) {
+                export_hex(replies[j].bytes, replies[j].length);
+            }
+            putchar('\n');
+        }
+    }
+}
+
 static void typed_handoff(uint32_t slot, const char *proposal, int export_path)
 {
     const struct vos_tx_object leaf = {.payload_len = 4u, .payload = {7u, 0u, 4u, 3u}};
@@ -297,6 +358,8 @@ static void typed_handoff(uint32_t slot, const char *proposal, int export_path)
         }
         putchar('\n');
     }
+
+    deletion_cuts(slot, domain, &medium, &crypto, &tx, ciphertext, export_path);
 
     /* A valid extent with a valid older signature still lacks a link. */
     replies[1] = replies[2];

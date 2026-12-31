@@ -99,7 +99,7 @@ def _native() -> None:
             else:
                 ensure(ran.returncode == 0 and "storage integrity: ok" in ran.stdout,
                        f"{label} failed: {ran.stderr or ran.stdout}")
-                storage_integrity_cases.cases(ran.stdout, proposal.read_bytes())
+                storage_integrity_cases.campaigns(ran.stdout, proposal.read_bytes())
 
         execute("strict", [clang, "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror",
                            "-Wstrict-prototypes", "-pedantic", *includes,
