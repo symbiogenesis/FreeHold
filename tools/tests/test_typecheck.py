@@ -456,10 +456,9 @@ def _ty_runs_every_platform() -> None:
                and run.who == f"ty under python-platform {platform}",
                f"the {platform} pass must name its platform: {run!r}")
         search = [run.args[index + 1] for index, arg in enumerate(run.args) if arg == "--extra-search-path"]
-        ensure(search == [str(typecheck._ARENAPLAN_ROOT),
-                          str(Path(gitfanout.__file__).resolve().parents[1]),
+        ensure(search == [str(Path(gitfanout.__file__).resolve().parents[1]),
                           str(typecheck.markguard_pin.prepare(typecheck._PROJECT_ROOT))],
-               "ty must resolve the verified ArenaPlan, GitFanout and MarkGuard packages")
+               "ty must resolve the verified GitFanout and MarkGuard packages")
         ensure(run.targets == {"kept.py"} and "." not in run.args
                and run.args[run.args.index("--python-version") + 1] == typecheck.PYTHON_VERSION,
                f"the {platform} pass must name its indexed input files: {run!r}")

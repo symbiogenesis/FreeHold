@@ -16,7 +16,7 @@ optimality or infeasibility verdict.** R-05-016, R-05-020, R-05-065, R-05-066 an
 R-05-104 through R-05-106 remain unchanged. The experiment does not reopen
 [Q27a](../../../PLAN.md)'s certified-search disposition, admit its
 refused checker arm, supply the kernel-rechecked term R-05-015 requires, or close
-Q5b's actual-workload comparison. [ArenaPlan](https://github.com/symbiogenesis/ArenaPlan/blob/46470a0f549370f586ac1cb3cab9f5631783d16f/arenaplan/certificates.py)
+Q5b's actual-workload comparison. [FreeHold's encoder](../../../tools/vos/planner/certificates.py)
 owns the finite encoding and replay. The [FreeHold backend](../../../tools/vos/cli/memory_planner_certificates.py#_backend)
 supplies the native workspace, checked executables and receipt identities.
 
@@ -40,7 +40,7 @@ parsing and the exported LLVM implementation. Its
 [MIT license](https://github.com/lammich/lrat_isa/blob/99b832b501f473f7890f20b99755b5ace86eae48/LICENSE)
 and the exact LLVM/support-file hashes are in the manifest. This integration
 compiles that unchanged LLVM with an
-[ArenaPlan I/O wrapper](https://github.com/symbiogenesis/ArenaPlan/blob/46470a0f549370f586ac1cb3cab9f5631783d16f/arenaplan/native/certificates/checker_main.cpp).
+[FreeHold I/O wrapper](../../../tools/memory-planner/native/certificates/checker_main.cpp).
 The wrapper reads bytes and invokes the upstream checker. It supplies no logical
 checking rules. It replaces the upstream Boost-based command wrapper so the
 optional path needs no system Boost installation.
@@ -90,8 +90,8 @@ vector. A candidate of cost `H` asks whether any legal layout has total cost at
 most `H - 1`. Default pool limits are the full input capacities; callers can state
 stricter limits explicitly, which narrows the optimality claim.
 
-When the conservative estimate of one-hot variables exceeds 64, ArenaPlan uses
-[a binary encoding](https://github.com/symbiogenesis/ArenaPlan/blob/46470a0f549370f586ac1cb3cab9f5631783d16f/arenaplan/_bitcnf.py).
+When the conservative estimate of one-hot variables exceeds 64, FreeHold uses
+[a binary encoding](../../../tools/vos/planner/_bitcnf.py).
 Pool selectors choose one allowed pool. An unsigned binary quotient multiplied
 by the alignment represents a free offset. Comparison clauses constrain the
 resulting extents, reservations, conflicts and alias offsets. When the per-pool

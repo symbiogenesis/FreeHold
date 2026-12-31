@@ -40,7 +40,7 @@ def _snapshot() -> None:
             path.write_bytes(original)
         manifest = root / pin.MANIFEST
         saved = manifest.read_bytes()
-        for model in pin.MODELS:
+        for model in (*pin.MODELS, "bindings/python/module.c", "generated/first_fit.c", "src/first_fit_u64.hf"):
             item = json.loads(saved)
             del item["sha256"][model]
             manifest.write_text(json.dumps(item), encoding="utf-8")
@@ -56,8 +56,8 @@ def _snapshot() -> None:
         proof.write_bytes(original.replace(b"SHA256:", b"SHA256: 0"))
         _refused(root)
         proof.write_bytes(original)
-        for extra in ("extra.py", "native/extra.cpp"):
-            path = root / pin.package(root) / extra
+        for extra in ("extra.py", "generated/extra.c"):
+            path = root / record.directory / extra
             path.write_bytes(b"")
             _refused(root)
             path.unlink()
@@ -80,7 +80,7 @@ def _prepare() -> None:
                 pass
             else:
                 raise AssertionError("accepted absent dependency in offline mode")
-        for changed in ({**files, "arenaplan/core.py": b"wrong"}, {**files, "arenaplan/surprise.py": b""}):
+        for changed in ({**files, "bindings/python/module.c": b"wrong"}, {**files, "generated/surprise.c": b""}):
             with patch.object(pin, "snapshot", return_value=changed):
                 try:
                     pin.prepare(root, root)
@@ -94,7 +94,7 @@ def _prepare() -> None:
             snapshot.assert_called_once_with(root, source.revision)
         with patch.object(pin.subprocess, "run", side_effect=AssertionError("offline Git invocation")):
             ensure(pin.prepare(root) == target, "prepared dependency requires a network or Git")
-            (target / "arenaplan/core.py").write_bytes(b"drift")
+            (target / "bindings/python/module.c").write_bytes(b"drift")
             try:
                 pin.prepare(root)
             except ValueError:
@@ -102,7 +102,7 @@ def _prepare() -> None:
             else:
                 raise AssertionError("corrupt cached planner accepted")
         record = json.loads(manifest.read_bytes())
-        record["sha256"]["arenaplan/../escape.py"] = "0" * 64
+        record["sha256"]["src/../escape.hf"] = "0" * 64
         manifest.write_text(json.dumps(record), encoding="utf-8")
         try:
             pin.read(root)

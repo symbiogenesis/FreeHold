@@ -9,13 +9,12 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-from arenaplan import cli as portable
-from arenaplan import core as planner
-from arenaplan.idealloc import comparison_corpus
-
 from tests.harness import Case, ensure
 from tests.test_memory_planner_cli import invoke
 from vos import arenaplan_pin
+from vos.planner import cli as portable
+from vos.planner import core as planner
+from vos.planner.idealloc import comparison_corpus
 
 
 def fixture(intervals: list[list[int]], sizes: tuple[int, ...]) -> tuple[dict[str, Any], planner.Placement]:
@@ -46,7 +45,7 @@ def small_exact_oracle() -> None:
                                        "--two-stack", "--two-stack-max-objects", "3", "--certify"])
                 checked = planner.verify_evidence(planner.parse_instance(raw), result)
                 ensure(code == 0 and checked["status"] == "checked optimal",
-                       "FreeHold two-stack evidence must replay under ArenaPlan")
+                       "FreeHold two-stack evidence must replay with the FreeHold checker")
                 peak = max(sum(size for (start, end), size in zip(intervals, sizes, strict=True)
                                if start <= tick < end) for tick in range(4))
                 ensure(result["evidence"]["pool_heights"] == {"pool": peak},
@@ -105,8 +104,8 @@ def cli_controls_and_source_binding() -> None:
            and result["two_stack_candidate"]["status"] == "checked candidate",
            "explicit structural selection preserves the separate certification endpoint")
     root = Path(__file__).resolve().parents[2]
-    for module in ("structure", "_stacks", "_intervals", "_corpus"):
-        name = f"{arenaplan_pin.package(root)}/{module}.py"
+    for name in (f"{arenaplan_pin.PLANNER}/structure.py", f"{arenaplan_pin.PLANNER}/_corpus.py",
+                 "tools/vos/static_memory.py", "tools/vos/static_memory_structure.py"):
         ensure(result["sources_sha256"][name] == hashlib.sha256((root / name).read_bytes()).hexdigest(),
                "candidate and corpus implementation bytes are bound in the receipt")
     code, result = invoke(["demo", "--two-stack", "--two-stack-max-objects", "8"])

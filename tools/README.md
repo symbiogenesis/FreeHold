@@ -507,16 +507,21 @@ consistency, not parser derivation, device behavior or physical qualification.
 
 ### Updating ArenaPlan
 
-[ArenaPlan](https://github.com/symbiogenesis/ArenaPlan) owns the portable planner.
-The [FreeHold pin](memory-planner/arenaplan.json) identifies a Git commit and
-the SHA-256 of every file in its package, license and notice. The planner
-commands, behavioral tests and type checks prepare the dependency on first
-use. They fetch that commit from GitHub into a temporary bare repository,
-verify the Git objects and publish the package under `out/arenaplan/<commit>/`.
-Later runs check that directory offline. An unexpected or altered source
-stops the command. This pin is the last revision that runs the Python
-planner and JSON CLI directly from source. Later revisions require a native
-extension and then replace the planner with a single-pool interval API.
+[ArenaPlan](https://github.com/symbiogenesis/ArenaPlan/tree/f8c5a7f979dcdf1d7261a6f75799c97b59a02252) provides the native interval planner and HoldFast models.
+The [pin](memory-planner/arenaplan.json) identifies the Git commit and SHA-256
+of each build input, model, license and notice. The
+[loader](vos/arenaplan_pin.py) reads immutable Git objects from a local
+clone or a temporary fetch. It verifies the entire source cache under
+`out/arenaplan/<commit>/` and refuses missing, extra or modified files.
+
+The [builder](vos/arenaplan_native.py) uses CMake 3.18 or newer, a 64-bit
+C11 compiler and development headers for the pinned Python. On Windows install
+the Visual Studio C++ workload and its CMake tools. Each platform builds its
+own extension from the same sources. The first planner or test invocation
+prepares the build under `out/arenaplan-native/`. Later runs verify its
+receipt before import. Windows and WSL can share the source cache.
+The [FreeHold planner](vos/planner/) validates the returned offsets, handles
+richer constraints and owns JSON commands, contracts and certificates.
 
 Fan-out completion sets `VOS_ARENAPLAN_OFFLINE=1` for its local preparation
 checks. Before the first such check on a revision, run
@@ -538,13 +543,14 @@ From a FreeHold worktree, substitute the clone path and full reviewed commit ID.
 ```console
 python tools/run.py arenaplan-pin sync --repo PATH --revision FULL_COMMIT_ID
 python tools/run.py arenaplan-pin check --repo PATH
-python tools/run.py test --only arenaplan_pin
+python tools/run.py test --only arenaplan
+python tools/run.py test --only planner_core
 python tools/run.py test --only memory_planner
 python tools/run.py test --only protected_placement
 ```
 
-Sync updates the package revision, all source hashes and the
-[notice](memory-planner/NOTICE.md). The package must supply the five HoldFast
+Sync updates the native revision, its input hashes and the
+[notice](memory-planner/NOTICE.md). The selected revision must supply all five HoldFast
 planner models. FreeHold also retains three independently replayable
 [Rocq models](vos/arenaplan_pin.py#PROOFS) for its registered obligations.
 The pin records their original ArenaPlan revision and donor hashes separately.
@@ -553,18 +559,18 @@ Package updates preserve that record. Offline checking must reverse the
 exact round trip and match each donor digest. With a full checkout, the check
 also compares the two sets of pinned Git objects. Reject a missing model,
 a stale header, an extra source or a digest mismatch. Execution receipts
-hash both the prepared package and the local proofs.
+hash the native inputs and loaded extension, local policy, bridges and proofs.
 Review the [distribution record](../THIRD-PARTY.md#vendored-and-redistributed-here)
 and update pinned source links in the [planner guide](../docs/implementation/portable-memory-planner.md)
 and related contracts. Review the [two-stack evidence](../docs/background/math-evidence-contract.md)
-against changed sources and refresh their identities before regenerating the view.
+against changed local sources and refresh their identities before regenerating the view.
 
-ArenaPlan supplies the [native interfaces](https://github.com/symbiogenesis/ArenaPlan/tree/46470a0f549370f586ac1cb3cab9f5631783d16f/arenaplan/native).
-FreeHold builds them in the guest lane. The [candidate command](../docs/implementation/static-memory/candidates.md)
+FreeHold builds its [optional native bridges](memory-planner/native/) in
+the guest lane. The [candidate command](../docs/implementation/static-memory/candidates.md)
 uses the [idealloc pin](memory-planner/idealloc.json) and [Cargo override](memory-planner/idealloc.Cargo.lock).
 The [certificate command](../docs/implementation/static-memory/certificates.md)
 checks the [LRAT tool pins](memory-planner/certificates.json) and build receipts before replay.
-The [TFLM demo](vos/cli/memory_planner.py#run) passes its guest output directory to ArenaPlan.
+The [TFLM demo](vos/cli/memory_planner.py#run) runs in its guest output directory.
 
 ### HoldFast development clients
 
@@ -2320,7 +2326,7 @@ All tools must follow these rules:
   hook while keeping domain-specific numeric, encoding, and shape checks in each reader
   ([consolidation evidence](../docs/implementation/completion-log.md#shared-json-duplicate-key-rejection)).
   The [certificate reader](vos/cli/memory_planner_certificates.py#read_json) uses
-  ArenaPlan's duplicate-field diagnostic and also rejects nonfinite numbers.
+  the [planner reader](vos/planner/cli.py#read_json)'s duplicate-field diagnostic and also rejects nonfinite numbers.
 - **Use atomic publication.**
   [vos/atomic.py](vos/atomic.py) handles sibling temporary files, atomic replacement, and
   cleanup on failure, while callers supply containment, serialization, and locking.

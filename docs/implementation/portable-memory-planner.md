@@ -1,16 +1,20 @@
 # Portable static-memory planning
 
-FreeHold uses [ArenaPlan](https://github.com/symbiogenesis/ArenaPlan/tree/46470a0f549370f586ac1cb3cab9f5631783d16f) for
-placement, checking, finite replay, contract extraction and resource analysis.
-The [pin](../../tools/memory-planner/arenaplan.json) identifies the reviewed Git
-commit and file hashes. FreeHold [prepares and verifies the package](../../tools/README.md#updating-arenaplan)
-outside the tracked source tree. Planner receipts bind the pin and actual
-source bytes. A receipt for different sources cannot establish a replayed
-certificate.
+FreeHold uses [ArenaPlan](https://github.com/symbiogenesis/ArenaPlan/tree/f8c5a7f979dcdf1d7261a6f75799c97b59a02252) for
+native first fit. For an unreserved pool with a single half-open lifetime
+per positive-sized buffer, no aliases, fixed offsets or explicit conflicts,
+the [search](../../tools/vos/planner/_search.py) sends one batch of
+`(size, alignment, start, end)` tuples to `arenaplan.place`. It maps offsets
+back to buffer IDs in input order. The [checker](../../tools/vos/planner/core.py#check_placement)
+validates each proposal against the original instance. Failure to place a
+batch leaves feasibility open. FreeHold handles richer constraints locally
+and retains a checked baseline when a candidate fails.
 
-ArenaPlan owns the portable commands, framework adapters, synthetic comparisons,
-native bridge sources and HoldFast models. The [FreeHold command](../../tools/vos/cli/memory_planner.py)
-selects the supported options and defaults. FreeHold also owns the
+The [pin](../../tools/memory-planner/arenaplan.json) identifies the native
+revision and source hashes. FreeHold [builds the extension](../../tools/README.md#updating-arenaplan)
+outside the tracked source tree. Receipts bind the builder, binary, source
+files, local policy and proof inputs. The [FreeHold command](../../tools/vos/cli/memory_planner.py)
+owns input validation, selection and replay. FreeHold also owns the
 [guest builds and dependency pins](../../tools/README.md#updating-arenaplan),
 local proof requirement manifests, [physical placement checks](contracts/protected-placement.md)
 and admission decisions.
@@ -70,7 +74,7 @@ residency and whole-system memory use are different quantities.
 ## Portable model and checked selection
 
 Run these commands from the repository root with the
-[pinned ArenaPlan package](../../tools/README.md#updating-arenaplan).
+[pinned ArenaPlan extension](../../tools/README.md#updating-arenaplan).
 
 ```console
 python tools/run.py memory-planner demo --json
@@ -102,7 +106,7 @@ action cannot use, including a budget set to its usual default. For example,
 `check --certify` is refused rather than returning feasibility evidence for a
 requested optimality check. Refusal happens before input files are opened.
 
-The [ArenaPlan core](https://github.com/symbiogenesis/ArenaPlan/blob/46470a0f549370f586ac1cb3cab9f5631783d16f/arenaplan/core.py) models fixed-size objects, explicit
+The [FreeHold planner](../../tools/vos/planner/core.py) models fixed-size objects, explicit
 active intervals and conflicts, alignment, permitted pools, reserved ranges,
 fixed locations and declared views. Instances and results preserve object
 identity. Unsupported inputs fail explicitly; callers must not erase a field
@@ -126,12 +130,12 @@ It checks every candidate independently and accepts an improvement only
 when each pool stays within its baseline limit. It reports the objective
 and uses a stable tie-break. A positive `--work-budget` enables bounded search
 for `plan` and `solve`. With `--two-stack`, `plan` runs the requested candidate
-without the automatic portfolio. Failure or exhaustion leaves the checked
+after checking the baseline. Failure or exhaustion leaves the checked
 incumbent available.
 An invalid baseline is refused, since it cannot establish the non-regression
 premise.
 
-The deterministic work limit covers the library's finite search and replay.
+The deterministic work limit covers the planner's finite search and replay.
 Optional synchronous candidate callbacks are caller code and must impose their
 own resource limit; the library isolates their input data and catches failures,
 but cannot preempt arbitrary Python computation. Production integrations should
@@ -152,8 +156,8 @@ transparent offset substitutions.
 
 ## Recognized bipartite-crossing candidate
 
-The optional `--two-stack` candidate uses ArenaPlan's
-[two-laminar-stack construction](https://github.com/symbiogenesis/ArenaPlan/blob/46470a0f549370f586ac1cb3cab9f5631783d16f/arenaplan/_stacks.py)
+The optional `--two-stack` candidate uses FreeHold's
+[two-laminar-stack construction](../../tools/vos/static_memory_structure.py#two_stack_placement)
 under Q5b's comparison boundary. Its supported subset has one pool,
 one nonempty half-open lifetime per positive-size buffer, and no reserved
 ranges, fixed locations, aliases or explicit extra conflicts. Every alignment
@@ -169,8 +173,8 @@ the candidate does not invoke the research module's exponential fallback.
 the common size divisor in `unit_bytes`, the peak live load and checked pool
 heights on success. On refusal it records the reason. The service demo's
 explicit cross-worker conflicts trigger refusal while the command retains its
-usual checked result. `structure-corpus` uses ArenaPlan's
-[synthetic comparison corpus](https://github.com/symbiogenesis/ArenaPlan/blob/46470a0f549370f586ac1cb3cab9f5631783d16f/arenaplan/_corpus.py)
+usual checked result. `structure-corpus` uses FreeHold's
+[synthetic comparison corpus](../../tools/vos/planner/_corpus.py)
 and the same explicit bound to report recognized cases and selected byte spans.
 It performs no elapsed-time measurements. Result source hashes bind the adapter,
 structural constructor and corpus owner. Unsupported controls are refused before
@@ -189,19 +193,18 @@ credit. Q5b still requires the actual roster and target constraints.
 
 ## Compatibility boundaries
 
-The [adapters](https://github.com/symbiogenesis/ArenaPlan/blob/46470a0f549370f586ac1cb3cab9f5631783d16f/arenaplan/adapters.py) and their
-[pinned demonstration sources](https://github.com/symbiogenesis/ArenaPlan/tree/46470a0f549370f586ac1cb3cab9f5631783d16f/arenaplan/native) identify exact upstream
-interfaces. Model compatibility preserves the feasible instance. API/file
+The [TFLite Micro demonstration](../../tools/vos/planner/adapters.py)
+uses [pinned headers](../../tools/memory-planner/native/interfaces.json).
+Model compatibility preserves the feasible instance. API/file
 compatibility additionally preserves names, ordering, types and errors.
 Operational compatibility additionally covers initialization resources,
 execution cost and deployment behavior. An adapter demonstration establishes
 only the boundary its tests exercise.
 
-MiniMalloc is the standalone interchange target. Its rich representation includes
+MiniMalloc illustrates a separate interchange format. Its rich representation includes
 inactive gaps, fixed offsets, alignment and advisory hints; its simple CSV does
 not express the whole model. A feasible solution below a supplied capacity is
-not itself a global minimum. The adapter keeps placement checking separate from
-the untrusted candidate generator.
+not itself a global minimum. Any adapter must check the placement independently of the candidate generator.
 
 ExecuTorch's algorithm suite already selects among planners. The additional work
 here is candidate validation, retained fallback and scoped evidence. The adapter
@@ -223,7 +226,7 @@ ABI or as a current-main compatibility promise.
 
 ## Optimization evidence and extraction
 
-ArenaPlan can certify a placement by matching a checked lower bound or by
+FreeHold can certify a placement by matching a checked lower bound or by
 exhaustive replay of the finite address domain. The result must identify whether
 optimality is global for that domain or restricted by the retained baseline's
 pool limits. Incomplete replay cannot certify an optimum. Independent candidate
@@ -241,7 +244,7 @@ encoded witness. No external certificate dependency is admitted merely by naming
 one of these systems. The [literature adoption map](static-memory/literature.md)
 states each relevant donor's disposition and the evidence for adopted techniques.
 
-The [contract extractor](https://github.com/symbiogenesis/ArenaPlan/blob/46470a0f549370f586ac1cb3cab9f5631783d16f/arenaplan/contracts.py) models bounded
+The [contract extractor](../../tools/vos/planner/contracts.py) models bounded
 control flow, exceptional outcomes, retained authority and device completion.
 Its conflicts cover the permitted paths and independent request slots. Its proof
 states the relation between those modeled hazards, the reuse gate and a legal

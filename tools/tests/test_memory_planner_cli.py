@@ -11,15 +11,15 @@ from typing import Any
 from unittest.mock import patch
 
 import arenaplan
-from arenaplan import adapters, resources
-from arenaplan import cli as portable
-from arenaplan import core as planner
-from arenaplan._corpus import service_demo
 
 from tests.harness import TOOLS, Case, ensure
 from vos import arenaplan_pin
 from vos.cli import memory_planner as cli
 from vos.commands import BY_NAME
+from vos.planner import adapters, resources
+from vos.planner import cli as portable
+from vos.planner import core as planner
+from vos.planner._corpus import service_demo
 
 
 def invoke(arguments: list[str]) -> tuple[int, dict[str, Any]]:
@@ -30,15 +30,30 @@ def invoke(arguments: list[str]) -> tuple[int, dict[str, Any]]:
 
 
 def shared_library() -> None:
-    ensure(Path(arenaplan.__file__).resolve() == TOOLS.parent / arenaplan_pin.package(TOOLS.parent) / "__init__.py",
-           "the command must import the prepared ArenaPlan pin")
+    native = Path(arenaplan.__file__).resolve()
+    ensure(native.is_relative_to(TOOLS.parent / "out/arenaplan-native"),
+           "the command must use the pinned compiled ArenaPlan extension")
+    buffers = [{"id": str(i), "size": size, "alignment": 1, "allowed_pools": ["a"],
+                "intervals": [[start, end]]} for i, (size, start, end) in enumerate(((4, 0, 2), (3, 1, 3), (2, 2, 4)))]
+    model = planner.parse_instance({"name": "pipeline", "pools": [{"id": "a", "capacity": 7}], "buffers": buffers})
+    with patch.object(arenaplan, "place", wraps=arenaplan.place) as place:
+        proposed = planner.solve(model, work_budget=1)
+        place.assert_called_once()
+    ensure([row["offset"] for row in proposed["placement"]] == [0, 4, 0],
+           "the batch must reuse storage at the half-open boundary")
+    for invalid in (None, (0, 0, 0), (1, 4, 0), (0, 4)):
+        with patch.object(arenaplan, "place", return_value=invalid):
+            kept = planner.plan(model, proposed["placement"], work_budget=1)
+        ensure(kept["placement"] == proposed["placement"], "native failure must retain the checked baseline")
     with patch.object(portable, "run", wraps=portable.run) as dispatch:
         code, report = invoke(["demo"])
         dispatch.assert_called_once()
-    replay = arenaplan.verify_evidence(arenaplan.parse_instance(report["instance"]), report)
+    replay = planner.verify_evidence(planner.parse_instance(report["instance"]), report)
     ensure(code == 0 and replay["status"] == "checked feasible",
-           "ArenaPlan must replay the full FreeHold report")
-    ensure({arenaplan_pin.MANIFEST, *arenaplan_pin.sources(TOOLS.parent)} <= report["sources_sha256"].keys(),
+           "The checker must replay the full FreeHold report")
+    expected = {native.relative_to(TOOLS.parent).as_posix(), arenaplan_pin.MANIFEST,
+                *arenaplan_pin.sources(TOOLS.parent)}
+    ensure(expected <= report["sources_sha256"].keys(),
            "the FreeHold report must identify the pin and every imported planner module")
 
 

@@ -33,7 +33,7 @@ def _proof_source(data: bytes, reg: Register) -> bytes:
 
 def _check_proofs(root: Path, record: pin.Pin, repo: Path | None) -> None:
     reg = _register(root)
-    donor = pin.snapshot(repo, record.proof_revision) if repo is not None else None
+    donor = pin.snapshot(repo, record.proof_revision, proofs=True) if repo is not None else None
     for name in pin.PROOFS:
         original = _proof_source((root / name).read_bytes(), reg)
         if (digest_bytes(original) != record.proof_hashes[name]
@@ -63,8 +63,8 @@ def sync(root: Path, repo: Path, revision: str) -> None:
     if upstream["LICENSE.md"] != (root / "LICENSE.md").read_bytes():
         raise ValueError("ArenaPlan license differs from the shared license. Review before importing.")
     hashes = {name: digest_bytes(data) for name, data in upstream.items()}
-    if not set(pin.MODELS) <= hashes.keys():
-        raise ValueError("missing ArenaPlan HoldFast proof source")
+    if hashes.keys() != pin.INPUTS:
+        raise ValueError("missing or unexpected ArenaPlan build or model input")
     prior = pin.read(root)
     _check_proofs(root, prior, repo)
     record = {"repository": pin.REPOSITORY, "revision": revision, "sha256": hashes,

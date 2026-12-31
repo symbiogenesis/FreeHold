@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Prepare and authenticate the external ArenaPlan package before importing it."""
+"""Prepare and authenticate the native ArenaPlan sources before building the binding."""
 
 import json
 import os
 import re
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 from typing import NamedTuple
@@ -17,8 +16,19 @@ REPOSITORY = "https://github.com/symbiogenesis/ArenaPlan"
 MANIFEST = "tools/memory-planner/arenaplan.json"
 NOTICE = "tools/memory-planner/NOTICE.md"
 PROOFS = tuple(f"proofs/MemoryPlanner{name}.v" for name in ("Contracts", "Resources", "Certificates"))
-MODELS = tuple(f"arenaplan/proofs/MemoryPlanner{name}.hf"
+MODELS = tuple(f"proofs/MemoryPlanner{name}.hf"
                for name in ("Contracts", "Resources", "Certificates", "Placement", "Query"))
+
+PLANNER = "tools/vos/planner"
+BRIDGES = "tools/memory-planner/native"
+INPUTS = frozenset({
+    "CMakeLists.txt", "LICENSE.md", "NOTICE", "bindings/python/module.c", "include/arenaplan.h",
+    "generated/holdfast_runtime.h", "tools/holdfast-revision",
+    *(f"generated/{kernel}.c" for kernel in ("finite", "first_fit", "subset", "sweep")),
+    *(f"src/{kernel}.hf" for kernel in ("credit", "finite", "first_fit", "first_fit_u64", "search", "subset", "sweep")),
+    *MODELS, "proofs/Credit.hf", "proofs/FirstFit.hf", "proofs/Search.hf",
+})
+_DONORS = frozenset(f"arenaplan/{name}" for name in PROOFS)
 
 
 class Pin(NamedTuple):
@@ -38,21 +48,15 @@ def revision_id(value: object) -> str:
     return value
 
 
-def _package_path(name: str) -> bool:
-    return bool(re.fullmatch(r"arenaplan/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.][a-zA-Z0-9]+", name))
-
-
 def read(root: Path) -> Pin:
     record = json.loads((root / MANIFEST).read_bytes(), object_pairs_hook=unique_object)
     if (not isinstance(record, dict) or set(record) != {"repository", "revision", "sha256", "rocq"}
             or record["repository"] != REPOSITORY):
         raise ValueError("invalid ArenaPlan pin")
     hashes = record["sha256"]
-    required = {"LICENSE.md", "NOTICE", "arenaplan/__init__.py", "arenaplan/core.py", *MODELS}
-    if (not isinstance(hashes, dict) or not required <= hashes.keys()
-            or any((name not in {"LICENSE.md", "NOTICE"} and not _package_path(name))
-                   or not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value)
-                   for name, value in hashes.items())):
+    if (not isinstance(hashes, dict) or hashes.keys() != INPUTS
+            or any(not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value)
+                   for value in hashes.values())):
         raise ValueError("invalid ArenaPlan source manifest")
     donor = record["rocq"]
     if (not isinstance(donor, dict) or set(donor) != {"revision", "sha256"}
@@ -63,17 +67,13 @@ def read(root: Path) -> Pin:
     return Pin(revision_id(record["revision"]), hashes, revision_id(donor["revision"]), donor["sha256"])
 
 
-def package(root: Path) -> str:
-    return f"{read(root).directory}/arenaplan"
-
-
 def sources(root: Path) -> tuple[str, ...]:
     pin = read(root)
-    return tuple(f"{pin.directory}/{name}" for name in pin.hashes if name.startswith("arenaplan/")) + PROOFS
+    return tuple(f"{pin.directory}/{name}" for name in pin.hashes) + PROOFS
 
 
-def snapshot(repo: Path, revision: str) -> dict[str, bytes]:
-    """Read the package from immutable Git objects, independent of checkout and line endings."""
+def snapshot(repo: Path, revision: str, *, proofs: bool = False) -> dict[str, bytes]:
+    """Read native inputs or historical proofs directly from immutable Git objects."""
     revision_id(revision)
 
     def git(*args: str, data: bytes = b"") -> bytes:
@@ -82,17 +82,19 @@ def snapshot(repo: Path, revision: str) -> dict[str, bytes]:
 
     if git("cat-file", "-t", revision).strip() != b"commit":
         raise ValueError("ArenaPlan revision must name a commit")
-    entries = git("ls-tree", "-rz", revision, "--", "arenaplan", "LICENSE.md", "NOTICE")
+    expected = _DONORS if proofs else INPUTS
+    entries = git("ls-tree", "-rz", revision, "--", *sorted(expected))
     objects: dict[str, str] = {}
     for entry in entries.decode().split("\0"):
         if not entry:
             continue
         meta, name = entry.split("\t", 1)
         mode, kind, oid = meta.split()
-        if (mode != "100644" or kind != "blob"
-                or (name not in {"LICENSE.md", "NOTICE"} and not _package_path(name))):
+        if mode != "100644" or kind != "blob" or name not in expected:
             raise ValueError(f"unexpected ArenaPlan input: {entry}")
         objects[name] = oid
+    if objects.keys() != expected:
+        raise ValueError(f"missing ArenaPlan inputs: {sorted(expected - objects.keys())}")
     output = git("cat-file", "--batch", data="".join(f"{oid}\n" for oid in objects.values()).encode())
     files: dict[str, bytes] = {}
     for name, oid in objects.items():
@@ -106,7 +108,7 @@ def snapshot(repo: Path, revision: str) -> dict[str, bytes]:
 
 
 def verify(root: Path, pin: Pin) -> None:
-    """Reject missing, modified, extra or redirected files in the import directory."""
+    """Reject missing, modified, extra or redirected files in the source directory."""
     directory = root / pin.directory
     if directory.resolve() != directory:
         raise ValueError(f"redirected ArenaPlan cache: {directory}")
@@ -114,7 +116,7 @@ def verify(root: Path, pin: Pin) -> None:
     for path in directory.rglob("*"):
         if path.is_symlink() or path.is_junction():
             raise ValueError(f"redirected ArenaPlan source: {path}")
-        if not path.is_dir() and not (path.parent.name == "__pycache__" and path.suffix == ".pyc"):
+        if not path.is_dir():
             names.append(path.relative_to(directory).as_posix())
     if set(names) != pin.hashes.keys() or file_digests(directory, names) != pin.hashes:
         raise ValueError(f"ArenaPlan cache differs from {MANIFEST}: {directory}")
@@ -155,15 +157,22 @@ def prepare(root: Path, repo: Path | None = None) -> Path:
 
 
 def activate() -> None:
-    """Expose only the verified import root to this command and its spawned workers."""
+    """Build and expose the native extension from the verified revision."""
+    from vos import arenaplan_native
+
     root = Path(__file__).resolve().parents[2]
-    directory = prepare(root)
-    sys.path.insert(0, str(directory))
+    arenaplan_native.activate(root, prepare(root))
 
 
 def source_identity(root: Path, *additional: str) -> dict[str, str]:
-    """Hash the actual package and local proof, policy and command inputs for replay."""
-    return file_digests(root, (MANIFEST, "tools/vos/arenaplan_pin.py", *sources(root),
-                               "tools/vos/jsonutil.py",
-                               "tools/vos/receipts.py", "tools/vos/proofenv.py", "tools/vos/atomic.py",
-                               *additional))
+    """Bind the selected native build, FreeHold policy and replay inputs."""
+    from vos import arenaplan_native
+
+    source = root / read(root).directory
+    policy = sorted(path.relative_to(root).as_posix() for folder in (PLANNER, BRIDGES)
+                    for path in (root / folder).rglob("*") if path.is_file() and "__pycache__" not in path.parts)
+    return file_digests(root, (MANIFEST, "tools/vos/arenaplan_pin.py",
+                               *sources(root), *arenaplan_native.sources(root, source), *policy,
+                               "tools/vos/static_memory.py", "tools/vos/static_memory_structure.py",
+                               "tools/vos/jsonutil.py", "tools/vos/receipts.py", "tools/vos/proofenv.py",
+                               "tools/vos/atomic.py", *additional))

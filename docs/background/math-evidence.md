@@ -42,7 +42,7 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [Shortest-path implementation evidence scope](#shortest-path) | source inspection | await workload | 2026-10-20 |
 | [DeepMind Signal binary proof and exceptional inputs](#signal-binary) | source inspection | await workload | 2026-12-12 |
 | [Optional transfers by matching and set packing](#streaming-matching) | source inspection | await workload | 2026-12-17 |
-| [ArenaPlan two-stack lifetime placement](#two-stack) | independent replay | evaluate now | 2026-12-31 |
+| [FreeHold two-stack lifetime placement](#two-stack) | independent replay | evaluate now | 2026-12-31 |
 | [Few-type packing and scheduling](#type-fpt) | source inspection | await workload | 2026-10-20 |
 | [Unforced three-dimensional Navier–Stokes claim](#unforced-navier-stokes) | source inspection | await workload | 2026-11-25 |
 | [Word-RAM integer shortest paths and minimum-cost arborescences](#word-ram-sssp) | source inspection | await workload | 2026-12-17 |
@@ -896,17 +896,18 @@ Local evidence: [docs/background/open-math-conjectures.md#streaming-weighted-mat
 
 Next action: Charge storage and input replay for the actual graph. Check all mandatory transfers and resource conflicts separately from the matching weight.
 
-## ArenaPlan two-stack lifetime placement <a id="two-stack"></a>
+## FreeHold two-stack lifetime placement <a id="two-stack"></a>
 
-ArenaPlan constructs two stacks for the recognized bipartite-crossing interval subset. The portable checker validates candidates independently and retains the checked baseline on unsupported structure, failure or regression. Optimality requires separate finite certification.
+FreeHold constructs two stacks for the recognized bipartite-crossing interval subset. The portable checker validates candidates independently and retains the checked baseline on unsupported structure, failure or regression. Optimality requires separate finite certification.
 
 Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected: 2026-12-31.
 
 Selected sources:
 
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/46470a0f549370f586ac1cb3cab9f5631783d16f/arenaplan/structure.py); identity `46470a0f549370f586ac1cb3cab9f5631783d16f`.
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/46470a0f549370f586ac1cb3cab9f5631783d16f/arenaplan/_stacks.py); identity `46470a0f549370f586ac1cb3cab9f5631783d16f`.
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/46470a0f549370f586ac1cb3cab9f5631783d16f/arenaplan/_intervals.py); identity `46470a0f549370f586ac1cb3cab9f5631783d16f`.
+- [tools/vos/planner/structure.py](../../tools/vos/planner/structure.py); identity `71d3f016e98932df8079ce02c2dbdac1f1999e136d9ebc293db1dc78c333b3a2`.
+- [tools/vos/planner/core.py](../../tools/vos/planner/core.py); identity `5ded3dde12db913d1a164b53d208c75e7fbc983cd124f5c6b0171ae28b6a0be7`.
+- [tools/vos/static_memory_structure.py](../../tools/vos/static_memory_structure.py); identity `17e040362aaaa084393d8853999b87171337ce7d1945e5f9395bff7dbb32c46d`.
+- [tools/vos/static_memory.py](../../tools/vos/static_memory.py); identity `a4a9ae59554fdb89e2a8b216d7671ba9ee5a08a611f03161911a5caaab891cbb`.
 
 Assumptions and exclusions:
 
