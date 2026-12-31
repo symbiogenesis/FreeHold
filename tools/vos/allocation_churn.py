@@ -328,24 +328,20 @@ def _span(base_value: Json, width_value: Json, what: str) -> tuple[int, int]:
     return base, base + width
 
 
-def project_scalar(descriptor: bytes, case_blob: bytes, ledger_blob: bytes) -> dict[str, Json]:
-    """Join one completed scalar retirement to independent allocator/sweep data.
+@dataclass(frozen=True)
+class ScalarRetirement:
+    image_sha256: str
+    trace_sha256: str
+    binding: dict[str, int]
+    retirement: dict[str, Json]
+    reset: dict[str, Json]
+    private_base: int
+    private_end: int
 
-    The [projection contract](../../docs/implementation/contracts/roster-measurement.md#scalar-allocation-capture-projection)
-    does not let the private reset stand in for a retired grant or attest the
-    allocator/trace producer. Only a bounded, non-capture report is returned.
-    """
-    evidence = _object(_load(descriptor), {"schema_version", "case_sha256", "ledger_sha256"},
-                       "scalar projection evidence")
-    case_hash, ledger_hash = sha256(case_blob).hexdigest(), sha256(ledger_blob).hexdigest()
-    if (_integer(evidence["schema_version"], "evidence schema_version") != 1
-            or _digest(evidence["case_sha256"], "case_sha256") != case_hash
-            or _digest(evidence["ledger_sha256"], "ledger_sha256") != ledger_hash):
-        raise ValueError("scalar projection evidence version or byte binding differs")
 
-    case = _producer_fields(cast(Json, json.loads(case_blob.decode("utf-8"), object_pairs_hook=_pairs,
-                                                 parse_constant=_noninteger)),
-                            {"ok", "verdict", "code", "image_sha256", "trace_sha256",
+def scalar_retirement(value: Json) -> ScalarRetirement:
+    """Check one scalar boot, bitmap publication, private reset and acknowledgment."""
+    case = _producer_fields(value, {"ok", "verdict", "code", "image_sha256", "trace_sha256",
                              "boot_observation", "observations"}, "scalar case")
     image_hash = _digest(case["image_sha256"], "case image_sha256")
     trace_hash = _digest(case["trace_sha256"], "case trace_sha256")
@@ -392,6 +388,30 @@ def project_scalar(descriptor: bytes, case_blob: bytes, ledger_blob: bytes) -> d
             or (private_end - private_base) % 8 or not readback < begin < end < finish < ack):
         raise ValueError("private reset does not bind the observed retirement and completion")
 
+    return ScalarRetirement(image_hash, trace_hash, binding,
+                            {field: retirement[field] for field in
+                             (*binding_fields, *order_fields, *bitmap_fields, "status")},
+                            reset, private_base, private_end)
+
+
+def project_scalar(descriptor: bytes, case_blob: bytes, ledger_blob: bytes) -> dict[str, Json]:
+    """Join one completed scalar retirement to independent allocator/sweep data.
+
+    The [projection contract](../../docs/implementation/contracts/roster-measurement.md#scalar-allocation-capture-projection)
+    does not let the private reset stand in for a retired grant or attest the
+    allocator/trace producer. Only a bounded, non-capture report is returned.
+    """
+    evidence = _object(_load(descriptor), {"schema_version", "case_sha256", "ledger_sha256"},
+                       "scalar projection evidence")
+    case_hash, ledger_hash = sha256(case_blob).hexdigest(), sha256(ledger_blob).hexdigest()
+    if (_integer(evidence["schema_version"], "evidence schema_version") != 1
+            or _digest(evidence["case_sha256"], "case_sha256") != case_hash
+            or _digest(evidence["ledger_sha256"], "ledger_sha256") != ledger_hash):
+        raise ValueError("scalar projection evidence version or byte binding differs")
+    scalar = scalar_retirement(cast(Json, json.loads(case_blob.decode("utf-8"), object_pairs_hook=_pairs,
+                                                    parse_constant=_noninteger)))
+    image_hash, trace_hash = scalar.image_sha256, scalar.trace_sha256
+    binding, private_base, private_end = scalar.binding, scalar.private_base, scalar.private_end
     ledger = _object(_load(ledger_blob), {"schema_version", "image_sha256", "trace_sha256", "window",
                                         "domains", "allocation", "sweep_quanta"}, "allocator ledger")
     if (_integer(ledger["schema_version"], "ledger schema_version") != 1
@@ -408,7 +428,7 @@ def project_scalar(descriptor: bytes, case_blob: bytes, ledger_blob: bytes) -> d
     domain_names = {row.name for row in domains}
     teardown_fields = {"id", "domain", "retire_tick", "reuse_tick", "swept_capability_bytes",
                        "quarantined_bytes"}
-    allocation = _object(ledger["allocation"], teardown_fields | {*binding_fields, "span_base", "barrier_tick"},
+    allocation = _object(ledger["allocation"], teardown_fields | {*binding, "span_base", "barrier_tick"},
                          "retired allocation")
     if any(_integer(allocation[field], f"allocation/{field}") != value
            for field, value in binding.items()):
@@ -437,9 +457,8 @@ def project_scalar(descriptor: bytes, case_blob: bytes, ledger_blob: bytes) -> d
         "ledger_sha256": ledger_hash,
         "image_sha256": image_hash,
         "trace_sha256": trace_hash,
-        "retirement": {field: retirement[field] for field in
-                       (*binding_fields, *order_fields, *bitmap_fields, "status")},
-        "private_copy_reset": reset,
+        "retirement": scalar.retirement,
+        "private_copy_reset": scalar.reset,
         "allocation": allocation,
         "window": window,
         "domains": ledger["domains"],

@@ -48,6 +48,35 @@ def _project_scalar(argv: list[str]) -> int:
     return 0
 
 
+def _replay_recovery(argv: list[str]) -> int:
+    from vos import copy_recovery_measurement
+
+    parser = argparse.ArgumentParser(
+        suggest_on_error=True, prog="run.py ring-measurement --replay-recovery",
+        description="Measure the retained interrupted and delivered scheduled copy requests.",
+    )
+    parser.add_argument("--json", action="store_true", help="include identities and instruction endpoints")
+    args = parser.parse_args(argv)
+    try:
+        report = copy_recovery_measurement.analyze(corpus.find_root())
+        rendered = json.dumps(report, indent=2)
+    except (OSError, TypeError, ValueError, RecursionError) as error:
+        if args.json:
+            print(json.dumps({"verdict": "malformed", "reason": str(error), "milestone_acceptance": "open"}))
+        else:
+            print(f"FAIL scheduled recovery: {_display(str(error))}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(rendered)
+    else:
+        print("ok retained scheduled recovery, roster acceptance open")
+        print(f"  publication to client retirement result: {report['interrupted']['instructions']} instructions")
+        print(f"  publication to client delivery result: {report['fresh']['instructions']} instructions")
+        clocks = report["logical_ticks"]
+        print(f"  queue samples {report['sampled_occupancy']} separated by {clocks['sample_interval']} logical ticks")
+    return 0
+
+
 def _replay_copy(argv: list[str]) -> int:
     from vos import roster_measurements_runner as runner
 
@@ -104,11 +133,13 @@ def main(argv: list[str] | None = None) -> int:
     args_list = sys.argv[1:] if argv is None else argv
     if args_list[:1] == ["--replay-copy"]:
         return _replay_copy(args_list[1:])
+    if args_list[:1] == ["--replay-recovery"]:
+        return _replay_recovery(args_list[1:])
     if args_list[:1] == ["--project-scalar"]:
         return _project_scalar(args_list[1:])
     parser = argparse.ArgumentParser(
         suggest_on_error=True, prog="run.py ring-measurement", description=__doc__,
-        epilog="Use --project-scalar --help for one ring or --replay-copy --help for both retained measurements.",
+        epilog="See --project-scalar, --replay-copy or --replay-recovery with --help for scalar measurements.",
     )
     parser.add_argument("capture", type=Path, help="ring capture JSON under roster-measurement")
     parser.add_argument("--expected-identity", type=Path, required=True,

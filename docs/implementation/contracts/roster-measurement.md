@@ -641,6 +641,14 @@ images and the actual calls.
   other cores, devices, initial tags, scheduled barriers and installed
   reservations.
 
+The [holder inventory](../../../tools/vos/copy_sweep.py#_Inventory)
+and [slot observer](../../../tools/vos/copy_slots.py#Observer) run during
+the [existing replay](#publication-through-the-callers-last-read). The
+report adds `holder_inventory` and `slots` at each placement.
+The [slot controls](../../../tools/tests/test_copy_slots.py) change
+individual effects under fresh trace digests. The [joint check](../../../tools/tests/test_roster_measurements_runner.py)
+also checks the counts against both retained workloads.
+
 #### Scheduled recovery measurement
 
 Use the [scheduled client](../../../components/supervisor/README.md#client-observation-across-target-recovery)
@@ -652,6 +660,25 @@ instruction distances separately from clock intervals. Refuse missing or
 misordered endpoints, a shifted deadline, an unmatched reset or an altered
 outcome. This comparison consumes retained observations. It cannot supply
 unrecorded charges, a scheduled background sweep or a bound on other runs.
+
+```console
+python tools/run.py ring-measurement --replay-recovery --json
+```
+
+The [reader](../../../tools/vos/copy_recovery_measurement.py#analyze)
+pins the [scheduled report](../retained-evidence/m71b-scheduled-client-20261229/manifest.json)
+and compares both the policy bytes and the padded read-only reservation
+with the current checked supervisor projections. It reconstructs the
+[release table](../../../tools/vos/scalar_join.py#table_rows) relative
+to the observed first release. It checks the lifecycle requests, backoff
+and acknowledgment samples, matches the old and fresh grant sites to the
+retirement bitmap and separates the continuously owned private reset.
+The instruction distances sum adjacent differences in the ordered service,
+timer, retirement and client observations. The interrupted path ends at
+the first restart result and the fresh path at the successful delivery
+result. The [controls](../../../tools/tests/test_copy_recovery_measurement.py)
+change each stream and its bindings. The report preserves the producer's
+image and trace digests. The original raw trace is unavailable here.
 
 ### Shared target evidence
 
