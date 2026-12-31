@@ -5404,6 +5404,49 @@ general machine correspondence and production admission open.
 
 Landed: Tier A.
 
+<a id="m71u-check-the-live-request-window-at-submission"></a>
+
+#### M7.1u · Check the live request window at submission
+
+**Archived estimate** · M7 · 0.15 h actual · agent-parallel
+
+On 2026-12-31 at `4023e960f`, the [offline reader](contracts/production-admission.md#the-live-request-window-at-submission)
+checked direct and batch submissions against the acquired cursors.
+It checked generation and available space before the scan, the order
+of live request comparisons and the producer index after exhaustion.
+At both placements the [compiled calls](../../tools/tests/test_tal_copy_flow.py#_wrapped_window)
+refused duplicates at all 63 positions of a wrapped, non-full window
+without publication or notification. They accepted the old request
+number after consumption. The [argument checks](../../tools/tests/test_tal_copy_origins.py#_window)
+also rejected changes to the scan and refusal paths.
+
+This result assumes a stable, well-formed ring and disjoint arguments.
+No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="m71v-check-publication-and-consumption-at-wrap"></a>
+
+#### M7.1v · Check publication and consumption at wrap
+
+**Archived estimate** · M7 · 0.08 h actual · agent-parallel
+
+On 2026-12-31 at `41a9cc6b9`, the [cursor checks](contracts/production-admission.md#publication-and-consumption-at-wrap)
+followed the private updates through fenced publication and consumption.
+At each placement the [synthetic slot cases](../../tools/vos/tal_copy_flow.py#lifecycle)
+checked 224 calls at slot and cursor wrap. They varied lifecycle state,
+validation, reader presence and notification arming. The reader matched
+the ordered effects, including refusal without writes or payload access.
+These cases are separate from the three recorded calls in the signed image.
+
+Of 40 focused copy cases, 39 passed. [Signed replay](../../tools/tests/test_tal_copy_wire.py#_signed)
+stopped at a stale source binding for the [admission guide](../../tools/admission/README.md).
+The checks assume serialized access and external grants. They leave
+arbitrary histories, multicore ordering and full correspondence open.
+No separate prior estimate.
+
+Landed: Tier A.
+
 <a id="m72a-reconstruct-the-swept-spans-from-the-loaded-image-and-stores"></a>
 
 #### M7.2a · Reconstruct the swept spans from the loaded image and stores
@@ -6169,6 +6212,29 @@ No separate prior estimate. Of R1b-iii's former 4.4–8.8 h, these
 operations and their live comparison account for 0.2–0.4 h.
 The remaining 4.2–8.4 h include production timing, encoded fetch,
 platform operations and integrated checks. R2 retains formal refinement.
+
+Landed: Tier A.
+
+<a id="r1b-xvi-check-timer-delivery-across-stalled-access-faults"></a>
+
+#### R1b-xvi · Check timer delivery across stalled access faults
+
+**Archived estimate** · RTL · 0.24 h actual · agent-parallel
+
+On 2026-12-31 at `4e15fff58`, the [scalar comparison](../hardware/core-port-contract.md#timer-expiry-during-a-faulting-data-access)
+matched Sail across 640 UART and unmapped access faults with both
+values of `mstatus.MIE` and reply delays of zero through 63 clocks.
+The synchronous fault took priority. The timer interrupted on return
+before the successor executed. Verilator 5.054 measured at most 65
+clocks from expiry to fault entry, 173 to timer entry and 190 to the
+first timer handler retirement. The monitor caught loss of the pending bit.
+[Scalar fault and timer comparison](retained-evidence/r1b-timer-faults-20261231/manifest.json), SHA256 `177f5c76d1ba009e2db54f6c7b668e0ee25dbfc956bd0996655e3277b8539927`.
+
+At `340fff3d0` all 19 [execution cases](../../tools/tests/test_rtl_execution.py#_timer_fault_replay)
+passed, including replay of both trap paths. Fourteen host retention
+cases passed and one guest case was skipped. The measured delays apply
+to the scalar fixture. R1b-iii and R2d retain integrated execution and
+production timing. No separate prior estimate.
 
 Landed: Tier A.
 
