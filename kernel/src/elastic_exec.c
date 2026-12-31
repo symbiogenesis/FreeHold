@@ -520,6 +520,10 @@ enum vos_elastic_status vos_elastic_init_state(const struct vos_elastic_decl *d,
   st->contexts[sm_idx].sm.request_cell.kind = VOS_SREQ_NONE;
   for (uint32_t i = 0u; i < d->count; ++i) {
     const uint8_t act = ((initial_active_mask & (UINT32_C(1) << i)) != 0u) ? 1u : 0u;
+    if (act) {
+      st->contexts[sm_idx].sm.last_activation += 1u;
+      st->contexts[i].dispatch.activation = st->contexts[sm_idx].sm.last_activation;
+    }
     st->contexts[i].dispatch.active = act;
     st->contexts[i].dispatch.pending = act;
     st->contexts[i].dispatch.weight = d->weights[i];
@@ -554,6 +558,10 @@ enum vos_elastic_status vos_elastic_enact_session_request(const struct vos_elast
     if (req.member >= d->count) {
       return VOS_ELASTIC_ERR_INVALID;
     }
+    struct vos_member_dispatch_fields *df = &st->contexts[req.member].dispatch;
+    if (!df->active || req.activation == 0u || req.activation != df->activation) {
+      return VOS_ELASTIC_ERR_STALE_ACTIVATION;
+    }
     if (competing(d, st, req.member)) {
       const enum vos_elastic_status status = vos_elastic_published_leave(d, st, req.member);
       if (status != VOS_ELASTIC_OK) {
@@ -563,7 +571,7 @@ enum vos_elastic_status vos_elastic_enact_session_request(const struct vos_elast
     if (st->current == (int32_t)req.member) {
       st->current = -1;
     }
-    struct vos_member_dispatch_fields *df = &st->contexts[req.member].dispatch;
+    df->activation = 0u;
     df->active = 0u;
     df->pending = 0u;
     df->switch_requested_pending = 0u;
@@ -717,6 +725,15 @@ enum vos_elastic_status vos_elastic_join(const struct vos_elastic_decl *d,
   const struct vos_rat deadline = coop_deadline_at(d, st, member, vtime);
   if (deadline.den == 0) {
     return VOS_ELASTIC_ERR_ARITHMETIC;
+  }
+  /* Rejoining the dispatch queue after a scheduling leave preserves identity. */
+  if (!df->active) {
+    struct vos_session_mgr_fields *sm = &st->contexts[st->sm_idx].sm;
+    if (sm->last_activation == UINT64_MAX) {
+      return VOS_ELASTIC_ERR_ACTIVATION_EXHAUSTED;
+    }
+    sm->last_activation += 1u;
+    df->activation = sm->last_activation;
   }
   df->active = 1u;
   df->pending = 1u;
