@@ -6,12 +6,12 @@
     "_local.py": "b13703d20fb28f129f3b24e40a8eece495276f02c32c7256770e5c1cb2ec21b4",
     "atomic.py": "682cb3877a34549d346ce0ac595aaa925ed28d63192030cb210e3c50ad690ab2",
     "bootstrap.py": "6f7bb30d8c941b5d7f44e2267da699f525dafda0ccf58d3c0f229e9fb86ba176",
-    "manager.py": "5e571de0b0c28701044c5d0416ec6cb99f79f5b7fe84806b45bf9ad194556f95",
+    "manager.py": "f04d312905ac05b1738ff3a81e7304753553521da5dd9d724c325dbddc152f76",
     "native.py": "eb8b813d36c474b1abc87077acf8ab864a65380d4e4259b564b91edea551551b",
     "pin.py": "bf02bcaec2a96845ed69a121432e8917d47a708a791eca516a4551fb7d8a4372",
     "retire.py": "4ecf42a6a860d07c7dcd990764f50444963130c7d15e2f9528656970ce521993",
-    "worktree.py": "fef2c249494b2cbd14d477e14bd29ef35cd96be9eceb9da1e06e252fc4654492"
+    "worktree.py": "57ac3c0145be8e8ca3a086b45946bbbebad5b751f53b70f0be1137cfb902752c"
   },
   "repository": "https://github.com/symbiogenesis/GitFanout",
-  "revision": "c031bef9db982953ec19191f6747c0f689ab7231"
+  "revision": "633f2a91761b106d8c84c35a0a55414247e03236"
 }
