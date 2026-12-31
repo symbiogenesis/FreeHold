@@ -512,6 +512,15 @@ the final judgment, including on the sealed input. Refuse reordered levels
 and constraints even when the environment commitment matches. Test a
 changed decoded value and a limit exhausted during serialization.
 
+Recompute the exact declaration order of each full export from its
+proposition and proof. Follow all dependencies in first-use order, visiting
+each declaration's types and bodies before recording its slot. Include
+opaque bodies, family arities and constructors. Account for every global
+level. Exchange two independent families and rebuild the references and
+commitments. The kernel must still accept the proof, while the order check
+must refuse it. The secondary probes that intentionally use a shared
+prefix can omit dependencies from their own terms.
+
 Use the [native exporter](../../tools/cic-wire/fh_cic_wire.ml) to select
 [addition monotonicity](../../proofs/ProofSupport.v#nat_leb_add_mono)
 with its own ordered closure. Check the actual opaque dependencies before
