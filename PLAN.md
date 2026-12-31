@@ -2189,6 +2189,8 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
     * Extend the [argument analysis](docs/implementation/contracts/production-admission.md#request-identity-through-the-copy-guards) and its substitution controls at both placements and on signed replay.
   * **M7.1s · Check the compiled staging loop and delivery operands** · open acceptance check
     * Check the [shared byte loop and delivery](docs/implementation/contracts/production-admission.md#staging-and-delivery-in-the-compiled-copy-loop) on the same installed bodies. Keep the full admission judgment open.
+  * **M7.1t · Bind delivery to the acquired tail and the caller's capacity check** · open acceptance check
+    * Extend the [installed copy checker](docs/implementation/contracts/production-admission.md#the-acquired-take-slot-and-its-capacity-guard) with slot and capacity substitution tests for both placements and signed replay.
   * [ ] **M7.1a · Compose and boot the roster through the harness**
     * [M7.1a-iii](docs/implementation/completion-log.md#m71a-iii-qualify-the-staged-signed-fixture-handoff) accepts observed-byte transport across the qualified signed fixture chain and the bounded stage refusals.
     * [M7.1a-iv](docs/implementation/completion-log.md#m71a-iv-clear-the-standalone-copy-caller-on-a-terminal-service-fault) accepts standalone terminal cleanup after a synchronous service fault on the retained Sail path.

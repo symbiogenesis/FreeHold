@@ -494,6 +494,24 @@ assumptions about slot validity, stability and live external extents.
 This check does not prove the caller selected the right slot or acted on
 the routine's result. Production admission still needs the full judgment.
 
+### The acquired take slot and its capacity guard
+
+M7.1t connects the [delivery operands](#staging-and-delivery-in-the-compiled-copy-loop)
+to the consumed cursor. Follow the single tail sample in the take adapter,
+its spill, the capacity mask and slot stride. Require every slot address
+on that path to use the same index. At the caller's admission branch
+require an unsigned comparison of the selected slot length with the
+original destination capacity. Only the successful edge may authorize
+that capacity at the staging call. Keep the valid ring, stable slot and
+disjoint grant premises. The producer and the concurrency proof own
+membership and availability of that slot.
+
+Require both compiled placements and signed detached replay. Refuse
+substitution of the head for the tail, a smaller in-range mask, an
+altered stride, a reversed comparison, a bypassed branch, a substituted
+capacity and a changed short-circuit refusal. This check does not
+establish the other lifecycle guards or the timing of publication.
+
 ## Offline CIC consumer
 
 Select **the bounded Gallina PCUIC checker evaluated at composition time**
