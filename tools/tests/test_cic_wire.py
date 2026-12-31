@@ -144,7 +144,7 @@ def _independent() -> None:
                     _INDEPENDENT.replace("serialize=55", "serialize=56"),
                     _INDEPENDENT.replace("parse=105 serialize=55", "parse=120 serialize=40"),
                     _INDEPENDENT.replace("arena=350", "arena=80"),
-                    _INDEPENDENT.split(" opaque ")[0]):
+                    _INDEPENDENT.partition(" opaque ")[0]):
             with patch.object(cic_wire, "_run", return_value=bad):
                 try:
                     cic_wire._independent(work, source, _RECORD)
