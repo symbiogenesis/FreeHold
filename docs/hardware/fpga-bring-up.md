@@ -87,6 +87,28 @@ reviewed console and event digests. This tests the projection only. R3
 still needs the real port, physical readback, actual execution of the
 accepted image and a versioned RTL artifact. M9 owns board transport.
 
+### Live scalar loader
+
+Use `python tools/run.py rtl scalar-run --boot-fixture` on the
+[composed fixture](../../tools/boot/fixture-recipe.json) before applying
+the loader to a production image. The [scalar bench](../../tools/cheri-equiv/vos_scalar_core_tb.sv)
+must stage all loads over AXI while the core remains in reset. After
+closing the loader, inspect the actual SRAM data and tags and the core
+reset vector before authorizing release. Check configuration identity at
+build and execution. Segment flags describe the host transfer. The SRAM
+has no ELF metadata.
+
+Use a fresh simulation for each attempt. Omit a nonzero write, change
+a word and introduce a tag in separate attempts. Require the corresponding
+physical readback refusal before any fetch. Reset after readback must
+invalidate the release. A new attempt must then boot without any loader
+write after release. Compare the same ELF on Sail and the live core.
+Require every retirement including the environment call, trap return
+and successful HTIF exit, the complete event sequence in recipe order
+and the console bytes from [successful replies](../assurance/rtl-cosimulation-harness.md#52-compiled-client-and-terminal-writes).
+Check the reviewed image, trace, console and event digests. Keep the
+fixture separate from installed roster acceptance and board transport.
+
 ## Separate execution from transport
 
 Record host elapsed time for loading, waiting for the target, draining results
