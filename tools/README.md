@@ -714,8 +714,13 @@ To combine independent `replay --only` runs, use the same dedicated
 `--staging-dir` under `out/` and rename each `staging.json` before the next
 run. Repeat `--staging <manifest>` on one `holdfast-pin publish` command.
 The manifests must cover each scope once and agree on the current pin,
-target, licensing, Menhir fork and live replay driver. Use `--keep-staging`
-to preserve the directory after successful publication.
+target, licensing, Menhir fork and live replay driver. When both clients
+run in full, use the same `--lane` for both runs and for pilot preparation.
+Independent Menhir builds can embed different build directories. Before
+retaining a split replay, require both provider locks to match the
+packet run's Menhir and generated parser digests. A mismatch must leave
+the staged reports available to repeat just the affected scope. Use
+`--keep-staging` to preserve the directory after successful publication.
 
 #### Native IR checks
 
