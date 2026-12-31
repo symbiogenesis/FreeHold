@@ -251,6 +251,8 @@ With a built Sail simulator, select any combination of these comparisons.
   the interior cursor after publication, clears the bitmap and exits.
   Sail runs that same derived ELF to supply the retirement reference.
   Repeat it across the [scheduled grants and store controls](#scheduled-stores-and-platform-devices).
+  Check [scalar fence retirement](#scalar-fence-retirement) on the full
+  memory-model member and a tagged store and load program.
 * `--devices` compares reads of the DTB reservation, UART traffic and
   block transfers with Sail and checks the [physical effects](#scheduled-stores-and-platform-devices).
 * `--models` runs the operands from the
@@ -664,6 +666,28 @@ These intervals cover timer wake with the fixture's grants. The
 [complete residency bound](../spec.md#r-07-040) still needs faults
 during pending device operations, every service phase and the installed
 executive.
+
+### Scalar fence retirement
+
+For R1b-iii and R2d, run the complete [memory-model member](../../corpus/memory-model.s)
+on the flat scalar core and compare its canonical fetches, ordered retirement
+effects, illegal instruction, return and drained exit with manifest-checked
+Sail. Check [ordinary fences](../../model/model/extensions/I/base_insts.sail#fence_drains)
+over every predecessor and successor pair. Ignore the ordinary register
+fields, accept only the exact `fence.tso` and [temporal fence](../../model/model/extensions/platform/fence_t.sail)
+words for those forms, and reject reserved neighbors.
+
+Exercise delayed SRAM service with an older tagged store. Check that the
+draining forms wait for both the core store path and the external FIFO,
+that no younger load issues through a stalled fence, and that a no-op
+allows forwarding. Count from the first valid fence at the commit head
+through the retirement edge. Require `fence.t` to take exactly the
+[C-class budget](../../model/config/verifiedos.json) with empty and occupied
+queues. Withhold service past the deadline and require a latched stop
+without retirement. Resume service and check [queue containment](platform-device-contracts.md#holding-the-scalar-write-queue-after-a-stop)
+through a core-only reset. Detect an early completion and a missing drain.
+These checks cover the development core. The production slot bound,
+cross-hart ordering and flush-set refinement remain open.
 
 ## What stays owed at the boundary
 

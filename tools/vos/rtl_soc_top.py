@@ -13,6 +13,10 @@ def run_mutations(root: Path, binary: str, sources: tuple[str, ...], flags: tupl
                   args: tuple[str, ...]) -> list[str]:
     """Compile and execute targeted RTL defect mutants; every mutant must be killed (not stillborn)."""
     mutants: list[tuple[str, str, str, str]] = [
+        ("stop_edge", "rtl/vos_scalar_soc_top.sv",
+         "slot_i && !fail_stop_i && !stopped_q", "slot_i && !stopped_q"),
+        ("stop_latch", "rtl/vos_scalar_soc_top.sv",
+         "slot_i && !fail_stop_i && !stopped_q", "slot_i && !fail_stop_i"),
         (
             "dtb_hit_forced_true",
             "rtl/vos_scalar_soc_top.sv",
@@ -44,7 +48,7 @@ def run_mutations(root: Path, binary: str, sources: tuple[str, ...], flags: tupl
     equiv.mkdir(parents=True, exist_ok=True)
     for name, rel_path, target, replacement in mutants:
         original = (root / rel_path).read_text(encoding="utf-8")
-        if target not in original:
+        if original.count(target) != 1:
             raise ValueError(f"mutant anchor missing for {name} in {rel_path}")
         mutated = original.replace(target, replacement, 1)
         with tempfile.TemporaryDirectory(prefix=f"soc-mut-{name}-", dir=equiv) as tmp:
@@ -65,8 +69,9 @@ def run_mutations(root: Path, binary: str, sources: tuple[str, ...], flags: tupl
                                  cwd=work, capture_output=True, text=True, check=False)
             if ran.returncode == 0:
                 raise AssertionError(f"SURVIVOR mutant {name}: testbench accepted defect")
-            reason = ("DTB word 0 read mismatch" if name == "dtb_write_data_zeroed"
-                      else "a missing ROM word must fail")
+            reason = {"dtb_write_data_zeroed": "DTB word 0 read mismatch",
+                      "stop_edge": "SRAM issue on stop edge",
+                      "stop_latch": "SRAM issue after stop"}.get(name, "a missing ROM word must fail")
             if ran.returncode != 1 or ran.stderr.strip() != f"FAIL vos_scalar_soc_top: {reason}":
                 raise RuntimeError(f"unexpected failure for {name}: {ran.returncode} {ran.stdout}{ran.stderr}")
             killed.append(name)
@@ -105,7 +110,7 @@ def check_generated_registers(root: Path) -> None:
 def validate_module_wiring(root: Path) -> None:
     """Host-runnable structural check verifying `vos_scalar_soc_top.sv` binds required subsystems."""
     text = (root / "rtl/vos_scalar_soc_top.sv").read_text(encoding="utf-8")
-    for token in ("vos_scalar_bus", "dtb_rom_i", "dtb_read_o", "dtb_addr_o",
+    for token in ("vos_scalar_bus", "fail_stop_i", ".slot_i(issue_slot)", "dtb_rom_i", "dtb_read_o", "dtb_addr_o",
                   "dtb_present_i", "dtb_hit_o", "backend_tear_o", "raw_tag_o"):
         if token not in text:
             raise ValueError(f"vos_scalar_soc_top.sv missing expected port/binding {token!r}")

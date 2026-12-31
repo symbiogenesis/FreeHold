@@ -120,6 +120,7 @@ public:
     rtl.b_ready_i = true;
     rtl.r_ready_i = true;
     rtl.tx_ready_i = true;
+    rtl.fail_stop_i = false;
     reset();
   }
 
@@ -179,6 +180,25 @@ public:
     // 1. Ordered SRAM capability store + tag preservation + forwarding.
     const uint64_t base = f.interval;
     const uint64_t cap = memory_cap(base, 0);
+    check(xfer({base, true, cap, 3, 0xff, true}, false).resp == Okay && !rtl.wbuffer_empty_o,
+          "missing pending tagged store before stop");
+    rtl.slot_i = true;
+    rtl.fail_stop_i = true;
+    rtl.eval();
+    check(!rtl.issue_o, "SRAM issue on stop edge");
+    tick();
+    rtl.fail_stop_i = false;
+    for (int i = 0; i < 32; ++i) {
+      rtl.eval();
+      check(!rtl.issue_o && !rtl.wbuffer_empty_o, "SRAM issue after stop");
+      tick();
+    }
+    rtl.slot_i = false;
+    reset();
+    check(rtl.wbuffer_empty_o, "platform reset kept a stopped store");
+    auto cleared = xfer({base, false});
+    check(cleared.resp == Okay && !cleared.data && !cleared.tag, "stopped data or tag survived reset");
+
     check(xfer({base, true, cap, 3, 0xff, true}).resp == Okay, "tagged SRAM store failed");
     auto rv1 = xfer({base, false});
     check(rv1.resp == Okay && rv1.data == cap && rv1.tag, "tagged SRAM load lost tag or data");

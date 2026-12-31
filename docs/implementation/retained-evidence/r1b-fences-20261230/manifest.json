@@ -1,0 +1,12 @@
+{
+  "files": {
+    "fences.json.gz": {
+      "bytes": 5738935,
+      "encoding": "gzip",
+      "path": "fences.json.gz",
+      "sha256": "f254f16fa977588bb137dbc167904a0be4207fcf039235216c6ff77fb13ed639",
+      "stored_bytes": 300030,
+      "stored_sha256": "818936f87f8c8f174015173a6e32f0a2279075d6ac32f5956d751639ba550a0c"
+    }
+  }
+}

@@ -189,7 +189,39 @@ module vos_scalar_units_tb;
              rs1, rd, accepted);
   endtask
 
+  task automatic check_fences;
+    for (int imm = 0; imm < 4096; imm++) begin
+      for (int variant = 0; variant < 4; variant++) begin
+        logic [4:0] src = variant[0] ? 5'd13 : '0;
+        logic [4:0] dst = variant[1] ? 5'd21 : '0;
+        logic drain = (imm[6] || imm[4]) && (imm[3] || imm[1]);
+        logic [31:0] word = {imm[11:0], src, 3'b000, dst, 7'h0f};
+        if (imm >= 256 && word != 32'h8330000f) expect_illegal(word);
+        else begin
+          instruction = word;
+          #1;
+          for (int i = 0; i < 2; i++)
+            if (decoded[i].ex.valid || |{decoded[i].rs1, decoded[i].rs2, decoded[i].rd} ||
+                (drain && imm < 256 ? (decoded[i].op != FENCE || decoded[i].fu != CSR) :
+                                      (decoded[i].op != ADD || decoded[i].fu != ALU)))
+              $fatal(1, "bad fence decode %h", word);
+          checks++;
+        end
+        word[14:12] = 3'b100;
+        if (word != 32'h0000400f) expect_illegal(word);
+        else begin
+          instruction = word;
+          #1;
+          if (decoded[0].ex.valid || decoded[0].op != FENCE || decoded[0].fu != CSR)
+            $fatal(1, "bad temporal fence decode");
+          checks++;
+        end
+      end
+    end
+  endtask
+
   task automatic check_decode;
+    check_fences();
     for (int n = 0; n < 4096; n++) begin
       for (int f = 1; f < 16; f++) begin
         logic [31:0] word = {n[11:0], 4'd0, f[3], f[2:0], 5'd5, 7'h73};

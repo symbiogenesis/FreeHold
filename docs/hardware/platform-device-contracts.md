@@ -245,6 +245,25 @@ leave second-class memory, authenticated DTB loading, integrated reset,
 shared fabric ordering, late buffered-store errors and full corpus
 comparison to the core and SoC joins.
 
+### Holding the scalar write queue after a stop
+
+For R1c-ii-b, connect the [core stop output](core-port-contract.md#scalar-fail-stop)
+to the [scalar top](../../rtl/vos_scalar_soc_top.sv). Suppress SRAM FIFO
+issue on the stop edge and every later slot through the shared reset.
+The core's own reset cannot release a queued store. The platform reset
+must discard the queue before service resumes.
+
+Under `rtl soc-top-check`, queue a tagged store, assert stop on its grant,
+withdraw stop and keep offering slots. Require no issue and no loss of
+the queued entry until reset. Check an empty queue and cleared data and
+tag on reset, then exercise normal reads and writes. Independently remove
+the immediate inhibit and the latch in compiled controls. With
+[`rtl scalar-run --memory`](core-port-contract.md#scalar-fence-retirement),
+resume grants after a real temporal fence timeout and check the same
+inhibit through a core-only reset. These checks cover FIFO issue.
+Outstanding traffic elsewhere, watchdog delivery and the installed
+reset sequence remain open.
+
 ## Mapped revocation and load filter
 
 Use the [mapped port](#mapped-device-port) for the kernel's ordinary

@@ -210,6 +210,7 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
     prediction = None
     indirect = False
     wrote_status = False
+    after_drain = False
     expired_on_write = False
     for group in trace.instruction_groups(program.golden):
         record = group[0]
@@ -242,6 +243,12 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
             # A write to mstatus discards the first following fetch.
             # The front end also refetches each mret before returning.
             expected.append(record)
+        # A draining fence flushes fetch. Depending on whether an older
+        # write occupied the bus, the first successor may already have
+        # been fetched. Only one identical discarded successor is legal.
+        if after_drain and fetched[len(expected):len(expected) + 2] == [record, record]:
+            expected.append(record)
+        after_drain = _drains(word) and not group[-1].startswith("T ")
         expected.append(record)
         prediction = None
         indirect = word & 0x7F == 0x67
@@ -320,13 +327,21 @@ def _scheduled_paths(program: Program, phase: int, events: list[str]) -> dict[in
     return paths
 
 
+def _drains(word: int) -> bool:
+    """Only a zero mode ordinary fence can request a store-to-load barrier."""
+    return word == 0x400F or (
+        word & 0xF000707F == 0x0F and bool(word & 0x05000000) and bool(word & 0x00A00000))
+
+
 def _expected_transfers(program: Program, forwarded: bool, paths: dict[int, bool] | None = None) -> list[str]:
     """Device grants drain all earlier stores. Only subsequent writes can forward."""
     expected = []
     pending: set[int] = set()
     faults = iter(program.faults)
     for order, group in enumerate(trace.instruction_groups(program.golden)):
-        _, pc, _ = group[0].split()
+        _, pc, bits = group[0].split()
+        if _drains(int(bits, 16)) and not group[-1].startswith("T "):
+            pending.clear()
         if group[-1] in ("T 0 5", "T 0 7"):
             fault = next(faults, None)
             if (fault is None or group[-1] != f"T 0 {fault.cause}" or
@@ -432,6 +447,9 @@ def _capture(program: Program, log: str, wire: bytes, forwarded: bool, phase: in
     if program.name == "wakeup":
         timing = tuple(line for line in log.splitlines() if line.startswith("Q "))
         log = "\n".join(line for line in log.splitlines() if not line.startswith("Q "))
+    elif program.name in ("memory-model", "fence-stores"):
+        timing = tuple(line.upper() for line in log.splitlines() if line.startswith("G "))
+        log = "\n".join(line for line in log.splitlines() if not line.startswith("G "))
     return Capture(wire, _observations(program, log, forwarded, phase), timing)
 
 
@@ -831,6 +849,8 @@ def _check_traps(program: Program, capture: Capture) -> None:
     causes = [fault.cause for fault in program.faults] if program.faults else [28] * 6 + [4, 2, 2]
     if program.name == "authority":
         causes = [28] * 6
+    if program.name == "memory-model":
+        causes = [2]
     if program.name == "identifiers":
         causes = [2] * (len(_IDENTIFIERS) * len(_CSR_OPS)) + [28, 2] * len(_IDENTIFIERS) + [28, 28]
         expected_words = [dialect.encode(op, [6, dialect.CSRS[csr], 1 if op.endswith("i") else 5], 0)
@@ -913,19 +933,59 @@ def _check_memory(program: Program, capture: Capture) -> None:
             raise capability_observer.LoadMismatchError(order, "register delivery")
 
 
+def _fence_source() -> str:
+    """Contrast the same store and same consumer on both sides of each barrier."""
+    lines = [".text", ".globl _start", "_start:", "cmove c8, c1", "li t0, scratch",
+             "csetaddr c10, c8, t0"]
+    for barrier in ("fence.t", "fence.tso", "fence r, w", "fence o, i", "fence w, r"):
+        lines.extend(("sc c8, 0(c10)", barrier, "lc c11, 0(c10)", "cseqx t0, c11, c8", "beqz t0, fail"))
+    lines.extend(("li t0, 1", "j exit", "fail:", "li t0, 3", "exit:", "li t1, tohost",
+                  "csetaddr c31, c8, t1", "sd t0, 0(c31)", "halt:", "j halt",
+                  ".data", ".align 3", "tohost:", ".dword 0", "scratch:", ".dword 0"))
+    return "\n".join(lines) + "\n"
+
+
+def _check_fences(program: Program, capture: Capture, budget: int, release_age: int) -> None:
+    if program.name == "memory-model":
+        _check_traps(program, capture)
+    else:
+        _check_memory(program, capture)
+    expected = []
+    pending = False
+    for order, group in enumerate(trace.instruction_groups(program.golden)):
+        _, pc, bits = group[0].split()
+        word = int(bits, 16)
+        if _drains(word):
+            expected.append((f"G {order} {pc} {bits}", word == 0x400F, pending))
+            pending = False
+        if any(record.startswith("W ") for record in group):
+            pending = True
+    if sum(temporal for _, temporal, _ in expected) != 1:
+        raise ValueError("missing unique temporal fence")
+    for (event, temporal, occupied), observed in zip(expected, capture.timing, strict=True):
+        identity, ticks = observed.rsplit(" ", 1)
+        if (identity != event or int(ticks) < 1 or (temporal and int(ticks) != budget)
+                or (occupied and release_age and int(ticks) < release_age + 2)):
+            raise ValueError(f"incorrect drain at {event}: {observed}")
+
+
 def _stop_prefix(program: Program, mode: str) -> tuple[list[str], str, list[str]]:
     """The first buffered store or first handler entry ends the matched Sail prefix."""
-    if mode not in ("late", "nested"):
+    if mode not in ("late", "nested", "starve"):
         raise ValueError("unknown scalar stop control")
     groups = list(trace.instruction_groups(program.golden))
     prefix: list[str] = []
     for current, successor in pairwise(groups):
         prefix.extend(current)
         pc = successor[0].split()[1]
-        if mode == "late" and len(current) == 2 and current[1].startswith("W "):
+        if mode in ("late", "starve") and len(current) == 2 and current[1].startswith("W "):
             _, address, width, tag, _ = current[1].split()
             if (width, tag) != ("8", "1") or int(address, 16) == program.tohost:
                 raise ValueError("expected a tagged SRAM store")
+            if mode == "starve":
+                if int(successor[0].split()[2], 16) != 0x400F:
+                    raise ValueError("expected temporal fence after tagged store")
+                return prefix, pc, [current[1], f"B {address}"]
             return prefix, pc, [current[1], f"STOP LATE {address}"]
         if mode == "nested" and current[-1] == "T 0 28":
             return prefix, pc, []
@@ -946,11 +1006,14 @@ def _check_stop(prefix: list[str], successor: str, expected: list[str], log: str
 
 
 def _stop_control(binary: Path, output: Path, program: Program, mode: str, *,
-                  source: str = "", word: str = "") -> dict[str, object]:
+                  source: str = "", word: str = "", budget: int = 0) -> dict[str, object]:
     prefix, pc, expected = _stop_prefix(program, mode)
     case = output / f"{program.name}-{mode}{word}"
     case.mkdir()
     args = [str(binary), f"+{mode}"]
+    if mode == "starve":
+        expected.append(f"STOP FENCE {pc} {budget}")
+        args.append("+forward")
     if mode == "nested":
         # Replace only the first handler instruction by a faulting word
         # already witnessed on the live, non-nested Sail path.
@@ -976,6 +1039,23 @@ def _stop_control(binary: Path, output: Path, program: Program, mode: str, *,
     return {"elf_sha256": receipts.digest_bytes(program.elf), "frame_sha256": receipts.digest_bytes(wire),
             "frame": wire.decode("ascii").splitlines(), "stop": expected[-1],
             "bus": [line for line in log.splitlines() if not line.startswith("- ")]}
+
+
+def _fence_controls(binary: Path, output: Path, program: Program) -> dict[str, str]:
+    """The live core must reach the intended monitor for each override."""
+    controls = {"ignore_fifo": "fence retired with outstanding stores",
+                "short_pad": "temporal fence missed its padded edge"}
+    for mode, message in controls.items():
+        case = output / mode
+        case.mkdir()
+        _install(program, case)
+        done = subprocess.run([str(binary), "+fences", "+traps", "+forward", f"+{mode}"],
+                              cwd=case, capture_output=True, text=True, check=False, timeout=30)
+        log = done.stdout + done.stderr
+        (case / "check.log").write_text(log, encoding="utf-8")
+        if not done.returncode or log.count(message) != 1:
+            raise ValueError(f"fence control {mode} failed: {log}")
+    return controls
 
 
 def _device_controls(binary: Path, output: Path, program: Program) -> dict[str, str]:
@@ -1052,6 +1132,7 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
     model_comparison = None
     device_inputs = None
     store_controls = None
+    fence_controls = None
     scan = None
     if integer or memory or models or prediction or capabilities or traps or device_window is not None:
         lane = env.load()
@@ -1169,6 +1250,24 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
             print(f"PASS {name}: {len(program.golden)} records")
             record(name, program, capture, "matched")
         if memory:
+            budget = config.integer(lane.profile, "timing", "switch", "c", "fence_t_cycles")
+            if budget is None or budget < 1:
+                raise ValueError("invalid temporal fence budget")
+            source = _fence_source()
+            (output / "fence-stores.s").write_text(source, encoding="ascii")
+            stores = _sail(lane, output, "fence-stores", asm.Assembler(source, "fence-stores.s"))
+            ordering = _member(lane, output, "memory-model")
+            for program in (ordering, stores):
+                for route, age in (("bank", 0), ("delayed", 8), ("deadline", budget - 2)):
+                    label = f"{program.name}-{route}"
+                    capture = _simulate(binary, output / label, program, age != 0, "+traps", "+fences",
+                                        f"+release_age={age}")
+                    _check_fences(program, capture, budget, age)
+                    print(f"PASS {label}: {len(program.golden)} records, {len(capture.timing)} drains")
+                    record(label, program, capture, "matched")
+            stops["starve"] = _stop_control(binary, output, stores, "starve", budget=budget)
+            fence_controls = _fence_controls(binary, output, ordering)
+            print(f"PASS temporal fence: stopped at {budget} cycles, caught early retirement and ignored FIFO")
             for program in (_member(lane, output, "base-memory"), _revocation(lane, output)):
                 for route in ("bank", "forwarded"):
                     label = f"{program.name}-{route}"
@@ -1200,4 +1299,5 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
         "reference": _CAPTURE, "report_sha256": receipts.digest(root / _CAPTURE / "report.json"),
         "runs": results, "model_comparison": model_comparison, "prediction_scan": scan,
         "store_controls": store_controls, "device_inputs": device_inputs, "fail_stop": stops,
+        "fence_controls": fence_controls,
     }
