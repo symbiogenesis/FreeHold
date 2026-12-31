@@ -26,15 +26,17 @@ int resident_checkpoint_entry(const uint8_t *pair, uint32_t slot, struct service
     medium->checkpoint.snapshot_count = 1u;
     medium->checkpoint.snapshots[0] = 2u;
     medium->checkpoint.commit_mode = VOS_STORAGE_COMMIT_ROLLBACKABLE;
-    const int first = candidate_slot(store, primary);
-    const int second = candidate_slot(store, mirror);
-    if ((!first && !second) ||
-        (first && second && !equal_bytes_ct(primary, mirror, CHECKPOINT_SPAN))) return 0;
-    const uint8_t *selected = first ? primary : mirror;
+    const uint64_t first = candidate_slot(store, primary);
+    const uint64_t second = candidate_slot(store, mirror);
+    const uint64_t newest = first >= second ? first : second;
+    /* Only the replacement has an admission row and a corresponding leaf grant. */
+    if (newest != 3u || newest != store->committed_generation ||
+        (first == second && !equal_bytes_ct(primary, mirror, CHECKPOINT_SPAN))) return 0;
+    const uint8_t *selected = first == newest ? primary : mirror;
     copy_bytes(medium->checkpoint.checkpoint_mac, selected + TREE_CHECKPOINT_BYTES, VOS_CRYPTO_DIGEST_BYTES);
     copy_bytes(store->active_checkpoint_bytes, selected, TREE_CHECKPOINT_BYTES);
     store->open = 1u;
-    return first ? 1 : 2;
+    return first == newest ? 1 : 2;
 }
 
 /* Return the selection only after rechecking the installed copy. */

@@ -14,6 +14,8 @@ from vos.storage_target_join import EXCHANGE
 
 BLOCK = 320
 CHECKPOINT = 348
+# Original, replacement and deletion in the [two-volume publication](../../components/storage/resident-reads.md#publication-and-recovery-on-the-modeled-device).
+CHECKPOINT_SIZES = {2: 300, 3: CHECKPOINT, 4: 380}
 OPEN_REQUEST = 16 + 39 + 12 + 56
 NODE_REQUEST = 16 + BLOCK + 12 + 48
 SECTOR = 128

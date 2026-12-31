@@ -184,13 +184,27 @@ def _compare_reuse(cases: list[dict[str, Any]]) -> None:
 def _readback_cases(product: resident.Product, profile: Path,
                     probes: dict[str, tuple[bytes, tuple[int, int]]]) -> list[tuple[str, resident.Product, tuple[int, int]]]:
     volume = storage_resident_tree.VOLUME
+    start = storage_resident_tree.CHECKPOINT_SECTOR * storage_resident_tree.SECTOR
+    span = storage_resident_tree.CHECKPOINT_SPAN
+
+    def selection(slot: int, generation: int, tree: bytes) -> int:
+        if generation != 3:
+            return 0
+        # Use the cold native recovery result and the publisher's exact replacement bytes.
+        wanted = product.trees[slot][start - volume:start + span - volume]
+        for index in (1, 2):
+            at = start + (index - 1) * span - volume
+            if tree[at:at + span] == wanted:
+                return index
+        raise ValueError("missing recovered replacement checkpoint")
+
     cases: list[tuple[str, resident.Product, tuple[int, int]]] = []
     for name, (medium, generations) in probes.items():
         if len(medium) != 2 * volume:
             raise ValueError("incomplete publication readback")
         trees = tuple(tree[:-volume] + medium[i * volume:(i + 1) * volume] for i, tree in enumerate(product.trees))
         variant = replace(product, trees=trees, device=storage_resident_pio.device(profile, trees))
-        expected = (int(generations[0] == 3), int(generations[1] == 3))
+        expected = (selection(0, generations[0], trees[0]), selection(1, generations[1], trees[1]))
         if name == "published":
             if variant != product or expected != (1, 1):
                 raise ValueError("final publication differs from the native successor")

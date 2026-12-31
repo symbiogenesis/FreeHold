@@ -611,12 +611,15 @@ The [native publisher](../../tools/vos/storage_resident_tree.py#publish)
 must first reproduce the exact admitted checkpoint, MAC and zero padding
 in both four-block slots of each volume. The [client](test/resident_traffic_target.c)
 receives a read-only snapshot through the same bootstrap as the paired
-reader. It checks each copy through the protected verifier before opening
-the store. Each [candidate](test/resident_tree_target.c) must match the
-admission row's exact generation, domain, active key epoch, rollbackable
-mode, retained snapshot and single-leaf shape. The slot padding must be
-zero. If both copies qualify they must agree byte for byte. One qualifying
-copy suffices. Otherwise the store stays closed.
+reader. It checks both copies through the protected verifier before opening
+the store. The [candidate reader](test/resident_tree_target.c) uses the
+[typed device layout](README.md#typed-device-layout-and-codec) for the
+original, replacement and deletion checkpoints. Each has a different
+record length and MAC offset. Check the domain, active key epoch,
+rollbackable mode, retained snapshot, single-leaf shape and zero padding.
+Only the newest authenticated generation may satisfy the admission row.
+If it differs from the requested generation, keep the store closed. Two
+eligible copies at that generation must agree byte for byte.
 
 The short campaign stops before root opening and resident admission.
 The [observer](../../tools/vos/storage_resident_join.py#CheckpointObserver)
@@ -655,9 +658,14 @@ only at generation 3. At generations 2 and 4 its lookup must miss and
 the read must preserve the caller's buffer and length.
 
 Run the protected clients on selected readbacks before and after the
-primary changes, during mirror publication and after deletion. Require
-each client to select the admitted generation 3 only where a complete,
-authenticated copy is present. Retain the [damaged-copy controls](#selection-between-durable-checkpoint-copies)
+primary changes, during mirror publication and after deletion. While the
+deletion checkpoint is incomplete, recover generation 3 from the intact
+mirror. As soon as a complete generation 4 checkpoint authenticates on
+one volume, refuse generation 3 there even while its mirror remains valid.
+Check that the other volume can still select generation 3 until its own
+deletion takes effect. Also exchange the primary and mirror positions on
+both volumes to check that the result is independent of copy order.
+Retain the [damaged-copy controls](#selection-between-durable-checkpoint-copies)
 on the completed replacement. The target replays commands and selects
 checkpoints. The installed writer, target redo recovery, Fresh seals and
 full reopen remain with the [target storage transaction](README.md#typed-device-persistence-entry).
@@ -666,10 +674,18 @@ The [controller replay](../../tools/vos/storage_resident_publication.py#run)
 on Sail completed 70 writes and 16 flushes. Native recovery of all 45
 readbacks preserved the original version. At the two points between
 primary updates the system and user volumes recovered generations 3 and 2,
-then 4 and 3. The protected clients passed all 12 selection cases. Only
+then 4 and 3. In the original selection run, only
 the system client admitted generation 3 when its primary completed first.
 Both clients refused it after deletion.
 [Two-volume publication replay and protected checkpoint selection on Sail](../../docs/implementation/retained-evidence/q44-publication-20261231/manifest.json), SHA256 `77018d7148f3ce685eb82c3706cea9934d5551e6b28234819c8cc38c64bfc787`.
+
+The extended Sail run passed all 16 selection cases. During deletion,
+both clients selected their mirrors until the system primary completed.
+The system client then refused generation 3 while the user client still
+selected its mirror. With both deletion records complete, all four copies
+authenticated and both clients refused generation 3 in either copy order.
+Native recovery also selected generation 4 from both exchanged mirrors.
+[Recovery while the two checkpoint copies disagree on deletion](../../docs/implementation/retained-evidence/q44-deletion-20261231/manifest.json), SHA256 `67f32ea70286fdeb15324c38aca408d6b1906e093cf59b724c05aa3d22ae3e23`.
 
 ### Physical sweep of both resident service allocations
 

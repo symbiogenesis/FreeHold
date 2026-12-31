@@ -1,0 +1,1619 @@
+{
+  "bootstrap_device_reads": true,
+  "build_receipt_sha256": "d2ae6afd00b8c13a07d0b5592d5f5ae0b4b9afef3ae32ad7209b4db0d72f186a",
+  "cases": [
+    {
+      "case": "partial-primary",
+      "detected_by": "checkpoint selection",
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "1bea7dbab7057c7034800edc006ea0fd7849e4f157bfaf4cccffe3b1c94ed8bd",
+      "elf_sha256": "ad990f3604526b2514b166c78108efa9fd5033b6639fe82655ee79a1f4f2737e",
+      "htif_exit": 0,
+      "live_digests": 0,
+      "owner_source_sha256": "ceb9bd41971031a4a5bb3352a93105c28e1538bf847c42afd8a8108b59dcd241",
+      "retired": 1131112,
+      "selections": [
+        {
+          "macs": [
+            false,
+            true
+          ],
+          "order": 552253,
+          "selected": "refusal",
+          "slot": 0
+        },
+        {
+          "macs": [
+            false,
+            true
+          ],
+          "order": 1095990,
+          "selected": "refusal",
+          "slot": 1
+        }
+      ],
+      "trace_digest": "28578f187e49774a1115e3753068f72443bf5ee5a611773b491bbcc7a329f5dc",
+      "windows": []
+    },
+    {
+      "case": "one-primary",
+      "detected_by": "checkpoint selection",
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "d982b7011557806425be0eefc4e1b0dff4dad68bfd17cc070187f03d7fc990ad",
+      "elf_sha256": "ad990f3604526b2514b166c78108efa9fd5033b6639fe82655ee79a1f4f2737e",
+      "htif_exit": 0,
+      "live_digests": 0,
+      "owner_source_sha256": "ceb9bd41971031a4a5bb3352a93105c28e1538bf847c42afd8a8108b59dcd241",
+      "retired": 1424402,
+      "selections": [
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 845543,
+          "selected": "primary",
+          "slot": 0
+        },
+        {
+          "macs": [
+            false,
+            true
+          ],
+          "order": 1389280,
+          "selected": "refusal",
+          "slot": 1
+        }
+      ],
+      "trace_digest": "a53a43a081efc31ef07b45afd3016599ffaf19dbef8ec3b637e2154d02c3636f",
+      "windows": []
+    },
+    {
+      "case": "before-home",
+      "detected_by": "checkpoint selection",
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "9eecd138bc67f5de99c4a8ecd08420002d5e1df630fd7e1e590e098e7ef8b483",
+      "elf_sha256": "ad990f3604526b2514b166c78108efa9fd5033b6639fe82655ee79a1f4f2737e",
+      "htif_exit": 0,
+      "live_digests": 0,
+      "owner_source_sha256": "ceb9bd41971031a4a5bb3352a93105c28e1538bf847c42afd8a8108b59dcd241",
+      "retired": 1717692,
+      "selections": [
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 845543,
+          "selected": "primary",
+          "slot": 0
+        },
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 1682570,
+          "selected": "primary",
+          "slot": 1
+        }
+      ],
+      "trace_digest": "749e97023dcf63692282098b78d353bccb05ce9454c42f928849aaf4c5c657ee",
+      "windows": []
+    },
+    {
+      "case": "partial-mirror",
+      "detected_by": "checkpoint selection",
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "883bc633bff49847e4404ac22279a5e657df60f2327145b53671d530f6359e52",
+      "elf_sha256": "ad990f3604526b2514b166c78108efa9fd5033b6639fe82655ee79a1f4f2737e",
+      "htif_exit": 0,
+      "live_digests": 0,
+      "owner_source_sha256": "ceb9bd41971031a4a5bb3352a93105c28e1538bf847c42afd8a8108b59dcd241",
+      "retired": 1769860,
+      "selections": [
+        {
+          "macs": [
+            true,
+            false
+          ],
+          "order": 871627,
+          "selected": "primary",
+          "slot": 0
+        },
+        {
+          "macs": [
+            true,
+            false
+          ],
+          "order": 1734738,
+          "selected": "primary",
+          "slot": 1
+        }
+      ],
+      "trace_digest": "562755d09d306ab1c79fb468230847926ad2c54e0a6947360db088734a0249ef",
+      "windows": []
+    },
+    {
+      "case": "partial-deletion",
+      "detected_by": "checkpoint selection",
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "022867b6e4ebdc4b4344af083237590ed9c2078660dd8baa195129037274b637",
+      "elf_sha256": "ad990f3604526b2514b166c78108efa9fd5033b6639fe82655ee79a1f4f2737e",
+      "htif_exit": 0,
+      "live_digests": 0,
+      "owner_source_sha256": "ceb9bd41971031a4a5bb3352a93105c28e1538bf847c42afd8a8108b59dcd241",
+      "retired": 1826022,
+      "selections": [
+        {
+          "macs": [
+            false,
+            true
+          ],
+          "order": 899708,
+          "selected": "mirror",
+          "slot": 0
+        },
+        {
+          "macs": [
+            false,
+            true
+          ],
+          "order": 1790900,
+          "selected": "mirror",
+          "slot": 1
+        }
+      ],
+      "trace_digest": "02a8a3b0d9631111236600c7ff8b766790d74fa362f78dcc80d2ce2ebc51da82",
+      "windows": []
+    },
+    {
+      "case": "one-deletion",
+      "detected_by": "checkpoint selection",
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "4ec4e57f4a9ac14d6ee9f482a92705de94b841e2aeb0f55d6212717a7a9e35c3",
+      "elf_sha256": "ad990f3604526b2514b166c78108efa9fd5033b6639fe82655ee79a1f4f2737e",
+      "htif_exit": 0,
+      "live_digests": 0,
+      "owner_source_sha256": "ceb9bd41971031a4a5bb3352a93105c28e1538bf847c42afd8a8108b59dcd241",
+      "retired": 1537166,
+      "selections": [
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 610852,
+          "selected": "refusal",
+          "slot": 0
+        },
+        {
+          "macs": [
+            false,
+            true
+          ],
+          "order": 1502044,
+          "selected": "mirror",
+          "slot": 1
+        }
+      ],
+      "trace_digest": "c469fdbea9c02ca98f09ef1745b07846036bfb4242867efa6438434795648c60",
+      "windows": []
+    },
+    {
+      "case": "both-deletions",
+      "detected_by": "checkpoint selection",
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "283412673c1f42c531e7381c3c212e1da20bcd77cdc5e8c1e1e0cc9485c78568",
+      "elf_sha256": "ad990f3604526b2514b166c78108efa9fd5033b6639fe82655ee79a1f4f2737e",
+      "htif_exit": 0,
+      "live_digests": 0,
+      "owner_source_sha256": "ceb9bd41971031a4a5bb3352a93105c28e1538bf847c42afd8a8108b59dcd241",
+      "retired": 1248310,
+      "selections": [
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 610852,
+          "selected": "refusal",
+          "slot": 0
+        },
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 1213188,
+          "selected": "refusal",
+          "slot": 1
+        }
+      ],
+      "trace_digest": "9cb24d5d3daeb730d8fca5980481ad8566cd6b597fb1ec59d09a24e95a3edc1a",
+      "windows": []
+    },
+    {
+      "case": "mirrored-deletions",
+      "detected_by": "checkpoint selection",
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "aa5d8da3149260206521f96fef005d38a87781272c2eb4023eed7aa10752ec88",
+      "elf_sha256": "ad990f3604526b2514b166c78108efa9fd5033b6639fe82655ee79a1f4f2737e",
+      "htif_exit": 0,
+      "live_digests": 0,
+      "owner_source_sha256": "ceb9bd41971031a4a5bb3352a93105c28e1538bf847c42afd8a8108b59dcd241",
+      "retired": 1248310,
+      "selections": [
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 610852,
+          "selected": "refusal",
+          "slot": 0
+        },
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 1213188,
+          "selected": "refusal",
+          "slot": 1
+        }
+      ],
+      "trace_digest": "8a5897c601f8ba43db2f3efc1aaa19b66da9cc0731529cbc70073aff65432d62",
+      "windows": []
+    },
+    {
+      "case": "deleted",
+      "detected_by": "checkpoint selection",
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "03308efa83430af5f9c78cd18cd645f0a25ca20ad49b7b5b2cef63dffa4abf45",
+      "elf_sha256": "ad990f3604526b2514b166c78108efa9fd5033b6639fe82655ee79a1f4f2737e",
+      "htif_exit": 0,
+      "live_digests": 0,
+      "owner_source_sha256": "ceb9bd41971031a4a5bb3352a93105c28e1538bf847c42afd8a8108b59dcd241",
+      "retired": 1304468,
+      "selections": [
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 638931,
+          "selected": "refusal",
+          "slot": 0
+        },
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 1269346,
+          "selected": "refusal",
+          "slot": 1
+        }
+      ],
+      "trace_digest": "15dfdb0393260e2d361faa1c7cf0134a1d6d73e99ca4669e5548cad1222a9d41",
+      "windows": []
+    },
+    {
+      "case": "clean",
+      "detected_by": null,
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "cdd2bc3f977c65da884e30dbfe9254c7e3c1c25ebc8ba8f77d8359d972d78dda",
+      "elf_sha256": "ad990f3604526b2514b166c78108efa9fd5033b6639fe82655ee79a1f4f2737e",
+      "htif_exit": 0,
+      "live_digests": 0,
+      "owner_source_sha256": "ceb9bd41971031a4a5bb3352a93105c28e1538bf847c42afd8a8108b59dcd241",
+      "retired": 1794824,
+      "selections": [
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 884109,
+          "selected": "primary",
+          "slot": 0
+        },
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 1759702,
+          "selected": "primary",
+          "slot": 1
+        }
+      ],
+      "trace_digest": "26903dba41ed399985e81dd376a0d9957d0257d1841dd4f630d6112e8a3878af",
+      "windows": []
+    },
+    {
+      "case": "primary",
+      "detected_by": "checkpoint selection",
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "ed5551f7707d777ff416d6e9b547e8d8ae0491a48f8b4e5894323c87daa35bbd",
+      "elf_sha256": "ad990f3604526b2514b166c78108efa9fd5033b6639fe82655ee79a1f4f2737e",
+      "htif_exit": 0,
+      "live_digests": 0,
+      "owner_source_sha256": "ceb9bd41971031a4a5bb3352a93105c28e1538bf847c42afd8a8108b59dcd241",
+      "retired": 1769864,
+      "selections": [
+        {
+          "macs": [
+            false,
+            true
+          ],
+          "order": 871629,
+          "selected": "mirror",
+          "slot": 0
+        },
+        {
+          "macs": [
+            false,
+            true
+          ],
+          "order": 1734742,
+          "selected": "mirror",
+          "slot": 1
+        }
+      ],
+      "trace_digest": "aa6be0ccb4cefcf36f89462b1414670d2a957fd7fd47b783653320fa3cc181fb",
+      "windows": []
+    },
+    {
+      "case": "mirror",
+      "detected_by": "checkpoint selection",
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "e87415b287d511758d24238034b2f09eb1948e869b86a5d0ad97b7b97f3c2ab9",
+      "elf_sha256": "ad990f3604526b2514b166c78108efa9fd5033b6639fe82655ee79a1f4f2737e",
+      "htif_exit": 0,
+      "live_digests": 0,
+      "owner_source_sha256": "ceb9bd41971031a4a5bb3352a93105c28e1538bf847c42afd8a8108b59dcd241",
+      "retired": 1769860,
+      "selections": [
+        {
+          "macs": [
+            true,
+            false
+          ],
+          "order": 871627,
+          "selected": "primary",
+          "slot": 0
+        },
+        {
+          "macs": [
+            true,
+            false
+          ],
+          "order": 1734738,
+          "selected": "primary",
+          "slot": 1
+        }
+      ],
+      "trace_digest": "43b434ce3d393b86c3d1cf32f1c4f28512d7a82eb9ef0cd6d1d6695a012455ac",
+      "windows": []
+    },
+    {
+      "case": "system-loss",
+      "detected_by": "checkpoint selection",
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "573e93cceec09fd5f9c980095a0e2d26e181aef4cd18ce3905293c21e43ce095",
+      "elf_sha256": "ad990f3604526b2514b166c78108efa9fd5033b6639fe82655ee79a1f4f2737e",
+      "htif_exit": 0,
+      "live_digests": 0,
+      "owner_source_sha256": "ceb9bd41971031a4a5bb3352a93105c28e1538bf847c42afd8a8108b59dcd241",
+      "retired": 1489052,
+      "selections": [
+        {
+          "macs": [
+            false,
+            false
+          ],
+          "order": 578337,
+          "selected": "refusal",
+          "slot": 0
+        },
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 1453930,
+          "selected": "primary",
+          "slot": 1
+        }
+      ],
+      "trace_digest": "57dcd0e1a57335d1abba6719f5c1a7fefd9faa79e68e167bb49af1e5aaab29c0",
+      "windows": []
+    },
+    {
+      "case": "user-loss",
+      "detected_by": "checkpoint selection",
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "20a4105fd733148b7523070ccfcc06aa1db83ee30786ca29745ee6da3faeb4b4",
+      "elf_sha256": "ad990f3604526b2514b166c78108efa9fd5033b6639fe82655ee79a1f4f2737e",
+      "htif_exit": 0,
+      "live_digests": 0,
+      "owner_source_sha256": "ceb9bd41971031a4a5bb3352a93105c28e1538bf847c42afd8a8108b59dcd241",
+      "retired": 1489052,
+      "selections": [
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 884109,
+          "selected": "primary",
+          "slot": 0
+        },
+        {
+          "macs": [
+            false,
+            false
+          ],
+          "order": 1453930,
+          "selected": "refusal",
+          "slot": 1
+        }
+      ],
+      "trace_digest": "b05316e1bf0407b5b6da3ee3a94d2f199910d31b05de74e85c9b44a380bf2062",
+      "windows": []
+    },
+    {
+      "case": "padding",
+      "detected_by": "checkpoint selection",
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "cfeec8b5cd9ddabc24f5a0a15cdb456e40539a3dc8caf39d54fdd4b7f4a0ab84",
+      "elf_sha256": "ad990f3604526b2514b166c78108efa9fd5033b6639fe82655ee79a1f4f2737e",
+      "htif_exit": 0,
+      "live_digests": 0,
+      "owner_source_sha256": "ceb9bd41971031a4a5bb3352a93105c28e1538bf847c42afd8a8108b59dcd241",
+      "retired": 1483211,
+      "selections": [
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 873842,
+          "selected": "mirror",
+          "slot": 0
+        },
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 1448089,
+          "selected": "refusal",
+          "slot": 1
+        }
+      ],
+      "trace_digest": "66f63a6a02bd53aa9a4a145937dcdb725297015bbf8046efbc4f37beb879f1bf",
+      "windows": []
+    },
+    {
+      "case": "behind",
+      "detected_by": "checkpoint selection",
+      "device_blocks": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        28,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        48,
+        49,
+        60
+      ],
+      "device_profile_sha256": "cdd2bc3f977c65da884e30dbfe9254c7e3c1c25ebc8ba8f77d8359d972d78dda",
+      "elf_sha256": "99677ebd5ff1e4301742f2a161251bc3ef300cb5096ba88f56784530271e0e0a",
+      "htif_exit": 0,
+      "live_digests": 0,
+      "owner_source_sha256": "ceb9bd41971031a4a5bb3352a93105c28e1538bf847c42afd8a8108b59dcd241",
+      "retired": 1192170,
+      "selections": [
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 582782,
+          "selected": "refusal",
+          "slot": 0
+        },
+        {
+          "macs": [
+            true,
+            true
+          ],
+          "order": 1157048,
+          "selected": "refusal",
+          "slot": 1
+        }
+      ],
+      "trace_digest": "2e7bf6a5a40745a2dc9b2eab398d73b6fcefca184e66459a1b43f71f053684d2",
+      "windows": []
+    }
+  ],
+  "checkpoint_selection_only": true,
+  "compiler": {
+    "build_receipt": "present",
+    "compiler_sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+    "kind": "fresh clean build with post-compilation pre-query seal and fresh complete kernel audit",
+    "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+    "source_count": 571,
+    "toolchain": {
+      "lock_sha256": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+      "menhir": {
+        "executable_sha256": "2f76189c74d9628b13f5970fa51b662f535c3b90fe8777243f048ccea5e3be16",
+        "package": "menhir",
+        "reported_version": "menhir, version 20260209",
+        "version": "20260209"
+      },
+      "ocaml": {
+        "executable_sha256": "8cdaa808b53af2d8bcefecc51d632ca65babd1c0318798aa3fea77ea91d0cf95",
+        "package": "ocaml-base-compiler",
+        "reported_version": "4.14.4",
+        "version": "4.14.4"
+      },
+      "prover": {
+        "executable_sha256": "ef64deb234272eaf236610d0e8f30978d682e9fc4daf1dce4349ed6c2256f404",
+        "package": "rocq-core",
+        "reported_version": "The Rocq Prover, version 9.3.0\ncompiled with OCaml 4.14.4",
+        "version": "9.3.0"
+      }
+    }
+  },
+  "inputs": {
+    "components/storage/host/resident_sweep.c": "d551c056cb26113faf725a585f8e6b08309e78ddec55f15a922f3e1d333e3db4",
+    "components/storage/host/resident_sweep.h": "52c5f58b3349385f1aa0da6092c163912773df9df593ae3dbf8bb1d02c8db727",
+    "components/storage/host/resident_write_guard.h": "bef18fa67c7039477ce9d0bffc076ac8cb61c49edf2b322f52350b0466d75f5b",
+    "components/storage/host/typed_device.c": "fe6958599e9176f163b453e415e534738017bd5b49d12001c9a19f91b7dbed08",
+    "components/storage/include/vos_crypto_client.h": "65883932ff10de5d345e79ac833258190e0b8bf31bbe2ac2b0a5fd62be1d9f1f",
+    "components/storage/include/vos_crypto_core.h": "a06212b32adcd25a405fdca0d8f5dcc6386f9d43d9b9617c2c77afd7ddc5b480",
+    "components/storage/include/vos_crypto_erase.h": "220fd462b9367e1ac1be65d166c7298362161d6da42cefc2dab19f85199d191c",
+    "components/storage/include/vos_node_image.h": "0c9bd066a3e2f42eec2b38b4b6f59c535a795b2216bc4102410ae7ec24270359",
+    "components/storage/include/vos_resident_reads.h": "5eb163b72ad502ee2fcfef16be0f8497ee8dbcc7374693fa96038bfd764d3615",
+    "components/storage/include/vos_resident_scalar.h": "1066192700ec93a79ccee7f66e4cf20420655b4921f97b727a2d76d852dfd7a2",
+    "components/storage/include/vos_storage_integrity.h": "380221b3b1b2da0257f09a968ecc1def40f4f7726784b17add8fcda6e162e5dd",
+    "components/storage/include/vos_storage_pio.h": "9c5647e209c1e14869cfb39127fc1fdc851b29ea386d354f7f4197641da0e132",
+    "components/storage/include/vos_storage_publish.h": "f60200ea6a993fc9c5d080c3b8ba855b902e1da6e99529c16396a37ad74b215e",
+    "components/storage/include/vos_storage_typed_pio.h": "2a1bf823a38386aa9ef25e69b3b193f1a0d5e26ec13398e1694744748526ff93",
+    "components/storage/include/vos_storage_wire.h": "1f0f3b972fa854c653a9b6324968bc487ba9fa58b81446f1ac5d6f4464405d21",
+    "components/storage/include/vos_tree_image.h": "19a78534dc3d9d40cf9f26cee7c67d580014543909b1979bbcb3ab4327319c06",
+    "components/storage/include/vos_tree_update.h": "2075969ec56e2d72864f4bafad8a1b97dfe30ec61426554f8149a84977a5dc0b",
+    "components/storage/include/vos_typed_entry.h": "73e7c0753a988247ec187a7410586928a1e83fa3024f0d02c68186ed47050728",
+    "components/storage/include/vos_typed_tree.h": "622c3134083580fa312dc8599358a987495addcbd577bfd1c66822b684346fbb",
+    "components/storage/src/crypto_core.c": "f59603a65415a2cc4ea782c9bd257d99b860fa66c8f46b35439c1c33ec5f2db4",
+    "components/storage/src/node_image.c": "e8c19eb3c069bd332c593e7548714e937a5a9f944a9e4cf5bd5efb8088105b70",
+    "components/storage/src/resident_reads.c": "02bcb63d61c07db43aae8fd1daa2d7a8928f16aac20603a84ecbc2a0c60daf38",
+    "components/storage/src/resident_scalar.c": "10286ffc7037507eac81eca01bab79945fd0bf1e3fe573fedbfc8932dc2e286b",
+    "components/storage/src/storage_pio.c": "f709581006ce724ded53c9546bd7ff03063cd8d6b234dae20f07d95c0c0f6883",
+    "components/storage/src/storage_publish.c": "62826346704492a4f2ce15f427193f6d25a0df62291a4ee23d723083a84814ac",
+    "components/storage/src/storage_typed_device.c": "50481268fef12b60693350767366a63a8a123ea5a019607daf8ed31940ccd291",
+    "components/storage/src/storage_typed_pio.c": "123934c4b9b7dfe22d25feea9d038f1021f3b79345ee3a4a5f6409e59f49b955",
+    "components/storage/src/tree_image.c": "7494dcdfb771d6d33a8627d44d359d6d780cd6109bea146be5fab8b52609c97e",
+    "components/storage/src/tree_update.c": "8c662a630bd5727508a0f5c12e41b38fe25a7d405ad5256faf8beb057a9211f3",
+    "components/storage/src/typed_entry.c": "1115cc55b271e35abd0a83270c1b70ef08f12f40be31e9bca6eb56d5fc71faab",
+    "components/storage/src/typed_tree.c": "8b5c0205f6507e0b62b5f8faee7bfef867270b7968ba20f49b57c9338a606006",
+    "components/storage/test/resident_exchange.h": "b5e3ce3abf54397a2e40c833fd9a75f09853dd7c9f694a1f766f92f361eeb1dd",
+    "components/storage/test/resident_imports.s": "d21da2842ec86d7b96cc1f33038f9f02808d8aaf9ab57c393da802c92f371541",
+    "components/storage/test/resident_open.h": "9bf2997bd86493b7c917941810712d7ce9e3131f5ddcca6cbfa665164a89ebb8",
+    "components/storage/test/resident_open_target.c": "98a599292e3ace6b6933b758547acbd0d2aa33eaa8141bfedc83f7b1d498d276",
+    "components/storage/test/resident_pio_target.c": "19182fb39d4e8bfe8fb7d29ee9d9840e99b6ee8145f379f4ffb6293524a43bf1",
+    "components/storage/test/resident_traffic_target.c": "ccea4d172bbe34bf2d68d0733558e6ffa30f5e436faba94c19f861537f56e6df",
+    "components/storage/test/resident_tree_target.c": "efbb1917d7855ca742e3c5456083aa9a0254c2445739a19fbfc9ecb9479e3978",
+    "components/storage/test/resident_verify_import.s": "2b4c86eba73ad2151724cc324d12f5d77d3cf88a3fccbafcf50bdea3bd2e685b",
+    "components/supervisor/include/vos_context_layout.h": "321964764103d0f48fedad126547e9f3d3af4a148efce43a89cae18a34776dc6",
+    "components/supervisor/include/vos_supervisor.h": "9b21363299a00b5b872db57922ac0b49bdf7d4d72b20b726fc0ca5c15b7a3c28",
+    "components/supervisor/include/vos_supervisor_context.h": "100d8d0744e7596f8cc91d86af6c583687cd55e1a667d02776317ed03a402799",
+    "components/supervisor/include/vos_supervisor_effects.h": "d4788e16aa95049351527f631b040f5dd5c97986d82a52ff075e19954b5ec1cd",
+    "components/supervisor/src/effects.c": "9d3210b48773ac08218e761e48abbca5e1d9e4507cb40e37074090e72c5cb375",
+    "components/supervisor/src/manifest.c": "825bf58cb0c62d82a4e56dcea8156ab65212dbeef41d7085751a47d08421630d",
+    "components/supervisor/src/supervisor.c": "a571613c4b13de70b2b513658446b19a5f15884eb305fc06584b35f06e877d66",
+    "docs/implementation/evidence/q39-20261203/contained-compiler.lock": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+    "docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/composition.json": "b8ef9ecb39a5488332f20e9e1932e77ec66247b372c950995e4e99515c9c6111",
+    "docs/implementation/retained-evidence/m53d-q44-typed-resident-exchange-20261224/crypto.json": "9f8f19f5f49a08206e8d7befa4b1be7e3dc68b02e4a68587e56dea4271424a06",
+    "docs/implementation/retained-evidence/m53d-q44-typed-resident-exchange-20261224/manifest.json": "5ecab0738114b5d3d4b6698b0acfe3cddbf8203172b707c079ec0301136af191",
+    "kernel/include/vos_copy_loan.h": "ad3d491b7c445e20317ed165f2ca67f9f67543a80d0b127c57054a9a965d16f3",
+    "kernel/include/vos_effects.h": "eac8a5f3bc0c54ad88beafecc984def2f658a635c9a8175a1e52c5ce16a266f4",
+    "kernel/include/vos_elastic_exec.h": "8a84487d6a00e3f76bfb165b9ae3b4f9ea0848daf97cc0309d38b020720b07c1",
+    "kernel/include/vos_handoff.h": "93e92e98ca5270a2da8c2f6959a3e74c51d60341afae34576abce808289cfe58",
+    "kernel/include/vos_kernel.h": "ed1c0d71d198d501501340b6c9f38e3f5e5b1e59c2384abe5d20621fd474d908",
+    "kernel/include/vos_lifecycle.h": "99dbdb2c4d4a36e62183e28e2d5987831de3618213900f3b5b0251e2e6327554",
+    "kernel/include/vos_platform.h": "23eeb34f4c6c239391dbec8a304a9eb0af0aa4b55153b633b523478bfcbaf2b0",
+    "kernel/include/vos_target.h": "14c38d70509fd999b8e4376cd7db7ef992ab4d2c2b4b49b9f63cd844ff3a5429",
+    "kernel/src/context.c": "59e83c46ddf3dfed6b03c328ea2aaa05c0ae1694bf90dc2b97bd9cd7f137b5f3",
+    "kernel/src/effects.c": "8dcae5d0ad78dc2670cbd435f8a717c4a2a6d1f32a9699c45d85fdb69b5c7fa3",
+    "model/config/verifiedos.json": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+    "tools/cheriasm-pin.json": "70f7f1a49837cb82263da08f43cb1cfcb0eaeb713752fe51267e37f29e4397d5",
+    "tools/cheriasm/__init__.py": "711be8f0d23065a27d2f029d886b0f7618eafdc5534b4a1906b4642200de52a7",
+    "tools/cheriasm/__main__.py": "8a8137d7e142aa4ea2489323dc44604db6eb24de60783d08c8e9f6a96af582d7",
+    "tools/cheriasm/_encoding.py": "7d4f1348959daec33b34056834deb6396aadc74a8a5a5519c9618806124cec41",
+    "tools/cheriasm/asm.py": "9ad930ddf1ac84eeedc781b831e6224a2f47199310e8aa36081d58c8edb75a90",
+    "tools/cheriasm/dialect.py": "b7b980e534a41f7fe35f884c8073695972a8f320f04be81c5c2ffe0446bc3544",
+    "tools/cheriasm/image.py": "92fe823183f10798a8e6cda667220069906e97900cd5d11b297aeaf0e45accd3",
+    "tools/cheriasm/pin.py": "a3fc0b9da9249d7c0b76c4e57ed9c8c377656d11298578fcf4589fc56021c7d9",
+    "tools/cheriasm/py.typed": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "tools/generated/dialect-table.json": "1ee4e6d6bd072110987cfb65ad5f39b5a619a1f0c7866cf2aa84f54375387c04",
+    "tools/vos/asm.py": "8f793214b3d2d7d526c2f10bf0a1eabf64dc6a24c0596f0bdcb969e889ce451f",
+    "tools/vos/assembly_sources.py": "a7f1bd81d3f6485f0d33e5f8b79c44a7ed393e471d63abfddb869f04ca155d2f",
+    "tools/vos/cheriasm_pin.py": "c1e48635287f3bb061fb0005f72272db8f68b30643d15a4b94fd098bd1ec1cff",
+    "tools/vos/compiler_diff.py": "839cbc3d6da2ba7ddc966f4f5d2966239c11c07d7c25d0dee98749a13a6f1502",
+    "tools/vos/composition_packet.py": "13a32d8700d9d350aebce7d02ae6f836b68b090834f159fc2af0510420ffc71a",
+    "tools/vos/copy_activation.py": "9021935d3da28dfb674db846f44514ce00f24d45dc877cdcdb6c71f8bab86ae8",
+    "tools/vos/copy_switch.py": "737a3dfec2c0af1baf717776593fa72de16d2c002ed4106a788fa82c2da478d6",
+    "tools/vos/dialect.py": "39dd9ce58d3fe9691e9812434e49942389e8c8d60d197c30b5f871b5ae4ded44",
+    "tools/vos/holdfast_packet_caller.py": "53a61b40231fac438e6c87b3190203c5651557d7fa015a32b8feb1008f6eff3e",
+    "tools/vos/image.py": "511cf99c411258eb6235f9d8cead617fb53c4d27d22acdf8a5182a7a260618ea",
+    "tools/vos/storage_resident_controls.py": "5f08c0686f73a17b90edc977912bf9cd7248c8ff724785e86221da289a952479",
+    "tools/vos/storage_resident_join.py": "8eab574e8a61652dfe3c0acb6929aa2797641add3d96e9331c800506bdb5de90",
+    "tools/vos/storage_resident_pio.py": "8f414d024ec5356b6f8fecc7e501f78e8fe59750b75446e5d87b0e9906e0e6d1",
+    "tools/vos/storage_resident_publication.py": "645f508f95445213e12946eb5aa51d2985032e83d9c02f100dec884f609a91ec",
+    "tools/vos/storage_resident_tree.py": "ba0e7a07534ca4563b0e07906d805a36ef3e9754d5a1f9a49017f9f34f75e32f",
+    "tools/vos/storage_target_join.py": "07f85e50ec192517509f021ef823118cbd0c469e28d993f78e9f82a802fadfbe",
+    "tools/vos/trace.py": "f84a585a1f18ec3d3370a5e66d41dc879deb934ad7fdf579f370693d82f65594"
+  },
+  "native": {
+    "cc_sha256": "5b06a5b85cab901e2af3e8f351a6d4e8e6a93af24797bd8c01e5391ac6b4e63b",
+    "export_sha256": "00caa333461ea9b126dc165f81b79c2f8a2b3778709e04babeebd1b0fc01d3cb",
+    "publisher_sha256": "a6072447b500a33b26274bc2c6b1d90df457a94bd0b80a055f6059958aa4a433"
+  },
+  "native_successor_lookup": false,
+  "production_admission": false,
+  "protected_extent_open": false,
+  "protected_node_open": false,
+  "publication": {
+    "elf_sha256": "f840366a7746d1c09bc242b3cf8ebba8c6e7348e69982dc0ea8d6fba95d7205f",
+    "htif_exit": 0,
+    "native_export_sha256": [
+      "664d0cef20bbb49061a29f83d78a28b5d2b4940994fc2dc44209a570cc3a122f",
+      "7928ebc61075f301a9bfdcc7623af0ed7863b93637e504f3342ef8b59b686047"
+    ],
+    "native_reopen": true,
+    "prefixes": [
+      {
+        "commands": [
+          0,
+          32
+        ],
+        "readback_sha256": "83a2cfee38195483c6162105b1a8053eb2eec34c373712d2738fd701d1e882b5",
+        "recovered": [
+          2,
+          2
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          "flush",
+          "flush"
+        ],
+        "readback_sha256": "83a2cfee38195483c6162105b1a8053eb2eec34c373712d2738fd701d1e882b5",
+        "recovered": [
+          2,
+          2
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          28,
+          60
+        ],
+        "readback_sha256": "2e85b4b917fbccda7de293fb9ef2c6298d28a19d070dfd7c468bfc5789f05728",
+        "recovered": [
+          2,
+          2
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          20,
+          52
+        ],
+        "readback_sha256": "0e281b62eb9d9b61caccbac2d40fda3a551f6a11458712ceed029d2cda2de34a",
+        "recovered": [
+          2,
+          2
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          21,
+          53
+        ],
+        "readback_sha256": "b35823dc72276de5169abc92e7b7e85e65e3ed9b3e9cab4463f225c913c1d4b7",
+        "recovered": [
+          2,
+          2
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          22,
+          54
+        ],
+        "readback_sha256": "16828e24244d72456329e19e264e427810d084f7988609dc376a080027831d26",
+        "recovered": [
+          2,
+          2
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          23,
+          55
+        ],
+        "readback_sha256": "01ef1aaae1545796877fb078f33bfb58391eb164eb0c5416af85bf02d7981e44",
+        "recovered": [
+          2,
+          2
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          1,
+          33
+        ],
+        "readback_sha256": "caf9592f10f2789d46f8c71c12c8f4a56fe8864393001cd08ae0693771692a81",
+        "recovered": [
+          2,
+          2
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          "flush",
+          "flush"
+        ],
+        "readback_sha256": "caf9592f10f2789d46f8c71c12c8f4a56fe8864393001cd08ae0693771692a81",
+        "recovered": [
+          2,
+          2
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          2,
+          34
+        ],
+        "readback_sha256": "3edb636e2f0c7a644e62836cbea309333f6fc55470877ad886dfb28180249af7",
+        "recovered": [
+          2,
+          2
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          3,
+          35
+        ],
+        "readback_sha256": "b0b035a06f64300b44500e376fda17bb5d98ff8921f2dd06dc2c33c7c3d52164",
+        "recovered": [
+          2,
+          2
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          4
+        ],
+        "readback_sha256": "1a42a00873dc94142483e36419b36dd845e0400768a9da61904e77df0c87b221",
+        "recovered": [
+          3,
+          2
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          36
+        ],
+        "readback_sha256": "ddafb4e89a410a9e34a5733862c44e748ed060864adeaa2fb1e790656a0cbe59",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          "flush",
+          "flush"
+        ],
+        "readback_sha256": "ddafb4e89a410a9e34a5733862c44e748ed060864adeaa2fb1e790656a0cbe59",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          15,
+          47
+        ],
+        "readback_sha256": "e9f7168ec19b257c1bdc2d179a3e9df9c7914d4062a3f703eeb83adfb5d360b6",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          16,
+          48
+        ],
+        "readback_sha256": "c5d03e465aba8f5d9f1e9dc701bd6a892227dca6781a7c411e26951f9d82efe8",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          17,
+          49
+        ],
+        "readback_sha256": "69874070d78ebffe0a31052806129b08c380e22063994e99651d4c808285e46b",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          1,
+          33
+        ],
+        "readback_sha256": "d917171beb7af51f242bd6c262951194953349df6c48eff61859842c8424c91e",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          6,
+          38
+        ],
+        "readback_sha256": "c10685e21ffa2019c5dbaa4e712e017124c544aed703d6d3e4d541fb2e0082f8",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          7,
+          39
+        ],
+        "readback_sha256": "114e0a8f7da549eded751f8c91c861e52b61c3ceeeb93c6ead29c909032421bf",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          8,
+          40
+        ],
+        "readback_sha256": "f17c4dfb5ccff3fcf31789f00599ed99cc47c2a4354cf503d2833e65cb496304",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          "flush",
+          "flush"
+        ],
+        "readback_sha256": "f17c4dfb5ccff3fcf31789f00599ed99cc47c2a4354cf503d2833e65cb496304",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 3
+      },
+      {
+        "commands": [
+          0,
+          32
+        ],
+        "readback_sha256": "3c55ba9e5b6c5401786d47bd5b29de68ee2b28697e5c668b94832d972b902f00",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          "flush",
+          "flush"
+        ],
+        "readback_sha256": "3c55ba9e5b6c5401786d47bd5b29de68ee2b28697e5c668b94832d972b902f00",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          20,
+          52
+        ],
+        "readback_sha256": "d6a29d96628ed8db797e0bbc6dfe66c46cd026f08729443aaf947fecb893548c",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          21,
+          53
+        ],
+        "readback_sha256": "f2764b71239f558e68d220052c2b6698dccdb80be1c8c67eca5a79edfb4b8ca3",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          22,
+          54
+        ],
+        "readback_sha256": "ed9caeedee63804fbffdc75d0d96c8af57163257f242224509c16f9ab02d5ec6",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          23,
+          55
+        ],
+        "readback_sha256": "95062231a51e2cab9a0b66939e06f22f8122b120b95f8d3f3b7da8e097259200",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          1,
+          33
+        ],
+        "readback_sha256": "3ed2732f6832b91b542f1dd7c01194cf682a0fa84da52be5bc76d709b1388276",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          "flush",
+          "flush"
+        ],
+        "readback_sha256": "3ed2732f6832b91b542f1dd7c01194cf682a0fa84da52be5bc76d709b1388276",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          2,
+          34
+        ],
+        "readback_sha256": "01d3c8a73f2853816e9f4463905a00f1c8c3cc0af152c4d40393478e2bde7cf3",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          3,
+          35
+        ],
+        "readback_sha256": "454770c64504c33110e3987d0e821b034e67d5cf6ee673c285ab06829c6d5eb6",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          4,
+          36
+        ],
+        "readback_sha256": "1bb6e139adc1360b44c2f0c299e22bf449b8c4094cf003295550c690d6041c42",
+        "recovered": [
+          3,
+          3
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          5
+        ],
+        "readback_sha256": "0d84342bd7e3cc449c0ea892226bf9285c22c9f535800e387c92d63ffe4a9ed6",
+        "recovered": [
+          4,
+          3
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          37
+        ],
+        "readback_sha256": "023c8675398d1fa557913cf254f6b32a850542c5812aea18741cc279c810330d",
+        "recovered": [
+          4,
+          4
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          "flush",
+          "flush"
+        ],
+        "readback_sha256": "023c8675398d1fa557913cf254f6b32a850542c5812aea18741cc279c810330d",
+        "recovered": [
+          4,
+          4
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          17,
+          49
+        ],
+        "readback_sha256": "b619940a5a47ae9954666e591db750bff7948b81e345b4e90c0d3d29bd38a76c",
+        "recovered": [
+          4,
+          4
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          18,
+          50
+        ],
+        "readback_sha256": "105c0737fa6607d7268c5d71d3924333f81be13d1b2f1f5a16f12dff475726e3",
+        "recovered": [
+          4,
+          4
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          19,
+          51
+        ],
+        "readback_sha256": "2398285fb679b9ec5551b59934366fc0bddd7d6b020ec02b546a9fade353a16d",
+        "recovered": [
+          4,
+          4
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          1,
+          33
+        ],
+        "readback_sha256": "c6e7d57eea7b0a600b2e7d60c3e083671b399498bd65ef7eae6b5085cec4de2c",
+        "recovered": [
+          4,
+          4
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          6,
+          38
+        ],
+        "readback_sha256": "70ee219444217311d9c9336634729fd1ae76fa1a6455b40b1dc162291a755d9e",
+        "recovered": [
+          4,
+          4
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          7,
+          39
+        ],
+        "readback_sha256": "19721b7a5642369155c95ecb2bf426dfb4a37e5e2b046e3144b222c2f8c63435",
+        "recovered": [
+          4,
+          4
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          8,
+          40
+        ],
+        "readback_sha256": "b72ff3b45c0d48a4f535d0b64cb532e820ec0725fa08348751a4291c14f14c78",
+        "recovered": [
+          4,
+          4
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          9,
+          41
+        ],
+        "readback_sha256": "6d910536bfb6e79f527742909a54388a9f87a696ceb4102b83a4ae9a14c076b1",
+        "recovered": [
+          4,
+          4
+        ],
+        "reserved": 4
+      },
+      {
+        "commands": [
+          "flush",
+          "flush"
+        ],
+        "readback_sha256": "6d910536bfb6e79f527742909a54388a9f87a696ceb4102b83a4ae9a14c076b1",
+        "recovered": [
+          4,
+          4
+        ],
+        "reserved": 4
+      }
+    ],
+    "profile_sha256": "220ad6df6b6e2ac5337f60204f35ea865457a2c542149f237a8639744e25b675",
+    "trace_digest": "a1905fa1f6be39440f82a646b9dcfd686697e165f7792eca56b069449130ef95"
+  },
+  "retained_q39_lock": true,
+  "scope": "modeled two-volume publication replay, native recovery and protected checkpoint selection",
+  "simulator_sha256": "87c7859bf4024cd05c2049aa365cc657bff591c47f0774b89ca3aa0c65cbc82e",
+  "target_device_open": false,
+  "tree_sha256": [
+    "a5ac670dee924197a0dc8a635276a0ef4b5a9902d1b4bb054d6b6d503769b7e2",
+    "f32e97e55dea7e1aa6c2274ceb0682a57b8c71d2b7094fdfacbc9b2941613abb"
+  ]
+}

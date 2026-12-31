@@ -341,6 +341,35 @@ def _checkpoint_selection() -> None:
     _refuses(seen.finish, "incomplete protected")
 
 
+def _checkpoint_lengths() -> None:
+    """Each physical record determines the exact grant and adjacent MAC offset."""
+    base = 0x80600000
+    core, rows = resident._rows(_ROOT, authenticated=True)
+    fixture = image.FixedSection(".storage.fixture", base + resident._KEYS, core)
+    start = storage_resident_tree.SECTOR * storage_resident_tree.CHECKPOINT_SECTOR
+    for generation, length in ((2, 300), (3, 348), (4, 380)):
+        volume = bytearray(storage_resident_tree.VOLUME)
+        volume[start + 32] = generation
+        trees = (bytes(volume), bytes(volume))
+        product = resident.Product(base, 0, 0, (fixture,), {}, rows, "", "", trees,
+                                   pio.device(_ROOT / resident.PROFILE, trees))
+        seen = resident.CheckpointObserver(product, (0, 0))
+        seen.slot = 0
+        seen.input_address = seen.snapshot_addresses[0]
+        seen.output_address = seen.input_address + length
+        seen.reply = dict(enumerate(bytes(32)))
+        seen.registers[10] = (0, 0)
+        seen.payload = dict(enumerate(volume[start:start + length]))
+        seen.digest_bytes = length + 1
+        _refuses(seen._verified_checkpoint, "copy grant")
+        seen.digest_bytes = length
+        seen.output_address += 1
+        _refuses(seen._verified_checkpoint, "copy grant")
+        seen.output_address -= 1
+        seen._verified_checkpoint()
+        ensure(seen.copies == [False], "accepted an empty checkpoint MAC")
+
+
 def _publication_trace() -> None:
     """Exercise the trace checks before the block-by-block comparison."""
     base = publication._BASE
@@ -418,6 +447,22 @@ def _native_successor() -> None:
         cuts = publication.plan((system, user), trees)
         for cut in cuts:
             publication.recover(work / "publisher", cut.medium, cut.generations, cut.reservation)
+        probes = publication._probes(cuts, [cut.medium for cut in cuts])
+        both, reversed_copies = probes["both-deletions"][0], probes["mirrored-deletions"][0]
+        publication.recover(work / "publisher", reversed_copies, (4, 4), 4)
+        for start in (256, 4352):
+            mid, end = start + 512, start + 1024
+            ensure(both[start:mid] != both[mid:end] and
+                   reversed_copies[start:end] == both[mid:end] + both[start:mid], "deletion copy order")
+        profile = _ROOT / resident.PROFILE
+        product = resident.Product(0x80600000, 0, 0, (), {}, (), "", "", trees, pio.device(profile, trees))
+        variants = storage_resident_controls._readback_cases(product, profile, probes)
+        selected = {name: verdict for name, _, verdict in variants}
+        ensure(selected["partial-deletion"] == (2, 2) and selected["one-deletion"] == (0, 2) and
+               selected["both-deletions"] == selected["mirrored-deletions"] == (0, 0),
+               "wrong checkpoint choice during deletion")
+        _refuses(lambda: storage_resident_controls._readback_cases(
+            product, profile, {"missing": (probes["deleted"][0], (3, 3))}), "missing recovered replacement")
         _refuses(lambda: publication.plan((user, system), trees), "wrong native publication block")
         _refuses(lambda: publication.plan((system[:-4097], user), trees), "publication barrier")
         _refuses(lambda: publication.plan((system, user + b"F"), trees), "surplus")
@@ -595,6 +640,7 @@ def cases() -> list[Case]:
             Case("resident_publication_readback", _publication),
             Case("resident_device_grants", _device_grants),
             Case("resident_checkpoint_selection", _checkpoint_selection),
+            Case("resident_checkpoint_lengths", _checkpoint_lengths),
             Case("resident_replacement_requests", _replacement),
             Case("resident_retired_store_coverage", _writers), Case("resident_paired_sources", _paired_sources),
             Case("resident_native_successor", _native_successor, lane="guest"),
