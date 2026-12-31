@@ -751,6 +751,12 @@ Reject missing functions and substituted register positions, and keep
 immediates, slot numbers and callee identifiers out of the spans.
 Exercise both assignments with `run.py test --only test_holdfast_native_ir`.
 Charge each suspended caller's saves and register overflow.
+For the Stage 0 caller-save proof, reconstruct both scalar and capability
+transfers from the register numbers and spill offsets. Check the saved
+prefix for each assignment. For a changed slot mask, derive the affected
+calls and compare the reuse decisions with the checked service projection.
+Reject a substituted instruction, prefix or reuse decision in the native
+IR tests. These checks cover the projected program and its certificate.
 Reconstruct statement bounds for both packet capacities and the staged
 copy loop. For every service function, count the statements in the
 checked projection before and after optimization. Include the work of
@@ -762,6 +768,13 @@ bounds to the reviewed certificate.
 Measure target cycles and physical stack use separately.
 The [helper histories](tools/vos/holdfast_native_history.py#exercise)
 check writes visible before a bounds trap as well as successful returns.
+Exercise successive packets against the erased packet program in one
+arena. For each accepted frame check the ordered accesses, payload view,
+cursor advance and preserved destination suffix. Close the view before
+reuse. Change the unread tail and require identical prefix effects. A
+refusal must leave the cursor in place. Use generated frame sequences
+and negative controls in `run.py test --only test_holdfast_stream`.
+This replay checks the interpreter under its caller assumptions.
 For a loan conflict or a physical address outside memory, check that the
 rejected access leaves exactly the preceding byte effects visible.
 The [service checks](tools/vos/holdfast_native_copy.py#service_checks)
@@ -936,6 +949,11 @@ The [proof projection](tools/vos/holdfast_packet_execution.py#_roundtrip_subject
 binds those boundaries to the linked caller, its initialization stores
 and the validator transcript. The interrupted executions in the proof
 depend on the switcher premises. The Sail runs are uninterrupted.
+Bind the schedule theorem for every protected call to that call's image,
+initialization, guard and ordered effects. Check the refusal separately
+from the cases that enter the validator. Exercise changed schedule subjects
+and exchanged traces in the packet history tests. Keep the callback and
+restart costs separate from uninterrupted Sail observations.
 The [callback order checks](tools/vos/holdfast_packet_execution.py#_handoff_subjects)
 bind each transcript to the refusal or validator proof. The
 [reader and owner probes](tools/vos/holdfast_packet_loans.py#exercise)
@@ -986,6 +1004,13 @@ build ID and debug information. Require identical parser inputs, generated
 parser and runtime identities across the two lanes. Check substituted
 or exchanged generator identities with `run.py test --only test_holdfast_copy`.
 The independent client trial and installed evidence remain open.
+
+For the copy client with occupancy and generation postconditions, compare
+the exact source, erased operations and provider locks with the earlier
+trial. Require every named native observation exactly once at each tested
+optimization level. Reject missing, repeated and substituted observations
+in the copy reader tests. Compare both target placements and all frozen
+caller exits in the joint replay.
 
 The reviewed extent-disjointness lowering changes the adapted purecap assembly and images, distinct from the frozen standalone C baseline. The independent footprint reader still observes no caller-buffer access on refusals, the requested read on successful submit and the requested write on successful take. It detects the compiled overread control despite HTIF `0`. The active copy-service replay retains the measured retired-instruction and executable-byte counts, the changed adapter identities and the footprint controls.
 

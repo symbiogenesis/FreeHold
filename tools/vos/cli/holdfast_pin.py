@@ -135,6 +135,10 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
         optimizer = native.get("optimizer")
         if isinstance(optimizer, dict) and "resources" in optimizer:
             scorecard["ready_locally"].append("q25dd_native_placement_and_work_bounds")
+            if "reuse_after_mask_change" in optimizer:
+                scorecard["ready_locally"].append("q25dd_caller_saves_and_reuse")
+        if "packet_stream" in native_execution:
+            scorecard["ready_locally"].append("q25dd_successive_packets")
         if "packet_projection_sha256" in native:
             scorecard["ready_locally"].extend(("q25dd_packet_execution_proof", "q25dd_payload_round_trip_proof"))
         if "client_histories" in native_execution:

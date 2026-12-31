@@ -952,6 +952,14 @@ external files. The [file controls](tests/test_holdfast_interfaces.py#_bundle_fi
 use local stand-ins for the prelude and client body.
 [HoldFast linked proof bundle and interface comparison at `fd5e173`](../docs/implementation/retained-evidence/holdfast-interfaces-fd5e173-20261229/manifest.json), SHA256 `0d9e2289507fbd132121a22b1c692bdb348df709633a212b38ebf799d460f004`.
 
+The [bundle comparison](tests/test_holdfast_interfaces.py#_compare_bundle)
+also checks the copy source with occupancy and generation postconditions
+against the same declarations. Its parser inputs and copy source must
+match the [reviewed producer inventory](vos/holdfast_handoff_census.py).
+The linked client uses the new frontend. Substituting the prior lock or
+build report must fail even when the mapped values agree.
+[HoldFast interface and copy postcondition review at `76297bf`](../docs/implementation/retained-evidence/holdfast-interfaces-76297bf-20261230/manifest.json), SHA256 `b5ac94950e0dc669c558e808dc49d8ad02e27d0593077c460c740922ef14ffc0`.
+
 The [linked comparison](tests/test_holdfast_interfaces.py#_linked_comparison)
 checks the proofs of `Slot` and `Boundaries` and the definitions of
 `ReadsStatus` and `ContainsPermission` against the linked unit. The live

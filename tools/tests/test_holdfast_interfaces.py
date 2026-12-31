@@ -16,6 +16,7 @@ from vos import (
     composition_packet,
     copy_service,
     device_registers,
+    holdfast_handoff_census,
     holdfast_interface_review,
     holdfast_interfaces,
     receipts,
@@ -33,6 +34,7 @@ _BYTECODE = TOOLS.parent / EVIDENCE / "holdfast-interfaces-36bfa91-20261227"
 _NATIVE = TOOLS.parent / EVIDENCE / "holdfast-interfaces-c010e0b-20261228"
 _PREPARED = TOOLS.parent / EVIDENCE / "holdfast-interfaces-b8b4875-20261229"
 _LINKED = TOOLS.parent / EVIDENCE / "holdfast-interfaces-64253b0-20261229"
+_SCHEDULE = TOOLS.parent / EVIDENCE / "holdfast-interfaces-76297bf-20261230"
 _BUNDLED = TOOLS.parent / EVIDENCE / "holdfast-interfaces-fd5e173-20261229"
 
 
@@ -460,13 +462,18 @@ def _linked_comparison() -> None:
 
 def _bundled_comparison() -> None:
     """Reconstruct the linked imports without retaining the producer's Gallina."""
-    files, raw, lock, report = _retained_inputs(_BUNDLED)
+    _compare_bundle(_BUNDLED, _LINKED, "out/interface-review/")
+    _compare_bundle(_SCHEDULE, _BUNDLED, "out/hf762-review/")
+
+
+def _compare_bundle(directory: Path, prior: Path, prefix: str) -> None:
+    files, raw, lock, report = _retained_inputs(directory)
     if not isinstance(report, dict):
         raise TypeError("missing bundled interface report")
-    review = read_record(_BUNDLED / "review.lock")
-    assurance = json.loads(read_record(_BUNDLED / "review-assurance.json"), object_pairs_hook=unique_object)
-    build = json.loads(read_record(_BUNDLED / "review-build.json"), object_pairs_hook=unique_object)
-    receipt = json.loads(read_record(_BUNDLED / "comparison.json"), object_pairs_hook=unique_object)
+    review = read_record(directory / "review.lock")
+    assurance = json.loads(read_record(directory / "review-assurance.json"), object_pairs_hook=unique_object)
+    build = json.loads(read_record(directory / "review-build.json"), object_pairs_hook=unique_object)
+    receipt = json.loads(read_record(directory / "comparison.json"), object_pairs_hook=unique_object)
     entry = lock["packages"]["freehold"]
     compare = holdfast_interface_review.compare
     result = compare(files, raw, lock, report, client=(review, assurance), client_build=build)
@@ -478,17 +485,23 @@ def _bundled_comparison() -> None:
     ensure(receipt["files_sha256"] == {"freehold/v1/" + name: receipts.digest_bytes(data)
                                       for name, data in files.items()}, "different export")
     for name in ("interfaces.lock", "interfaces-report.json", "review.lock", "review-assurance.json", "review-build.json"):
-        ensure(receipt["inputs_sha256"]["out/interface-review/" + name] == receipts.digest_bytes(read_record(_BUNDLED / name)),
+        ensure(receipt["inputs_sha256"][prefix + name] == receipts.digest_bytes(read_record(directory / name)),
                f"wrong bundled input {name}")
     ensure(receipt["checked_copy_origins"] == {k: v["copy_span"] for k, v in report["utf8_byte_links"].items()}
-           and receipt["inputs_sha256"]["out/interface-review/copy_service.hf"] == report["copy_source_sha256"],
+           and receipt["inputs_sha256"][prefix + "copy_service.hf"] == report["copy_source_sha256"],
            "wrong bundled copy source")
-    previous = _retained_inputs(_LINKED)
+    if directory == _SCHEDULE:
+        sources = holdfast_handoff_census.SCHEDULE_SOURCES
+        ensure(report["copy_source_sha256"] == sources["examples/copy_service.hf"],
+               "wrong copy postcondition source")
+        for path, digest in lock["producer"]["parser_inputs"].items():
+            ensure(sources[path] == digest, f"wrong scheduled parser input {path}")
+    previous = _retained_inputs(prior)
     ensure(previous[0] == files and previous[2]["packages"] == lock["packages"]
            and previous[2]["producer"]["frontend_sha256"] != result["frontend_sha256"],
            "expected a new frontend and unchanged interface declarations")
-    old_review = read_record(_LINKED / "review.lock")
-    old_build = json.loads(read_record(_LINKED / "review-build.json"), object_pairs_hook=unique_object)
+    old_review = read_record(prior / "review.lock")
+    old_build = json.loads(read_record(prior / "review-build.json"), object_pairs_hook=unique_object)
     for client, linked, bundle, reason in (
         (old_review, build, None, "client lock differs"),
         (review, old_build, None, "differs from the lock"),

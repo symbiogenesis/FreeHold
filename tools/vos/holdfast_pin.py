@@ -217,7 +217,7 @@ def inspect_holdfast(
     q35_producers = sorted(set(changed_files) & (q35_source_producers(current) | q35_source_producers(resolved)))
     q25ba_touched = sorted(
         path for path in changed_files
-        if path in holdfast_handoff_census.HANDOFF_SOURCES or path.startswith(Q25BA_IMPACT_PREFIXES)
+        if path in holdfast_handoff_census.SCHEDULE_SOURCES or path.startswith(Q25BA_IMPACT_PREFIXES)
     )
     q25bb_touched = sorted(
         path for path in changed_files if path.startswith(Q25BB_IMPACT_PREFIXES)
@@ -368,6 +368,8 @@ def _render_pin_region(
         parser_match = "generated lexer and parser sources, " if rebuilt else "parser outputs, "
         if "parser.mli" in parser_changes:
             parser_match = ""
+        elif set(parser_changes) == {"lexer.ml"}:
+            parser_match = "generated parser and token interface, "
         elif parser_changes:
             parser_match = "parser interface, " if "lexer.ml" in parser_changes else "lexer and parser interface, "
         p2 = (
@@ -380,6 +382,8 @@ def _render_pin_region(
         )
         if "parser.mli" in parser_changes:
             p2 += " The reviewed grammar changes affect the generated lexer, parser and token interface."
+        elif set(parser_changes) == {"lexer.ml"}:
+            p2 += " The reviewed lexer changes how it recognizes contextual syntax."
         elif "lexer.ml" in parser_changes:
             p2 += " The reviewed diagnostics change the generated lexer and parser implementations."
         elif parser_changes:
@@ -677,10 +681,14 @@ def _render_pin_region(
                 f"and catches all {fp_controls} footprint fault controls."
             )
         syntax_clause = ""
-        if qual.get("source_example_changes") and holdfast_handoff_census.handoff_project(revision) == "freehold":
+        if qual.get("source_example_changes") and holdfast_handoff_census.requires_packet_schedule(revision):
+            syntax_clause = " The source proof adds postconditions for `RingOccupancy` and `InitGeneration`."
+        elif qual.get("source_example_changes") and holdfast_handoff_census.handoff_project(revision) == "freehold":
             syntax_clause = " The replay binds the renamed FreeHold example and regenerated copy-service Gallina."
         elif qual.get("source_example_changes"):
             syntax_clause = " The replay binds the canonical effect syntax and regenerated copy-service Gallina."
+        if observations := comp["holdfast_package_cases"].get("required_observations"):
+            syntax_clause += f" Each native build records all {len(observations)} required observations exactly once."
         if qual.get("reviewed_adapter_changes"):
             syntax_clause += (
                 " The reviewed extent-disjointness lowering changes the adapted C and assembly; "

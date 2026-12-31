@@ -401,7 +401,11 @@ def reader_sources() -> None:
             _report_variant(root, pin, manifest,
                             lambda r: r.update(driver_sha256=receipts.digest(root / r["driver_path"])),
                             "caller round trip handoff or its driver")
-        elif holdfast_handoff_census.requires_packet_handoff(pin["revision"]):
+        elif pin["revision"] == holdfast_handoff_census.HANDOFF_REVISION:
+            _report_variant(root, pin, manifest,
+                            lambda r: r.update(driver_sha256=holdfast_q35._ROUNDTRIP_DRIVER),
+                            "callback handoff or its driver")
+        elif holdfast_handoff_census.requires_packet_schedule(pin["revision"]):
             _report_variant(root, pin, manifest,
                             lambda r: r.update(driver_sha256=holdfast_q35._ROUNDTRIP_DRIVER),
                             "recorded current readers differ from the live driver")
