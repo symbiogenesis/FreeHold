@@ -165,6 +165,24 @@ request slots and consumes the kernel's read-only acknowledgment in a later
 reaction. Synchronous effect callbacks are a kernel-internal comparison
 interface.
 
+For the [read-only supervisor checks](../../assurance/proof-reuse/hardware.md#read-only-supervisor-grants-across-restart),
+run `python tools/run.py boot probe-supervisor-grants --build DIR` with a
+validated simulator build. The diagnostic enters the retained kernel directly.
+Each unsigned image changes one instruction after the supervisor entry checks
+and uses its executable padding. Compare each published acknowledgment with
+the retained sequence, epoch and restart phase. The absolute timer origin
+changes on direct entry. Distinguish the two retirement visits by comparing
+the live clock with the deadline.
+
+At each publication, check the restored manifest and acknowledgment grants,
+read both objects, then try a store through one grant per run. Require the
+store-permission fault at that instruction with the matching register and
+no change to either object. The supervisor puts the reserved sequence value
+in its writable request slot so the kernel's invalidation must change every
+byte. Require the fault handler to clear the sequence before the kernel reports
+failure. These checks cover the development simulator only. Signed boot and
+complete machine snapshots have separate acceptance criteria.
+
 M6.1b-i's bounded Vélus compatibility trial decides the supervisor producer before
 more interim C target integration. M7.1b consumes the selected route through the
 same manifest, effects ABI and fixtures. Its C host implementation remains a
