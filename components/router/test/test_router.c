@@ -689,10 +689,7 @@ static int test_members(void)
         .version = 3U, .content = {{1U}}, .type = 0U,
         .bytes = data, .size = sizeof(data), .members = records, .count = 2U
     };
-    vos_member_route route = {
-        .edge = {{2U}}, .package_version = 9U, .input_type = 0U,
-        .output_type = 1U, .rights = VOS_MEMBER_READ, .limit = 2U
-    };
+    vos_member_route route = VOS_TEST_MEMBER_ROUTE;
     vos_member_view view = {
         .composition = &comp, .session = &session, .projection = &p,
         .route = &route, .input_limit = sizeof(data), .output_limit = 2U

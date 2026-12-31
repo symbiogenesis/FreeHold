@@ -234,6 +234,8 @@ def _production_fixture(action: str, scratch: Path) -> list[str]:
         shutil.copyfile(_ROOT / relative, destination)
         if relative != production.EXAMPLE:
             _PRODUCTION_COPIED.add(destination)
+    if action == "routes":
+        return [production.EXAMPLE, "--production"]
     if action == "promote":
         return [production.EXAMPLE]
     if action == "check-project":
@@ -697,6 +699,7 @@ _RUNS: dict[tuple[str, str], Argv] = {
     ("holdfast-pin", "publish"): partial(_holdfast_pin_fixture, "publish"),
     ("holdfast-pin", "update"): partial(_holdfast_pin_fixture, "update"),
     ("composer", "compose"): _composition_fixture,
+    ("composer", "routes"): partial(_production_fixture, "routes"),
     ("composer", "package-store"): lambda scratch: [_fixed_store(scratch)],
     ("composer", "compose-fixed"): lambda scratch: [_fixed_recipe(scratch), "--output", "out/fixed-image.elf"],
     ("composer", "check-fixed"): _fixed_check_fixture,

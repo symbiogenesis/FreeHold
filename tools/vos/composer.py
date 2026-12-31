@@ -320,6 +320,21 @@ def resolve(routes: dict[RouteKey, Route], key: RouteKey, limit: int, authority:
     return route.selected
 
 
+def member_initializer(routes: dict[RouteKey, Route], key: RouteKey, limit: int,
+                       authority: int, version: int) -> str:
+    """Materialize the reviewed host [member conversion](../../components/router/include/vos_router.h)."""
+    item = resolve(routes, key, limit, authority)
+    source, intent, output, _ = key
+    if intent != "convert-to" or item.authority != 1:
+        raise ComposerError("member extraction requires a read-only conversion")
+    if (not 0 <= version < 2**64 or max(source, output, item.limit) >= 2**32):
+        raise ComposerError("member selection exceeds the host profile")
+    octets = ", ".join(f"0x{byte:02x}" for byte in bytes.fromhex(item.identity(key)))
+    return (f"{{ .edge = {{{{{octets}}}}}, .package_version = UINT64_C({version}), "
+            f".input_type = {source}U, .output_type = {output}U, "
+            f".rights = {item.authority}U, .limit = {item.limit}U }}")
+
+
 def evaluate(composition: CompositionInput) -> Evaluation:
     """Decide each roster edge once, retaining every failed predicate in order."""
     accepted: list[Edge] = []

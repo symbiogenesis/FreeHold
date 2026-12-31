@@ -88,7 +88,7 @@
     },
     {
       "path": "tools/vos/composer.py",
-      "sha256": "2cbbc9d6b4b06b70f8a38f416ccdf807b5fcd041b3815d299cf6642e69bb7808"
+      "sha256": "6cf9aa4b101291e7e3d6c293a9e272b7ffbe4b3e1d20020093f98a492a69eab8"
     },
     {
       "path": "proofs/HandlerGraph.v",
@@ -124,7 +124,7 @@
     },
     {
       "path": "docs/requirements-register.md",
-      "sha256": "7020b9ed2ecad0b5b40f5395d05375c12cf93c9057885e64b42c4b74582e5ce8"
+      "sha256": "0a5b51e4632a74526591d04340ed8bc8e6e827420930b7a36083651b2672c122"
     },
     {
       "path": "tools/vos/__init__.py",

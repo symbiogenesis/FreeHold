@@ -185,6 +185,11 @@ def _routes() -> None:
             ensure(cli.main(["routes", "new", "--graph", "graph"]) == 1, "accepted stale graph")
             ensure(cli.main(["routes", "old", "--graph", "graph", "--resolve",
                              "0", "convert-to", "1", "0", "16", "1"]) == 0, "exact bounds")
+            for version, expected in (("9", 0), ("-1", 1), (str(2**64), 1)):
+                ensure(cli.main(["routes", "old", "--member-version", version, "--resolve",
+                                 "0", "convert-to", "1", "0", "16", "1"]) == expected,
+                       "member initializer version bound")
+            ensure("UINT64_C(9)" in output.getvalue(), "missing reviewed initializer")
             ensure(cli.main(["routes", "empty", "--previous", "new"]) == 0 and
                    "current absent" in output.getvalue(), "missing removal")
             ensure(cli.main(["routes", "new", "--previous", "empty"]) == 0 and
