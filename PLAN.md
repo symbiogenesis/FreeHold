@@ -538,9 +538,9 @@ that enter the totals only when priced.
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 4,868.7 |
-| Total estimate range h | 3,375.2–6,362.2 |
-| Completed scope h | 1,513.8 |
+| Total estimate midpoint h | 4,869.5 |
+| Total estimate range h | 3,376–6,363 |
+| Completed scope h | 1,514.6 |
 | Complete by estimate % | 31.1 |
 | Remaining h | 3,354.9 |
 | Committed remaining h | 1,892.4 |
@@ -548,7 +548,7 @@ that enter the totals only when priced.
 | Open class X h | 2,852.9 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
-| Calibrated total h | 5,921.3 |
+| Calibrated total h | 5,922.1 |
 | Committed M8a open h | 46.2 |
 | Committed M8b open h | 36.8 |
 | Other committed open h | 1,809.4 |
@@ -1845,7 +1845,7 @@ No assessment completion automatically increases a performance estimate. For an 
     * **Reuse** the [SEC-ic3-sim and Certifaiger witness interface](docs/assurance/proof-reuse/hardware.md#sequential-equivalence-witnesses) on the selected commit. The [LRAT comparison](docs/implementation/upstream-prs.md#upstream-59) determines which proof inputs need separate capture. Replay initial states, transition closure and output agreement independently. Reject an unsupported reset or omitted constraint before comparison. Changing the recipient must defeat the witness. Extraction, cell correspondence and kernel checking remain local obligations.
     * **Start:** [digital equivalence at tapeout](docs/spec.md#r-18-013a), Q50a's reviewed manifest, Q50d's selected commit and reset boundary, and a frozen library and routed block. **Owns:** first independently extracted digital netlist and replayable certificate for a stateful authority commit across RTL, synthesized gates and routed layout. **Check:** accept the correct block, detect a changed recipient or reset behavior and refuse an unmodeled cell or mismatched extraction. **Join:** all reachable production logic, characterized cells and physical assumptions, layout identity and separate fabrication qualification. Price full-chip extraction and proof engineering against the selected flow before dispatch.
 
-**Q subtotal:** 3,103.1 h · 64% · 633.3 h complete · open range 1,388.1–3,551.5 h.
+**Q subtotal:** 3,103.4 h · 64% · 633.6 h complete · open range 1,388.1–3,551.5 h.
 
 ### M0 · Hardware reference
 
@@ -2364,7 +2364,7 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
   * **Dispatch. Start:** the [roster measurement contract](docs/implementation/contracts/roster-measurement.md#ring-parameters) and existing ring declaration fix the analyzer's inputs and limits. **Owns:** ring capture analysis and per-operation accounting tests. **Check:** `run.py test --only ring_measurement` for host instrumentation, then the measurement below over the accepted capture. **Join:** M7.1's accepted roster and its executable queue/notification producer. Abstract declaration costs supply no target WCET or progress proof.
   * Queue depths, batch sizes, notification cadence, and slot budgets read off the composed system against the [§12](docs/spec.md#12-system-servers-contained-outside-the-tcb) per-operation accounting.
 
-**M7 subtotal:** 74.3 h · 2% · 45 h complete · open range 19.4–39.2 h.
+**M7 subtotal:** 74.5 h · 2% · 45.2 h complete · open range 19.4–39.2 h.
 
 ### RTL track
 
@@ -2517,7 +2517,7 @@ The RTL track, in parallel from the M0 freeze:
   * **Done when:** the evidence states a maximum confidentiality-relevant recoverability window for each claimed storage path, its tested scope and uncertainty; an operational minimum retention guarantee cannot supply it. The [remanence threat decision](docs/hardware/remanence-threat-decision.md) requires these lifetimes together with R5's bulk evidence for the production all-copy power-loss gate under Q50d. Missing evidence holds the production laptop release.
   * **Estimate boundary:** engineering protocol and evidence analysis only, sharing R5's lab infrastructure where possible. Specimen procurement, fabrication and lab calendar are external dependencies; new erase hardware, memory cryptography or laboratory campaigns receive a separate priced scope before commissioning. No physical qualification is credited at M8a.
 
-**RTL subtotal:** 120.6 h · 2% · 30.3 h complete · open range 61.2–119.4 h.
+**RTL subtotal:** 120.9 h · 2% · 30.6 h complete · open range 61.2–119.4 h.
 
 ### M8–M10 and later
 
