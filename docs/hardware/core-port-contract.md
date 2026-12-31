@@ -608,8 +608,9 @@ Each stop must retain the integer and capability registers and suppress
 retirement and visible writes for a complete service period. Check
 the terminal frame against the corresponding prefix of the successful
 Sail execution, including the final successor. Reset must release the latch.
-These controls end at the core output. They do not establish watchdog
-delivery, die-wide containment of in-flight transactions or recovery.
+Check the [scalar bus stop](platform-device-contracts.md#containing-scalar-bus-and-device-effects)
+and [watchdog bite](platform-device-contracts.md#scalar-stop-delivery-to-the-root-of-trust)
+separately. The core-only reset must leave both latched.
 
 ### Scalar boundary timer
 
@@ -755,7 +756,7 @@ Bound timer delivery across outstanding operations and service phases.
 Cover die-wide fault containment, the remaining
 CSRs and instructions, and static prediction under encoded fetch. Bind composition
 authority, encoded fetch, the production scheduler in both classes and
-the core fail-stop output to the watchdog. Cover the
+the watchdog bite to installed reset and recovery. Cover the
 remaining `cloadtags` and `cbo.zero` phase of the full program.
 R1c-ii and the fabric own the AXI tag plane.
 Whole-SoC elaboration needs these connections.

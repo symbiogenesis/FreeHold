@@ -14,9 +14,27 @@ def run_mutations(root: Path, binary: str, sources: tuple[str, ...], flags: tupl
     """Compile and execute targeted RTL defect mutants; every mutant must be killed (not stillborn)."""
     mutants: list[tuple[str, str, str, str]] = [
         ("stop_edge", "rtl/vos_scalar_soc_top.sv",
-         "slot_i && !fail_stop_i && !stopped_q", "slot_i && !stopped_q"),
+         ".stop_i(rot_fail_stop_o)", ".stop_i(stopped_q)"),
         ("stop_latch", "rtl/vos_scalar_soc_top.sv",
-         "slot_i && !fail_stop_i && !stopped_q", "slot_i && !fail_stop_i"),
+         ".stop_i(rot_fail_stop_o)", ".stop_i(fail_stop_i)"),
+        ("stop_request", "rtl/vos_scalar_soc_top.sv",
+         "assign rot_fail_stop_o = fail_stop_i || stopped_q;", "assign rot_fail_stop_o = fail_stop_i;"),
+        ("stop_dispatch", "rtl/vos_scalar_bus.sv",
+         "!stop_i && state_q == Execute", "state_q == Execute"),
+        ("stop_result", "rtl/vos_scalar_bus.sv",
+         "{LoadTag, LoadResult, DeviceResult}", "{LoadTag, DeviceResult}"),
+        ("stop_uart", "rtl/vos_scalar_bus.sv",
+         "tx_valid && !stop_i", "tx_valid"),
+        ("stop_block", "rtl/vos_scalar_bus.sv",
+         ".step_i(step_i && !stop_i)", ".step_i(step_i)"),
+        ("stop_sync", "rtl/vos_rot_watchdog.sv",
+         "if (stop_sync_q[1] ||", "if (stop_sync_q[0] ||"),
+        ("bite_lost", "rtl/vos_rot_watchdog.sv",
+         "if (stop_sync_q[1] ||", "if (1'b0 ||"),
+        ("challenge_reused", "rtl/vos_rot_watchdog.sv",
+         "challenge_o <= next_challenge;", "if (arm_i) challenge_o <= next_challenge;"),
+        ("window_short", "rtl/vos_rot_watchdog.sv",
+         "ticks_o >= 64'(Early)", "ticks_o > 64'(Early)"),
         (
             "dtb_hit_forced_true",
             "rtl/vos_scalar_soc_top.sv",
@@ -71,7 +89,16 @@ def run_mutations(root: Path, binary: str, sources: tuple[str, ...], flags: tupl
                 raise AssertionError(f"SURVIVOR mutant {name}: testbench accepted defect")
             reason = {"dtb_write_data_zeroed": "DTB word 0 read mismatch",
                       "stop_edge": "SRAM issue on stop edge",
-                      "stop_latch": "SRAM issue after stop"}.get(name, "a missing ROM word must fail")
+                      "stop_latch": "SRAM issue after stop",
+                      "stop_request": "missing stop request",
+                      "stop_dispatch": "endpoint reached during stop",
+                      "stop_result": "wrong stopped read reply",
+                      "stop_uart": "character transfer during stop",
+                      "stop_block": "block progress during stop",
+                      "stop_sync": "bypassed slow-clock synchronizer",
+                      "bite_lost": "lost synchronized stop",
+                      "challenge_reused": "stale watchdog challenge",
+                      "window_short": "refused in-window pet"}.get(name, "a missing ROM word must fail")
             if ran.returncode != 1 or ran.stderr.strip() != f"FAIL vos_scalar_soc_top: {reason}":
                 raise RuntimeError(f"unexpected failure for {name}: {ran.returncode} {ran.stdout}{ran.stderr}")
             killed.append(name)
@@ -93,6 +120,7 @@ def soc_top_sources() -> tuple[str, ...]:
         "rtl/vos_sram_fifo.sv",
         "rtl/vos_sram_path.sv",
         "rtl/vos_scalar_bus.sv",
+        "rtl/vos_rot_watchdog.sv",
         "rtl/vos_scalar_soc_top.sv",
         "tools/cheri-equiv/vos_soc_top_test.cpp",
     )
@@ -110,8 +138,9 @@ def check_generated_registers(root: Path) -> None:
 def validate_module_wiring(root: Path) -> None:
     """Host-runnable structural check verifying `vos_scalar_soc_top.sv` binds required subsystems."""
     text = (root / "rtl/vos_scalar_soc_top.sv").read_text(encoding="utf-8")
-    for token in ("vos_scalar_bus", "fail_stop_i", ".slot_i(issue_slot)", "dtb_rom_i", "dtb_read_o", "dtb_addr_o",
-                  "dtb_present_i", "dtb_hit_o", "backend_tear_o", "raw_tag_o"):
+    for token in ("vos_scalar_bus", "fail_stop_i", ".stop_i(rot_fail_stop_o)", "dtb_rom_i", "dtb_read_o", "dtb_addr_o",
+                  "dtb_present_i", "dtb_hit_o", "backend_tear_o", "raw_tag_o", "vos_rot_watchdog",
+                  ".scalar_stop_i(stopped_q)", ".bite_o(rot_bite_o)"):
         if token not in text:
             raise ValueError(f"vos_scalar_soc_top.sv missing expected port/binding {token!r}")
     bundle = sailbundle.load(root)

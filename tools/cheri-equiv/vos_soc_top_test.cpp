@@ -38,6 +38,62 @@ class soc_bench {
 
   void tick() { adapter.advance(false, false); }
 
+  void slow(bool simultaneous = false) {
+    rtl.rot_clk_i = true;
+    rtl.clk_i = simultaneous;
+    rtl.eval();
+    rtl.rot_clk_i = rtl.clk_i = false;
+    rtl.eval();
+  }
+
+  void reset_watchdog() {
+    rtl.rot_reset_i = true;
+    slow();
+    rtl.rot_reset_i = false;
+    check(!rtl.rot_bite_o && !rtl.rot_ticks_o && !rtl.rot_challenge_o, "watchdog reset");
+  }
+
+  void arm(uint64_t challenge) {
+    rtl.rot_entropy_i = challenge;
+    rtl.rot_entropy_valid_i = rtl.rot_arm_i = true;
+    slow();
+    rtl.rot_arm_i = false;
+    check(!rtl.rot_bite_o && rtl.rot_ticks_o == 0
+          && rtl.rot_challenge_o == (challenge ? challenge : UINT64_MAX), "watchdog arming");
+  }
+
+  void pet(uint64_t response, uint64_t draw, bool valid = true) {
+    rtl.rot_pet_i = true;
+    rtl.rot_response_i = response;
+    rtl.rot_entropy_valid_i = valid;
+    rtl.rot_entropy_i = draw;
+    slow();
+    rtl.rot_pet_i = false;
+  }
+
+  void advance_watchdog(uint64_t ticks) {
+    const auto challenge = rtl.rot_challenge_o;
+    for (uint64_t i = 1; i <= ticks; ++i) {
+      slow();
+      check(!rtl.rot_bite_o && rtl.rot_ticks_o == i && rtl.rot_challenge_o == challenge,
+            "watchdog interval or challenge changed");
+    }
+  }
+
+  void check_bite(uint64_t ticks) {
+    check(rtl.rot_bite_o && !rtl.rot_challenge_o && rtl.rot_ticks_o == ticks, "watchdog bite state");
+    // Neither petting nor arming nor a reset confined to the scalar bus
+    // can clear a bite, even after the stop leaves the synchronizer.
+    reset();
+    for (int i = 0; i < 3; ++i) slow();
+    pet(1, 2);
+    rtl.rot_arm_i = true;
+    slow();
+    rtl.rot_arm_i = false;
+    check(rtl.rot_bite_o && !rtl.rot_challenge_o && rtl.rot_ticks_o == ticks, "watchdog bite cleared");
+    reset_watchdog();
+  }
+
   void reset() {
     rtl.reset_i = true;
     rtl.eval();
@@ -49,7 +105,7 @@ class soc_bench {
     rtl.eval();
   }
 
-  void send(req r) {
+  void send(req r, bool address_only = false) {
     rtl.aw_addr_i = rtl.ar_addr_i = r.addr;
     rtl.aw_id_i = rtl.ar_id_i = id;
     rtl.aw_size_i = rtl.ar_size_i = r.size;
@@ -73,13 +129,59 @@ class soc_bench {
     check(r.write ? rtl.aw_ready_o : rtl.ar_ready_o, "address channel handshake");
     tick();
     rtl.aw_valid_i = rtl.ar_valid_i = false;
-    if (r.write) {
+    if (r.write && !address_only) {
       rtl.w_valid_i = true;
       rtl.eval();
       check(rtl.w_ready_o, "W channel handshake");
       tick();
       rtl.w_valid_i = false;
     }
+  }
+
+  void quiet() {
+    rtl.eval();
+    check(rtl.rot_fail_stop_o, "missing stop request");
+    check(!rtl.issue_o && !rtl.memory_grant_o && !rtl.device_accept_o && !rtl.timer_access_o
+          && !rtl.dtb_read_o && !rtl.dtb_hit_o && !rtl.route_uart_o && !rtl.route_block_o
+          && !rtl.route_revocation_o && !rtl.uart_valid_o && !rtl.block_valid_o && !rtl.revocation_valid_o,
+          "endpoint reached during stop");
+    check(!rtl.tx_valid_o && !rtl.tx_data_o && !rtl.rx_ready_o, "character transfer during stop");
+    check(!rtl.backend_request_o && !rtl.backend_commit_o && !rtl.backend_tear_o,
+          "block progress during stop");
+  }
+
+  void stop_edge() {
+    rtl.fail_stop_i = true;
+    quiet();
+    tick();
+    rtl.fail_stop_i = false;
+    quiet();
+  }
+
+  void check_reply(bool write, unsigned status, uint64_t data = 0, bool tag = false) {
+    quiet();
+    check(rtl.b_valid_o == write && rtl.r_valid_o != write, "wrong reply channel during stop");
+    if (write) {
+      check(rtl.b_id_o == id && rtl.b_resp_o == status, "wrong stopped write reply");
+    } else {
+      check(rtl.r_id_o == id && rtl.r_last_o && rtl.r_resp_o == status
+            && rtl.r_data_o == data && rtl.r_user_o == tag
+            && rtl.raw_data_o == data && rtl.raw_tag_o == tag && !rtl.forwarded_o,
+            "wrong stopped read reply");
+    }
+  }
+
+  void consume(bool write, unsigned status, uint64_t data = 0, bool tag = false) {
+    for (int stall = 0; stall < 3; ++stall) {
+      check_reply(write, status, data, tag);
+      tick();
+    }
+    rtl.b_ready_i = rtl.r_ready_i = true;
+    check_reply(write, status, data, tag);
+    tick();
+    id = (id + 1) & 15;
+    quiet();
+    check(!rtl.r_valid_o && !rtl.b_valid_o, "stopped reply repeated");
   }
 
   void drain_sram() {
@@ -121,10 +223,194 @@ public:
     rtl.r_ready_i = true;
     rtl.tx_ready_i = true;
     rtl.fail_stop_i = false;
+    rtl.rot_clk_i = rtl.rot_arm_i = rtl.rot_pet_i = false;
     reset();
+    reset_watchdog();
   }
 
   void close() { check(image.close(), "block image close failed"); }
+
+  void watchdog(uint64_t early, uint64_t late) {
+    constexpr uint64_t First = 0xa0f1, Second = 0xc9d2;
+    arm(First);
+    advance_watchdog(early - 1);
+    pet(First, Second);
+    check_bite(early - 1);
+    for (uint64_t boundary : {early, late}) {
+      arm(First);
+      advance_watchdog(boundary);
+      pet(First, Second);
+      check(!rtl.rot_bite_o && !rtl.rot_ticks_o, "refused in-window pet");
+      check(rtl.rot_challenge_o == Second, "stale watchdog challenge");
+      advance_watchdog(early);
+      pet(First, 7);
+      check_bite(early);
+    }
+    arm(0);
+    advance_watchdog(early);
+    pet(UINT64_MAX, 7, false);
+    check(!rtl.rot_challenge_o && !rtl.rot_bite_o && !rtl.rot_ticks_o, "issued a failed draw");
+    advance_watchdog(early);
+    pet(0, 8);
+    check_bite(early);
+    arm(First);
+    advance_watchdog(late);
+    slow();
+    check_bite(late + 1);
+
+    // Place the stop edge after, on, and before a slow edge. Once the
+    // source is latched, stop the scalar clock entirely.
+    for (int phase = -1; phase <= 1; ++phase) {
+      arm(First);
+      const uint64_t before = phase > 0 && early > 2 ? early - 2 : 0;
+      advance_watchdog(before);
+      rtl.fail_stop_i = true;
+      rtl.eval();
+      check(rtl.rot_fail_stop_o && !rtl.rot_bite_o, "wrong local stop");
+      if (phase < 0) slow();
+      if (phase == 0) slow(true);
+      else tick();
+      rtl.fail_stop_i = false;
+      // An arm at the first sampling edge cannot mask the stop.
+      rtl.rot_arm_i = phase <= 0;
+      slow();
+      rtl.rot_arm_i = false;
+      slow();
+      check(!rtl.rot_bite_o, "bypassed slow-clock synchronizer");
+      const auto elapsed = rtl.rot_ticks_o;
+      if (phase > 0) {
+        check(elapsed >= early && elapsed <= late, "pet collision outside watchdog window");
+        pet(First, Second);
+      } else {
+        rtl.rot_arm_i = phase == 0;
+        slow();
+        rtl.rot_arm_i = false;
+      }
+      check(rtl.rot_bite_o, "lost synchronized stop");
+      check_bite(elapsed);
+    }
+    std::cout << "ok watchdog: inclusive window [" << early << ", " << late
+              << "], challenge, expiry, independent clock and three stop phases\n";
+  }
+
+  void stop_transactions(uint64_t clint) {
+    const auto base = f.interval;
+    const auto cap = memory_cap(base, 0);
+    const req store{base, true, cap, 3, 0xff, true};
+    const req put{f.uart + Tx, true, uint64_t{'F'} << 32, 2, 0xf0};
+    const req status{f.uart + UartStatus, false, 0, 2};
+    const req targets[] = {store, {base}, {f.bitmap, true, 1}, put, status,
+                           {f.block + Command, true, Flush}, {clint + 0x4000, true}, {dtb_base}};
+    for (const req &r : targets) {
+      rtl.b_ready_i = rtl.r_ready_i = false;
+      send(r);
+      rtl.eval();
+      check(rtl.memory_grant_o || rtl.timer_access_o || rtl.device_accept_o || rtl.dtb_read_o,
+            "stop case would not reach an endpoint");
+      stop_edge();
+      consume(r.write, DecodeError);
+      // Offer the same operation after the core has dropped the stop input.
+      rtl.b_ready_i = rtl.r_ready_i = false;
+      send(r);
+      quiet();
+      tick();
+      consume(r.write, DecodeError);
+      reset();
+    }
+
+    // Accepted AW, delayed W. Preserve framing while refusing the operation.
+    rtl.b_ready_i = false;
+    send(store, true);
+    stop_edge();
+    check(rtl.w_ready_o, "lost write data channel after stop");
+    rtl.w_valid_i = true;
+    tick();
+    rtl.w_valid_i = false;
+    quiet();
+    tick();
+    consume(true, DecodeError);
+    check(rtl.wbuffer_empty_o, "stopped store queued");
+    reset();
+
+    // Before the read reply is offered, neither the split load nor its
+    // registered result may leak data. An already offered reply must hold.
+    for (int edges = 1; edges <= 3; ++edges) {
+      check(xfer(store).resp == Okay, "stop setup store");
+      drain_sram();
+      rtl.r_ready_i = false;
+      send({base});
+      rtl.eval();
+      check(rtl.memory_grant_o, "stop setup load");
+      for (int i = 0; i < edges; ++i) tick();
+      const bool offered = edges == 3;
+      check(rtl.r_valid_o == offered, "unexpected tagged load latency");
+      stop_edge();
+      consume(false, offered ? Okay : DecodeError, offered ? cap : 0, offered);
+      reset();
+    }
+
+    rtl.r_ready_i = false;
+    send(status);
+    rtl.eval();
+    check(rtl.uart_valid_o, "missing UART status acceptance");
+    tick();
+    stop_edge();
+    consume(false, DecodeError);
+    reset();
+
+    // A completed write can still have a pending character and an AXI
+    // response. Retain the response, suppress both external handshakes.
+    rtl.b_ready_i = rtl.tx_ready_i = false;
+    send(put);
+    tick();
+    tick();
+    check(rtl.b_valid_o && rtl.tx_valid_o && rtl.tx_data_o == 'F' && rtl.rx_ready_o,
+          "missing queued UART character or pending write reply");
+    rtl.rx_valid_i = rtl.tx_ready_i = true;
+    rtl.rx_data_i = 'G';
+    stop_edge();
+    consume(true, Okay);
+    rtl.rx_valid_i = false;
+    reset();
+    check(!rtl.rot_fail_stop_o && !rtl.tx_valid_o && rtl.rx_ready_o, "UART stop survived shared reset");
+    auto idle = xfer(status);
+    check(idle.resp == Okay && idle.data == uint64_t{0x3c} << 32, "UART not empty after stop and reset");
+    std::cout << "ok stop: " << std::size(targets) << " endpoints before and after stop, "
+              << "split write, tagged load stages, device result and stalled replies\n";
+  }
+
+  void stop_block(unsigned command, unsigned cut, std::span<const uint8_t> payload,
+                  std::span<const uint8_t> mask) {
+    check(xfer({f.block + Block, true, f.geometry.block_count - 1}).resp == Okay, "stop block select");
+    if (command == Write) {
+      for (size_t i = 0; i < payload.size(); i += 8) {
+        check(xfer({f.block + Data + i, true, word(payload, i)}).resp == Okay, "stop payload write");
+      }
+    }
+    check(xfer({f.block + Command, true, command}).resp == Okay, "stop block submit");
+    const auto busy = xfer({f.block + Status});
+    check(busy.resp == Okay && busy.data == Busy, "command not busy before stop");
+    for (unsigned i = 0; i < cut; ++i) adapter.advance(false, true);
+    rtl.step_i = true;
+    rtl.eval();
+    const unsigned steps = command == Write ? f.write_steps : command == Read ? f.read_steps : f.flush_steps;
+    check(rtl.backend_command_o == command && rtl.backend_request_o == (cut + 1 == steps),
+          "wrong block progress before stop");
+    for (unsigned i = cut; i <= steps; ++i) {
+      rtl.step_i = true;
+      rtl.fail_stop_i = i == cut;
+      quiet();
+      adapter.advance(false, true);
+    }
+    rtl.reset_i = rtl.step_i = true;
+    rtl.eval();
+    check(!rtl.backend_request_o && !rtl.backend_commit_o && rtl.backend_tear_o == (command == Write),
+          "wrong stopped block reset boundary");
+    adapter.advance(true, true, {.tear_mask = mask});
+    const auto after = xfer({f.block + Status});
+    check(after.resp == Okay && after.data == 0 && !rtl.rot_fail_stop_o && !rtl.backend_tear_o,
+          "stopped block operation survived reset");
+  }
 
   reply xfer(req r, bool allow_drain = true) {
     send(r);
@@ -190,6 +476,7 @@ public:
     rtl.fail_stop_i = false;
     for (int i = 0; i < 32; ++i) {
       rtl.eval();
+      check(rtl.rot_fail_stop_o, "missing stop request");
       check(!rtl.issue_o && !rtl.wbuffer_empty_o, "SRAM issue after stop");
       tick();
     }
@@ -300,16 +587,19 @@ public:
 
 int main(int argc, char **argv) {
   try {
-    check(argc == 18 || argc == 19, "missing soc-top composition");
+    check(argc == 21 || argc == 22, "missing soc-top composition");
     const auto f = port_fixture(argv);
     const auto path = std::filesystem::path(argv[1]) / "soc-top.img";
-    const uint64_t dtb_base = std::stoull(argv[16]);
-    const uint64_t dtb_end = std::stoull(argv[17]);
+    const uint64_t clint = std::stoull(argv[16]);
+    const uint64_t early = std::stoull(argv[17]);
+    const uint64_t late = std::stoull(argv[18]);
+    const uint64_t dtb_base = std::stoull(argv[19]);
+    const uint64_t dtb_end = std::stoull(argv[20]);
     std::vector<uint8_t> rom;
-    if (argc == 19) {
+    if (argc == 22) {
       check(dtb_end > dtb_base && dtb_end - dtb_base <= 65536 && (dtb_end - dtb_base) % 8 == 0,
             "invalid composed DTB window");
-      std::ifstream stream(argv[18], std::ios::binary);
+      std::ifstream stream(argv[21], std::ios::binary);
       check(stream.good(), "missing DTB");
       rom.assign(std::istreambuf_iterator<char>(stream), {});
       check(!stream.bad() && !rom.empty() && rom.size() <= dtb_end - dtb_base, "invalid DTB length");
@@ -322,6 +612,8 @@ int main(int argc, char **argv) {
     {
       soc_bench b(path, f, dtb_base, rom);
       b.run_phase1(incoming);
+      b.stop_transactions(clint);
+      b.watchdog(early, late);
       b.close();
     }
     std::ranges::copy(incoming, expected.end() - width);
@@ -336,6 +628,22 @@ int main(int argc, char **argv) {
     }
     for (size_t i = 0; i < width; ++i) expected[expected.size() - width + i] ^= tear_mask[i];
     raw(path, expected);
+    for (unsigned command : {Read, Write, Flush}) {
+      const unsigned steps = command == Write ? f.write_steps : command == Read ? f.read_steps : f.flush_steps;
+      for (unsigned cut = 0; cut < steps; ++cut) {
+        const std::vector<uint8_t> mask(command == Write ? width : 0, 0xa5);
+        for (size_t i = 0; i < width; ++i) {
+          auto &byte = expected[expected.size() - width + i];
+          tear_payload[i] = byte ^ 0xff;
+          if (command == Write) byte ^= mask[i];
+        }
+        soc_bench b(path, f, dtb_base, rom);
+        b.stop_block(command, cut, tear_payload, mask);
+        b.close();
+        raw(path, expected);
+      }
+      std::cout << "ok stop: command " << command << " at " << steps << " progress boundaries\n";
+    }
     std::cout << "PASS vos_scalar_soc_top\n";
     return 0;
   } catch (const std::exception &error) {

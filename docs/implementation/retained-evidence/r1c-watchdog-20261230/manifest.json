@@ -1,0 +1,12 @@
+{
+  "files": {
+    "watchdog.json.gz": {
+      "bytes": 7275716,
+      "encoding": "gzip",
+      "path": "watchdog.json.gz",
+      "sha256": "59116dd1479a2ac9524b9df489ec4163c407c8b0cab6676dca728d30671c2ebe",
+      "stored_bytes": 347480,
+      "stored_sha256": "1aeaea0ebf1ef52ec20622b6aeccfea79ac63d0fcf7093144a7e3af8d942a4ce"
+    }
+  }
+}

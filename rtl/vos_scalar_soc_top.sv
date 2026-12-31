@@ -11,6 +11,7 @@ module vos_scalar_soc_top
   parameter int unsigned WriteSteps = 1,
   parameter int unsigned FlushSteps = 1,
   parameter int unsigned TimerDivider = 1,
+  parameter int unsigned WatchdogEarly = 1, WatchdogLate = 2,
   parameter logic [63:0] Base = VosRevocationBase,
   parameter int unsigned Rows = 8,
   parameter int unsigned Depth = 4,
@@ -20,7 +21,14 @@ module vos_scalar_soc_top
 ) (
   input logic clk_i, reset_i,
   input logic slot_i, drain_i, fail_stop_i,
+  output logic rot_fail_stop_o,
   output logic drained_o, wbuffer_empty_o,
+
+  // RoT-side commands, draw and reset are local to the slow clock.
+  input logic rot_clk_i, rot_reset_i, rot_arm_i, rot_pet_i, rot_entropy_valid_i,
+  input logic [63:0] rot_response_i, rot_entropy_i,
+  output logic [63:0] rot_ticks_o, rot_challenge_o,
+  output logic rot_bite_o,
 
   // Core-facing AXI4 + 1-bit capability tag user channel (CTLEN=65).
   input logic aw_valid_i,
@@ -112,15 +120,23 @@ module vos_scalar_soc_top
 
   assign dtb_hit_o = dtb_present;
 
-  // [Stop and reset](../docs/hardware/platform-device-contracts.md#holding-the-scalar-write-queue-after-a-stop)
-  // A core-only reset can drop the stop input while an acknowledged
-  // store is still buffered. Only the shared reset discards that entry.
-  logic stopped_q, issue_slot;
+  // [Stop and reset](../docs/hardware/platform-device-contracts.md#containing-scalar-bus-and-device-effects)
+  // A core-only reset drops the input. Hold the request and isolate the
+  // bus until the shared reset discards all pending operations.
+  logic stopped_q;
   always_ff @(posedge clk_i) begin
     if (reset_i) stopped_q <= 1'b0;
     else if (fail_stop_i) stopped_q <= 1'b1;
   end
-  assign issue_slot = slot_i && !fail_stop_i && !stopped_q;
+  assign rot_fail_stop_o = fail_stop_i || stopped_q;
+
+  // Keep the combinational inhibit on the scalar side of the crossing.
+  vos_rot_watchdog #(.Early(WatchdogEarly), .Late(WatchdogLate)) watchdog (
+    .clk_i(rot_clk_i), .reset_i(rot_reset_i), .scalar_stop_i(stopped_q),
+    .arm_i(rot_arm_i), .pet_i(rot_pet_i), .entropy_valid_i(rot_entropy_valid_i),
+    .response_i(rot_response_i), .entropy_i(rot_entropy_i),
+    .ticks_o(rot_ticks_o), .challenge_o(rot_challenge_o), .bite_o(rot_bite_o)
+  );
 
   vos_scalar_bus #(
     .BlockBytes(BlockBytes),
@@ -133,7 +149,7 @@ module vos_scalar_soc_top
     .Rows(Rows),
     .Depth(Depth)
   ) bus (
-    .clk_i, .reset_i, .slot_i(issue_slot), .drain_i, .drained_o, .wbuffer_empty_o,
+    .clk_i, .reset_i, .stop_i(rot_fail_stop_o), .slot_i, .drain_i, .drained_o, .wbuffer_empty_o,
     .aw_valid_i, .aw_ready_o, .aw_addr_i, .aw_id_i, .aw_len_i, .aw_size_i,
     .aw_prot_i, .aw_burst_i, .aw_atop_i, .aw_lock_i, .aw_user_i,
     .aw_authorized_i, .aw_ordinary_i,

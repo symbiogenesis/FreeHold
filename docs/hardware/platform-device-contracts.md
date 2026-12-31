@@ -260,9 +260,85 @@ tag on reset, then exercise normal reads and writes. Independently remove
 the immediate inhibit and the latch in compiled controls. With
 [`rtl scalar-run --memory`](core-port-contract.md#scalar-fence-retirement),
 resume grants after a real temporal fence timeout and check the same
-inhibit through a core-only reset. These checks cover FIFO issue.
-Outstanding traffic elsewhere, watchdog delivery and the installed
-reset sequence remain open.
+inhibit through a core-only reset.
+
+### Containing scalar bus and device effects
+
+R1c-ii-h extends the [scalar top](../../rtl/vos_scalar_soc_top.sv)
+stop latch to outstanding work. Present a stop request to the root of
+trust on the fault edge and hold it until the shared reset. Use that
+same signal to block SRAM grants and issue, device and ROM selection,
+timer register accesses, UART character transfers and block progress.
+The counter keeps time independently. An already committed effect stays
+committed. An in-flight block write still requires its
+[reset tear](../../interfaces/block-device-contract.md#persistence-faults-and-reset)
+on the shared reset, even when a final step coincides with that reset.
+
+Preserve the [ordered transport](#ordered-scalar-bus) through the stop.
+An AXI response already offered must remain stable until accepted or
+reset. The stopped core discards it. Complete other requests with decode
+errors, zero read data and clear tags, including partial writes when the
+remaining beats arrive. A core-only reset cannot restore endpoint access.
+
+Run `rtl soc-top-check` with stop injected before dispatch, between address
+and data, during load and device response processing and under response
+backpressure. Check the request to the root of trust, the separate endpoint
+strobes, both directions of UART traffic and all block commands. Vary the
+stop point across the configured progress steps. Verify the reset tear
+against reopened bytes and exercise normal traffic after reset. Require
+compiled controls for lost containment and an incorrect stop indication.
+
+### Scalar stop delivery to the root of trust
+
+For R1c-ii-i, connect the latched stop in the scalar top to the
+[one windowed watchdog](../spec.md#r-15-240) through two synchronizer
+stages on an independent slow clock. Only the registered stop crosses.
+Keep local containment immediate. At the watchdog, latch a reset request
+for a synchronized stop even if an arm or pet arrives on that edge.
+Only the watchdog domain's reset clears its bite. The [reset sequence](reset-power-sequence-table.md)
+owns die reset and release.
+
+Use the [Sail watchdog](../../model/model/sys/rot.sail#watchdog_pet)
+and its [clock advance](../../model/model/sys/rot.sail#watchdog_advance)
+as the reference. At each slow edge sample one RoT operation against
+the elapsed count or advance by one tick if idle. Arm and successful
+pet start a new interval at zero. Only a nonzero matching challenge
+within the inclusive window succeeds. An unavailable draw leaves no
+challenge. Map a successful all-zero draw to all ones. Bite clears the
+challenge and freezes the count. Use the [scalar composition](../../model/config/verifiedos.json)
+for the two test bounds. They remain placeholders.
+
+Under `rtl soc-top-check`, vary the order of the two clock edges,
+stop the scalar clock and check delivery, persistence across scalar
+reset and clearing under watchdog reset. Exercise both endpoints of
+the window, expiration without a pet, an early pet, replay, unavailable
+entropy and a stopped core with a simultaneous RoT command. Compile
+controls for a skipped synchronizer stage, a lost bite, a stale challenge
+and an incorrect window. Under `rtl scalar-run --memory --traps`, follow
+the late store, nested fault and fence timeout through the same bite.
+
+The benches supply synchronized local resets, RoT commands and entropy
+results directly. The installed MMIO and holder checks, entropy source,
+schedule-derived window, physical clock separation and synchronizer
+qualification, die-wide reset and boot-counted recovery remain open.
+These digital tests establish no fixed crossing time.
+
+On 2026-12-30 at `5a4a8a264`, Verilator 5.054 exercised the
+[watchdog](../../rtl/vos_rot_watchdog.sv) across the three clock-edge
+orders and both inclusive bounds. The [SoC bench](../../tools/cheri-equiv/vos_soc_top_test.cpp)
+refused eight requests on the stop edge and again after withdrawal.
+It preserved stalled replies and checked reopened bytes after each
+of three read, four write and two flush cuts. All 15 compiled controls
+failed at their expected checks.
+
+With `rtl scalar-run --memory --traps --devices`, the
+[live core](../../tools/cheri-equiv/vos_scalar_core_tb.sv) latched the
+bite on a denied retired store, both nested trap cases and a temporal
+fence timeout. The bench advanced only the watchdog clock to receive
+each stop. The device, memory and trap comparisons with Sail passed.
+The staged core still reports CSR latch and load-port combinational
+loop warnings. This comparison supplies simulation evidence only.
+[Scalar stop and watchdog comparison](../implementation/retained-evidence/r1c-watchdog-20261230/manifest.json), SHA256 `8f236ea2537a6e433f7ab3adbf8120d51ff0e7fb721eb94237ee3650cdeec3d5`.
 
 ## Mapped revocation and load filter
 
