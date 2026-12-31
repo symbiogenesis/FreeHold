@@ -133,9 +133,15 @@ def _git(repo: Path, *args: str) -> bytes:
     )
 
 
+def sibling_repo(root: Path, name: str) -> Path:
+    """Look beside the primary checkout even when replaying in a GitFanout lane."""
+    primary = root.parent.parent if root.parent.name == ".worktrees" else root
+    return primary.parent / name
+
+
 def default_holdfast_repo(root: Path) -> Path:
-    """Resolve the default sibling HoldFast checkout alongside `root`."""
-    return root.resolve().parent / "HoldFast"
+    """Resolve the HoldFast checkout used by the pin commands."""
+    return sibling_repo(root.resolve(), "HoldFast")
 
 
 def load_pin(root: Path) -> dict[str, Any]:

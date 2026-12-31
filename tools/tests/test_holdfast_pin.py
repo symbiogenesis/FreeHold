@@ -717,6 +717,9 @@ def _local_dependencies() -> None:
         parent = Path(tmp)
         main = parent / "FreeHold"
         lane = main / ".worktrees" / "worker"
+        for root in (main, lane):
+            ensure(holdfast_pin.default_holdfast_repo(root) == parent.resolve() / "HoldFast",
+                   "isolated replay did not find the sibling HoldFast checkout")
         gitfanout, assembler = parent / "GitFanout", parent / "CheriAsm"
         gitfanout.mkdir()
         env = {"GITFANOUT_OFFLINE": "1"}

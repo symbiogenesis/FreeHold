@@ -816,9 +816,8 @@ def _run_control(call: Callable[[], object], expected_message: str) -> dict[str,
 
 def _local_dependencies(env: dict[str, str], root: Path) -> None:
     """Give the detached guest clone the dependency locations visible to FreeHold."""
-    primary = root.parent.parent if root.parent.name == ".worktrees" else root
     for name in ("GitFanout", "CheriAsm"):
-        sibling = primary.parent / name
+        sibling = holdfast_pin.sibling_repo(root, name)
         key = f"{name.upper()}_REPO"
         if env.get(key, "") == "" and (sibling / ".git").exists():
             env[key] = str(sibling)
