@@ -537,6 +537,13 @@ def _guarded_length(state: _State) -> _State:
     return {**state, slot: (8, _Field.CHECKED)}
 
 
+def _guarded_capacity(state: _State) -> _State:
+    saved = _sp(state) + 32
+    if _read(state, saved) is not _Field.CAPACITY:
+        raise ValueError("wrong saved take capacity")
+    return {**state, saved: (8, _Field.CHECKED_CAPACITY)}
+
+
 def _advance(state: _State) -> _State:
     """At the batch latch only the three updated private cursors can start the next item."""
     renewed = {key: cell for key, cell in state.items()
@@ -647,6 +654,32 @@ def _entry(name: str, start: int, code: dict[int, Word], config: Config,
             reached[key] = merged
             pending.append(key)
 
+    def transfer(pc: int, end: int, calls: tuple[int, ...]) -> _State:
+        """Check the inputs and effects of one block before following either successor."""
+        state = reached[pc, calls]
+        for offset, field in guard.inputs.get(pc, {}).items():
+            if _read(state, _sp(state) + offset, field.width) is not field:
+                raise ValueError(f"wrong original request {field.name.lower()}")
+        if pc == stage:
+            if not calls or code[calls[-1]].args[1] != guard.staging_entry:
+                raise ValueError("staging loop lacks its checked call")
+            _check_length(_read(state, 14), config, "staging length")
+        if pc == guard.staging_entry:
+            _check_stage_arguments(entry, state, config)
+        for site in range(pc, end, 4):
+            if site == guard.take_comparison and (
+                    entry != _TAKE or _read(state, 15) is not _Field.CAPACITY
+                    or _read(state, 13) is not _Kind.LENGTH):
+                raise ValueError("wrong take capacity comparison operands")
+            instruction = code[site]
+            state = _step(entry, state, instruction, config, outputs)
+            if (entry == _TAKE and instruction.op == "lbu" and instruction.dest
+                    and _read(state, instruction.dest) is _Field.TAIL):
+                tail_samples.add(site)
+                if pc != start or len(tail_samples) != 1:
+                    raise ValueError("take needs one initial tail sample")
+        return state
+
     send(start, start, (), initial)
     returns = set()
     steps = 0
@@ -657,28 +690,7 @@ def _entry(name: str, start: int, code: dict[int, Word], config: Config,
         if steps > 65536 or len(calls) > 32 or code[pc].op == "ebreak":
             raise ValueError(f"{entry}: unsupported path or argument analysis budget")
         try:
-            state = reached[pc, calls]
-            for offset, field in guard.inputs.get(pc, {}).items():
-                if _read(state, _sp(state) + offset, field.width) is not field:
-                    raise ValueError(f"wrong original request {field.name.lower()}")
-            if pc == stage:
-                if not calls or code[calls[-1]].args[1] != guard.staging_entry:
-                    raise ValueError("staging loop lacks its checked call")
-                _check_length(_read(state, 14), config, "staging length")
-            if pc == guard.staging_entry:
-                _check_stage_arguments(entry, state, config)
-            for site in range(pc, end, 4):
-                if site == guard.take_comparison and (
-                        entry != _TAKE or _read(state, 15) is not _Field.CAPACITY
-                        or _read(state, 13) is not _Kind.LENGTH):
-                    raise ValueError("wrong take capacity comparison operands")
-                instruction = code[site]
-                state = _step(entry, state, instruction, config, outputs)
-                if (entry == _TAKE and instruction.op == "lbu" and instruction.dest
-                        and _read(state, instruction.dest) is _Field.TAIL):
-                    tail_samples.add(site)
-                    if pc != start or len(tail_samples) != 1:
-                        raise ValueError("take needs one initial tail sample")
+            state = transfer(pc, end, calls)
             pc = end - 4
             word = code[pc]
             if word.op == "cjalr":
@@ -696,10 +708,7 @@ def _entry(name: str, start: int, code: dict[int, Word], config: Config,
                 if word.op in copy_returns._BRANCH:
                     taken = _guarded_length(state) if pc == guard.accepted else state
                     if pc == guard.take_accepted:
-                        saved = _sp(state) + 32
-                        if _read(state, saved) is not _Field.CAPACITY:
-                            raise ValueError("wrong saved take capacity")
-                        taken = {**state, saved: (8, _Field.CHECKED_CAPACITY)}
+                        taken = _guarded_capacity(state)
                     send(pc, word.args[-1], calls, taken)
                     if pc in guards:
                         state = {**state, 5: (8, guards[pc])}
