@@ -577,7 +577,11 @@ The [TFLM demo](vos/cli/memory_planner.py#run) runs in its guest output director
 Use `holdfast-pin status` to compare the [pin](holdfast-pin.json) with the
 local checkout, including ancestry, licenses, the Menhir fork and affected
 inputs. `check` validates the pin, retained bundles and pinned documents.
-`sync` updates pinned links and generated summaries.
+Every HoldFast blob or tree link in these documents must use the full
+selected revision. `sync` replaces `main` and earlier full revisions and
+updates generated summaries. The [pin controls](tests/test_holdfast_pin.py#_stale_url_refused_and_repaired)
+require rejection of abbreviated or malformed revisions even when a
+link starts with the selected commit. Review those links by hand.
 
 #### Replay and publication
 
