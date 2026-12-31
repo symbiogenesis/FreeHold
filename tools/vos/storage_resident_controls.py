@@ -353,7 +353,9 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
                 raise ValueError("wrong redo control population")
             extra["redo_cases"] = recovered
         names = ()
-        extra.update({"checkpoint_selection_only": False, "durable_redo_repair": False})
+        # The protected reader still makes no repair writes. Report native PIO replay separately.
+        extra.update({"checkpoint_selection_only": False, "native_repair_replayed": True,
+                      "durable_redo_repair": False})
 
     def build_case(name: str) -> resident.Product:
         return resident._build(root, work / name, compiler, lock=lock, base=0x80600000,
@@ -391,7 +393,8 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
     if authenticated:
         scope += " with device reads, protected checkpoint, root and extent opening and target typed lookup"
     if recovery:
-        scope = "two-volume publication, native recovery, protected checkpoint selection and reads from committed redo"
+        scope = ("two-volume publication, cold native repair replay, protected checkpoint selection "
+                 "and reads from committed redo")
     return {**extra, "scope": scope, "inputs": bound,
             "compiler": producer[0], "simulator_sha256": sim, "build_receipt_sha256": build,
             "cases": cases, "native_successor_lookup": not authenticated, "production_admission": False}

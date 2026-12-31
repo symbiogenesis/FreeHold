@@ -458,6 +458,40 @@ def _publication() -> None:
     _refuses(lambda: publication.verify(iter(events[:-1]), device, cuts), "publication effect")
 
 
+def _repair_plan() -> None:
+    """Challenge repair order and contents independently of the native writer."""
+    initial = bytes(8192)
+    desired = bytearray(initial)
+    deleted = bytes([0x34]) * len(initial)
+    records = []
+    for slot in range(2):
+        for index in (15, 16, 17, 1, 6, 7, 8):
+            block = index + slot * 32
+            payload = bytes([block]) * 128
+            desired[block * 128:(block + 1) * 128] = payload
+            records.append(bytes((ord("W"), block)) + payload)
+        records.append(b"F")
+    target = bytes(desired)
+
+    def check(stream: list[bytes]) -> list[publication.Cut]:
+        return publication.repair_plan(initial, target, deleted, b"".join(stream) + deleted)
+
+    cuts = check(records)
+    ensure(len(cuts) == 16 and cuts[0].medium[15 * 128:16 * 128] == bytes([15]) * 128 and
+           cuts[7].medium[4096:] == initial[4096:] and cuts[-1].medium == target, "wrong repair readback")
+    for index, record in enumerate(records):
+        changed = records.copy()
+        changed[index] = record[:-1] + bytes([record[-1] ^ 1])
+        _refuses(lambda edited=changed: check(edited), "repair flush" if record == b"F" else "repair write")
+        _refuses(lambda i=index: check(records[:i] + records[i + 1:]), "repair")
+    for start in (0, 8):
+        early = records.copy()
+        early[start], early[start + 3] = early[start + 3], early[start]
+        _refuses(lambda reordered=early: check(reordered), "repair write")
+    _refuses(lambda: check([*records, b"F"]), "successor deletion")
+    _refuses(lambda: publication.home_only(initial), "before journal reuse")
+
+
 def _redo_delivery() -> None:
     """The protected reader must return every expected byte after the digest, once."""
     base = 0x80600000
@@ -618,6 +652,24 @@ def _native_successor() -> None:
         for cut in cuts:
             publication.recover(work / "publisher", cut.medium, cut.generations, cut.reservation)
         probes = publication._probes(cuts, [cut.medium for cut in cuts])
+        interrupted, published, deleted = (probes[name][0] for name in ("before-home", "published", "deleted"))
+        repairs = publication.repair(work / "publisher", interrupted, published, deleted)
+        ensure(len(repairs) == 16 and repairs[-1].medium == published, "incomplete repair")
+        isolated = publication.home_only(repairs[-1].medium)
+        publication.recover(work / "publisher", isolated, (3, 3), 3)
+        for start in (0, 4096):
+            damaged = bytearray(isolated)
+            damaged[start + 15 * 128] ^= 1
+            _refuses(lambda data=bytes(damaged): publication.recover(work / "publisher", data, (3, 3), 3),
+                     "recovery")
+        for cut in repairs:
+            again = publication.repair(work / "publisher", cut.medium, published, deleted)
+            ensure(again[-1].medium == published, "repair could not resume")
+        for offset in (20 * 128 + 96, 28 * 128, 4096 + 20 * 128 + 416, 4096 + 28 * 128):
+            corrupt = bytearray(interrupted)
+            corrupt[offset] ^= 1
+            _refuses(lambda data=bytes(corrupt): publication.repair(
+                work / "publisher", data, published, deleted), "native replacement repair failed")
         both, reversed_copies = probes["both-deletions"][0], probes["mirrored-deletions"][0]
         publication.recover(work / "publisher", reversed_copies, (4, 4), 4)
         for start in (256, 4352):
@@ -809,6 +861,7 @@ def cases() -> list[Case]:
             Case("resident_device_snapshot", _device),
             Case("resident_publication_trace", _publication_trace),
             Case("resident_publication_readback", _publication),
+            Case("resident_cold_repair_plan", _repair_plan),
             Case("resident_device_grants", _device_grants),
             Case("resident_checkpoint_selection", _checkpoint_selection),
             Case("resident_checkpoint_lengths", _checkpoint_lengths),
