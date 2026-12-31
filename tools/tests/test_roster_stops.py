@@ -56,6 +56,7 @@ def _controls() -> None:
                 (data.replace("B 1 0\n", ""), "bitmap index"),
                 (data.replace("B 2 0", "B 2 1"), "revocation state"),
                 (data.replace("C 4 0", "C 4 1"), "reset registers"),
+                (data.replace("C 11 0 4096", "C 11 0 0"), "reset registers"),
                 (data.replace("E 0", "M 8 1\nE 1"), "initial tags"),
                 (data.replace("E 0", "M 8 1\nM 8 1\nE 2"), "invalid tagged slot"),
                 (data.replace("E 0", "M 3 1\nE 1"), "invalid tagged slot"),

@@ -73,6 +73,8 @@ def _reset() -> list[Word]:
     regs[1] = (1, 25 << 59)
     for index in (2, 3):
         regs[index] = (1, packing._data_capability(0, 13, 28 + index))
+    # The [development profile](../../model/config/verifiedos.json) places the DTB here.
+    regs[11] = (0, 0x1000)
     for index in (32, 33, 34, 36):
         regs[index] = (1, _PCC)
     return regs
