@@ -747,6 +747,26 @@ were 63 clocks to reply, 64 to trap entry and 77 to first handler
 retirement. The deferred timer, wait and nested fault controls passed.
 [Scalar counters and timer responses](../implementation/retained-evidence/r1b-responses-20261230/manifest.json), SHA256 `afa652b3a4e34c351ee33469e315c0132a828188766a73892b641119b1c0ca20`.
 
+### Timer expiry during a faulting data access
+
+For R1b-iii and R2d, run `rtl scalar-run --traps` with a pending UART
+slave error or an unmapped data transfer. Cross both values of
+`mstatus.MIE` with the [access faults](#data-access-faults). Hold each
+read or write error through expiry of the programmed comparator. Deliver
+the error on the expiry clock and at each subsequent delay below one
+local service period. Keep the faulting operation at the head, reject
+new ordinary issue on expiry and retain the pending bit through the
+synchronous return. Check the failing address, unchanged destination,
+saved PC, priority and precise resumption. Require timer entry before
+the successor executes and one timer return to the same word.
+
+Compare the complete architectural effects and instruction fetches
+against Sail. Its clock advances by executor steps. Measure the physical
+expiry, reply, synchronous entry and return, interrupt and first handler
+retirement separately on RTL. The [residency bound](../spec.md#r-07-040)
+still requires the installed executive, other outstanding operations
+and the production schedule.
+
 ## What stays owed at the boundary
 
 The [staged core](scalar-width-transform-contract.md#acceptance-evidence)
