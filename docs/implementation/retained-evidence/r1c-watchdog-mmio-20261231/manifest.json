@@ -1,0 +1,12 @@
+{
+  "files": {
+    "watchdog-mmio.json.gz": {
+      "bytes": 100060,
+      "encoding": "gzip",
+      "path": "watchdog-mmio.json.gz",
+      "sha256": "fcf0a7fc91a360d300173bd3480dfbb604c3b6ac65274106a96ca97bdc112ab5",
+      "stored_bytes": 8400,
+      "stored_sha256": "c1b71fa93ddd43440aca0b1e79fb269bf051ffdfa6ad2d250f08a0df2bd3a013"
+    }
+  }
+}

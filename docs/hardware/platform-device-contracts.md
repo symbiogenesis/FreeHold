@@ -372,6 +372,23 @@ The fixture supplies trusted request metadata, slow clock and draw result.
 Production still needs the management core, fabric identity and capability
 derivation, entropy source, physical crossing and reset sequencer.
 
+At `f5fa9307c` on 2026-12-31, Verilator 5.054 checked a challenge read
+for every 16-bit hart ID. Only the composed management hart succeeded.
+The [SoC bench](../../tools/cheri-equiv/vos_soc_top_test.cpp) exercised
+both directions at every byte offset in the aperture, denied partial
+strobes and held a read reply through expiry. All 19 compiled controls
+failed at the expected checks.
+
+In `rtl scalar-run`, the [live core](../../tools/cheri-equiv/vos_scalar_core_tb.sv)
+stopped after a retired capability store failed. The bench stopped the
+scalar clock and issued management requests. An arm without a grant
+failed. An authorized arm succeeded and the next coincided with delivery
+of the stop. The watchdog latched the bite, cleared the challenge and
+returned the latched bit after the core reset. The capability traffic
+comparison used retained Sail traces. The staged core still reports
+width and CSR latch warnings.
+[Watchdog MMIO and live scalar stop](../implementation/retained-evidence/r1c-watchdog-mmio-20261231/manifest.json), SHA256 `a3f9e1632f272a5b640c928b0cd254d3c075b717edfbe3fbf7900ec1fb12ef75`.
+
 ## Mapped revocation and load filter
 
 Use the [mapped port](#mapped-device-port) for the kernel's ordinary
