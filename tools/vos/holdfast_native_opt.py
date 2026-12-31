@@ -22,6 +22,9 @@ WINDOW_SOURCES: Final = tuple(f"tools/rocq/{unit}.v" for unit in (
     "packet_guard_words", "packet_image_flow", "packet_caller_words", "packet_steps",
     "native_stage0_window", "native_stage0_return", "native_stage0_reuse",
 ))
+ROUTE_SOURCES: Final = tuple(f"tools/rocq/native_stage0_{unit}.v" for unit in (
+    "overflow", "arguments", "destination", "activation", "path", "unwind", "route",
+))
 _ARGUMENTS: Final = {
     "HasLiveRequestId": "wireIdx", "CanSubmit": "ring.Produced", "Submit": "ring.Produced",
     "CanTake": "ring.Consumed", "Take": "ring.Consumed",
@@ -147,6 +150,42 @@ def _index(program: Row, source: bytes, mask: int, *, incremental: bool = False)
     }
 
 
+def _package_reuse(original: Row, changed: Row) -> Row:
+    """Predict the result of relinking versus rebuilding the two-pass and opaque callers."""
+    # In this package fixture index 8 denotes a forwarding wrapper. Only its
+    # dependency shares an entry with the copy-service dispatcher.
+    providers = [
+        {"id": 8, "path": ["Public.Index", "Adapter.Index"]},
+        {"id": holdfast_native_service.FUNCTIONS.index("SlotIndex"),
+         "path": ["Library.Slot", "Bridge.Slot", "Provider.Slot"]},
+    ]
+    old = original["index_65"]["result"]
+    fresh = changed["index_65"]["result"]
+    if original["call_decision"] != "inlined" or old == fresh:
+        raise ValueError("package probe does not distinguish a copied provider from a relinked call")
+    return {
+        "argument": 65, "copied_providers": providers,
+        "policies": [
+            {"policy": "TwoPass", "reuse": False, "original_calls_remaining": 0,
+             "old_caller_with_changed_provider": old, "rebuilt_result": fresh},
+            {"policy": "OpaqueCall", "reuse": True, "original_calls_remaining": 1,
+             "old_caller_with_changed_provider": fresh, "rebuilt_result": fresh},
+        ],
+    }
+
+
+def _check_package(observed: object, original: Row, changed: Row) -> Row:
+    """Require the same public entry and signature with a different definition."""
+    before, after = original["provider"], changed["provider"]
+    for field in ("dispatch_id", "declaration", "signature_sha256"):
+        _check(before[field], after[field], f"package provider {field}")
+    if before["frame_sha256"] == after["frame_sha256"]:
+        raise ValueError("package probe did not change the provider frame")
+    expected = _package_reuse(original, changed)
+    _check(observed, expected, "package reuse")
+    return expected
+
+
 # The full report contains source offsets and per-site rewrites. Keep the
 # reviewed identity here and retain only non-reconstructive observations.
 _REPORT: Final = "c8b358027e2d839745307dec25808d198b26a7a3a81717d218343620787d2cdc"
@@ -164,6 +203,11 @@ _WINDOW_EFFECTS: Final = {
     "first_slice": "cb8dc2fb7e1d5107883ee21e9904d72c74232f080793374b0b051552cc333298",
     "copy_service": "db82e346957b6acbcc0c22bd297340a01af3f1a8c80d8cf49fee9abb68178d85",
 }
+_ROUTE_REPORT: Final = "fc08447bed7f6c69110029635e17f8866a1d180f8a8cbc56478bb25e387bbb44"
+_ROUTE_EFFECTS: Final = {
+    "first_slice": "779ab97a9c28831a8620282c7fdac8b2eb03962007329bcd7b59f42e5c6b877a",
+    "copy_service": "a9445358a3b08329e7c5ad657a462803ec9c338f6cbee39abd315a77cd4d793f",
+}
 _PIPELINE: Final = (
     "StagePass.guarded", "StagePass.budget", "StageLoops.traces", "StageLoops.verified", "StageLoops.controls",
     "StageSpecialize.learned", "StageSpecialize.traces", "StageSpecialize.peak_unchanged", "StageSpecialize.verified",
@@ -176,14 +220,29 @@ _CLIENT_THEOREMS: Final = (
     "packet_effects.pipeline_execution_3", "packet_effects.pipeline_execution_9",
     "slots_effects.client_erasure", "slots_effects.pipeline_checks", "slots_effects.pipeline_execution_0",
 )
+_PROVIDER_THEOREMS: Final = tuple(f"StageProviders.{claim}" for claim in (
+    "linked_inputs", "same_copies", "exact_build", "preservation", "guarded",
+    "relocation_free", "opaque_relink", "origin_controls", "malformed",
+))
+
+
+def _qualification(*, allocated: bool, windows: bool, routes: bool) -> tuple[str, dict[str, str]]:
+    if routes:
+        if not windows or not allocated:
+            raise ValueError("native call routes require both allocations and caller saves")
+        return _ROUTE_REPORT, _ROUTE_EFFECTS
+    if windows:
+        return _WINDOW_REPORT, _WINDOW_EFFECTS
+    return (_ALLOCATION_REPORT, _ALLOCATION_EFFECTS) if allocated else (_REPORT, _EFFECTS)
 
 
 def observe(
     report: Row, program: Row, source: bytes, *, allocations: Mapping[str, Row] | None, windows: bool = False,
+    routes: bool = False,
 ) -> Row:
     """Check both SlotIndex projections and live spill declarations before stripping source locations."""
     digest = digest_bytes(_canonical(report))
-    expected = _WINDOW_REPORT if windows else _ALLOCATION_REPORT if allocations is not None else _REPORT
+    expected, _ = _qualification(allocated=allocations is not None, windows=windows, routes=routes)
     _check(digest, expected, "qualification digest")
     translation = report["translation_validation"]
     probes = translation["probes"]
@@ -204,6 +263,8 @@ def observe(
                 "providers_sha256": digest_bytes(_canonical(providers)),
                 "reuse_after_mask_change": service["reuse_after_mask_change"],
             }
+            if routes:
+                incremental["package_reuse"] = _check_package(service.get("package_reuse"), original, wide)
     except (KeyError, TypeError, IndexError, AttributeError) as error:
         raise ValueError(f"malformed SlotIndex program: {error}") from error
     _check(service["slot_index"], [original, wide], "SlotIndex projections")
@@ -228,7 +289,7 @@ def observe(
         "checksum_guards": probes["first_slice"]["pipeline"]["checksum_guards"],
         "view_valid_frame_peak": service["view_valid_frame_peak"],
         **incremental,
-        **({"resources": holdfast_native_resources.observe(probes, allocations, windows=windows)}
+        **({"resources": holdfast_native_resources.observe(probes, allocations, windows=windows, routes=routes)}
            if allocations is not None else {}),
         "slot_index": [
             {**_decision(row["mask"], incremental=windows),
@@ -241,14 +302,13 @@ def observe(
 
 def verify(
     observation: object, sources: Mapping[str, str], proofs: Row, clients: Mapping[str, Row], call_frames: Row,
-    *, allocated: bool, windows: bool = False,
+    *, allocated: bool, windows: bool = False, routes: bool = False,
 ) -> Row:
     """Reconstruct the two proof subjects from the independently checked exports and graph."""
     frames = call_frames["copy_service"]
     callers = {name: frame["callees"]["SlotIndex"] for name, frame in frames.items() if "SlotIndex" in frame["callees"]}
     _check(callers, dict.fromkeys(_ARGUMENTS, 1), "SlotIndex static calls")
-    effects = _WINDOW_EFFECTS if windows else _ALLOCATION_EFFECTS if allocated else _EFFECTS
-    report = _WINDOW_REPORT if windows else _ALLOCATION_REPORT if allocated else _REPORT
+    report, effects = _qualification(allocated=allocated, windows=windows, routes=routes)
     units = [f"native_stage0_{unit}.v" for unit in _UNITS]
     theorems = list(_PIPELINE)
     summary: Row = {}
@@ -265,12 +325,16 @@ def verify(
         units.extend(path.removeprefix("tools/rocq/") for path in ALLOCATION_SOURCES)
         if windows:
             units.extend(path.removeprefix("tools/rocq/") for path in WINDOW_SOURCES)
-        theorems.extend(holdfast_native_resources.WINDOW_THEOREMS if windows else holdfast_native_resources.THEOREMS)
+        if routes:
+            units.extend(path.removeprefix("tools/rocq/") for path in ROUTE_SOURCES)
+            theorems.extend(holdfast_native_resources.ROUTE_THEOREMS)
+        else:
+            theorems.extend(holdfast_native_resources.WINDOW_THEOREMS if windows else holdfast_native_resources.THEOREMS)
         if not isinstance(observation, dict):
             raise ValueError("native optimizer translation validation requires an object")
         observation = dict(observation)
         summary["resources"] = holdfast_native_resources.verify(
-            observation.pop("resources", None), call_frames, proofs, windows=windows,
+            observation.pop("resources", None), call_frames, proofs, windows=windows, routes=routes,
         )
     theorems.extend(_CLIENT_THEOREMS)
     expected_clients = {}
@@ -297,6 +361,9 @@ def verify(
         }
     peak = proofs["service"]["frames"]["static_frame_bounds"]["ViewValid"]["frames"]
     decisions = [_decision(mask, incremental=windows) for mask in (63, 127)]
+    if routes:
+        theorems.extend(_PROVIDER_THEOREMS)
+        incremental["package_reuse"] = _package_reuse(decisions[0], decisions[1])
     wide_ir = ("38d4adf9064d85282b6650d2d06706f2126ff562db3fbc9406b9d67459de4a37" if windows else
                "f565396c0fce760aafe5fcfd5bbd5159fa5c0ec1e515b8c010526e6435ae44ea")
     wide_source = ("a098915a5f6c02551dbdd771bbaedc67ed89c193e3d7ed58e3f0f56699e6c78e" if windows else
