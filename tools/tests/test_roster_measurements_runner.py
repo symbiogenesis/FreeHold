@@ -48,6 +48,13 @@ def _retained_analysis() -> None:
         ensure(not item["reclamation"]["scheduled_kernel_sweep"], "misreported sweep authority")
         history = item["holder_history"]
         stack, saved = history["stack"], history["saved"]
+        inventory = item["holder_inventory"]
+        ensure(inventory["retired_registers_before_clear"] == ["X10"]
+               and inventory["tagged_registers_at_barrier"] == ["S28", "X13", "X14", "X2", "X4"]
+               and inventory["cleared_addresses"] == [saved["base"], saved["base"] + 64]
+               and inventory["tagged_stores"] > inventory["tagged_destinations"] == 35
+               and inventory["tags_at_retirement"] == inventory["surviving_tags"] + 2 == 33,
+               "tag inventory differs from swept addresses or observed register clears")
         ensure(stack["checked_bytes"] + saved["checked_bytes"] == domain["swept_capability_bytes_total"]
                and stack["written_granules"] == 31 and stack["tags_before_sweep"] == 29
                and stack["cleared_tags"] == 0 and stack["stores"] == (3153 if name == "lower" else 49985)

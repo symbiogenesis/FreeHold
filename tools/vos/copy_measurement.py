@@ -499,6 +499,7 @@ def measure(elf: bytes, log: bytes | Path, expected: ring_trace.CopyRingInputs,
         raise ValueError(", ".join(findings))
     reclamation = effects.sweep.report(last, previous, observation.terminal_order)
     return {"visits": intervals, "activations": activations, "charges": charges, "reclamation": reclamation,
+            "holder_inventory": effects.sweep.inventory.report(effects.sweep.holders),
             "holder_history": {name: holder.report() for name, holder in effects.sweep.holders.items()},
             "response": progress,
             "trace_sha256": observation.normalized_trace_sha256, "terminal_order": observation.terminal_order}

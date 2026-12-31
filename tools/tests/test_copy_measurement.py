@@ -75,6 +75,14 @@ def _refusals() -> None:
     end = raw.index(neighbor, start) + len(neighbor)
     refuse(raw[start:end], raw[start:end - 2] + b"0 ", "live neighbor")
     refuse(zero, b"W " + saved + b"1 0000000000000000\n" + zero, "holder region")
+    grant = b"C87C00808000FE00"
+    # Reuse the exact stored bits before retirement and shift the cursor
+    # past the grant without changing the base selected for revocation.
+    saved_store = b"W " + saved + b"1 " + grant
+    other = f"W {sites['balance'] + 8:016X} 8 1 ".encode()
+    refuse(saved_store, other + grant + b"\n" + saved_store, "outside the physical sweep")
+    refuse(saved_store, b"S 28 1 " + grant[:-1] + b"8\n" + saved_store, "retired register tag at")
+    refuse(zero, b"X 7 1 " + grant[:-1] + b"8\n" + zero, "reappeared before release")
     # Preserve the group result and revocation decision. These changes differ
     # only from loaded memory or the store that established the last value.
     stack = sites["__vos_stack"]
@@ -130,6 +138,30 @@ def _response_controls() -> None:
         flip(pc, b"R", "CLINT sample")
 
 
+def _packed_bases() -> None:
+    from vos.holdfast_packet_caller import _data_capability
+
+    # Exercise normalization, region correction and a one-past cursor
+    # against the existing exact bounds packer.
+    for exponent in range(30):
+        for mantissa in (0, 1, 31, 32, 127, 192, 255):
+            base = mantissa << exponent
+            for length in (1, 8, 63, 64, 127):
+                if exponent and length < 64:
+                    continue
+                size = length << exponent
+                if base + size >= 1 << 36:
+                    continue
+                bits = _data_capability(base, size, 9)
+                for offset in (0, size // 2, size - 1, size):
+                    ensure(copy_sweep._base(bits + offset) == base, "incorrect packed capability base")
+    grant = copy_sweep.GRANT
+    ensure(all(copy_sweep._retired(_data_capability(grant + offset, 1, 1)) for offset in range(8))
+           and not copy_sweep._retired(_data_capability(grant - 8, 16, 1) + 8)
+           and not copy_sweep._retired(_data_capability(0, 1 << 36, 25) + grant),
+           "revocation followed the cursor or missed a sub-granule base")
+
+
 def _partial_holder_store() -> None:
     """A subword store preserves the other bytes but removes the containing tag."""
     base = 0x1000
@@ -158,4 +190,5 @@ def cases() -> list[Case]:
     return [Case("independent scalar projection matches measured lower activation charges", _project_lower),
             Case("rehashed debit, delivery, send, release and stale grant errors are refused", _refusals),
             Case("rehashed arm, recheck, generation, atomic, client and clock changes fail", _response_controls),
+            Case("retirement selects the packed base granule across cursor and exponent changes", _packed_bases),
             Case("sweep reconstruction retains partial stores and checks every loaded byte", _partial_holder_store)]

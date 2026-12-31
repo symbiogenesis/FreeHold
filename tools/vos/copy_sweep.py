@@ -112,6 +112,101 @@ class _HolderImage:
                 "cleared_tags": self.cleared}
 
 
+def _base(bits: int) -> int:
+    """Recover the frozen [packed base](../../model/model/core/cap_common.sail#getCapBaseBits).
+
+    [Memory encoding](../../model/model/core/cap_format.sail#capBitsToEncCapability)
+    XORs the normalized full-space exponent with the null capability's field.
+    The base lies in the region starting one eighth below its high three bits.
+    """
+    cursor = bits & copy_envelope.CAP_ADDR_MASK
+    exponent = max(0, ((bits >> 50 & 31) ^ 31) - 1)
+    mantissa = bits >> 42 & 255
+    unit = cursor >> exponent
+    region = ((mantissa >> 5) - 1) % 8
+    correction = ((mantissa >> 5) < region) - ((unit >> 5 & 7) < region)
+    base = ((unit >> 8) + correction) * 256 + mantissa
+    return (base << exponent) & copy_envelope.CAP_ADDR_MASK
+
+
+def _retired(bits: int) -> bool:
+    """The [bitmap](../../model/model/core/revocation.sail#revocation_index) selects a granule by base."""
+    return _base(bits) // 8 == GRANT // 8
+
+
+class _Inventory:
+    """Track every observed tag destination independently of the proposed spans."""
+
+    def __init__(self) -> None:
+        self.memory: dict[int, int] = {}
+        self.registers: dict[str, int] = {}
+        self.destinations: set[int] = set()
+        self.tagged_stores = 0
+        self.tagged_register_writes = 0
+        self.removed: set[int] = set()
+        self.at_retirement: dict[int, int] = {}
+        self.old_registers: list[str] = []
+        self.at_barrier: list[str] = []
+        self.protected = False
+        self.late_store = False
+
+    def record(self, label: str | None, kind: str, fields: tuple[int, ...]) -> None:
+        if kind in ("X", "S"):
+            register, tag, value = fields
+            if not 0 <= register < 32 or (kind == "X" and register == 0):
+                raise ValueError("unexpected register in measured holder inventory")
+            name = f"{kind}{register}"
+            if tag:
+                if self.protected and _retired(value):
+                    raise ValueError("retired register tag reappeared before release")
+                self.tagged_register_writes += 1
+                self.registers[name] = value
+            else:
+                self.registers.pop(name, None)
+        elif kind == "W":
+            address, width, tag, value = fields
+            if width not in (1, 2, 4, 8) or address % width or (tag and width != 8):
+                raise ValueError("malformed store in measured holder inventory")
+            if tag:
+                self.late_store |= bool(self.at_retirement)
+                self.tagged_stores += 1
+                self.destinations.add(address)
+                self.memory[address] = value
+            elif self.memory.pop(address & ~7, None) is not None and self.at_retirement:
+                self.removed.add(address & ~7)
+        elif kind == "R":
+            if label == "retire_clock":
+                self.at_retirement = self.memory.copy()
+                self.old_registers = sorted(r for r, v in self.registers.items() if _retired(v))
+            elif label == "barrier_clock":
+                if any(_retired(v) for v in self.registers.values()):
+                    raise ValueError("retired register tag at the sweep barrier")
+                self.protected = True
+                self.at_barrier = sorted(self.registers)
+            elif label == "bitmap_restored":
+                self.protected = False
+
+    def report(self, holders: dict[str, _HolderImage]) -> dict[str, object]:
+        if self.late_store:
+            raise ValueError("tagged store after retirement")
+        if self.old_registers != ["X10"] or self.at_barrier != ["S28", "X13", "X14", "X2", "X4"]:
+            raise ValueError("unexpected tagged register inventory at retirement or barrier")
+        # The range checks on each holder already establish writable physical loads.
+        if any(not any(h.base <= a < h.end for h in holders.values()) for a in self.destinations):
+            raise ValueError("tagged destination outside the physical sweep")
+        tagged = {h.base + 8 * i: int.from_bytes(h.data[8 * i:8 * i + 8], "little")
+                  for h in holders.values() for i, tag in enumerate(h.tags) if tag}
+        revoked = {a for a, v in tagged.items() if _retired(v)}
+        if (tagged != self.at_retirement or self.removed != revoked
+                or self.memory != {a: v for a, v in tagged.items() if a not in revoked}
+                or sum(h.cleared for h in holders.values()) != len(revoked)):
+            raise ValueError("tagged holder inventory disagrees with the physical sweep")
+        return {"tagged_stores": self.tagged_stores, "tagged_destinations": len(self.destinations),
+                "tags_at_retirement": len(tagged), "cleared_addresses": sorted(revoked),
+                "surviving_tags": len(self.memory), "tagged_register_writes": self.tagged_register_writes,
+                "retired_registers_before_clear": self.old_registers, "tagged_registers_at_barrier": self.at_barrier}
+
+
 class Observer:
     """Match ordered CLINT, bitmap, block results and post-release accesses."""
 
@@ -119,6 +214,7 @@ class Observer:
         self.sites = sites
         self.clock = clock
         self.holders: dict[str, _HolderImage] = {}
+        self.inventory = _Inventory()
         self.labels = {address: name for name, address in sites.items()
                        if name not in {"mask", "word", "saved_grants", "__vos_stack",
                                        "balance", "signal", "delivered", "begin_clock"}}
@@ -153,8 +249,7 @@ class Observer:
             tag, bits = read[1][2:]
             if name == "saved_group" and index < 2 and (tag != 1 or self.saved.get(address) != bits):
                 raise ValueError("sweep did not read the saved tagged grants")
-            # Every retired grant in this fixture has its cursor at the base.
-            revoked = bool(tag and bits & copy_envelope.CAP_ADDR_MASK == GRANT)
+            revoked = bool(tag and _retired(bits))
             holder.check(address, tag, bits, revoked)
             if revoked:
                 if next(effects, None) != ("W", (address, 8, 0, bits)):
@@ -170,6 +265,7 @@ class Observer:
         if not self.holders:
             raise ValueError("sweep requires bound holder loads")
         label = self.labels.get(pc)
+        self.inventory.record(label, kind, fields)
         if kind == "X":
             if fields[0] == 12:
                 self.cursor = (fields[2] & copy_envelope.CAP_ADDR_MASK) if fields[1] else None
@@ -192,7 +288,7 @@ class Observer:
         saved = self.sites["saved_grants"]
         if kind == "W" and saved <= address < saved + 2 * BLOCK and not self.retiring:
             if (fields[1:3] != (8, 1) or address in self.saved or (address - saved) % BLOCK not in (0, 8)
-                    or (address % BLOCK == 0 and fields[3] & copy_envelope.CAP_ADDR_MASK != GRANT)):
+                    or (address % BLOCK == 0 and not _retired(fields[3]))):
                 raise ValueError("invalid saved grant before retirement")
             self.saved[address] = fields[3]
         if self.retiring:

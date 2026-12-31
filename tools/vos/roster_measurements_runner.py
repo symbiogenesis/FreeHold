@@ -232,11 +232,13 @@ def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
         # comparison, then join the new events by publication and scanned span.
         timing = observed.pop("response")
         history = observed.pop("holder_history")
+        inventory = observed.pop("holder_inventory")
         item = _analyze(root, row, observed, declaration, tick_hz, trial, report["profile_sha256"])
         if [(h["base"], h["checked_bytes"]) for h in history.values()] != [
                 (q["base"], q["bytes"]) for q in row["reclamation"]["sweep_quanta"]]:
             raise ValueError("holder history does not cover the recorded sweep")
         item["holder_history"] = history
+        item["holder_inventory"] = inventory
         item["work"] = attributed
         item["response"] = _responses(timing, row["charges"], bounds["max_batch_size"], trial)
         if item["response"]["within_budget"] is False:
@@ -252,7 +254,7 @@ def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
     if helpers != file_digests(root, sources):
         raise ValueError("measurement sources changed during replay")
     return {
-        "schema_version": 4, "scope": "retained standalone copy workload and trial limits",
+        "schema_version": 5, "scope": "retained standalone copy workload and trial limits",
         "milestone_acceptance": "open", "full_roster": False, "production_admission": False,
         "installed_reservations": False, "archive_revision": _REVISION, "manifest_sha256": _MANIFEST,
         "report": reference, "profile_sha256": report["profile_sha256"], "sources_sha256": helpers,
