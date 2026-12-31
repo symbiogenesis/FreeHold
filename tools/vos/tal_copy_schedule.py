@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from itertools import combinations, product
 from typing import TYPE_CHECKING, override
 
-from vos import copy_activation, copy_service
+from vos import copy_activation, copy_authority, copy_service
 from vos import tal_copy_flow as flow
 
 if TYPE_CHECKING:
@@ -268,4 +268,118 @@ def schedules(trial: Trial) -> dict[str, int]:
                 consumer.delivery(run, request, (byte,))
             consumer.empty(consumer.call(_TAKE, {12: 1}), (tail + len(queue)) % config.span)
             result["drains"] += 1
+    return dict(result)
+
+
+_OLD = (flow.Byte(0), flow.Byte(1))
+_GUARD = flow.Byte(2)
+
+
+def _reset(trial: Trial, generation: int) -> None:
+    ring = trial.base("ring")
+    run = trial.call(_INIT, {11: generation})
+    if not generation:
+        if run.result or run.effects or run.fences:
+            raise ValueError("zero generation changed the ring")
+        return
+    expected = copy_authority._expected(trial.machine.grants, replace(trial.config, generation=generation))
+    if run.result != 1 or run.effects != expected[_INIT]:
+        raise ValueError("wrong generation or incomplete slot reset")
+    flow._ordering(_INIT, run, ring)
+
+
+def _prefixes(trial: Trial, cursor: int) -> Iterator[tuple[flow._Cells, bool]]:
+    """Fork at each actual external instruction. Never split the armed-word exchange."""
+    cells = trial.machine.cells
+    ring, slot = trial.base("ring"), trial.slot(cursor)
+    generation = trial.config.generation
+    _reset(trial, generation)
+    cells[ring] = cells[ring + 1] = 1, cursor
+    trial.arm(trial.call(_SLEEP, {}), cursor, cursor)
+    for i, byte in enumerate(_OLD):
+        cells[trial.base("payload") + i] = 1, byte
+    for i in range(len(_OLD) + 1):
+        cells[trial.base("destination") + i] = 1, _GUARD
+    cells[trial.base("signal")] = 4, 99
+    visible = False
+    yield cells.copy(), visible
+    run = flow.Run()
+    for access in trial.steps(_SUBMIT, trial.submit(len(_OLD), generation), run):
+        if len(run.effects) > 64:
+            raise ValueError("two-byte copy exceeds interruption trial budget")
+        if access[0][:2] == ("W", ring):
+            if (visible or access != (("W", ring, 1, (cursor + 1) % trial.config.span),)
+                    or cells[slot] != (4, copy_service.STATES.index("Submitted"))
+                    or cells[slot + 12] != (4, _ID) or cells[slot + 16] != (8, len(_OLD))
+                    or any(cells.get(slot + 24 + i) != (1, b) for i, b in enumerate(_OLD))):
+                raise ValueError("wrong publication at interruption")
+            visible = True
+        yield cells.copy(), visible
+    flow._ordering(_SUBMIT, run, ring)
+    if (not visible or run.result != 1 or run.effects[-1] != ("W", trial.base("signal"), 4, 1)
+            or cells[ring + 4] != (4, 0)):
+        raise ValueError("interrupted submission lacked a complete positive path")
+
+
+def _recover(trial: Trial, cursor: int, visible: bool, drain: bool) -> None:
+    cells = trial.machine.cells
+    ring = trial.base("ring")
+    destination = trial.base("destination")
+    # Withdraw the old input. Neither a saved reply nor the stale
+    # generation check may read it again.
+    for i in range(len(_OLD)):
+        del cells[trial.base("payload") + i]
+    if not visible:
+        trial.empty(trial.call(_TAKE, {12: len(_OLD)}), cursor)
+    elif drain:
+        trial.delivery(trial.call(_TAKE, {12: len(_OLD)}), _ID, _OLD)
+        trial.empty(trial.call(_TAKE, {12: len(_OLD)}), (cursor + 1) % trial.config.span)
+    suffix = [cells[destination + i] for i in range(1, len(_OLD) + 1)]
+
+    old = trial.config.generation
+    fresh = old + 1
+    _reset(trial, 0)
+    _reset(trial, fresh)
+    trial.empty(trial.call(_TAKE, {12: len(_OLD)}), 0)
+    trial.arm(trial.call(_SLEEP, {}), 0, 0)
+    stale = trial.call(_SUBMIT, trial.submit(len(_OLD), old))
+    if (stale.result or stale.fences != [(0, 3, 3), (2, 3, 3)]
+            or stale.effects != [("R", ring, 1, 0), ("R", ring + 1, 1, 0), ("R", ring + 8, 4, fresh)]):
+        raise ValueError("stale submission after copy restart")
+    source = trial.base("payload")
+    cells[source] = 1, _NEW
+    submitted = trial.call(_SUBMIT, trial.submit(1, fresh))
+    flow._ordering(_SUBMIT, submitted, ring)
+    if (submitted.result != 1 or submitted.effects[-4:] != [
+            ("W", ring, 1, 1), ("R", ring + 4, 4, 1), ("W", ring + 4, 4, 0),
+            ("W", trial.base("signal"), 4, 1)]):
+        raise ValueError("wrong fresh publication after copy restart")
+    del cells[source]
+    trial.delivery(trial.call(_TAKE, {12: len(_OLD)}), _ID, (_NEW,))
+    trial.empty(trial.call(_TAKE, {12: len(_OLD)}), 1)
+    if suffix != [cells[destination + i] for i in range(1, len(_OLD) + 1)]:
+        raise ValueError("copy restart overwrote the destination suffix")
+
+
+def restarts(trial: Trial) -> dict[str, int]:
+    """Check [quiescent recovery](../../docs/implementation/contracts/production-admission.md#restart-after-partial-publication)
+    with synthetic extents for a two-byte old payload and a guard byte.
+    """
+    config = trial.config
+    if not 0 < config.generation < 0xffffffff or not config.payloads or config.payloads[0] < len(_OLD):
+        raise ValueError("copy restart needs a successor and two-byte operation")
+    template = trial.machine
+    grants = template.grants.copy()
+    grants["payload"] = replace(grants["payload"], size=len(_OLD))
+    grants["destination"] = replace(grants["destination"], size=len(_OLD) + 1)
+    result: Counter[str] = Counter()
+    for cursor in (0, config.capacity - 1, config.span - 1):
+        machine = _Endpoint(template.code, grants, config.maximum, config.capacity)
+        # Validate the complete uninterrupted path before forking recovery.
+        prefixes = tuple(_prefixes(replace(trial, machine=machine), cursor))
+        for cells, visible in prefixes:
+            result["visible" if visible else "hidden"] += 1
+            for drain in ((False, True) if visible else (False,)):
+                _recover(replace(trial, machine=replace(machine, cells=cells.copy())), cursor, visible, drain)
+                result["recoveries"] += 1
     return dict(result)

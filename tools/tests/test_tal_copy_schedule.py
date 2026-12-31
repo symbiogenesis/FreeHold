@@ -37,9 +37,40 @@ def _placements() -> None:
         trial = schedule.Trial(*_inputs(product, placement, product.body), product.config)
         report = schedule.schedules(trial)
         coverage(report)
+        cuts = schedule.restarts(trial)
+        restart_coverage(cuts)
         ensure(not trial.machine.cells, "schedule inputs were modified")
-        reports.append(report)
+        reports.append((report, cuts))
     ensure(reports[0] == reports[1], "translated bodies disagree on copy schedules")
+
+
+def restart_coverage(cuts: dict[str, int]) -> None:
+    # Initial state, five guards, five reservation effects, two byte
+    # pairs, length, validation, and the two lifecycle accesses.
+    hidden = 1 + 5 + 5 + 2 * 2 + 4
+    visible = 3  # Head, indivisible exchange, caller's signal.
+    ensure(cuts == {"hidden": 3 * hidden, "visible": 3 * visible, "recoveries": 3 * (hidden + 2 * visible)},
+           "missing cut or post-publication drain")
+
+
+def _restart_controls() -> None:
+    product = copy_replay._load(TOOLS.parent, {})
+    trial = schedule.Trial(*_inputs(product, "upper", product.body), product.config)
+    machine = trial.machine
+    base = min(machine.code)
+    init = trial.entries["vos_copy_init_generation"]
+    compare, = (pc for pc, w in machine.code.items() if (w.op, w.args) == ("xor", (11, 14, 10)))
+    publish = next(pc for pc, w in machine.code.items() if (w.op, w.args) == ("sb", (6, 0, 5)))
+    for pc, op, args, reason in (
+            (init, "bne", [0, 0, machine.code[init].args[2]], "zero generation"),
+            (init + 32, "sw", [11, 4, 10], "incomplete slot reset"),
+            (compare, "xor", [11, 14, 14], "uninitialized or mismatched payload"),
+            (publish, "sb", [0, 0, 5], "wrong publication at interruption"),
+    ):
+        data = bytearray(product.body)
+        data[pc - base:pc - base + 4] = dialect.encode(op, args, pc).to_bytes(4, "little")
+        changed = replace(machine, code=tal_copy_decode.extent(bytes(data), base))
+        _refused(partial(schedule.restarts, replace(trial, machine=changed)), reason)
 
 
 def _controls() -> None:
@@ -64,5 +95,6 @@ def _controls() -> None:
 
 
 def cases() -> list[Case]:
-    return [Case("publication versus take, arm and recheck at both placements", _placements),
+    return [Case("overlap orders and restart cuts at both placements", _placements),
+            Case("changed generation checks, reset and publication at interruption", _restart_controls),
             Case("changed copy wake, ordering, publication and release", _controls)]

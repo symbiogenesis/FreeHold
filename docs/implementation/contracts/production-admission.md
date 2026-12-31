@@ -602,7 +602,9 @@ the identifier with a shorter fresh payload. Require a single delivery,
 the untouched destination suffix, correct arming and signal effects and
 no old delivery. Check both placements and the signed detached replay.
 Use changed instruction copies to test the reader. This trial supplies
-the cut, quiescence and new generation. Actual fault handling, physical
+the cut, quiescence and new generation. Its synthetic grants extend
+the source to two bytes and the destination to three within the
+existing spacing. Actual fault handling, physical
 erasure and holder retirement remain with the installed lifecycle.
 
 ## Offline CIC consumer

@@ -312,6 +312,7 @@ def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str,
     result["payload_flow"], machine = tal_copy_flow.installed(record, config, result["entry_bounds"], checked.code)
     trial = tal_copy_schedule.Trial(machine, dict(home.entries), result["entry_bounds"], config)
     result["synthetic_sc_schedules"] = tal_copy_schedule.schedules(trial)
+    result["synthetic_restart_cuts"] = tal_copy_schedule.restarts(trial)
     if source is None:
         result["certificate_hex"] = raw.hex()
     return result
