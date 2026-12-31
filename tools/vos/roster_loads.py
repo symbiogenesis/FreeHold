@@ -3,14 +3,13 @@
 
 import tempfile
 from dataclasses import asdict, dataclass, replace
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from vos import authenticated_kernel_boot as handoff
 from vos import boot, encoding_sites, image, receipts, trace
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from vos import roster_rebuild
 
 
