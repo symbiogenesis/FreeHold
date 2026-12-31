@@ -12,8 +12,8 @@ from vos import config, coreclass, device_registers, device_regs, env, sailbundl
 def watchdog_hart(root: Path) -> int:
     """Resolve the sole management ID from the [roster](../../model/model/core/core_class.sail#core_roster_lookup)."""
     roster = config.value(root / socmap.COMPOSITION, "platform", "core_roster")
-    if not isinstance(roster, list):
-        raise ValueError("missing watchdog hart roster")
+    if not isinstance(roster, list) or not roster:
+        raise ValueError("expected a nonempty watchdog hart roster")
     by_id: dict[int, str] = {}
     for entry in roster:
         hart = entry.get("hartid") if isinstance(entry, dict) else None
