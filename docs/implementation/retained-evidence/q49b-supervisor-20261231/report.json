@@ -1,0 +1,1907 @@
+{
+  "schema_version": 1,
+  "scope": "read-only supervisor grants at direct kernel entry",
+  "inputs_sha256": "f36ebeefe86f2dc91f3256d76b58788a30fd1e0c5a1f054cef9593453c31b512",
+  "capture_manifest_sha256": "0fb7f67f5fcc08f896f4a0d6e53c954ad8359d4602dbe43ca053f35308ea052b",
+  "target_manifest_sha256": "337c09542129f6df48f91c9d33aa63c2fa4b8e0db7b6ef7255b55cdb04668d99",
+  "payload_sha256": "6d24b49bb2ef03f2493a88f1cff1c63b3bf95992e9e79e46a5c7f6916b024ccf",
+  "configuration_sha256": "43d02398c6dd112ba7207c47d412b3970c741209ad22879aea69f79c6c5b3b4a",
+  "kernel_sha256": "27831e3a918d66835b0f1adea40f30ed700484879a02425e4651a0e07aeeb63f",
+  "simulator_sha256": "87c7859bf4024cd05c2049aa365cc657bff591c47f0774b89ca3aa0c65cbc82e",
+  "simulator_build_sha256": "d2ae6afd00b8c13a07d0b5592d5f5ae0b4b9afef3ae32ad7209b4db0d72f186a",
+  "entry": 2149580800,
+  "tohost": 2166886568,
+  "cases": [
+    {
+      "grant": "c10",
+      "publication": {
+        "sequence": 0,
+        "epoch": 4294967297,
+        "now": 224985,
+        "deadline": 0,
+        "order": 84008
+      },
+      "entered": 334134,
+      "restored": [
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583200,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 92541
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583240,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 92551
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583444,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 10,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 334110
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583448,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 11,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 334111
+        }
+      ],
+      "reads": [
+        {
+          "pc": 2149777300,
+          "address": 2147515904,
+          "value": 3
+        },
+        {
+          "pc": 2149777304,
+          "address": 2147615232,
+          "value": 0
+        },
+        {
+          "pc": 2149777308,
+          "address": 2147615256,
+          "value": 4294967297
+        }
+      ],
+      "store_pc": 2149777320,
+      "cause": 28,
+      "mtval": 339,
+      "request_cleared": true,
+      "fault_handler": 2149619032,
+      "htif_exit": 10,
+      "changes": [
+        {
+          "pc": 2149712304,
+          "offset": 132976,
+          "before": 4278260059,
+          "after": 1561391215
+        },
+        {
+          "pc": 2149777280,
+          "offset": 197952,
+          "before": 19,
+          "after": 84259459
+        },
+        {
+          "pc": 2149777284,
+          "offset": 197956,
+          "before": 19,
+          "after": 33719395
+        },
+        {
+          "pc": 2149777288,
+          "offset": 197960,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777292,
+          "offset": 197964,
+          "before": 19,
+          "after": 923
+        },
+        {
+          "pc": 2149777296,
+          "offset": 197968,
+          "before": 19,
+          "after": 7544419
+        },
+        {
+          "pc": 2149777300,
+          "offset": 197972,
+          "before": 19,
+          "after": 340611
+        },
+        {
+          "pc": 2149777304,
+          "offset": 197976,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777308,
+          "offset": 197980,
+          "before": 19,
+          "after": 25539459
+        },
+        {
+          "pc": 2149777312,
+          "offset": 197984,
+          "before": 19,
+          "after": 4293919643
+        },
+        {
+          "pc": 2149777316,
+          "offset": 197988,
+          "before": 19,
+          "after": 7745571
+        },
+        {
+          "pc": 2149777320,
+          "offset": 197992,
+          "before": 19,
+          "after": 7680035
+        },
+        {
+          "pc": 2149777324,
+          "offset": 197996,
+          "before": 19,
+          "after": 4278260059
+        },
+        {
+          "pc": 2149777328,
+          "offset": 198000,
+          "before": 19,
+          "after": 2689532015
+        }
+      ],
+      "image_sha256": "beb3009910ac4fb9d3023ce53ce42e18dbe8257ee51463cc216a2e140cfaed9d",
+      "console_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "event_sha256": "9b1a2cddff538d93d0149702a19f6abfd89ff5aec85d787e72f44e7bc0d01149",
+      "events": 7,
+      "trace_digest": "8ce2968448a546f4",
+      "retired": 334532
+    },
+    {
+      "grant": "c11",
+      "publication": {
+        "sequence": 0,
+        "epoch": 4294967297,
+        "now": 224985,
+        "deadline": 0,
+        "order": 84008
+      },
+      "entered": 334134,
+      "restored": [
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583200,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 92541
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583240,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 92551
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583444,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 10,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 334110
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583448,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 11,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 334111
+        }
+      ],
+      "reads": [
+        {
+          "pc": 2149777300,
+          "address": 2147515904,
+          "value": 3
+        },
+        {
+          "pc": 2149777304,
+          "address": 2147615232,
+          "value": 0
+        },
+        {
+          "pc": 2149777308,
+          "address": 2147615256,
+          "value": 4294967297
+        }
+      ],
+      "store_pc": 2149777320,
+      "cause": 28,
+      "mtval": 371,
+      "request_cleared": true,
+      "fault_handler": 2149619032,
+      "htif_exit": 10,
+      "changes": [
+        {
+          "pc": 2149712304,
+          "offset": 132976,
+          "before": 4278260059,
+          "after": 1561391215
+        },
+        {
+          "pc": 2149777280,
+          "offset": 197952,
+          "before": 19,
+          "after": 84259459
+        },
+        {
+          "pc": 2149777284,
+          "offset": 197956,
+          "before": 19,
+          "after": 33719395
+        },
+        {
+          "pc": 2149777288,
+          "offset": 197960,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777292,
+          "offset": 197964,
+          "before": 19,
+          "after": 923
+        },
+        {
+          "pc": 2149777296,
+          "offset": 197968,
+          "before": 19,
+          "after": 7544419
+        },
+        {
+          "pc": 2149777300,
+          "offset": 197972,
+          "before": 19,
+          "after": 340611
+        },
+        {
+          "pc": 2149777304,
+          "offset": 197976,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777308,
+          "offset": 197980,
+          "before": 19,
+          "after": 25539459
+        },
+        {
+          "pc": 2149777312,
+          "offset": 197984,
+          "before": 19,
+          "after": 4293919643
+        },
+        {
+          "pc": 2149777316,
+          "offset": 197988,
+          "before": 19,
+          "after": 7745571
+        },
+        {
+          "pc": 2149777320,
+          "offset": 197992,
+          "before": 19,
+          "after": 7712803
+        },
+        {
+          "pc": 2149777324,
+          "offset": 197996,
+          "before": 19,
+          "after": 4278260059
+        },
+        {
+          "pc": 2149777328,
+          "offset": 198000,
+          "before": 19,
+          "after": 2689532015
+        }
+      ],
+      "image_sha256": "18605a6093ad655928080b19ee80c7c0bea326c81448f3f116eac59f13482d3f",
+      "console_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "event_sha256": "9b1a2cddff538d93d0149702a19f6abfd89ff5aec85d787e72f44e7bc0d01149",
+      "events": 7,
+      "trace_digest": "3258db29049413dc",
+      "retired": 334532
+    },
+    {
+      "grant": "c10",
+      "publication": {
+        "sequence": 1,
+        "epoch": 4294967297,
+        "now": 704866,
+        "deadline": 0,
+        "order": 404243
+      },
+      "entered": 636616,
+      "restored": [
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583200,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 412790
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583240,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 412800
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583444,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 10,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 636592
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583448,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 11,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 636593
+        }
+      ],
+      "reads": [
+        {
+          "pc": 2149777300,
+          "address": 2147515904,
+          "value": 3
+        },
+        {
+          "pc": 2149777304,
+          "address": 2147615232,
+          "value": 1
+        },
+        {
+          "pc": 2149777308,
+          "address": 2147615256,
+          "value": 4294967297
+        }
+      ],
+      "store_pc": 2149777320,
+      "cause": 28,
+      "mtval": 339,
+      "request_cleared": true,
+      "fault_handler": 2149619032,
+      "htif_exit": 10,
+      "changes": [
+        {
+          "pc": 2149712304,
+          "offset": 132976,
+          "before": 4278260059,
+          "after": 1561391215
+        },
+        {
+          "pc": 2149777280,
+          "offset": 197952,
+          "before": 19,
+          "after": 84259459
+        },
+        {
+          "pc": 2149777284,
+          "offset": 197956,
+          "before": 19,
+          "after": 33719395
+        },
+        {
+          "pc": 2149777288,
+          "offset": 197960,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777292,
+          "offset": 197964,
+          "before": 19,
+          "after": 1049499
+        },
+        {
+          "pc": 2149777296,
+          "offset": 197968,
+          "before": 19,
+          "after": 7544419
+        },
+        {
+          "pc": 2149777300,
+          "offset": 197972,
+          "before": 19,
+          "after": 340611
+        },
+        {
+          "pc": 2149777304,
+          "offset": 197976,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777308,
+          "offset": 197980,
+          "before": 19,
+          "after": 25539459
+        },
+        {
+          "pc": 2149777312,
+          "offset": 197984,
+          "before": 19,
+          "after": 4293919643
+        },
+        {
+          "pc": 2149777316,
+          "offset": 197988,
+          "before": 19,
+          "after": 7745571
+        },
+        {
+          "pc": 2149777320,
+          "offset": 197992,
+          "before": 19,
+          "after": 7680035
+        },
+        {
+          "pc": 2149777324,
+          "offset": 197996,
+          "before": 19,
+          "after": 4278260059
+        },
+        {
+          "pc": 2149777328,
+          "offset": 198000,
+          "before": 19,
+          "after": 2689532015
+        }
+      ],
+      "image_sha256": "1a8859c7d73379077a7c433815430c1209978269d5e561c7af7f16d1d4d11ac7",
+      "console_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "event_sha256": "100dad5c13c5c648912767321855b8eb07a17dd96cf1c5ff093ca9d258378846",
+      "events": 9,
+      "trace_digest": "e188c141a076723f",
+      "retired": 637014
+    },
+    {
+      "grant": "c11",
+      "publication": {
+        "sequence": 1,
+        "epoch": 4294967297,
+        "now": 704866,
+        "deadline": 0,
+        "order": 404243
+      },
+      "entered": 636616,
+      "restored": [
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583200,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 412790
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583240,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 412800
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583444,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 10,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 636592
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583448,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 11,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 636593
+        }
+      ],
+      "reads": [
+        {
+          "pc": 2149777300,
+          "address": 2147515904,
+          "value": 3
+        },
+        {
+          "pc": 2149777304,
+          "address": 2147615232,
+          "value": 1
+        },
+        {
+          "pc": 2149777308,
+          "address": 2147615256,
+          "value": 4294967297
+        }
+      ],
+      "store_pc": 2149777320,
+      "cause": 28,
+      "mtval": 371,
+      "request_cleared": true,
+      "fault_handler": 2149619032,
+      "htif_exit": 10,
+      "changes": [
+        {
+          "pc": 2149712304,
+          "offset": 132976,
+          "before": 4278260059,
+          "after": 1561391215
+        },
+        {
+          "pc": 2149777280,
+          "offset": 197952,
+          "before": 19,
+          "after": 84259459
+        },
+        {
+          "pc": 2149777284,
+          "offset": 197956,
+          "before": 19,
+          "after": 33719395
+        },
+        {
+          "pc": 2149777288,
+          "offset": 197960,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777292,
+          "offset": 197964,
+          "before": 19,
+          "after": 1049499
+        },
+        {
+          "pc": 2149777296,
+          "offset": 197968,
+          "before": 19,
+          "after": 7544419
+        },
+        {
+          "pc": 2149777300,
+          "offset": 197972,
+          "before": 19,
+          "after": 340611
+        },
+        {
+          "pc": 2149777304,
+          "offset": 197976,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777308,
+          "offset": 197980,
+          "before": 19,
+          "after": 25539459
+        },
+        {
+          "pc": 2149777312,
+          "offset": 197984,
+          "before": 19,
+          "after": 4293919643
+        },
+        {
+          "pc": 2149777316,
+          "offset": 197988,
+          "before": 19,
+          "after": 7745571
+        },
+        {
+          "pc": 2149777320,
+          "offset": 197992,
+          "before": 19,
+          "after": 7712803
+        },
+        {
+          "pc": 2149777324,
+          "offset": 197996,
+          "before": 19,
+          "after": 4278260059
+        },
+        {
+          "pc": 2149777328,
+          "offset": 198000,
+          "before": 19,
+          "after": 2689532015
+        }
+      ],
+      "image_sha256": "db89bc73769c84281596847fc7948d5870e1c2ff138079ff744e1ffc84faa1db",
+      "console_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "event_sha256": "100dad5c13c5c648912767321855b8eb07a17dd96cf1c5ff093ca9d258378846",
+      "events": 9,
+      "trace_digest": "3cf99a6a0c3658bd",
+      "retired": 637014
+    },
+    {
+      "grant": "c10",
+      "publication": {
+        "sequence": 2,
+        "epoch": 4294967298,
+        "now": 1174287,
+        "deadline": 1174288,
+        "order": 711956
+      },
+      "entered": 936970,
+      "restored": [
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583200,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 720488
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583240,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 720498
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583444,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 10,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 936946
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583448,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 11,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 936947
+        }
+      ],
+      "reads": [
+        {
+          "pc": 2149777308,
+          "address": 2147515904,
+          "value": 3
+        },
+        {
+          "pc": 2149777312,
+          "address": 2147615232,
+          "value": 2
+        },
+        {
+          "pc": 2149777316,
+          "address": 2147615256,
+          "value": 4294967298
+        }
+      ],
+      "store_pc": 2149777328,
+      "cause": 28,
+      "mtval": 339,
+      "request_cleared": true,
+      "fault_handler": 2149619032,
+      "htif_exit": 10,
+      "changes": [
+        {
+          "pc": 2149712304,
+          "offset": 132976,
+          "before": 4278260059,
+          "after": 1561391215
+        },
+        {
+          "pc": 2149777280,
+          "offset": 197952,
+          "before": 19,
+          "after": 84259459
+        },
+        {
+          "pc": 2149777284,
+          "offset": 197956,
+          "before": 19,
+          "after": 33720419
+        },
+        {
+          "pc": 2149777288,
+          "offset": 197960,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777292,
+          "offset": 197964,
+          "before": 19,
+          "after": 2098075
+        },
+        {
+          "pc": 2149777296,
+          "offset": 197968,
+          "before": 19,
+          "after": 41095779
+        },
+        {
+          "pc": 2149777300,
+          "offset": 197972,
+          "before": 19,
+          "after": 92648195
+        },
+        {
+          "pc": 2149777304,
+          "offset": 197976,
+          "before": 19,
+          "after": 6487651
+        },
+        {
+          "pc": 2149777308,
+          "offset": 197980,
+          "before": 19,
+          "after": 340611
+        },
+        {
+          "pc": 2149777312,
+          "offset": 197984,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777316,
+          "offset": 197988,
+          "before": 19,
+          "after": 25539459
+        },
+        {
+          "pc": 2149777320,
+          "offset": 197992,
+          "before": 19,
+          "after": 4293919643
+        },
+        {
+          "pc": 2149777324,
+          "offset": 197996,
+          "before": 19,
+          "after": 7745571
+        },
+        {
+          "pc": 2149777328,
+          "offset": 198000,
+          "before": 19,
+          "after": 7680035
+        },
+        {
+          "pc": 2149777332,
+          "offset": 198004,
+          "before": 19,
+          "after": 4278260059
+        },
+        {
+          "pc": 2149777336,
+          "offset": 198008,
+          "before": 19,
+          "after": 2681143407
+        }
+      ],
+      "image_sha256": "f7cd21e92d7673be836f4d5ab5eda825242f93e4b1c3fc7e2acc2446a678edd3",
+      "console_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "event_sha256": "82c46cb0cdec9c2e63ca956aa93f21c41b35c130c1ce91d1b897400124573212",
+      "events": 11,
+      "trace_digest": "0f3fc3790018c3c9",
+      "retired": 937370
+    },
+    {
+      "grant": "c11",
+      "publication": {
+        "sequence": 2,
+        "epoch": 4294967298,
+        "now": 1174287,
+        "deadline": 1174288,
+        "order": 711956
+      },
+      "entered": 936970,
+      "restored": [
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583200,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 720488
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583240,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 720498
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583444,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 10,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 936946
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583448,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 11,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 936947
+        }
+      ],
+      "reads": [
+        {
+          "pc": 2149777308,
+          "address": 2147515904,
+          "value": 3
+        },
+        {
+          "pc": 2149777312,
+          "address": 2147615232,
+          "value": 2
+        },
+        {
+          "pc": 2149777316,
+          "address": 2147615256,
+          "value": 4294967298
+        }
+      ],
+      "store_pc": 2149777328,
+      "cause": 28,
+      "mtval": 371,
+      "request_cleared": true,
+      "fault_handler": 2149619032,
+      "htif_exit": 10,
+      "changes": [
+        {
+          "pc": 2149712304,
+          "offset": 132976,
+          "before": 4278260059,
+          "after": 1561391215
+        },
+        {
+          "pc": 2149777280,
+          "offset": 197952,
+          "before": 19,
+          "after": 84259459
+        },
+        {
+          "pc": 2149777284,
+          "offset": 197956,
+          "before": 19,
+          "after": 33720419
+        },
+        {
+          "pc": 2149777288,
+          "offset": 197960,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777292,
+          "offset": 197964,
+          "before": 19,
+          "after": 2098075
+        },
+        {
+          "pc": 2149777296,
+          "offset": 197968,
+          "before": 19,
+          "after": 41095779
+        },
+        {
+          "pc": 2149777300,
+          "offset": 197972,
+          "before": 19,
+          "after": 92648195
+        },
+        {
+          "pc": 2149777304,
+          "offset": 197976,
+          "before": 19,
+          "after": 6487651
+        },
+        {
+          "pc": 2149777308,
+          "offset": 197980,
+          "before": 19,
+          "after": 340611
+        },
+        {
+          "pc": 2149777312,
+          "offset": 197984,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777316,
+          "offset": 197988,
+          "before": 19,
+          "after": 25539459
+        },
+        {
+          "pc": 2149777320,
+          "offset": 197992,
+          "before": 19,
+          "after": 4293919643
+        },
+        {
+          "pc": 2149777324,
+          "offset": 197996,
+          "before": 19,
+          "after": 7745571
+        },
+        {
+          "pc": 2149777328,
+          "offset": 198000,
+          "before": 19,
+          "after": 7712803
+        },
+        {
+          "pc": 2149777332,
+          "offset": 198004,
+          "before": 19,
+          "after": 4278260059
+        },
+        {
+          "pc": 2149777336,
+          "offset": 198008,
+          "before": 19,
+          "after": 2681143407
+        }
+      ],
+      "image_sha256": "121268d4e53aab2395f54b535ffebfcaba80c61d96f033d96fa77520e43c1a7b",
+      "console_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "event_sha256": "82c46cb0cdec9c2e63ca956aa93f21c41b35c130c1ce91d1b897400124573212",
+      "events": 11,
+      "trace_digest": "919ea4e0fe549810",
+      "retired": 937370
+    },
+    {
+      "grant": "c10",
+      "publication": {
+        "sequence": 2,
+        "epoch": 4294967298,
+        "now": 1611418,
+        "deadline": 1174288,
+        "order": 986878
+      },
+      "entered": 1237003,
+      "restored": [
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583200,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 995411
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583240,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 995421
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583444,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 10,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 1236979
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583448,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 11,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 1236980
+        }
+      ],
+      "reads": [
+        {
+          "pc": 2149777308,
+          "address": 2147515904,
+          "value": 3
+        },
+        {
+          "pc": 2149777312,
+          "address": 2147615232,
+          "value": 2
+        },
+        {
+          "pc": 2149777316,
+          "address": 2147615256,
+          "value": 4294967298
+        }
+      ],
+      "store_pc": 2149777328,
+      "cause": 28,
+      "mtval": 339,
+      "request_cleared": true,
+      "fault_handler": 2149619032,
+      "htif_exit": 10,
+      "changes": [
+        {
+          "pc": 2149712304,
+          "offset": 132976,
+          "before": 4278260059,
+          "after": 1561391215
+        },
+        {
+          "pc": 2149777280,
+          "offset": 197952,
+          "before": 19,
+          "after": 84259459
+        },
+        {
+          "pc": 2149777284,
+          "offset": 197956,
+          "before": 19,
+          "after": 33720419
+        },
+        {
+          "pc": 2149777288,
+          "offset": 197960,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777292,
+          "offset": 197964,
+          "before": 19,
+          "after": 2098075
+        },
+        {
+          "pc": 2149777296,
+          "offset": 197968,
+          "before": 19,
+          "after": 41095779
+        },
+        {
+          "pc": 2149777300,
+          "offset": 197972,
+          "before": 19,
+          "after": 92648195
+        },
+        {
+          "pc": 2149777304,
+          "offset": 197976,
+          "before": 19,
+          "after": 6483555
+        },
+        {
+          "pc": 2149777308,
+          "offset": 197980,
+          "before": 19,
+          "after": 340611
+        },
+        {
+          "pc": 2149777312,
+          "offset": 197984,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777316,
+          "offset": 197988,
+          "before": 19,
+          "after": 25539459
+        },
+        {
+          "pc": 2149777320,
+          "offset": 197992,
+          "before": 19,
+          "after": 4293919643
+        },
+        {
+          "pc": 2149777324,
+          "offset": 197996,
+          "before": 19,
+          "after": 7745571
+        },
+        {
+          "pc": 2149777328,
+          "offset": 198000,
+          "before": 19,
+          "after": 7680035
+        },
+        {
+          "pc": 2149777332,
+          "offset": 198004,
+          "before": 19,
+          "after": 4278260059
+        },
+        {
+          "pc": 2149777336,
+          "offset": 198008,
+          "before": 19,
+          "after": 2681143407
+        }
+      ],
+      "image_sha256": "b8a02a2fc3baee0e74843d1ad6c149dde5f884be33df1423e9a1edd308373bdb",
+      "console_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "event_sha256": "2c0bbd9d16f3a3e156ed0e901cbe4a4f1ad9a0abdd41202553128613475e47f6",
+      "events": 13,
+      "trace_digest": "c8b947ac7f578707",
+      "retired": 1237403
+    },
+    {
+      "grant": "c11",
+      "publication": {
+        "sequence": 2,
+        "epoch": 4294967298,
+        "now": 1611418,
+        "deadline": 1174288,
+        "order": 986878
+      },
+      "entered": 1237003,
+      "restored": [
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583200,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 995411
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583240,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 995421
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583444,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 10,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 1236979
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583448,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 11,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 1236980
+        }
+      ],
+      "reads": [
+        {
+          "pc": 2149777308,
+          "address": 2147515904,
+          "value": 3
+        },
+        {
+          "pc": 2149777312,
+          "address": 2147615232,
+          "value": 2
+        },
+        {
+          "pc": 2149777316,
+          "address": 2147615256,
+          "value": 4294967298
+        }
+      ],
+      "store_pc": 2149777328,
+      "cause": 28,
+      "mtval": 371,
+      "request_cleared": true,
+      "fault_handler": 2149619032,
+      "htif_exit": 10,
+      "changes": [
+        {
+          "pc": 2149712304,
+          "offset": 132976,
+          "before": 4278260059,
+          "after": 1561391215
+        },
+        {
+          "pc": 2149777280,
+          "offset": 197952,
+          "before": 19,
+          "after": 84259459
+        },
+        {
+          "pc": 2149777284,
+          "offset": 197956,
+          "before": 19,
+          "after": 33720419
+        },
+        {
+          "pc": 2149777288,
+          "offset": 197960,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777292,
+          "offset": 197964,
+          "before": 19,
+          "after": 2098075
+        },
+        {
+          "pc": 2149777296,
+          "offset": 197968,
+          "before": 19,
+          "after": 41095779
+        },
+        {
+          "pc": 2149777300,
+          "offset": 197972,
+          "before": 19,
+          "after": 92648195
+        },
+        {
+          "pc": 2149777304,
+          "offset": 197976,
+          "before": 19,
+          "after": 6483555
+        },
+        {
+          "pc": 2149777308,
+          "offset": 197980,
+          "before": 19,
+          "after": 340611
+        },
+        {
+          "pc": 2149777312,
+          "offset": 197984,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777316,
+          "offset": 197988,
+          "before": 19,
+          "after": 25539459
+        },
+        {
+          "pc": 2149777320,
+          "offset": 197992,
+          "before": 19,
+          "after": 4293919643
+        },
+        {
+          "pc": 2149777324,
+          "offset": 197996,
+          "before": 19,
+          "after": 7745571
+        },
+        {
+          "pc": 2149777328,
+          "offset": 198000,
+          "before": 19,
+          "after": 7712803
+        },
+        {
+          "pc": 2149777332,
+          "offset": 198004,
+          "before": 19,
+          "after": 4278260059
+        },
+        {
+          "pc": 2149777336,
+          "offset": 198008,
+          "before": 19,
+          "after": 2681143407
+        }
+      ],
+      "image_sha256": "2f3159c3836b7f55ad5452b0a56424199a161fd40993e99a615bfdc41be29726",
+      "console_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "event_sha256": "2c0bbd9d16f3a3e156ed0e901cbe4a4f1ad9a0abdd41202553128613475e47f6",
+      "events": 13,
+      "trace_digest": "f74a494db843deaf",
+      "retired": 1237403
+    },
+    {
+      "grant": "c10",
+      "publication": {
+        "sequence": 3,
+        "epoch": 4294967298,
+        "now": 2091321,
+        "deadline": 1174288,
+        "order": 1307158
+      },
+      "entered": 1539508,
+      "restored": [
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583200,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 1315707
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583240,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 1315717
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583444,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 10,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 1539484
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583448,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 11,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 1539485
+        }
+      ],
+      "reads": [
+        {
+          "pc": 2149777300,
+          "address": 2147515904,
+          "value": 3
+        },
+        {
+          "pc": 2149777304,
+          "address": 2147615232,
+          "value": 3
+        },
+        {
+          "pc": 2149777308,
+          "address": 2147615256,
+          "value": 4294967298
+        }
+      ],
+      "store_pc": 2149777320,
+      "cause": 28,
+      "mtval": 339,
+      "request_cleared": true,
+      "fault_handler": 2149619032,
+      "htif_exit": 10,
+      "changes": [
+        {
+          "pc": 2149712304,
+          "offset": 132976,
+          "before": 4278260059,
+          "after": 1561391215
+        },
+        {
+          "pc": 2149777280,
+          "offset": 197952,
+          "before": 19,
+          "after": 84259459
+        },
+        {
+          "pc": 2149777284,
+          "offset": 197956,
+          "before": 19,
+          "after": 33719395
+        },
+        {
+          "pc": 2149777288,
+          "offset": 197960,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777292,
+          "offset": 197964,
+          "before": 19,
+          "after": 3146651
+        },
+        {
+          "pc": 2149777296,
+          "offset": 197968,
+          "before": 19,
+          "after": 7544419
+        },
+        {
+          "pc": 2149777300,
+          "offset": 197972,
+          "before": 19,
+          "after": 340611
+        },
+        {
+          "pc": 2149777304,
+          "offset": 197976,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777308,
+          "offset": 197980,
+          "before": 19,
+          "after": 25539459
+        },
+        {
+          "pc": 2149777312,
+          "offset": 197984,
+          "before": 19,
+          "after": 4293919643
+        },
+        {
+          "pc": 2149777316,
+          "offset": 197988,
+          "before": 19,
+          "after": 7745571
+        },
+        {
+          "pc": 2149777320,
+          "offset": 197992,
+          "before": 19,
+          "after": 7680035
+        },
+        {
+          "pc": 2149777324,
+          "offset": 197996,
+          "before": 19,
+          "after": 4278260059
+        },
+        {
+          "pc": 2149777328,
+          "offset": 198000,
+          "before": 19,
+          "after": 2689532015
+        }
+      ],
+      "image_sha256": "720f691f361e26a7463f5fcee0593b99ebbb66dd4de918cba8ede40093525108",
+      "console_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "event_sha256": "991618d5aebee6c0efb97c4878702828ab557933b35ecf475511c3ea506ec3af",
+      "events": 15,
+      "trace_digest": "e49158fcf0109e11",
+      "retired": 1539906
+    },
+    {
+      "grant": "c11",
+      "publication": {
+        "sequence": 3,
+        "epoch": 4294967298,
+        "now": 2091321,
+        "deadline": 1174288,
+        "order": 1307158
+      },
+      "entered": 1539508,
+      "restored": [
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583200,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 1315707
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583240,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": null,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 1315717
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c10",
+          "pc": 2149583444,
+          "address": 2147549776,
+          "bits": 9831076513720598016,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 10,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 1539484
+        },
+        {
+          "holder": "supervisor restore",
+          "role": "c11",
+          "pc": 2149583448,
+          "address": 2147549784,
+          "bits": 9831920938650829312,
+          "after": -1,
+          "before": 2000000,
+          "load_register": 11,
+          "revoked": false,
+          "clear": false,
+          "direct_register": null,
+          "order": 1539485
+        }
+      ],
+      "reads": [
+        {
+          "pc": 2149777300,
+          "address": 2147515904,
+          "value": 3
+        },
+        {
+          "pc": 2149777304,
+          "address": 2147615232,
+          "value": 3
+        },
+        {
+          "pc": 2149777308,
+          "address": 2147615256,
+          "value": 4294967298
+        }
+      ],
+      "store_pc": 2149777320,
+      "cause": 28,
+      "mtval": 371,
+      "request_cleared": true,
+      "fault_handler": 2149619032,
+      "htif_exit": 10,
+      "changes": [
+        {
+          "pc": 2149712304,
+          "offset": 132976,
+          "before": 4278260059,
+          "after": 1561391215
+        },
+        {
+          "pc": 2149777280,
+          "offset": 197952,
+          "before": 19,
+          "after": 84259459
+        },
+        {
+          "pc": 2149777284,
+          "offset": 197956,
+          "before": 19,
+          "after": 33719395
+        },
+        {
+          "pc": 2149777288,
+          "offset": 197960,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777292,
+          "offset": 197964,
+          "before": 19,
+          "after": 3146651
+        },
+        {
+          "pc": 2149777296,
+          "offset": 197968,
+          "before": 19,
+          "after": 7544419
+        },
+        {
+          "pc": 2149777300,
+          "offset": 197972,
+          "before": 19,
+          "after": 340611
+        },
+        {
+          "pc": 2149777304,
+          "offset": 197976,
+          "before": 19,
+          "after": 373507
+        },
+        {
+          "pc": 2149777308,
+          "offset": 197980,
+          "before": 19,
+          "after": 25539459
+        },
+        {
+          "pc": 2149777312,
+          "offset": 197984,
+          "before": 19,
+          "after": 4293919643
+        },
+        {
+          "pc": 2149777316,
+          "offset": 197988,
+          "before": 19,
+          "after": 7745571
+        },
+        {
+          "pc": 2149777320,
+          "offset": 197992,
+          "before": 19,
+          "after": 7712803
+        },
+        {
+          "pc": 2149777324,
+          "offset": 197996,
+          "before": 19,
+          "after": 4278260059
+        },
+        {
+          "pc": 2149777328,
+          "offset": 198000,
+          "before": 19,
+          "after": 2689532015
+        }
+      ],
+      "image_sha256": "f3328da5cc45e96702eabed91fea457e4570e1dcfe330226cd308038aac802e7",
+      "console_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "event_sha256": "991618d5aebee6c0efb97c4878702828ab557933b35ecf475511c3ea506ec3af",
+      "events": 15,
+      "trace_digest": "a9d96679c0287e0e",
+      "retired": 1539906
+    }
+  ],
+  "signed": false,
+  "complete_authority": false,
+  "production_admission": false
+}

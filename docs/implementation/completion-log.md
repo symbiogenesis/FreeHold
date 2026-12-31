@@ -2390,6 +2390,31 @@ Both [copy cases](../../tools/tests/test_copy_authority.py) and all six snapshot
 
 Landed: Tier A.
 
+<a id="q49b-iii-check-read-only-supervisor-grants-across-restart"></a>
+
+### Q49b-iii · Check read-only supervisor grants across restart
+
+**Archived estimate** · Q · 0.31 h actual · agent-parallel
+
+The [signed trace](../../tools/tests/test_roster_grants.py#_image) confirmed
+both read-only grants at each supervisor entry. On 2026-12-31 at
+`0953bf0f2`, the [separate Sail check](../assurance/proof-reuse/hardware.md#read-only-supervisor-grants-across-restart)
+passed ten cases across five publications, including the retirement
+acknowledgments on either side of the deadline. Each run read the manifest,
+sequence and epoch. A store through the selected grant raised the expected
+permission fault without changing either object. The kernel cleared all
+eight request sequence bytes and reported failure.
+[Supervisor grants across restart on Sail](retained-evidence/q49b-supervisor-20261231/manifest.json), SHA256 `ef977bbde6e51b667a8dc4e679a34b1d6eabbdd3e84616f025cf3282fe788fbf`.
+
+The [host controls](../../tools/tests/test_roster_permissions.py) checked
+publication timing, the exact changed words and the guest and simulator
+verdicts. The diagnostic images were unsigned and entered the kernel
+directly. Q49b-ii retains independent whole-machine observations. The
+time is a non-exclusive bound across the interrupted sessions and recovery
+through the integrated run. No separate prior estimate.
+
+Landed: Tier A.
+
 <a id="q49c-compare-device-transitions-and-independent-address-routes"></a>
 
 ### Q49c · Compare device transitions and independent address routes
