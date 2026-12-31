@@ -12,7 +12,7 @@ type Row = dict[str, Any]
 UNITS: Final = (
     "layout", "stack", "work", "delivery", "fault", "placement", "bank", "machine", "realization", "certificate",
 )
-THEOREMS: Final = (
+_ALLOCATION: Final = (
     "StageLayout.footprint", "StageLayout.geometry", "StageLayout.separate", "StageLayout.suspended",
     "StageLayout.storage", "StageLayout.typed", "StageLayout.peak_bytes",
     "StageStack.init", "StageStack.spill", "StageStack.simulation", "StageStack.guarded", "StageStack.controls",
@@ -28,9 +28,22 @@ THEOREMS: Final = (
     "StageRealization.expression_ok", "StageRealization.arguments_ok", "StageRealization.returned",
     "StageRealization.simulation", "StageCertificate.execution", "StageCertificate.publication",
     "StageCertificate.refusal", "StageCertificate.exports", "StageCertificate.coverage", "StageCertificate.controls",
+)
+_CLIENTS: Final = (
     *(f"{unit}_effects.{claim}_{capacity}"
       for claim in ("registers", "machine", "placement", "budgets", "allocated")
       for unit, capacity in (("packet", 3), ("packet", 9), ("slots", 0))),
+)
+THEOREMS: Final = (*_ALLOCATION, *_CLIENTS)
+WINDOW_THEOREMS: Final = (
+    "StageReuse.reproduce", "StageReuse.valid", "StageReuse.exact_rebuild", "StageReuse.replay",
+    "StageReuse.controls", "slots_effects.incremental_service", *_ALLOCATION,
+    "StageWindow.footprint", "StageWindow.decode_store", "StageWindow.decode_load", "StageWindow.save",
+    "StageWindow.restore", "StageWindow.across_call", "StageWindow.selection", "StageWindow.cleanup",
+    "StageWindow.wipe_words", "StageWindow.controls",
+    "StageReturn.inverse", "StageReturn.reloaded", "StageReturn.charge", "StageReturn.nested",
+    "StageReturn.returns", "StageReturn.controls", "packet_effects.words_checked", "slots_effects.words_checked",
+    "packet_effects.windows_3", "packet_effects.windows_9", "slots_effects.windows_0", *_CLIENTS,
 )
 
 # These inputs need the projected terms. Reconstruct all byte peaks offline
@@ -62,7 +75,35 @@ def _layout(slots: list[Row]) -> Row:
     return {"slots": positions, "local_spill_bytes": 16 * (capabilities + (seen["int"] + 1) // 2)}
 
 
-def observe(probes: Row, programs: Mapping[str, Row]) -> Row:
+def _transfers() -> list[Row]:
+    """Assemble the save, restore and clearing instructions against FreeHold's scalar table."""
+    from vos import dialect
+
+    result = []
+    for index in range(_WINDOW):
+        reg, offset = 8 + index, 16 * index
+        result.append({
+            "register": reg, "offset": offset,
+            **{op: dialect.encode(op, [reg, offset, 2], 0) for op in ("sd", "sc", "ld", "lc")},
+            "clear": dialect.encode("sd", [0, offset, 2], 0),
+        })
+    return result
+
+
+def _prefixes(spans: Row) -> Row:
+    return {name: [min(span, _WINDOW) for span in pair] for name, pair in spans.items()}
+
+
+def _caller_saves(observed: object, registers: Row) -> Row:
+    """Keep just the transfer identity and the per-assignment prefixes after checking every word."""
+    words = _transfers()
+    prefixes = _prefixes({name: row["register_span"] for name, row in registers.items()})
+    if _digest(observed) != _digest({"transfers": words, "prefix_lengths": prefixes}):
+        raise ValueError("native caller-save instruction or register prefix mismatch")
+    return {"transfers_sha256": _digest(words), "prefix_lengths": prefixes}
+
+
+def observe(probes: Row, programs: Mapping[str, Row], *, windows: bool = False) -> Row:
     """Compare every physical placement with the erased input before discarding the layout."""
     resources = {}
     for name, functions in programs.items():
@@ -74,6 +115,8 @@ def observe(probes: Row, programs: Mapping[str, Row]) -> Row:
         resources[name] = {
             "layout_sha256": digest, "ir_budgets": pipeline["ir_budgets"], "registers": pipeline["registers"],
         }
+        if windows:
+            resources[name]["caller_saves"] = _caller_saves(pipeline.get("caller_saves"), pipeline["registers"])
     return resources
 
 
@@ -129,7 +172,7 @@ def _packet_visits(capacity: int) -> Row:
     }
 
 
-def _client(name: str, report: Row, frames: Row, bounds: Row) -> Row:
+def _client(name: str, report: Row, frames: Row, bounds: Row, *, windows: bool) -> Row:
     spans = {fn: report["registers"][fn]["register_span"] for fn in frames}
     inputs = {"layout_sha256": report["layout_sha256"], "spans": spans}
     if name == "first_slice":
@@ -152,10 +195,13 @@ def _client(name: str, report: Row, frames: Row, bounds: Row) -> Row:
             for limit, table in visits.items()
         },
     }
+    if windows:
+        expected["caller_saves"] = {"transfers_sha256": _digest(_transfers()), "prefix_lengths": _prefixes(spans)}
     if _digest(report) != _digest(expected):
         raise ValueError(f"native {name} spill, private reservation or statement count mismatch")
     return {
         "functions": len(frames),
+        **({"caller_saves": expected["caller_saves"]} if windows else {}),
         "peak_spill_bytes": list(map(max, zip(*spill.values(), strict=True))),
         "peak_private_bytes": list(map(max, zip(*private.values(), strict=True))),
         "statement_visit_bound": {
@@ -164,13 +210,14 @@ def _client(name: str, report: Row, frames: Row, bounds: Row) -> Row:
     }
 
 
-def verify(observed: object, frames: Row, proofs: Row) -> Row:
+def verify(observed: object, frames: Row, proofs: Row, *, windows: bool = False) -> Row:
     """Join both register assignments and each capacity to the checked clients."""
     if not isinstance(observed, dict) or observed.keys() != _INPUTS.keys():
         raise ValueError("native resource client inventory mismatch")
     try:
         return {
-            name: _client(name, observed[name], frames[name], proofs[kind]["frames"]["static_frame_bounds"])
+            name: _client(name, observed[name], frames[name], proofs[kind]["frames"]["static_frame_bounds"],
+                          windows=windows)
             for name, kind in (("first_slice", "packet"), ("copy_service", "service"))
         }
     except (KeyError, TypeError, IndexError, AttributeError) as error:

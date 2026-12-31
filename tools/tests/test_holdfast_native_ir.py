@@ -723,14 +723,17 @@ def _optimizer_proofs() -> None:
     execution = json.loads(read_record((evidence / route["native_execution"]["path"]).with_name("verification.json")))
     frames = observed["call_frames"]
     allocated = holdfast_handoff_census.requires_packet_handoff(route["revision"])
+    windows = holdfast_handoff_census.requires_packet_schedule(route["revision"])
 
     def verify(value: dict[str, Any]) -> dict[str, Any]:
         return holdfast_native_opt.verify(
-            value, sources, observed["client_proofs"], execution["clients"], frames, allocated=allocated,
+            value, sources, observed["client_proofs"], execution["clients"], frames, allocated=allocated, windows=windows,
         )
 
     report = observed["optimizer"]
     ensure(verify(report) == execution["optimizer"], "native optimizer execution binding")
+    if windows:
+        _incremental_proofs(report, verify)
     changes: tuple[Callable[[dict[str, Any]], object], ...] = (
         lambda r: r.update(production_admission=True),
         lambda r: r.update(rocq_verified=1),
@@ -759,6 +762,53 @@ def _optimizer_proofs() -> None:
         _reject_execution(lambda: verify(report | {"resources": {}}), "translation validation")
     frames["copy_service"]["Take"]["callees"]["SlotIndex"] = 2
     _reject_execution(lambda: verify(report), "static calls")
+
+
+def _incremental_proofs(report: dict[str, Any], verify: Callable[[dict[str, Any]], object]) -> None:
+    changes: tuple[Callable[[dict[str, Any]], object], ...] = (
+        lambda r: r["pipeline_sha256"].pop("packet_caller_words.v"),
+        lambda r: r["pipeline_theorems"].remove("StageReuse.exact_rebuild"),
+        lambda r: r["pipeline_theorems"].remove("StageReturn.inverse"),
+        lambda r: r["pipeline_theorems"].remove("packet_effects.windows_9"),
+        lambda r: r["pipeline_theorems"].remove("slots_effects.words_checked"),
+        lambda r: r["slot_index"][1]["index_65"].update(result=1),
+        lambda r: r.update(providers_sha256="0" * 64),
+        lambda r: r["reuse_after_mask_change"].update(HasLiveRequestId=True),
+        lambda r: r["reuse_after_mask_change"].update(RingOccupancy=False),
+    )
+    for mutate in changes:
+        altered = deepcopy(report)
+        mutate(altered)
+        _reject_execution(lambda bad=altered: verify(bad), "translation validation")
+    for name in ("copy_service", "first_slice"):
+        saves = report["resources"][name]["caller_saves"]
+        with patch.dict(saves, transfers_sha256="0" * 64):
+            _reject_execution(lambda: verify(report), "reservation")
+        prefixes = saves["prefix_lengths"]
+        with patch.dict(prefixes, {next(iter(prefixes)): [0, 0]}):
+            _reject_execution(lambda: verify(report), "reservation")
+
+
+def _caller_saves() -> None:
+    reader = holdfast_native_resources
+    words = reader._transfers()
+    registers = {"Scan": {"register_span": [81, 16]}, "Leaf": {"register_span": [7, 7]}}
+    prefixes = {"Scan": [24, 16], "Leaf": [7, 7]}
+    record = {"transfers": words, "prefix_lengths": prefixes}
+
+    def check() -> dict[str, Any]:
+        return reader._caller_saves(record, registers)
+
+    ensure(check() == {"transfers_sha256": "afbbac3cfb677e6e177c516b2aaf4c4b25de4a16299ef7fe5bda9da0fb7a4e07",
+                       "prefix_lengths": prefixes}, "save table differs from the checked window")
+    for field in ("sd", "sc", "ld", "lc", "clear", "offset", "register"):
+        with patch.dict(words[-1], {field: words[0][field]}):
+            _reject_execution(check, "caller-save")
+    for pair in ([25, 16], [24, 15], [24, 16.0], [16, 24]):
+        with patch.dict(prefixes, Scan=pair):
+            _reject_execution(check, "register prefix")
+    with patch.dict(record, transfers=words[:-1]):
+        _reject_execution(check, "caller-save")
 
 
 def _allocation_proofs(report: dict[str, Any], verify: Callable[[dict[str, Any]], object]) -> None:
@@ -1077,7 +1127,7 @@ def _service_dispatch() -> None:
     holdfast_native_service.verify_frames(frames)
     names = holdfast_native_service.FUNCTIONS
     slots = b"slot prefix\n"
-    lines = [slots.decode()]
+    lines = [slots.decode(), "Definition emitted_ViewValid := IRCall 3 [0%nat; 1%nat] 5."]
     table = ["Definition service_calls : FuncEnv := fun id => match id with"]
     for index, name in enumerate(names):
         prefix, result = ("emitted", 6) if index < 9 else ("service", 22)
@@ -1090,6 +1140,15 @@ def _service_dispatch() -> None:
     raw = "\n".join([*lines, *table, "| _ => ([], IRUnknownOp id, 0)", "end.", ""]).encode()
     check = holdfast_native_service.verify_projection
     check(raw, slots)
+    reuse = {name: name not in {"SlotIndex", "HasLiveRequestId", "Submit", "Take", "CanSubmit", "CanTake"}
+             for name in frames}
+    check(raw, slots, reuse=reuse)
+    for name, decision in reuse.items():
+        for replacement in (not decision, int(decision)):
+            changed = reuse | {name: replacement}
+            _reject_execution(lambda bad=changed: check(raw, slots, reuse=bad), "service reuse")
+    _reject_execution(lambda: check(raw.replace(b"IRCall 3 ", b"IRCall 5 ", 1), slots, reuse=reuse), "ViewValid")
+    _reject_execution(lambda: check(raw, slots, reuse={}), "service reuse")
     _reject_execution(lambda: check(raw, b"other"), "slot projection")
     for before, after, pattern in (
         (b"service_Submit, 22", b"service_Take, 22", "dispatch mismatch"),
@@ -1689,6 +1748,7 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-checked-frame-exports", _frame_export),
         Case("holdfast-native-ir-prepared-qualifications", _prepared_native),
         Case("holdfast-native-ir-optimizer-export-bindings", _optimizer_proofs),
+        Case("holdfast-native-ir-caller-save-words-and-prefixes", _caller_saves),
         Case("holdfast-native-ir-spill-layout", _spill_layout),
         Case("holdfast-native-ir-register-spans", _register_spans),
         Case("holdfast-native-ir-optimizer-index-control", _optimizer_index),

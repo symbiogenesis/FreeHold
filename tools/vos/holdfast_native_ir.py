@@ -41,6 +41,7 @@ _TRACE_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/7"
 _GUARDED_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/8"
 _OPTIMIZER_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/9"
 _ALLOCATION_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/10"
+_WINDOW_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/11"
 # The service proof folds local slices into indexed accesses. Keep the
 # payload and slot projections to check narrowing, spills and word access.
 _PROJECTIONS: Final = {
@@ -69,6 +70,13 @@ _ERASED_CLIENTS: Final = {
 _ANNOTATED_CLIENTS: Final = {
     "first_slice": "b2c0ff6a9365a9ad6e9ff6bc7c80c45e2d9a952e0a5ed2fc1298038250b30e38",
     "copy_service": _ERASED_CLIENTS["copy_service"],
+}
+# The occupancy and generation postconditions move service source coordinates
+# in both exports and the embedded modules. The projection stays identical.
+_COPY_ERASED: Final = "028c8a6c9f591537f234e726ff13d379b31cb25657602aa05d62622012976787"
+_WINDOW_FRAMES: Final = {
+    **_GUARDED_FRAME_INPUTS,
+    "copy_service": "2d81658c956d87ef36a843296fa304e820a7b1917f0368f8f0b41b36d20ba618",
 }
 _FRAME_TABLES: Final = {
     "first_slice": "0de079aba9972f34dd2e382e21a028521be131c7cf7764b310d2ac854a4f722e",
@@ -726,6 +734,8 @@ def _projections(revision: str) -> dict[str, tuple[str, str]]:
 
 
 def _client_schema(revision: str) -> str:
+    if holdfast_handoff_census.requires_packet_schedule(revision):
+        return _WINDOW_OBSERVATIONS
     if holdfast_handoff_census.requires_packet_handoff(revision):
         return _ALLOCATION_OBSERVATIONS
     if holdfast_handoff_census.requires_packet_roundtrip(revision):
@@ -781,10 +791,11 @@ def _erasure_sites(doc: dict[str, Any], source: bytes) -> bytes:
     return "; ".join(terms).encode("ascii")
 
 
-def _guarded_frame_input(raw: bytes, name: str, doc: dict[str, Any], source: bytes) -> None:
+def _guarded_frame_input(raw: bytes, name: str, doc: dict[str, Any], source: bytes, *, windows: bool = False) -> None:
     """Join both embedded modules and the exact erasure theorem to the checked client."""
     annotated = _canonical(doc["pre_erasure_ir"])
-    _equal(_sha(annotated), _ANNOTATED_CLIENTS[name], f"{name} annotated module")
+    expected = _COPY_ERASED if windows and name == "copy_service" else _ANNOTATED_CLIENTS[name]
+    _equal(_sha(annotated), expected, f"{name} annotated module")
     sites = _erasure_sites(doc, source)
     _embedded_module(raw, b"annotated", annotated, (
         b"Import StageJSON.\nTheorem client_erasure :\n"
@@ -820,7 +831,8 @@ def _client_proofs(
     summary: dict[str, object] = {}
     traces = holdfast_handoff_census.requires_packet_execution(revision)
     guarded = holdfast_handoff_census.requires_packet_sentry(revision)
-    frames = _GUARDED_FRAME_INPUTS if guarded else _FRAME_INPUTS
+    windows = holdfast_handoff_census.requires_packet_schedule(revision)
+    frames = _WINDOW_FRAMES if windows else _GUARDED_FRAME_INPUTS if guarded else _FRAME_INPUTS
     frame_theorems = _GUARDED_FRAME_THEOREMS if guarded else _FRAME_THEOREMS
     for kind, (name, digest) in projections.items():
         expected: dict[str, object] = {
@@ -841,7 +853,10 @@ def _client_proofs(
         if traces and kind in ("packet", "service"):
             if comparison is None:
                 raise ValueError("missing independent Stage 0 comparison")
-            _equal(clients[name]["erased_ir_sha256"], _ERASED_CLIENTS[name], f"{name} frame export")
+            shifted = windows and name == "copy_service"
+            erased = _COPY_ERASED if shifted else _ERASED_CLIENTS[name]
+            annotated = _COPY_ERASED if shifted else _ANNOTATED_CLIENTS[name]
+            _equal(clients[name]["erased_ir_sha256"], erased, f"{name} frame export")
             if kind == "packet":
                 functions = ("WritePacket8", "PrepareSliceHeader", *_PACKET_FUNCTIONS)
                 expected["functions"] = list(functions)
@@ -863,9 +878,9 @@ def _client_proofs(
             _equal(_sha(_canonical(peaks)), _FRAME_TABLES[name], f"{name} static frame maxima")
             expected["frames"] = {"projected_functions": list(functions), "theorems": list(frame_theorems),
                                   "static_frame_bounds": peaks, "proof_sha256": frames[name],
-                                  **({"annotated_sha256": _ANNOTATED_CLIENTS[name]} if guarded else {})}
+                                  **({"annotated_sha256": annotated} if guarded else {})}
             if guarded:
-                summary[f"{kind}_annotated_sha256"] = _ANNOTATED_CLIENTS[name]
+                summary[f"{kind}_annotated_sha256"] = annotated
                 summary[f"{kind}_frame_theorems"] = len(frame_theorems)
             summary[f"{kind}_frame_proof_sha256"] = frames[name]
             summary[f"{kind}_ordered_accesses"] = expected["ordered_accesses"]
@@ -885,16 +900,22 @@ def _proof_bounds(reports: object) -> dict[str, Any]:
     return result
 
 
-def _read_client_proofs(ir_dir: Path, revision: str, *, resources: object = None) -> dict[str, object]:
+def _read_client_proofs(ir_dir: Path, revision: str, *, optimizer: object = None) -> dict[str, object]:
     if holdfast_handoff_census.requires_packet_sentry(revision):
         extraction = (ir_dir / "extract_service.v").read_bytes()
         _equal(_sha(extraction), _GUARDED_EXTRACTION, "guarded service extraction")
+    resources = reuse = None
+    if holdfast_handoff_census.requires_packet_handoff(revision):
+        optimizer = _obj(optimizer, "native optimizer")
+        resources = optimizer.get("resources")
+        if holdfast_handoff_census.requires_packet_schedule(revision):
+            reuse = _obj(optimizer.get("reuse_after_mask_change"), "service reuse")
     proofs = {}
     for kind, (client, digest) in _projections(revision).items():
         projection = (ir_dir / f"emitted_{kind}.v").read_bytes()
         _equal(_sha(projection), digest, f"projected {kind} input")
         if kind == "service":
-            holdfast_native_service.verify_projection(projection, (ir_dir / "emitted_slots.v").read_bytes())
+            holdfast_native_service.verify_projection(projection, (ir_dir / "emitted_slots.v").read_bytes(), reuse=reuse)
         if kind in ("packet", "service") and holdfast_handoff_census.requires_packet_handoff(revision):
             resource = _obj(_obj(resources, "native resources").get(client), f"{client} resources")
             bodies = holdfast_native_registers.definitions(projection)
@@ -930,6 +951,7 @@ def _read_exports(
     programs = {}
     optimizer_inputs = None
     schema2 = holdfast_handoff_census.requires_native_v2(inputs["holdfast_revision"])
+    windows = holdfast_handoff_census.requires_packet_schedule(inputs["holdfast_revision"])
     extensions = {}
     extra: dict[str, object] = {}
     for name, raw in client_raw.items():
@@ -952,8 +974,8 @@ def _read_exports(
                 _frame_input(certificate, _canonical(doc["erased_ir"]))
                 guarded = holdfast_handoff_census.requires_packet_sentry(inputs["holdfast_revision"])
                 if guarded:
-                    _guarded_frame_input(certificate, name, doc, source)
-                frame_inputs = _GUARDED_FRAME_INPUTS if guarded else _FRAME_INPUTS
+                    _guarded_frame_input(certificate, name, doc, source, windows=windows)
+                frame_inputs = _WINDOW_FRAMES if windows else _GUARDED_FRAME_INPUTS if guarded else _FRAME_INPUTS
                 _equal(_sha(certificate), frame_inputs[name], f"{name} frame proof")
             if name == "copy_service" and holdfast_handoff_census.requires_packet_roundtrip(inputs["holdfast_revision"]):
                 optimizer_inputs = (doc["erased_ir"], source)
@@ -963,15 +985,12 @@ def _read_exports(
         functions = doc["erased_ir"]["functions"]
         call_frames[name] = _call_frames(functions)
         programs[name] = {fn["name"]: fn for fn in functions}
-    resources = None
     if optimizer_inputs is not None:
         optimizer = _json((ir_dir / "native-opt.json").read_bytes(), "optimizer")
         allocated = holdfast_handoff_census.requires_packet_handoff(inputs["holdfast_revision"])
-        optimization = holdfast_native_opt.observe(
-            optimizer, *optimizer_inputs, allocations=programs if allocated else None,
+        extra["optimizer"] = holdfast_native_opt.observe(
+            optimizer, *optimizer_inputs, allocations=programs if allocated else None, windows=windows,
         )
-        extra["optimizer"] = optimization
-        resources = optimization.get("resources")
     schema = _V2_OBSERVATIONS if schema2 else _OBSERVATION_SCHEMA
     if schema2:
         extra["schema2"] = extensions
@@ -986,7 +1005,7 @@ def _read_exports(
         extra["slot_replay"] = slot_report
     if holdfast_handoff_census.requires_rejections(inputs["holdfast_revision"]):
         schema = _client_schema(inputs["holdfast_revision"])
-        extra["client_proofs"] = _read_client_proofs(ir_dir, inputs["holdfast_revision"], resources=resources)
+        extra["client_proofs"] = _read_client_proofs(ir_dir, inputs["holdfast_revision"], optimizer=extra.get("optimizer"))
     return ({"schema": schema, "report_sha256": _sha(report_raw), **extra,
              "client_ir_sha256": digests,
              "clients": observed, "call_frames": call_frames, "proof_replayed": False,
@@ -1010,7 +1029,7 @@ def _observed_counts(census: object) -> dict[str, int]:
     return result
 
 
-def _schema2_summary(name: str, original: dict[str, Any]) -> dict[str, Any]:
+def _schema2_summary(name: str, original: dict[str, Any], *, windows: bool = False) -> dict[str, Any]:
     """Restrict the changes from the qualified schema 1 summary to the reviewed pair of exports."""
     expected = deepcopy(original)
     proof = _obj(expected.get("proof_erasure"), "schema 1 proof erasure")
@@ -1019,9 +1038,10 @@ def _schema2_summary(name: str, original: dict[str, Any]) -> dict[str, Any]:
                "schema 1 packet digest")
         proof["erased_ir_sha256"] = "59c5a7dbbdad537f9630a554c459f4d0d2368bf788b6aaee7812f6bd4753283e"
     else:
-        _equal(proof.get("erased_ir_sha256"), "7f2e83bcd765fcb47bac727c9048e5337bce21562bef0a999a8e5c450c8ab7f4",
-               "schema 1 copy digest")
-        proof["erased_ir_sha256"] = "1f949d5e7983ba7a7bf42c102e9aa03a0f1d5277810b2e7197ef8ab1d45659cc"
+        previous = ("32a3f3dd294d58970e4bbab37f5adffab3b5b3f76646912b97cf2a282c114433" if windows else
+                    "7f2e83bcd765fcb47bac727c9048e5337bce21562bef0a999a8e5c450c8ab7f4")
+        _equal(proof.get("erased_ir_sha256"), previous, "schema 1 copy digest")
+        proof["erased_ir_sha256"] = _COPY_ERASED if windows else _ERASED_CLIENTS[name]
         for key in ("census", "pre_erasure_census"):
             census = _obj(expected.get(key), key)
             counts = _observed_counts(census)
@@ -1035,19 +1055,23 @@ def _schema2_summary(name: str, original: dict[str, Any]) -> dict[str, Any]:
     return expected
 
 
-def _check_schema2_observations(extensions: object, digests: dict[str, Any], *, pilot: bool) -> None:
+def _check_schema2_observations(extensions: object, digests: dict[str, Any], *, pilot: bool, windows: bool = False) -> None:
     """Bind the two reviewed raw export pairs even when only the observations are available."""
+    copy_v1 = ("1fe296a68b09b4881bd906dd3bb5e4b93b12fd1c82c75ce3c90293145e70d826" if windows else
+               "65e0824935953ca4967f38d58805726607228efacbb8daafc425920dcbb65f65")
+    copy_v2 = ("a19e47b799c6d4fa5eaa64a1a54d4182c0528d2adfb19a48c40665398b37eb91" if windows else
+               "27dd1317c5a8611d4c8115613ce790b56fb483516db6b438afb5f526ef253f16")
     _equal(extensions, {
         "first_slice": {"constants": 0, "uses": 0, "tests": 0, "arms": 0,
                         "schema1_sha256": "af0eb1b429c0628282f8554e5d2ca7cc17bce2736e40522f2da0ccd0ac9af2c1"},
         "copy_service": {"constants": 14, "uses": 31, "tests": 11, "arms": 16,
-                         "schema1_sha256": "65e0824935953ca4967f38d58805726607228efacbb8daafc425920dcbb65f65"},
+                         "schema1_sha256": copy_v1},
     }, "schema 2 source and arm inventory")
     # The pilot emits sorted, indented JSON. Earlier receipts bound compact
     # JSON for the same exports. Schema 1 still uses the original encoding.
     _equal(digests, {
         "first_slice": "54e608fe8020be60d6fd4f4ab2c2fe9014a0646507e695ae2e3ba83676546ead",
-        "copy_service": "27dd1317c5a8611d4c8115613ce790b56fb483516db6b438afb5f526ef253f16",
+        "copy_service": copy_v2,
     } if pilot else {
         "first_slice": "e14336e6391d2897a89744d186b51e450bdf5e8c22311b59e0a5d95b5ecb8686",
         "copy_service": "fbfa9310a11ea9091714efbb6cc03436c2514ca807a74a43ac4846c8e506a662",
@@ -1056,8 +1080,9 @@ def _check_schema2_observations(extensions: object, digests: dict[str, Any], *, 
 
 def _validate_observed_client(
     name: str, observed: object, summary: object, source_sha: str, *, schema2: bool = False,
+    windows: bool = False,
 ) -> dict[str, object]:
-    expected = _schema2_summary(name, _obj(summary, "qualified client")) if schema2 else summary
+    expected = _schema2_summary(name, _obj(summary, "qualified client"), windows=windows) if schema2 else summary
     _equal(expected, observed, f"{name} report summary")
     doc = _obj(observed, "observed client")
     module, functions = _CLIENTS[name]
@@ -1214,6 +1239,9 @@ def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
                 if holdfast_handoff_census.requires_packet_handoff(str(revision)):
                     expected_sources = holdfast_handoff_census.HANDOFF_SOURCES
                     paths.extend(holdfast_native_opt.ALLOCATION_SOURCES)
+                if holdfast_handoff_census.requires_packet_schedule(str(revision)):
+                    expected_sources = holdfast_handoff_census.SCHEDULE_SOURCES
+                    paths.extend(holdfast_native_opt.WINDOW_SOURCES)
             for path in paths:
                 _equal(closure.get(path), expected_sources[path], f"native proof source {path}")
                 sources[path] = expected_sources[path]
@@ -1525,7 +1553,8 @@ def verify_active(
         fields.add("slot_replay")
     if client_proofs:
         fields.add("client_proofs")
-    if expected_schema in (_OPTIMIZER_OBSERVATIONS, _ALLOCATION_OBSERVATIONS):
+    windows = expected_schema == _WINDOW_OBSERVATIONS
+    if expected_schema in (_OPTIMIZER_OBSERVATIONS, _ALLOCATION_OBSERVATIONS, _WINDOW_OBSERVATIONS):
         fields.add("optimizer")
     _require(set(observations) == (fields if legacy else fields | {"call_frames"}), "native observation inventory mismatch")
     _equal(observations.get("report_sha256"), _sha(report_raw), "observations report binding")
@@ -1571,10 +1600,12 @@ def verify_active(
     clients = {}
     pilot = holdfast_handoff_census.requires_packet_decision(inputs["holdfast_revision"])
     if schema2:
-        _check_schema2_observations(observations["schema2"], ir_digests, pilot=pilot)
+        _check_schema2_observations(observations["schema2"], ir_digests, pilot=pilot, windows=windows)
     for name in _CLIENTS:
         source_sha = inputs["sources_sha256"][f"examples/{name}.hf"]
-        clients[name] = _validate_observed_client(name, observed[name], summary[name], source_sha, schema2=schema2)
+        clients[name] = _validate_observed_client(
+            name, observed[name], summary[name], source_sha, schema2=schema2, windows=windows,
+        )
         if not legacy:
             clients[name].update(_observed_call_frames(name, call_frames[name], observed[name]))
     execution: dict[str, object] = {}
@@ -1618,7 +1649,7 @@ def verify_active(
     if "optimizer" in fields:
         execution["optimizer"] = holdfast_native_opt.verify(
             observations["optimizer"], inputs["sources_sha256"], observations["client_proofs"],
-            clients, call_frames, allocated=expected_schema == _ALLOCATION_OBSERVATIONS,
+            clients, call_frames, allocated=windows or expected_schema == _ALLOCATION_OBSERVATIONS, windows=windows,
         )
     return {"schema": SCHEMA, "revision": inputs["holdfast_revision"], "native_manifest_sha256": expected_manifest_sha256,
             "handoff_sha256": inputs["holdfast_handoff_sha256"], "clients": clients, "theorems": len(_THEOREMS),
