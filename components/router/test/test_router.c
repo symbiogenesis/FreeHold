@@ -670,6 +670,101 @@ static int test_credential_handles(void)
     return 0;
 }
 
+static int test_members(void)
+{
+    vos_router_composition comp = {
+        .result_bound = 2U, .queue_bound = 1U, .ring_capacity = 1U, .live_epoch = 4U
+    };
+    vos_router_session session = {
+        .id = 33U, .epoch = 4U, .active = 1U,
+        .cap = { .domain = 7U, .space = 5U, .rights = VOS_MEMBER_READ }
+    };
+    const uint8_t data[] = { 10U, 11U, 20U, 21U };
+    vos_member_record records[] = {
+        {.offset = 0U, .length = 2U, .type = 1U, .label_size = 2U, .label = ".."},
+        {.offset = 2U, .length = 2U, .type = 1U, .label_size = 2U, .label = ".."}
+    };
+    vos_member_projection p = {
+        .source = { .domain = 7U, .space = 5U, .object = 12U, .rights = VOS_MEMBER_READ },
+        .version = 3U, .content = {{1U}}, .type = 0U,
+        .bytes = data, .size = sizeof(data), .members = records, .count = 2U
+    };
+    vos_member_route route = {
+        .edge = {{2U}}, .package_version = 9U, .input_type = 0U,
+        .output_type = 1U, .rights = VOS_MEMBER_READ, .limit = 2U
+    };
+    vos_member_view view = {
+        .composition = &comp, .session = &session, .projection = &p,
+        .route = &route, .input_limit = sizeof(data), .output_limit = 2U
+    };
+    uint8_t storage[2] = {0};
+    vos_member_cache cache = { .domain = 7U, .bytes = storage, .capacity = sizeof(storage) };
+    uint8_t out[3] = {0U, 0U, 99U};
+    size_t length = 0U;
+    vos_member_info info = {0};
+    CHECK(vos_router_member_at(&view, 2U, &info) == VOS_ROUTER_ERR_INVALID, "past last member");
+    for (size_t i = 0U; i < p.count; ++i) {
+        CHECK(vos_router_member_at(&view, i, &info) == VOS_ROUTER_OK
+              && info.count == p.count && info.length == 2U && info.label_size == 2U
+              && memcmp(info.label, "..", 2U) == 0, "bounded metadata");
+        for (size_t repeat = 0U; repeat < 2U; ++repeat) {
+            CHECK(vos_router_member_read(&view, &info.selection, &cache, out, 2U, &length)
+                  == VOS_ROUTER_OK && length == 2U && out[2] == 99U
+                  && memcmp(out, &data[i * 2U], 2U) == 0, "ordinal did not isolate member");
+        }
+    }
+    out[0] = 77U;
+    length = 88U;
+    for (size_t change = 0U; change < 21U; ++change) {
+        vos_router_session user = session;
+        vos_member_projection source = p;
+        vos_member_route handler = route;
+        vos_member_view altered = view;
+        altered.projection = &source;
+        altered.session = &user;
+        altered.route = &handler;
+        vos_member_cache private_cache = cache;
+        vos_member_record members[2] = {records[0], records[1]};
+        source.members = members;
+        size_t capacity = 2U;
+        switch (change) {
+        case 0U: user.active = 0U; break;
+        case 1U: user.epoch--; break;
+        case 2U: user.cap.rights = 0U; break;
+        case 3U: user.id++; break;
+        case 4U: source.source.domain++; break;
+        case 5U: source.source.space++; break;
+        case 6U: source.source.object++; break;
+        case 7U: source.version++; break;
+        case 8U: source.content.bytes[31]++; break;
+        case 9U: handler.package_version++; break;
+        case 10U: handler.edge.bytes[31]++; break;
+        case 11U: handler.output_type++; break;
+        case 12U: private_cache.domain++; break;
+        case 13U: altered.input_limit--; break;
+        case 14U: altered.output_limit--; break;
+        case 15U: members[1].offset = SIZE_MAX; break;
+        case 16U: members[1].length = SIZE_MAX; break;
+        case 17U: capacity--; break;
+        case 18U: source.count++; break;
+        case 19U: private_cache.capacity--; break;
+        case 20U: source.source.rights = 0U; break;
+        }
+        CHECK(vos_router_member_read(&altered, &info.selection, &private_cache, out, capacity, &length)
+              != VOS_ROUTER_OK && length == 88U && out[0] == 77U && storage[0] == 20U,
+              "stale or over-budget member released");
+    }
+    ++comp.live_epoch;
+    ++session.epoch;
+    CHECK(vos_router_member_read(&view, &info.selection, &cache, out, 2U, &length)
+          == VOS_ROUTER_ERR_DENIED, "selection survived epoch reuse");
+    ++route.package_version;
+    CHECK(vos_router_member_at(&view, 1U, &info) == VOS_ROUTER_OK
+          && vos_router_member_read(&view, &info.selection, &cache, out, 2U, &length) == VOS_ROUTER_OK
+          && cache.key.package_version == route.package_version, "stale translator reused");
+    return 0;
+}
+
 int main(void)
 {
     if (test_namespaces_and_routing() != 0) {
@@ -678,7 +773,7 @@ int main(void)
     if (test_live_query_deltas() != 0 || test_query_rescan() != 0) {
         return 1;
     }
-    if (test_credential_handles() != 0) {
+    if (test_members() != 0 || test_credential_handles() != 0) {
         return 1;
     }
     fprintf(stderr, "ok router C controls: namespaces, deltas, sealed 7-binding handles\n");

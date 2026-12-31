@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Offline executable port of HandlerGraph's descriptor-only graph filter.
 
-The input is data, never package code. Numeric intent/type/world spaces remain
-composition declarations; this tool neither closes their vocabulary nor decides
-the reference's open ambiguity policy. Parser flags are declarations, not proof
-evidence. Admission and real package descriptor production are separate joins.
+The input is data, never package code. Review applies the closed intent and
+explicit default policy to the reference filter's output. Parser declarations
+still require independent evidence at admission.
 """
 
 import hashlib
@@ -60,6 +59,7 @@ class CompositionInput:
     inventory: frozenset[int]
     verified_parsers: frozenset[int]
     ring_depth_ceiling: int
+    route_defaults: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -117,10 +117,20 @@ def document(composition: CompositionInput) -> dict[str, object]:
             "world_count": composition.world_count,
             "inventory": sorted(composition.inventory),
             "verified_parsers": sorted(composition.verified_parsers),
-            "ring_depth_ceiling": composition.ring_depth_ceiling}
+            "ring_depth_ceiling": composition.ring_depth_ceiling,
+            **({"route_defaults": list(composition.route_defaults)} if composition.route_defaults else {})}
 
 
 def parse_document(value: object) -> CompositionInput:
+    defaults: tuple[str, ...] = ()
+    if isinstance(value, dict) and "route_defaults" in value:
+        value = dict(value)
+        items = _array(value.pop("route_defaults"), "route_defaults")
+        if any(not isinstance(item, str) or not re.fullmatch("[0-9a-f]{64}", item) for item in items):
+            raise ComposerError("route_defaults: expected lowercase SHA-256 identities")
+        defaults = tuple(sorted(items))
+        if len(defaults) != len(set(defaults)):
+            raise ComposerError("duplicate route default")
     raw = _object(value, {"schema_version", "descriptors", "roster", "type_count",
                           "intent_count", "world_count", "inventory", "verified_parsers",
                           "ring_depth_ceiling"}, "composition")
@@ -151,7 +161,7 @@ def parse_document(value: object) -> CompositionInput:
                             _natural(raw["world_count"], "world_count"),
                             frozenset(_numbers(raw["inventory"], "inventory")),
                             frozenset(_numbers(raw["verified_parsers"], "verified_parsers")),
-                            _natural(raw["ring_depth_ceiling"], "ring_depth_ceiling"))
+                            _natural(raw["ring_depth_ceiling"], "ring_depth_ceiling"), defaults)
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -208,7 +218,12 @@ class Evaluation:
                 "descriptors_sha256": hashlib.sha256(canonical_bytes(document(self.source))).hexdigest(),
                 "package_ids": [self.source.descriptors[index].package_id
                                 for index in self.source.roster],
-                "graph": asdict(self.graph)}
+                "graph": asdict(self.graph),
+                **({"route_defaults": self.source.route_defaults} if self.source.route_defaults else {})}
+
+    @cached_property
+    def routes(self) -> dict[RouteKey, Route]:
+        return reviewed_routes(self)
 
     @cached_property
     def data(self) -> bytes:
@@ -226,6 +241,85 @@ class Evaluation:
             raise ComposerError("graph package_ids differ from the boot roster")
 
 
+INTENTS = ("view", "edit", "render", "play", "convert-to", "share")
+type RouteKey = tuple[int, str, int, int]
+
+
+@dataclass(frozen=True, order=True)
+class Handler:
+    owner: str
+    target: str
+    format: int
+    authority: int
+    limit: int
+    ring: int
+
+    def identity(self, key: RouteKey) -> str:
+        """Bind every edge field, using package identities in place of roster positions."""
+        return hashlib.sha256(canonical_bytes({"key": key, "handler": asdict(self)})).hexdigest()
+
+
+@dataclass(frozen=True)
+class Route:
+    key: RouteKey
+    candidates: tuple[Handler, ...]
+    selected: Handler
+
+    def describe(self) -> dict[str, object]:
+        return {"key": self.key, "selected": self.selected.identity(self.key),
+                "candidates": [dict(asdict(item), id=item.identity(self.key))
+                               for item in self.candidates]}
+
+
+def reviewed_routes(result: Evaluation) -> dict[RouteKey, Route]:
+    """Apply the install policy after the ordered reference filter."""
+    source = result.source
+    if result.refused or source.intent_count > len(INTENTS):
+        raise ComposerError("cannot review refused edges or unknown intents")
+    groups: dict[RouteKey, set[Handler]] = {}
+    for index in source.roster:
+        owner = source.descriptors[index]
+        for edge in owner.desc_edges:
+            if edge.edge_owner != index:
+                raise ComposerError(f"{owner.package_id} declares another owner's handler")
+            key = (edge.edge_from, INTENTS[edge.edge_intent], edge.edge_to, edge.edge_world)
+            handler = Handler(owner.package_id, source.descriptors[edge.edge_target].package_id,
+                              edge.edge_format, edge.edge_bounds, edge.edge_limit, edge.edge_ring)
+            members = groups.setdefault(key, set())
+            if handler in members:
+                raise ComposerError(f"{key}: duplicate handler edge")
+            members.add(handler)
+    choices = set(source.route_defaults)
+    if len(choices) != len(source.route_defaults):
+        raise ComposerError("duplicate route default")
+    routes: dict[RouteKey, Route] = {}
+    for key, members in sorted(groups.items()):
+        candidates = tuple(sorted(members))
+        if len(candidates) == 1:
+            selected = candidates[0]
+        else:
+            picked = [item for item in candidates if item.identity(key) in choices]
+            if len(picked) != 1:
+                options = [dict(asdict(item), id=item.identity(key)) for item in candidates]
+                raise ComposerError(f"{key}: require one explicit route default among {options}")
+            selected = picked[0]
+            choices.remove(selected.identity(key))
+        routes[key] = Route(key, candidates, selected)
+    if choices:
+        raise ComposerError("stale or unnecessary route default")
+    return routes
+
+
+def resolve(routes: dict[RouteKey, Route], key: RouteKey, limit: int, authority: int) -> Handler:
+    """Select once, then check the declared numeric bounds without fallback."""
+    route = routes.get(key)
+    if route is None:
+        raise ComposerError(f"{key}: no admitted route")
+    if route.selected.limit > limit or route.selected.authority > authority:
+        raise ComposerError(f"{key}: selected route exceeds request bounds")
+    return route.selected
+
+
 def evaluate(composition: CompositionInput) -> Evaluation:
     """Decide each roster edge once, retaining every failed predicate in order."""
     accepted: list[Edge] = []
@@ -238,7 +332,10 @@ def evaluate(composition: CompositionInput) -> Evaluation:
             else:
                 failed = tuple(k for k, good in enumerate(checks) if not good)
                 refused.append(RefusedEdge(index, position, edge, failed))
-    return Evaluation(composition, Graph(composition.roster, tuple(accepted)), tuple(refused))
+    result = Evaluation(composition, Graph(composition.roster, tuple(accepted)), tuple(refused))
+    if composition.route_defaults:
+        _ = result.routes
+    return result
 
 
 def compose(composition: CompositionInput) -> Graph:

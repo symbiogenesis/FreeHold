@@ -23,6 +23,31 @@ comparisons and, on Linux, the [native controls](test/test_router.c).
   handles and refuses raw export. The logical C handles model sealing.
   Hardware sealing and key custody still require separate evidence.
 
+## Read one member
+
+The [member view](../../docs/implementation/contracts/service-authoring.md#browsing-a-structured-object)
+operates on an immutable source and a validated table of uncompressed
+spans. The owner supplies a read-only source capability, its domain-keyed
+content address, and a conversion record with the selected
+[edge ID](../../tools/composer/README.md#review-and-compare-routes),
+package version and checked bounds. The host uses the byte limit for this
+conversion's resource bound. All records and buffers have separate storage.
+
+1. Call `vos_router_member_at` with a bounded ordinal. The returned count,
+   label and length contain no source pointer. Render label bytes as
+   untrusted text. Even identical labels identify no object.
+2. Pass the selection to `vos_router_member_read`. The router repeats
+   the live checks and compares the complete selection before using
+   the domain's private, initially empty cache. The ordinal is the only
+   conversion parameter here. Supply a separate destination and consume
+   only its returned length after success. Failure leaves the output alone.
+
+The owner serializes both operations with revocation and keeps the projection,
+session and route immutable during each call. The single cache entry stays
+private to one domain through its whole lifetime. Admission, authenticating
+the projection and conversion record, verified format decoding, storage
+commit and issuing the resulting object capability remain target work.
+
 ## Live-query handoff
 
 The [host rescan contract](../../docs/implementation/contracts/service-authoring.md#resuming-a-live-query)

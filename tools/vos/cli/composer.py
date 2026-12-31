@@ -148,6 +148,57 @@ def _build_record(root: Path, args: argparse.Namespace) -> None:
                       "production_admission": False}, indent=2))
 
 
+def _review(root: Path, args: argparse.Namespace) -> None:
+    def load(source: str) -> composer.Evaluation:
+        if not args.production:
+            return composer.evaluate(composer.load_document(root, source))
+        return production.review_graph(root, source)
+
+    current = load(args.source)
+    if args.graph is not None:
+        current.validate(production._path(root, args.graph).read_bytes())
+    previous = load(args.previous) if args.previous is not None else None
+    before = previous.routes if previous is not None else {}
+    after = current.routes
+    keys = sorted(before.keys() | after.keys())
+    if args.resolve is not None:
+        source, intent, target, world, limit, authority = args.resolve
+        key = int(source), intent, int(target), int(world)
+        composer.resolve(after, key, int(limit), int(authority))
+        keys = [key]
+    changes = [key for key in keys if before.get(key) != after.get(key)]
+    if args.json:
+        print(json.dumps({"graph_sha256": current.sha256,
+                          "previous_sha256": previous.sha256 if previous is not None else None,
+                          "production_admission": False,
+                          "routes": [after[k].describe() for k in keys if k in after],
+                          "changes": [{"key": k,
+                                       "before": before[k].describe() if k in before else None,
+                                       "after": after[k].describe() if k in after else None}
+                                      for k in changes] if previous is not None else []}, indent=2))
+        return
+    print(f"Graph {current.sha256} (declaration review only)")
+    if previous is not None:
+        print(f"Compared with {previous.sha256}")
+    for route_key in keys:
+        origin, intent, output, world = route_key
+        print(f"{intent} {origin} -> {output} in world {world}")
+        if previous is not None and route_key not in changes:
+            print("  unchanged")
+        for label, routes in (("before", before), ("current", after)):
+            if label == "before" and (previous is None or route_key not in changes):
+                continue
+            route = routes.get(route_key)
+            if route is None:
+                print(f"  {label} absent")
+                continue
+            for item in route.candidates:
+                mark = "selected" if item == route.selected else "alternative"
+                print(f"  {label} {mark} {item.owner} -> {item.target} format {item.format} "
+                      f"authority {item.authority} limit {item.limit} ring {item.ring} "
+                      f"[{item.identity(route_key)}]")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py composer", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -175,6 +226,13 @@ def main(argv: list[str] | None = None) -> int:
                              help="existing fixed image to check")
     emit = commands.add_parser("compose", suggest_on_error=True, help="emit canonical graph bytes from a descriptor document")
     emit.add_argument("source", help="descriptor document")
+    review = commands.add_parser("routes", suggest_on_error=True, help="review typed handlers and changes")
+    review.add_argument("source", help="descriptor document or production source with --production")
+    review.add_argument("--production", action="store_true", help="rebuild from checked package sources")
+    review.add_argument("--previous", help="compare with this earlier source of the same kind")
+    review.add_argument("--graph", help="require exact agreement with these graph bytes")
+    review.add_argument("--resolve", nargs=6, metavar=("INPUT", "INTENT", "OUTPUT", "WORLD", "LIMIT", "AUTHORITY"))
+    review.add_argument("--json", action="store_true")
     emit.add_argument("--output", metavar="FILE", required=True, help="canonical graph file under out/")
     fixture = commands.add_parser("fixture", suggest_on_error=True, help="emit the reference's synthetic descriptor document")
     fixture.add_argument("--output", metavar="FILE", required=True,
@@ -293,6 +351,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     root = corpus.find_root()
     try:
+        if args.command == "routes":
+            _review(root, args)
+            return 0
         if args.command == "island-binding":
             source = production._path(root, args.source)
             sys.stdout.buffer.write(island_binding.project(root, source.read_bytes(), standalone=args.standalone))

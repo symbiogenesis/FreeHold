@@ -126,6 +126,73 @@ def _cli() -> None:
         ensure((root / "out/graph.json").read_bytes() == c.graph_bytes(fixture), "CLI graph bytes")
 
 
+def _routes() -> None:
+    from itertools import permutations
+
+    key = (0, "convert-to", 1, 0)
+    a = c.Edge(0, 1, 4, 0, 1, 16, 0, 2, 1, 2)
+    b = replace(a, edge_owner=1, edge_target=0, edge_limit=4)
+    source = c.CompositionInput((c.Descriptor("reader", 2, (a,)), c.Descriptor("editor", 2, (b,))),
+                                (0, 1), 2, 6, 1, frozenset({2}), frozenset({2}), 2)
+    chosen = c.Handler("reader", "editor", 2, 1, 16, 2)
+    other = c.Handler("editor", "reader", 2, 1, 4, 2)
+    identity = chosen.identity(key)
+    current = replace(source, route_defaults=(identity,))
+    result = c.evaluate(current)
+    ensure(c.resolve(result.routes, key, 16, 1) == chosen, "explicit handler selected")
+    for roster in permutations(source.roster):
+        reordered = replace(current, roster=roster)
+        ensure(c.evaluate(reordered).routes == result.routes, "package order changed handler")
+    renumbered = replace(current, descriptors=(
+        c.Descriptor("editor", 2, (replace(b, edge_owner=0, edge_target=1),)),
+        c.Descriptor("reader", 2, (replace(a, edge_owner=1, edge_target=0),))))
+    ensure(c.evaluate(renumbered).routes == result.routes, "renumbering substituted handler")
+    for limits in ((15, 1), (16, 0), (4, 1)):
+        try:
+            c.resolve(result.routes, key, *limits)
+        except c.ComposerError:
+            continue
+        raise AssertionError("bound violation fell back to cheaper handler")
+    for invalid in (source, replace(source, intent_count=7), replace(current, route_defaults=(identity, identity)),
+                    replace(current, route_defaults=(identity, other.identity(key))),
+                    replace(current, descriptors=(replace(source.descriptors[0], desc_edges=(a, a)),
+                                                  source.descriptors[1])),
+                    replace(current, descriptors=(replace(source.descriptors[0], desc_edges=(b,)),
+                                                  source.descriptors[1])),
+                    replace(current, descriptors=(source.descriptors[0], c.Descriptor("editor", 2, ()))),
+                    *(replace(current, descriptors=(replace(source.descriptors[0], desc_edges=(edge,)),
+                                                    source.descriptors[1]))
+                      for edge in (replace(a, edge_limit=15), replace(a, edge_ring=1),
+                                   replace(a, edge_bounds=2), replace(a, edge_target=0),
+                                   replace(a, edge_format=3), replace(a, edge_world=1)))):
+        try:
+            _ = c.evaluate(invalid).routes
+        except c.ComposerError:
+            continue
+        raise AssertionError(f"accepted invalid route choices {invalid}")
+    successor = replace(source, route_defaults=(other.identity(key),))
+    ensure(c.graph_bytes(successor) != result.data, "graph failed to bind choice")
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        for name, item in (("new", successor), ("old", current), ("empty", replace(source, roster=()))):
+            (root / name).write_bytes(c.canonical_bytes(c.document(item)))
+        (root / "graph").write_bytes(result.data)
+        with patch.object(cli.corpus, "find_root", return_value=root), redirect_stdout(StringIO()) as output:
+            ensure(cli.main(["routes", "new", "--previous", "old", "--json"]) == 0, "review routes")
+            change, = json.loads(output.getvalue())["changes"]
+            ensure(change["before"]["selected"] == identity and
+                   change["after"]["selected"] == other.identity(key), "wrong successor selection")
+            ensure(cli.main(["routes", "new", "--graph", "graph"]) == 1, "accepted stale graph")
+            ensure(cli.main(["routes", "old", "--graph", "graph", "--resolve",
+                             "0", "convert-to", "1", "0", "16", "1"]) == 0, "exact bounds")
+            ensure(cli.main(["routes", "empty", "--previous", "new"]) == 0 and
+                   "current absent" in output.getvalue(), "missing removal")
+            ensure(cli.main(["routes", "new", "--previous", "empty"]) == 0 and
+                   "before absent" in output.getvalue(), "missing addition")
+            ensure(cli.main(["routes", "old", "--resolve", "0", "play", "1", "0", "16", "1"]) == 1,
+                   "unknown route")
+
+
 def _compiled_reference() -> None:
     ensure(c.prove_reference(ROOT)["passed"] is True, "compiled reference disagreement")
 
@@ -134,5 +201,5 @@ def cases() -> list[Case]:
     return [Case("source-reference", _reference), Case("canonical-binding", _binding),
             Case("recomposition-closure", _recomposition), Case("malformed-input", _malformed),
             Case("edge-natural-types", _spoil_every_field), Case("source-change", _source_change_detected),
-            Case("compose-cli", _cli),
+            Case("compose-cli", _cli), Case("typed-route-review", _routes),
             Case("compiled-reference", _compiled_reference, slow=True, lane="toolchain")]
