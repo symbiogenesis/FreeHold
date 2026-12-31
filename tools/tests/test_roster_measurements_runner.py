@@ -104,6 +104,18 @@ def _retained_analysis() -> None:
         divisor = response["instructions_per_tick"]
         bursts = {burst["arm_order"]: burst for burst in response["bursts"]}
         deliveries = response["deliveries"]
+        slots = item["slots"]
+        count = observed["request_count"]
+        ensure(slots["initialized"] == limits["capacity"] and slots["used"] == min(count, limits["capacity"])
+               and slots["reuses"] == count - slots["used"]
+               and slots["full_refusals"] == (4 if name == "upper" else 0)
+               and slots["live_id_reads"] == sum(b["offered"] * (b["offered"] - 1) // 2 for b in bursts.values()),
+               "missing slot, refused submit or live request scan")
+        for index, (row, delivery) in enumerate(zip(slots["deliveries"], deliveries, strict=True)):
+            ensure(row["slot"] == index % limits["capacity"]
+                   and row["submitted_order"] < row["publication_order"] == delivery["publication_order"]
+                   < delivery["service_order"] < row["reclaimed_order"] < row["tail_order"] == delivery["tail_order"],
+                   "slot publication or completion differs from the charged request")
         ensure(response["within_budget"] is True and not response["late_publications"]
                and len(deliveries) == observed["request_count"] and len(bursts) == observed["observed_notifications"],
                "missing response or terminal equality failed")

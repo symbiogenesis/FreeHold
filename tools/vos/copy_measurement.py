@@ -439,10 +439,17 @@ def compare_responses(lower: dict[str, Any], upper: dict[str, Any]) -> None:
 
 def measure(elf: bytes, log: bytes | Path, expected: ring_trace.CopyRingInputs,
             sites: dict[str, int], visits: list[Visit], world: ring.World, *, divisor: int,
-            instruction: ring_trace.InstructionObserver | None = None) -> dict[str, Any]:
+            instruction: ring_trace.InstructionObserver | None = None,
+            traffic: ring_trace.EffectObserver | None = None) -> dict[str, Any]:
     """Check the executable debits and payloads against each particular submission and take."""
     effects = _Effects(expected.layout, sites, divisor)
-    observation = ring_trace.observe_bound_copy_ring(elf, log, expected, effect=effects.record,
+
+    def record_effect(order: int, pc: int, kind: str, fields: tuple[int, ...]) -> None:
+        effects.record(order, pc, kind, fields)
+        if traffic is not None and kind in ("R", "W"):
+            traffic(order, pc, kind, fields)
+
+    observation = ring_trace.observe_bound_copy_ring(elf, log, expected, effect=record_effect,
                                                      on_load=effects.sweep.bind, instruction=instruction)
     costs = _costs(world)
     bursts = _Bursts(effects, observation, world)

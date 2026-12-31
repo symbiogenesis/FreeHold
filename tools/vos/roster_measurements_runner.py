@@ -17,6 +17,7 @@ from vos import (
     copy_activation,
     copy_measurement,
     copy_replay,
+    copy_slots,
     copy_work,
     python_dependencies,
     ring,
@@ -222,8 +223,9 @@ def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
                 shutil.copyfileobj(source, destination)
             work_reader = copy_work.Observer(product, base + copy_activation.SERVICE_OFFSET,
                                              sites["begin_clock"], layout["drain_checkpoint"])
+            slots = copy_slots.Observer(product.config, expected.layout, sites)
             observed = copy_measurement.measure(elf, log, expected, sites, visits, world, divisor=divisor,
-                                                instruction=work_reader.record)
+                                                instruction=work_reader.record, traffic=slots.record)
         attributed = work_reader.finish(visits, observed, divisor)
         charges = canonical({**bindings, "cost_unit": "declaration_units", "activations": observed["charges"]})
         if charges != member(f"{name}.charges.json") or digest_bytes(charges) != row["charge_evidence_sha256"]:
@@ -240,6 +242,7 @@ def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
         item["holder_history"] = history
         item["holder_inventory"] = inventory
         item["work"] = attributed
+        item["slots"] = slots.finish(work_reader.calls, timing["deliveries"])
         item["response"] = _responses(timing, row["charges"], bounds["max_batch_size"], trial)
         if item["response"]["within_budget"] is False:
             item["within_trial_limits"] = False
@@ -250,6 +253,9 @@ def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
     first = placements["lower"]["work"]["visits"]
     if first != placements["upper"]["work"]["visits"][:len(first)]:
         raise ValueError("translated placements disagree on charged visit work")
+    first_slots = placements["lower"]["slots"]["deliveries"]
+    if first_slots != placements["upper"]["slots"]["deliveries"][:len(first_slots)]:
+        raise ValueError("translated placements disagree on matched slot histories")
     composition_copy._stable(snapshots)
     if helpers != file_digests(root, sources):
         raise ValueError("measurement sources changed during replay")
