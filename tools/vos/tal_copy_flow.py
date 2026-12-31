@@ -7,7 +7,7 @@ after storage. Only identity on a byte and the reviewed staging path are allowed
 
 from dataclasses import dataclass, field, replace
 from itertools import product
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from vos import composition_copy_activation as activation
 from vos import (
@@ -19,6 +19,9 @@ from vos import (
     tal_copy_origins,
 )
 from vos.receipts import digest_bytes
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 _STACK: Final = "service_stack"
 _MASK: Final = (1 << 64) - 1
@@ -44,6 +47,7 @@ class _Link:
 
 type _Word = int | Byte | _Address | _Link
 type Effect = tuple[str, int, int, int | Byte]
+type Access = tuple[Effect, ...]
 type _Cells = dict[int, tuple[int, _Word]]
 
 
@@ -217,6 +221,14 @@ class Machine:
 
     def call(self, name: str, entry: int, scalars: dict[int, int], steps: int, peak: int) -> Run:
         """Start a fresh stack for each protected entry. Preserve only shared data."""
+        run = Run()
+        for _ in self.accesses(name, entry, scalars, steps, peak, run):
+            pass
+        return run
+
+    def accesses(self, name: str, entry: int, scalars: dict[int, int], steps: int, peak: int,
+                 run: Run) -> Iterator[Access]:
+        """Suspend after each external scalar memory instruction, keeping an exchange indivisible."""
         stack: _Cells = {}
         top = self.grants[_STACK].size
         registers: list[_Word] = [0] * 32
@@ -228,7 +240,7 @@ class Machine:
             registers[reg] = n
         for reg, role in self._parameters(name).items():
             registers[reg] = _Address(role, 0)
-        pc, run = entry, Run()
+        pc = entry
         while links:
             if len(run.path) >= min(steps, _MAX_STEPS):
                 raise ValueError("copy instruction budget exhausted")
@@ -240,7 +252,10 @@ class Machine:
             pc += 4
             value: _Word = 0
             if op in copy_authority._WIDTH:
+                before = len(run.effects)
                 value = self._memory(name, word, registers, stack, run)
+                if before != len(run.effects):
+                    yield tuple(run.effects[before:])
             elif op == "cmove":
                 value = registers[args[1]]
             elif op in ("cincoffset", "cincoffsetimm"):
@@ -282,7 +297,6 @@ class Machine:
         if registers[2] != _Address(_STACK, top):
             raise ValueError("unrestored copy stack")
         run.result = _public(registers[10], "return")
-        return run
 
 
 def data_grants(slots: dict[str, dict[str, int]]) -> copy_authority.Grants:
@@ -416,7 +430,7 @@ def lifecycle(machine: Machine, entries: dict[str, int], bounds: dict[str, dict[
 
 
 def installed(record: dict[str, Any], config: copy_service.Config,
-              bounds: dict[str, dict[str, int]], code: dict[int, tal_copy_decode.Word]) -> dict[str, Any]:
+              bounds: dict[str, dict[str, int]], code: dict[int, tal_copy_decode.Word]) -> tuple[dict[str, Any], Machine]:
     """Use the [reconstructed client and switcher](roster_copy.py#inspect) and the local cost verdict."""
     base = record["regions"][".text.copy-service"]["address"]
     entries = record["entries"]
@@ -448,4 +462,4 @@ def installed(record: dict[str, Any], config: copy_service.Config,
                              (pc - base).to_bytes(4, "little") for pc in run.path))}
     return {"scope": "one arbitrary payload byte with the installed public arguments",
             "calls": results, "all_paths_checked": False,
-            "synthetic_slot_cases": lifecycle(machine, entries, bounds, config)}
+            "synthetic_slot_cases": lifecycle(machine, entries, bounds, config)}, machine

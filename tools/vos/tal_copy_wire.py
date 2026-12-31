@@ -8,7 +8,7 @@ authority, trip policy or installed address is accepted from the sender.
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any, Final
 
-from vos import composer, copy_service, ring, tal_copy_flow, tal_copy_origins
+from vos import composer, copy_service, ring, tal_copy_flow, tal_copy_origins, tal_copy_schedule
 from vos import tal_copy_certificate as cert
 from vos import tal_copy_cost as cost
 from vos.receipts import digest, digest_bytes, file_digests
@@ -25,7 +25,7 @@ _MAGIC: Final = b"FH-COPY\x03"
 _KINDS: Final = ("next", "branch", "jump", "call", "return", "guard")
 _ARITY: Final = (1, 2, 1, 2, 0, 0)
 _DECODER: Final = "canonical-rv64-copy-v1"
-_PROFILE: Final = "copy-frames-instructions-and-payload-v9"
+_PROFILE: Final = "copy-frames-instructions-and-payload-v10"
 
 
 def _hash(value: object) -> str:
@@ -85,7 +85,8 @@ def _inputs(root: Path, record: dict[str, Any]) -> tuple[Installation, copy_serv
                                  "tools/vos/tal_copy_flow.py", "tools/vos/copy_authority.py",
                                  "tools/vos/tal_copy_origins.py", "tools/vos/copy_envelope.py",
                                  "tools/vos/tal_copy_induction.py", "tools/vos/tal_copy_stack.py",
-                                 "tools/vos/tal_copy_window.py", "tools/vos/copy_service.py",
+                                 "tools/vos/tal_copy_window.py", "tools/vos/tal_copy_schedule.py",
+                                 "tools/vos/copy_service.py",
                                  "tools/vos/composition_copy_activation.py", "tools/vos/copy_activation.py"))
     home = Installation(
         text, service["address"], tuple(sorted(entries.items())), tuple(cost.premises(config).items()), stacks[0],
@@ -308,7 +309,9 @@ def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str,
             row["sites"] != expected[name]["reachable_instructions"] for name, row in origins.items()):
         raise ValueError("copy argument coverage differs from the installed instruction inventory")
     result["argument_origins"] = origins
-    result["payload_flow"] = tal_copy_flow.installed(record, config, result["entry_bounds"], checked.code)
+    result["payload_flow"], machine = tal_copy_flow.installed(record, config, result["entry_bounds"], checked.code)
+    trial = tal_copy_schedule.Trial(machine, dict(home.entries), result["entry_bounds"], config)
+    result["synthetic_sc_schedules"] = tal_copy_schedule.schedules(trial)
     if source is None:
         result["certificate_hex"] = raw.hex()
     return result

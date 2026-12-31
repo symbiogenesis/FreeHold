@@ -566,6 +566,10 @@ oldest request number with a different symbolic byte. Enumerate every
 sequentially consistent order of the two cursor snapshots, conditional
 cursor stores, armed-word exchange, arm and recheck accesses. Keep the
 exchange indivisible. Only the two endpoints can change the shared state.
+Replay one representative for orders with identical sequences on each
+shared word. Check that each instruction accesses the expected word
+and keep ordinary slot traffic within the acquired window. Count orders
+and representatives separately.
 
 Compare the actual shared operations and fences, slot ownership, results,
 delivery and signal with an independent queue model. A producer seeing
