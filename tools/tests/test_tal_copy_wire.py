@@ -96,7 +96,7 @@ def _signed() -> None:
     flow = result["payload_flow"]
     coverage(result["synthetic_sc_schedules"])
     partial_coverage(result["synthetic_partial_windows"], copy_service.configuration(root).capacity)
-    restart_coverage(result["synthetic_restart_cuts"])
+    restart_coverage(result["synthetic_restart_cuts"], result["synthetic_take_cuts"])
     origins = result["argument_origins"]
     aliases = result["stack_aliases"]
     ensure(aliases["blocks"] < result["stack_alias_bytes"]

@@ -68,19 +68,25 @@ def _placements() -> None:
         windows = schedule.partial_windows(trial)
         partial_coverage(windows, product.config.capacity)
         cuts = schedule.restarts(trial)
-        restart_coverage(cuts)
+        restart_coverage(*cuts)
         ensure(not trial.machine.cells, "schedule inputs were modified")
         reports.append((report, windows, cuts))
     ensure(reports[0] == reports[1], "translated bodies disagree on copy schedules")
 
 
-def restart_coverage(cuts: dict[str, int]) -> None:
+def restart_coverage(cuts: dict[str, int], replies: dict[str, int]) -> None:
     # Initial state, five guards, five reservation effects, two byte
     # pairs, length, validation, and the two lifecycle accesses.
     hidden = 1 + 5 + 5 + 2 * 2 + 4
     visible = 3  # Head, indivisible exchange, caller's signal.
     ensure(cuts == {"hidden": 3 * hidden, "visible": 3 * visible, "recoveries": 3 * (hidden + 2 * visible)},
            "missing cut or post-publication drain")
+    # Queue snapshot and guards, acceptance, then two bytes and two
+    # metadata outputs. The terminal state precedes reclaim and release.
+    phases = {"queued": 9, "accepted": 5, "partial_reply": 6, "complete_reply": 3,
+              "terminal": 3, "reclaimed": 1, "released": 1}
+    phases["recoveries"] = sum(phases.values())
+    ensure(replies == {phase: 3 * n for phase, n in phases.items()}, f"missing take cut: {replies}")
 
 
 def _restart_controls() -> None:
@@ -101,6 +107,55 @@ def _restart_controls() -> None:
         data[pc - base:pc - base + 4] = dialect.encode(op, args, pc).to_bytes(4, "little")
         changed = replace(machine, code=tal_copy_decode.extent(bytes(data), base))
         _refused(partial(schedule.restarts, replace(trial, machine=changed)), reason)
+
+
+def _take_controls() -> None:
+    product = copy_replay._load(TOOLS.parent, {})
+    trial = schedule._restart_template(schedule.Trial(*_inputs(product, "upper", product.body), product.config))
+    machine = trial.machine
+    base = min(machine.code)
+    cursor = trial.config.capacity - 1
+    # Finish a valid submission before changing the take. In particular
+    # the staging routine is shared by both directions.
+    for _ in schedule._prefixes(trial, cursor):
+        pass
+    for op, before, after in (
+            ("sw", (10, 0, 12), [0, 0, 12]),
+            ("sw", (13, 0, 14), [0, 4, 14]),
+            ("sb", (11, 0, 13), [11, 1, 13]),
+            ("sd", (12, 0, 11), [0, 0, 11]),
+            ("sw", (13, 0, 12), [0, 0, 12]),
+            ("addiw", (11, 0, 3), [11, 0, 4]),
+            ("sb", (6, 1, 5), [0, 1, 5]),
+    ):
+        pc = max(pc for pc, w in machine.code.items() if (w.op, w.args) == (op, before))
+        data = bytearray(product.body)
+        data[pc - base:pc - base + 4] = dialect.encode(op, after, pc).to_bytes(4, "little")
+        changed = replace(machine, code=tal_copy_decode.extent(bytes(data), base), cells=machine.cells.copy())
+        _refused(partial(tuple, schedule._take_prefixes(replace(trial, machine=changed), cursor)),
+                 "wrong interrupted take effect")
+
+
+def _reply_grants() -> None:
+    product = copy_replay._load(TOOLS.parent, {})
+    trial = schedule._restart_template(schedule.Trial(*_inputs(product, "lower", product.body), product.config))
+    old = trial.machine.grants
+    grants = {name: replace(old[name], base=1024 + i * 8, cursor=1024 + i * 8)
+              for i, name in enumerate(schedule._OUTPUTS)}
+    schedule._separate(trial, grants)
+    for name, grant in grants.items():
+        for retired in schedule._OUTPUTS:
+            base = old[retired].base
+            overlap = {**grants, name: replace(grant, base=base, cursor=base)}
+            _refused(partial(schedule._separate, trial, overlap), f"new {name} overlaps retired {retired}")
+    # The last byte is a guard, outside both the old and fresh payloads.
+    end = old["destination"].base + old["destination"].size
+    for base in (end, end - 1):
+        shift = {**grants, "destination": replace(grants["destination"], base=base, cursor=base)}
+        if base == end:
+            schedule._separate(trial, shift)
+        else:
+            _refused(partial(schedule._separate, trial, shift), "overlaps retired destination")
 
 
 def _controls() -> None:
@@ -169,4 +224,6 @@ def cases() -> list[Case]:
             Case("same outcomes and complete memory with and without order reduction", _reduction),
             Case("duplicate scans and delivery across partial windows", _partial_controls),
             Case("changed generation checks, reset and publication at interruption", _restart_controls),
+            Case("interrupted reader, delivery, metadata, terminal and release stores", _take_controls),
+            Case("segregated grants, old reply aliases and guard overlap", _reply_grants),
             Case("changed copy wake, ordering, publication and release", _controls)]

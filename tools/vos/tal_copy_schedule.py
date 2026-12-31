@@ -411,8 +411,6 @@ def _prefixes(trial: Trial, cursor: int) -> Iterator[tuple[flow._Cells, bool]]:
 
 def _recover(trial: Trial, cursor: int, visible: bool, drain: bool) -> None:
     cells = trial.machine.cells
-    ring = trial.base("ring")
-    destination = trial.base("destination")
     # Withdraw the old input. Neither a saved reply nor the stale
     # generation check may read it again.
     for i in range(len(_OLD)):
@@ -422,8 +420,15 @@ def _recover(trial: Trial, cursor: int, visible: bool, drain: bool) -> None:
     elif drain:
         trial.delivery(trial.call(_TAKE, {12: len(_OLD)}), _ID, _OLD)
         trial.empty(trial.call(_TAKE, {12: len(_OLD)}), (cursor + 1) % trial.config.span)
-    suffix = [cells[destination + i] for i in range(1, len(_OLD) + 1)]
+    _successor(trial)
 
+
+def _successor(trial: Trial) -> None:
+    """Both interrupted endpoints face the same stale and fresh calls after quiescence."""
+    cells = trial.machine.cells
+    ring = trial.base("ring")
+    destination = trial.base("destination")
+    suffix = [cells[destination + i] for i in range(1, len(_OLD) + 1)]
     old = trial.config.generation
     fresh = old + 1
     _reset(trial, 0)
@@ -449,10 +454,118 @@ def _recover(trial: Trial, cursor: int, visible: bool, drain: bool) -> None:
         raise ValueError("copy restart overwrote the destination suffix")
 
 
-def restarts(trial: Trial) -> dict[str, int]:
-    """Check [quiescent recovery](../../docs/implementation/contracts/production-admission.md#restart-after-partial-publication)
-    with synthetic extents for a two-byte old payload and a guard byte.
+def _take_prefixes(trial: Trial, cursor: int) -> Iterator[tuple[flow._Cells, str]]:
+    """Fork the [take](../../docs/implementation/contracts/production-admission.md#restart-during-a-copy-take)
+    at each external instruction. Distinguish complete bytes from the lifecycle and release.
     """
+    cells = trial.machine.cells
+    ring, slot = trial.base("ring"), trial.slot(cursor)
+    next_index = (cursor + 1) % trial.config.span
+    length = len(_OLD)
+    for i in range(length):
+        del cells[trial.base("payload") + i]
+    cells[trial.base("request")] = 4, 0
+    cells[trial.base("length")] = 8, 0
+    submitted, accepted, terminal, reclaimed = (copy_service.STATES.index(state) for state in (
+        "Submitted", "Accepted", "Terminal", "Reclaimed"))
+    expected: list[flow.Effect] = [
+        ("R", ring, 1, next_index), ("R", ring + 1, 1, cursor),
+        ("R", slot, 4, submitted), ("R", slot + 8, 4, 1), ("R", slot + 4, 4, 0),
+        ("R", slot + 16, 8, length), ("R", slot, 4, submitted), ("R", slot + 8, 4, 1),
+        ("W", slot, 4, accepted), ("W", slot + 4, 4, 1),
+        ("R", slot + 16, 8, length), ("R", slot + 16, 8, length),
+    ]
+    for i, byte in enumerate(_OLD):
+        expected.extend([("R", slot + 24 + i, 1, byte), ("W", trial.base("destination") + i, 1, byte)])
+    expected.extend([
+        ("R", slot + 16, 8, length), ("W", trial.base("length"), 8, length),
+        ("R", slot + 12, 4, _ID), ("W", trial.base("request"), 4, _ID),
+        ("W", slot + 4, 4, 0), ("R", slot, 4, accepted), ("W", slot, 4, terminal),
+        ("R", slot, 4, terminal), ("R", slot + 4, 4, 0), ("W", slot, 4, reclaimed),
+        ("W", ring + 1, 1, next_index),
+    ])
+    phase = "queued"
+    reply = _reply(trial)
+    yield cells.copy(), phase
+    run = flow.Run()
+    for index, access in enumerate(trial.steps(_TAKE, {12: length}, run)):
+        if index >= len(expected) or access != (expected[index],):
+            raise ValueError(f"wrong interrupted take effect at access {index}")
+        kind, address, width, value = access[0]
+        if kind == "W":
+            if address in reply:
+                reply[address] = width, value
+            if address == slot and isinstance(value, int):
+                phase = {accepted: "accepted", terminal: "terminal", reclaimed: "reclaimed"}[value]
+            elif address == trial.base("destination"):
+                phase = "partial_reply"
+            elif address == trial.base("request"):
+                phase = "complete_reply"
+            elif address == ring + 1:
+                phase = "released"
+        if _reply(trial) != reply:
+            raise ValueError("interrupted output disagrees with the take prefix")
+        yield cells.copy(), phase
+    if run.effects != expected:
+        raise ValueError("incomplete interrupted take effects")
+    trial.delivery(run, _ID, _OLD)
+
+
+_OUTPUTS = ("destination", "length", "request")
+
+
+def _separate(trial: Trial, replacements: copy_authority.Grants) -> Trial:
+    """Retain every old output byte, including unused capacity, outside the new grants."""
+    old = trial.machine.grants
+    if replacements.keys() != set(_OUTPUTS):
+        raise ValueError("missing or extra copy reply grant")
+    for role, grant in replacements.items():
+        if grant.size != old[role].size or grant.base % {"length": 8, "request": 4, "destination": 1}[role]:
+            raise ValueError("wrong size or alignment for copy reply")
+        for name in _OUTPUTS:
+            previous = old[name]
+            if grant.base < previous.base + previous.size and previous.base < grant.base + grant.size:
+                raise ValueError(f"new {role} overlaps retired {name}")
+    return replace(trial, machine=replace(trial.machine, grants=old | replacements))
+
+
+def _reply(trial: Trial) -> flow._Cells:
+    cells = trial.machine.cells
+    return {address: cells[address] for address in (
+        *range(trial.base("destination"), trial.base("destination") + len(_OLD) + 1),
+        trial.base("length"), trial.base("request"))}
+
+
+def _recover_take(trial: Trial, cursor: int, phase: str) -> None:
+    cells = trial.machine.cells
+    old = _reply(trial)
+    head = (cursor + 1) % trial.config.span
+    if phase == "released":
+        trial.empty(trial.call(_TAKE, {12: len(_OLD)}), head)
+    else:
+        duplicate = trial.call(_SUBMIT, trial.submit(len(_OLD), trial.config.generation))
+        if (duplicate.result or duplicate.fences != [(0, 3, 3), (2, 3, 3)]
+                or duplicate.effects != _scan(trial, head, cursor, [(_ID, _OLD[0])], _ID, False)):
+            raise ValueError("interrupted take lost the live request")
+
+    # Place fresh synthetic outputs after all data and executable addresses.
+    grants = trial.machine.grants
+    end = max(max(trial.machine.code) + 4, *(g.base + g.size for g in grants.values()))
+    base = (end + 7) & -8
+    fresh = _separate(trial, {name: replace(grants[name], base=base + 8 * i, cursor=base + 8 * i)
+                              for i, name in enumerate(_OUTPUTS)})
+    for i in range(len(_OLD) + 1):
+        cells[fresh.base("destination") + i] = 1, _GUARD
+    cells[fresh.base("length")] = 8, 0
+    cells[fresh.base("request")] = 4, 0
+    _successor(fresh)
+    if (_reply(trial) != old or cells[fresh.base("destination")] != (1, _NEW)
+            or cells[fresh.base("length")] != (8, 1) or cells[fresh.base("request")] != (4, _ID)):
+        raise ValueError("stale or changed reply across copy restart")
+
+
+def _restart_template(trial: Trial) -> Trial:
+    """Use synthetic extents for a two-byte old payload and a guard byte."""
     config = trial.config
     if not 0 < config.generation < 0xffffffff or not config.payloads or config.payloads[0] < len(_OLD):
         raise ValueError("copy restart needs a successor and two-byte operation")
@@ -460,14 +573,29 @@ def restarts(trial: Trial) -> dict[str, int]:
     grants = template.grants.copy()
     grants["payload"] = replace(grants["payload"], size=len(_OLD))
     grants["destination"] = replace(grants["destination"], size=len(_OLD) + 1)
+    return replace(trial, machine=_Endpoint(template.code, grants, config.maximum, config.capacity))
+
+
+def restarts(trial: Trial) -> tuple[dict[str, int], dict[str, int]]:
+    """Check [quiescent recovery](../../docs/implementation/contracts/production-admission.md#restart-after-partial-publication)
+    separately for each endpoint, sharing one complete submission.
+    """
+    template = _restart_template(trial)
     result: Counter[str] = Counter()
-    for cursor in (0, config.capacity - 1, config.span - 1):
-        machine = _Endpoint(template.code, grants, config.maximum, config.capacity)
+    takes: Counter[str] = Counter()
+    for cursor in (0, trial.config.capacity - 1, trial.config.span - 1):
+        machine = replace(template.machine, cells={})
         # Validate the complete uninterrupted path before forking recovery.
-        prefixes = tuple(_prefixes(replace(trial, machine=machine), cursor))
+        prepared = replace(trial, machine=machine)
+        prefixes = tuple(_prefixes(prepared, cursor))
+        replies = tuple(_take_prefixes(prepared, cursor))
         for cells, visible in prefixes:
             result["visible" if visible else "hidden"] += 1
             for drain in ((False, True) if visible else (False,)):
                 _recover(replace(trial, machine=replace(machine, cells=cells.copy())), cursor, visible, drain)
                 result["recoveries"] += 1
-    return dict(result)
+        for cells, phase in replies:
+            _recover_take(replace(trial, machine=replace(machine, cells=cells)), cursor, phase)
+            takes[phase] += 1
+            takes["recoveries"] += 1
+    return dict(result), dict(takes)

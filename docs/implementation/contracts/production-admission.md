@@ -684,6 +684,14 @@ thread. It checks the service's private reply buffer. The
 fault delivery, revocation, erasure and release times still require the
 installed system.
 
+The [replay](../../../tools/vos/tal_copy_schedule.py#restarts) shares one
+complete submission between the producer and consumer checks. Inspect
+`synthetic_take_cuts` for the distribution from the queued request to
+release. A partial reply starts with the first destination store. It
+becomes complete when both the length and request number have also
+arrived. The [controls](../../../tools/tests/test_tal_copy_schedule.py#_reply_grants)
+check all pairings of fresh and retired output grants.
+
 ## Offline CIC consumer
 
 Select **the bounded Gallina PCUIC checker evaluated at composition time**
