@@ -196,6 +196,23 @@ transaction. The [storage recovery policy](../storage-recovery-policy.md#selecte
 still requires general reopen, durable repair, subsequent reuse and
 acknowledgment under the installed writer and independent Fresh seal.
 
+### Failure isolation during committed redo
+
+Q44-xvii uses the same interrupted publication, protected reader binary
+and public keys as [the two-volume redo trial](#reading-committed-redo-before-home-installation).
+Change a single volume in the modeled medium. On the system volume,
+change the frame authenticator. On the user volume, change the extent
+ciphertext after leaving the complete journal and both checkpoints
+intact. Exercise each change in its own run. Require the exact failing
+verification on the affected volume and zero caller stores there.
+An extent failure must clear the entire private reply, skip the
+payload digest and report no bytes. Require the unchanged volume to
+authenticate the original request and deliver the exact replacement
+bytes once. Check both individual outcomes against the protected calls,
+ordered stores and returned lengths. Reject swapped or missing verdicts
+and attempts to deliver either payload before its own digest.
+The fixture still supplies the expected generation and the snapshots.
+
 ## Acceptance boundary
 
 A successful qualification establishes the stated no-common-write path and its
