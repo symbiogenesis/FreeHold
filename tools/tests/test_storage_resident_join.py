@@ -3,6 +3,7 @@
 
 import hmac
 import json
+import subprocess
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -458,6 +459,40 @@ def _publication() -> None:
     _refuses(lambda: publication.verify(iter(events[:-1]), device, cuts), "publication effect")
 
 
+def _repair_plan() -> None:
+    """Challenge repair order and contents independently of the native writer."""
+    initial = bytes(8192)
+    desired = bytearray(initial)
+    deleted = bytes([0x34]) * len(initial)
+    records = []
+    for slot in range(2):
+        for index in (15, 16, 17, 1, 6, 7, 8):
+            block = index + slot * 32
+            payload = bytes([block]) * 128
+            desired[block * 128:(block + 1) * 128] = payload
+            records.append(bytes((ord("W"), block)) + payload)
+        records.append(b"F")
+    target = bytes(desired)
+
+    def check(stream: list[bytes]) -> list[publication.Cut]:
+        return publication.repair_plan(initial, target, deleted, b"".join(stream) + deleted)
+
+    cuts = check(records)
+    ensure(len(cuts) == 16 and cuts[0].medium[15 * 128:16 * 128] == bytes([15]) * 128 and
+           cuts[7].medium[4096:] == initial[4096:] and cuts[-1].medium == target, "wrong repair readback")
+    for index, record in enumerate(records):
+        changed = records.copy()
+        changed[index] = record[:-1] + bytes([record[-1] ^ 1])
+        _refuses(lambda edited=changed: check(edited), "repair flush" if record == b"F" else "repair write")
+        _refuses(lambda i=index: check(records[:i] + records[i + 1:]), "repair")
+    for start in (0, 8):
+        early = records.copy()
+        early[start], early[start + 3] = early[start + 3], early[start]
+        _refuses(lambda reordered=early: check(reordered), "repair write")
+    _refuses(lambda: check([*records, b"F"]), "successor deletion")
+    _refuses(lambda: publication.home_only(initial), "before journal reuse")
+
+
 def _redo_delivery() -> None:
     """The protected reader must return every expected byte after the digest, once."""
     base = 0x80600000
@@ -468,6 +503,7 @@ def _redo_delivery() -> None:
     seen.slot = 0
     seen.copies = [True, True]
     seen.macs = [True, True]
+    seen.node_opens = [True]
     seen.opens = [True]
     seen.kind = resident._DIGEST
     seen.digest_bytes = 39
@@ -493,6 +529,59 @@ def _redo_delivery() -> None:
     _refuses(lambda: seen._visit("checkpoint_result", 2), "wrong redo")
 
 
+def _redo_isolation() -> None:
+    """Require an independent disposition and output for each client."""
+    base = 0x80600000
+    keys, rows = resident._rows(_ROOT, authenticated=True)
+    sections = (image.FixedSection(".storage.fixture", base + resident._KEYS, keys),)
+    product = resident.Product(base, 0, 0, sections, {}, rows, "", "", redo=True)
+    for case, failed in (("redo-user-extent", 1), ("redo-system-mac", 0)):
+        seen = resident.RedoObserver(product, case)
+        for slot in range(2):
+            seen.slot = slot
+            seen.copies = [True, True]
+            seen.node_opens = []
+            seen.opens = []
+            seen.auth_events = []
+            row = rows[2 * slot + 1]
+            out = base + (slot + 1) * resident._BANK + resident._SERVICES
+            _refuses(lambda obs=seen, at=out: obs._memory("W", (at, 1, 0, 0)), "premature")
+            if slot == failed == 0:
+                seen.macs = [False]
+            else:
+                seen.macs = [True, True]
+                seen.node_opens = [True]
+                seen.auth_events = [("checkpoint", True)] * 2 + [("root", True)]
+                seen.payload = dict(enumerate(row[260:260 + storage_resident_tree.OPEN_REQUEST]))
+                seen.reply = dict(enumerate(row[:39]))
+                seen.registers[10] = (0, 1)
+                if slot == failed:
+                    _refuses(seen._opened_extent, "wrong recovered extent")
+                    seen.registers[10] = (0, 0)
+                    seen.payload[16] ^= 1
+                    _refuses(seen._opened_extent, "wrong recovered extent")
+                    seen.reply = dict(enumerate(bytes(39)))
+                seen._opened_extent()
+            if slot != failed:
+                seen.kind = resident._DIGEST
+                seen.digest_bytes = 39
+                seen.payload = dict(enumerate(row[:39]))
+                seen.reply = dict(enumerate(row[196:228]))
+                seen._returned()
+                for index, byte in enumerate(row[:39]):
+                    seen._memory("W", (out + index, 1, 0, byte))
+            seen.registers[10] = (0, 39 if slot == failed else 0)
+            _refuses(lambda obs=seen: obs._visit("checkpoint_result", 2), "wrong redo")
+            seen.registers[10] = (0, 0 if slot == failed else 39)
+            expected = seen.macs.copy()
+            seen.macs.clear()
+            _refuses(lambda obs=seen: obs._visit("checkpoint_result", 2), "wrong redo")
+            seen.macs = expected
+            seen._visit("checkpoint_result", slot + 1)
+        ensure([row["payload_bytes"] for row in seen.results] == ([39, 0] if failed else [0, 39]),
+               "mixed recovery must preserve the healthy volume")
+
+
 def _redo_observations(keys: bytes, rows: tuple[bytes, ...], trees: tuple[bytes, ...],
                        probe: tuple[bytes, tuple[int, int]]) -> None:
     """Keep the commit manifest distinct from the frame and the caller's output."""
@@ -501,7 +590,8 @@ def _redo_observations(keys: bytes, rows: tuple[bytes, ...], trees: tuple[bytes,
     profile = _ROOT / resident.PROFILE
     product = resident.Product(base, 0, 0, sections, {}, rows, "", "", trees, redo=True)
     cases = storage_resident_controls._redo_cases(product, profile, probe)
-    ensure(set(cases) == {"redo", "redo-ciphertext", "redo-mac", "redo-manifest"}, "wrong redo roster")
+    ensure(set(cases) == {"redo", "redo-ciphertext", "redo-mac", "redo-manifest",
+                          "redo-system-mac", "redo-user-extent"}, "wrong redo roster")
     _refuses(lambda: storage_resident_controls._redo_cases(product, profile, (probe[0], (3, 2))), "interrupted")
     _refuses(lambda: storage_resident_tree.redo_records(trees[0]), "before home")
     for name, variant in cases.items():
@@ -516,8 +606,16 @@ def _redo_observations(keys: bytes, rows: tuple[bytes, ...], trees: tuple[bytes,
             cp = tree[:348]
             ensure(hmac.digest(key, cp, "sha256") == tree[-4096 + 604:-4096 + 636],
                    "changed redo checkpoint lacks its own valid MAC")
-            ensure((hmac.digest(key, frame, "sha256") == mac) == (name in ("redo", "redo-manifest")),
+            frame_failed = name in ("redo-ciphertext", "redo-mac") or (name == "redo-system-mac" and slot == 0)
+            ensure((hmac.digest(key, frame, "sha256") != mac) == frame_failed,
                    "wrong frame disposition")
+            if name in ("redo-system-mac", "redo-user-extent"):
+                changed = bytearray(cases["redo"].trees[slot])
+                if name == "redo-system-mac" and slot == 0:
+                    changed[-4096 + 20 * 128 + 416] ^= 1
+                elif name == "redo-user-extent" and slot == 1:
+                    changed[-4096 + 28 * 128] ^= 1
+                ensure(tree == changed, "wrong volume or offset in isolated redo case")
             ensure((hmac.digest(key, manifest, "sha256") == expected) == (name != "redo-manifest"),
                    "wrong manifest disposition")
             _refuses(lambda obs=seen: obs._memory("W", (obs.service, 1, 0, 0)), "premature")
@@ -555,6 +653,30 @@ def _native_successor() -> None:
         for cut in cuts:
             publication.recover(work / "publisher", cut.medium, cut.generations, cut.reservation)
         probes = publication._probes(cuts, [cut.medium for cut in cuts])
+        interrupted, published, deleted = (probes[name][0] for name in ("before-home", "published", "deleted"))
+        repairs = publication.repair(work / "publisher", interrupted, published, deleted)
+        ensure(len(repairs) == 16 and repairs[-1].medium == published, "incomplete repair")
+        isolated = publication.home_only(repairs[-1].medium)
+        publication.recover(work / "publisher", isolated, (3, 3), 3)
+        for start in (0, 4096):
+            damaged = bytearray(isolated)
+            damaged[start + 15 * 128] ^= 1
+            _refuses(lambda data=bytes(damaged): publication.recover(work / "publisher", data, (3, 3), 3),
+                     "recovery")
+        for cut in repairs:
+            again = publication.repair(work / "publisher", cut.medium, published, deleted)
+            ensure(again[-1].medium == published, "repair could not resume")
+        # In particular, a damaged user volume must refuse before *either*
+        # repair stream starts, even though both system lookups succeeded.
+        for start in (0, 4096):
+            for offset in (20 * 128 + 96, 20 * 128 + 416, 28 * 128):
+                corrupt = bytearray(interrupted)
+                corrupt[start + offset] ^= 1
+                result = subprocess.run([work / "publisher", "replacement-repair"], cwd=work, input=bytes(corrupt),
+                                        capture_output=True, timeout=15, check=False)
+                failure = b"vos_storage_typed_read_pio(" if offset == 28 * 128 else b"reopen_pio(capture)"
+                ensure(result.returncode == 1 and failure in result.stderr and result.stdout == b"",
+                       "unexpected refusal site or repair output after corrupt input")
         both, reversed_copies = probes["both-deletions"][0], probes["mirrored-deletions"][0]
         publication.recover(work / "publisher", reversed_copies, (4, 4), 4)
         for start in (256, 4352):
@@ -746,10 +868,12 @@ def cases() -> list[Case]:
             Case("resident_device_snapshot", _device),
             Case("resident_publication_trace", _publication_trace),
             Case("resident_publication_readback", _publication),
+            Case("resident_cold_repair_plan", _repair_plan),
             Case("resident_device_grants", _device_grants),
             Case("resident_checkpoint_selection", _checkpoint_selection),
             Case("resident_checkpoint_lengths", _checkpoint_lengths),
             Case("resident_redo_delivery", _redo_delivery),
+            Case("resident_redo_isolation", _redo_isolation),
             Case("resident_replacement_requests", _replacement),
             Case("resident_retired_store_coverage", _writers), Case("resident_paired_sources", _paired_sources),
             Case("resident_native_successor", _native_successor, lane="guest"),

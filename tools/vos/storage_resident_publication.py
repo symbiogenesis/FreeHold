@@ -19,6 +19,8 @@ from vos.storage_resident_tree import (
     CHECKPOINT_SECTOR,
     CHECKPOINT_SPAN,
     EXTENT_SECTOR,
+    FRAME_BYTES,
+    REDO_SECTOR,
     ROOT_SECTOR,
     SECTOR,
     VOLUME,
@@ -263,12 +265,9 @@ def _probes(cuts: list[Cut], images: list[bytes]) -> dict[str, tuple[bytes, tupl
     return probes
 
 
-def run(work: Path, simulator: Path, profile: Path, trees: tuple[bytes, ...],
-        producer: str) -> tuple[dict[str, Any], dict[str, tuple[bytes, tuple[int, int]]]]:
-    """Reuse one controller execution for all prefixes, reopening each from cold state."""
-    exports = ((work / "system.bin").read_bytes(), (work / "user.bin").read_bytes())
-    cuts = plan(exports, trees)
-    device, size, config = pio.device(profile, tuple(raw[:VOLUME] for raw in exports))
+def _execute(work: Path, simulator: Path, profile: Path, initial: bytes,
+             cuts: list[Cut]) -> tuple[dict[str, Any], list[bytes]]:
+    device, size, config = pio.device(profile, (initial[:VOLUME], initial[VOLUME:]))
     text, data = _controller(device, size, cuts)
     elf, cfg, log = (work / f"publish.{suffix}" for suffix in ("elf", "json", "log"))
     image.write_elf(elf, [
@@ -289,6 +288,98 @@ def run(work: Path, simulator: Path, profile: Path, trees: tuple[bytes, ...],
         raise ValueError(f"bad publication exit or changed image: {verdict}")
     digest = trace.CommitDigest()
     images = verify(_effects(log, text, device, size, digest), device, cuts)
+    return {"elf_sha256": identity, "trace_digest": digest.hexdigest(), "htif_exit": 0,
+            "profile_sha256": receipts.digest_bytes(config)}, images
+
+
+def repair_plan(initial: bytes, published: bytes, deleted: bytes, raw: bytes) -> list[Cut]:
+    """Check a cold PIO writer against the uninterrupted publication, including partial home blocks."""
+    if any(len(medium) != 2 * VOLUME for medium in (initial, published, deleted)):
+        raise ValueError("wrong repair volume size")
+    offset = 0
+    medium = bytearray(initial)
+    cuts = []
+    for slot in range(2):
+        # Home, reusable marker, mirror. Skip exactly the blocks already installed.
+        for index in _REPLACE[-1]:
+            block = slot * pio.SECTORS + index
+            at = block * SECTOR
+            wanted = published[at:at + SECTOR]
+            if medium[at:at + SECTOR] == wanted:
+                continue
+            if raw[offset:offset + 2 + SECTOR] != bytes((ord("W"), block)) + wanted:
+                raise ValueError("wrong repair write order or bytes")
+            offset += 2 + SECTOR
+            medium[at:at + SECTOR] = wanted
+            cuts.append(Cut(((block, wanted),), bytes(medium), (3, 3), 3))
+        if raw[offset:offset + 1] != b"F":
+            raise ValueError("missing repair flush")
+        offset += 1
+        cuts.append(Cut((None,), bytes(medium), (3, 3), 3))
+    if medium != published or raw[offset:] != deleted:
+        raise ValueError("wrong repaired publication or successor deletion")
+    return cuts
+
+
+def repair(binary: Path, initial: bytes, published: bytes, deleted: bytes) -> list[Cut]:
+    """Use a fresh native PIO client with only the durable readback of the two volumes."""
+    result = subprocess.run([binary, "replacement-repair"], cwd=binary.parent, input=initial, capture_output=True,
+                            timeout=15, check=False)
+    if result.returncode:
+        raise ValueError(f"native replacement repair failed: {result.stderr!r}")
+    return repair_plan(initial, published, deleted, result.stdout)
+
+
+def home_only(medium: bytes) -> bytes:
+    """Remove both mirrors and all redo frames from a test copy after persistence."""
+    if len(medium) != 2 * VOLUME:
+        raise ValueError("wrong repair volume size")
+    source = bytearray(medium)
+    for slot in range(2):
+        base = slot * VOLUME
+        journal = base + SECTOR
+        if source[journal + 12:journal + 16] != (1).to_bytes(4, "little"):
+            raise ValueError("cannot test the home leaf before journal reuse")
+        source[journal + 8:journal + 12] = bytes(4)
+        mirror = base + CHECKPOINT_SECTOR * SECTOR + CHECKPOINT_SPAN
+        source[mirror:mirror + CHECKPOINT_SPAN] = bytes(CHECKPOINT_SPAN)
+        # The predecessor extent immediately follows the two reserved frames.
+        start = base + REDO_SECTOR * SECTOR
+        length = 2 * (FRAME_BYTES + 32)
+        source[start:start + length] = bytes(length)
+    return bytes(source)
+
+
+def _repair(work: Path, simulator: Path, profile: Path, binary: Path,
+            probes: dict[str, tuple[bytes, tuple[int, int]]]) -> dict[str, Any]:
+    initial, published, deleted = (probes[name][0] for name in ("before-home", "published", "deleted"))
+    cuts = repair(binary, initial, published, deleted)
+    if len(cuts) != 2 * (len(_REPLACE[-1]) + 1):
+        raise ValueError("expected two interrupted replacements before home installation")
+    work.mkdir()
+    report, images = _execute(work, simulator, profile, initial, cuts)
+    prefixes = []
+    for cut, medium in zip(cuts, images, strict=True):
+        recover(binary, medium, cut.generations, cut.reservation)
+        resumed = repair(binary, medium, published, deleted)
+        op, = cut.commands
+        prefixes.append({"command": "flush" if op is None else op[0],
+                         "readback_sha256": receipts.digest_bytes(medium),
+                         "resumed_writes": len(resumed) - 2})
+    isolated = home_only(images[-1])
+    recover(binary, isolated, (3, 3), 3)
+    return {**report, "prefixes": prefixes, "native_pio_writer": True,
+            "home_only_sha256": receipts.digest_bytes(isolated),
+            "initial_sha256": receipts.digest_bytes(initial), "published_sha256": receipts.digest_bytes(published),
+            "reused_deletion_sha256": receipts.digest_bytes(deleted)}
+
+
+def run(work: Path, simulator: Path, profile: Path, trees: tuple[bytes, ...],
+        producer: str) -> tuple[dict[str, Any], dict[str, tuple[bytes, tuple[int, int]]]]:
+    """Reuse one controller execution for all prefixes, reopening each from cold state."""
+    exports = ((work / "system.bin").read_bytes(), (work / "user.bin").read_bytes())
+    cuts = plan(exports, trees)
+    report, images = _execute(work, simulator, profile, b"".join(raw[:VOLUME] for raw in exports), cuts)
     binary = work / "publisher"
     if receipts.digest(binary) != producer:
         raise ValueError("changed native recovery executable")
@@ -300,8 +391,8 @@ def run(work: Path, simulator: Path, profile: Path, trees: tuple[bytes, ...],
                          "readback_sha256": receipts.digest_bytes(medium)})
     probes = _probes(cuts, images)
     recover(binary, *probes["mirrored-deletions"], 4)
+    report["repair"] = _repair(work / "repair", simulator, profile, binary, probes)
     if receipts.digest(binary) != producer:
         raise ValueError("changed native recovery executable")
-    return {"elf_sha256": identity, "trace_digest": digest.hexdigest(), "htif_exit": 0,
-            "profile_sha256": receipts.digest_bytes(config), "native_reopen": True,
+    return {**report, "native_reopen": True,
             "native_export_sha256": [receipts.digest_bytes(raw) for raw in exports], "prefixes": prefixes}, probes

@@ -1162,6 +1162,64 @@ static int recover_replacement(void)
     return fgetc(stdin) == EOF && !ferror(stdin) && !ferror(stdout);
 }
 
+#ifdef VOS_STORAGE_FIXED_TYPED_PIO
+/* Exercise cold reopen through the ordinary PIO binding. Both stores
+ * authenticate their live values before the first repair command. */
+static int repair_replacement(void)
+{
+    const struct vos_storage_typed_device_profile placed = version_profile();
+    const uint32_t slots[] = {VOS_CRYPTO_DOMAIN_SYSTEM, VOS_CRYPTO_DOMAIN_USER};
+    REQUIRE(vos_storage_typed_plan_device(&placed, BLOCK, 64u, layouts));
+    for (uint32_t index = 0u; index < VOS_STORAGE_TYPED_DEVICE_STORES; ++index) {
+        struct capture *capture = &captures[index];
+        const uint64_t domain = placed.stores[index].domain_id;
+        capture->crypto_slot = slots[index];
+        capture->prefix_crypto = &crypto;
+        capture->index = index;
+        capture->acknowledged = 3u;
+        capture->newest = 3u;
+        capture->key = (struct vos_storage_typed_key){.domain = domain, .object = 7u, .version = 1u};
+        capture->pio = (struct vos_storage_typed_pio){
+            .device = &device, .profile = &placed, .store_index = index,
+            .snapshot = capture->snapshot, .encoding = capture->encoded,
+            .volume_bytes = sizeof(capture->snapshot), .extent_backing = capture->extents,
+            .extent_length = placed.stores[index].extent_bytes
+        };
+        REQUIRE(fread(capture->durable, 1u, VOLUME, stdin) == VOLUME &&
+                reset_and_bind(index) && reopen_pio(capture) &&
+                stores[index].committed_generation == 3u && media[index].journal_reusable == 1u &&
+                media[index].nonce_record.reserved_generation == 3u);
+        for (uint32_t version = 1u; version <= 2u; ++version) {
+            struct vos_storage_typed_key key = capture->key;
+            key.version = version;
+            uint8_t data[sizeof(payload)];
+            size_t length = 0u;
+            REQUIRE(vos_storage_typed_read_pio(&capture->pio, &stores[index], domain, &key,
+                                               data, sizeof(data), &length) &&
+                    length == sizeof(data) && memcmp(data, version == 1u ? payload : replacement, length) == 0);
+        }
+        REQUIRE(capture->changed_blocks == 0u && capture->flushes == 0u);
+    }
+    REQUIRE(fgetc(stdin) == EOF && !ferror(stdin));
+    publication_trace = stdout;
+    for (uint32_t index = 0u; index < VOS_STORAGE_TYPED_DEVICE_STORES; ++index) {
+        REQUIRE(reset_and_bind(index) && vos_storage_typed_pio_persist_bound(&stores[index]));
+    }
+    publication_trace = NULL;
+    /* Discard volatile state, then reuse the recovered journal for deletion. */
+    for (uint32_t index = 0u; index < VOS_STORAGE_TYPED_DEVICE_STORES; ++index) {
+        struct capture *capture = &captures[index];
+        struct vos_storage_typed_key next = capture->key;
+        next.version = 2u;
+        REQUIRE(reset_and_bind(index) && reopen_pio(capture) &&
+                publish_edit(capture, &capture->pio, &stores[index], &next, NULL) &&
+                capture->acknowledged == 4u &&
+                fwrite(capture->durable, 1u, VOLUME, stdout) == VOLUME);
+    }
+    return fflush(stdout) == 0 && !ferror(stdout);
+}
+#endif
+
 static int version_controls(uint32_t index, uint32_t slot, enum edit change)
 {
     const struct vos_storage_typed_device_profile placed = version_profile();
@@ -2022,6 +2080,11 @@ int main(int argc, char **argv)
     if (argc == 2 && strcmp(argv[1], "replacement-recover") == 0) {
         return recover_replacement() ? 0 : 1;
     }
+#ifdef VOS_STORAGE_FIXED_TYPED_PIO
+    if (argc == 2 && strcmp(argv[1], "replacement-repair") == 0) {
+        return repair_replacement() ? 0 : 1;
+    }
+#endif
     if (argc == 2 && (strcmp(argv[1], "resident-export") == 0 || strcmp(argv[1], "tree-export") == 0 ||
                       strcmp(argv[1], "replacement-export") == 0)) {
         export_replacement = strcmp(argv[1], "replacement-export") == 0;

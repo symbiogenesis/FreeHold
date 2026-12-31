@@ -123,7 +123,8 @@ def _control(work: Path, case: str, product: resident.Product, simulator: Path, 
     if selection is not None:
         detector = None if case == "clean" else "checkpoint selection"
     if product.redo:
-        detector = {"redo": None, "redo-manifest": "protected manifest verification"}.get(
+        detector = {"redo": None, "redo-manifest": "protected manifest verification",
+                    "redo-user-extent": "protected extent opening"}.get(
             case, "protected frame verification")
     return {**extra, "case": case, "elf_sha256": identity, "htif_exit": code, "trace_digest": digest.hexdigest(),
             "retired": instructions, "owner_source_sha256": product.source_sha256,
@@ -231,14 +232,23 @@ def _redo_cases(product: resident.Product, profile: Path,
         raise ValueError("missing two-volume interrupted replacement")
     keys = next(section.data for section in product.sections if section.name == ".storage.fixture")
     variants = {}
-    for name, damage in (("redo", None), ("redo-ciphertext", 96), ("redo-mac", storage_resident_tree.FRAME_BYTES),
-                         ("redo-manifest", None)):
+    frame_at = storage_resident_tree.REDO_SECTOR * storage_resident_tree.SECTOR
+    frame_mac = frame_at + storage_resident_tree.FRAME_BYTES
+    extent_at = storage_resident_tree.EXTENT_SECTOR * storage_resident_tree.SECTOR
+    for name, changes in (
+        ("redo", (None, None)),
+        ("redo-ciphertext", (frame_at + 96, frame_at + 96)),
+        ("redo-mac", (frame_mac, frame_mac)),
+        ("redo-manifest", (None, None)),
+        ("redo-system-mac", (frame_mac, None)),
+        ("redo-user-extent", (None, extent_at)),
+    ):
         trees = []
-        for slot, original in enumerate(product.trees):
+        for slot, (original, damage) in enumerate(zip(product.trees, changes, strict=True)):
             data = bytearray(medium[slot * volume:(slot + 1) * volume])
             prefix = original[:-volume]
             if damage is not None:
-                data[storage_resident_tree.REDO_SECTOR * storage_resident_tree.SECTOR + damage] ^= 1
+                data[damage] ^= 1
             if name == "redo-manifest":
                 # Public test key. Keep a valid checkpoint MAC but commit to a different manifest.
                 start = storage_resident_tree.CHECKPOINT_SECTOR * storage_resident_tree.SECTOR
@@ -249,7 +259,7 @@ def _redo_cases(product: resident.Product, profile: Path,
                 prefix = bytes(data[start:end]) + prefix[storage_resident_tree.CHECKPOINT:]
             tree = prefix + data
             storage_resident_tree.redo_records(tree)
-            if (damage is None and storage_resident_tree.node_request(tree, redo=True) !=
+            if (damage != frame_at + 96 and storage_resident_tree.node_request(tree, redo=True) !=
                     storage_resident_tree.node_request(original)):
                 raise ValueError("redo does not recover the published replacement leaf")
             trees.append(tree)
@@ -343,7 +353,9 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
                 raise ValueError("wrong redo control population")
             extra["redo_cases"] = recovered
         names = ()
-        extra.update({"checkpoint_selection_only": False, "durable_redo_repair": False})
+        # The protected reader still makes no repair writes. Report native PIO replay separately.
+        extra.update({"checkpoint_selection_only": False, "native_repair_replayed": True,
+                      "durable_redo_repair": False})
 
     def build_case(name: str) -> resident.Product:
         return resident._build(root, work / name, compiler, lock=lock, base=0x80600000,
@@ -381,7 +393,8 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
     if authenticated:
         scope += " with device reads, protected checkpoint, root and extent opening and target typed lookup"
     if recovery:
-        scope = "two-volume publication, native recovery, protected checkpoint selection and reads from committed redo"
+        scope = ("two-volume publication, cold native repair replay, protected checkpoint selection "
+                 "and reads from committed redo")
     return {**extra, "scope": scope, "inputs": bound,
             "compiler": producer[0], "simulator_sha256": sim, "build_receipt_sha256": build,
             "cases": cases, "native_successor_lookup": not authenticated, "production_admission": False}
