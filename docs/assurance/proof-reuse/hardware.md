@@ -839,6 +839,24 @@ This checkpoint measures the scalar hart and tagged RAM. The full
 needs the device and saved-continuation liveness predicates, authority
 paths, independent source changes and the installed production roster.
 
+### Supervisor authority from stopped state
+
+Q49b-v uses Q49b-iv's retained stops and the
+[installed supervisor grants](../../../tools/composer/README.md#exporting-the-installed-supervisor).
+At every dispatch and timer interruption, start the supervisor walk from
+all merged registers and its executing or interrupted PCC. Keep privileged
+trap state separate. Compare each saved frame with the interrupted register
+file. Admit only understood capability encodings. Account for every tagged
+word in the capability-readable regions, including tags in unused stack
+slots. Use the observed bitmap to filter loads by the loaded base.
+
+Check the resulting permissions against each physical grant, with independent
+write refusals for the manifest and acknowledgment. Report the shortest
+path for each reachable grant, including spills. Exercise changed copies
+of the stops with an extra live alias, a revoked load, a widened grant and
+a misplaced tag. Keep the measured scope separate from the kernel's ability
+to use its own trap registers, actual resumability and device completion.
+
 ### Snapshot comparison
 
 The synthetic composition schema selects the comparison. Version 1 checks
