@@ -481,6 +481,7 @@ def storage_sites(sections: tuple[image.FixedSection, ...], *, tohost: int,
     reader.expect("cmove", 7, 0)
     compiled("storage.switch.advance", switch, reader.pc)
     reader.expect("cjalr", 0, 6, 0)
+    reader.expect("cclear", 0, 0xfb7f)
     reader.expect("slli", 10, 10, 1)
     reader.expect("ori", 10, 10, 1)
     reader.expect("sd", 10, 0, 7)

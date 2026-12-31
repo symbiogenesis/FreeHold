@@ -971,9 +971,9 @@ windows delivered 78 and 154 bytes without common owner stores. The final
 switcher entered the protected copy initializer, submitted request 7 and
 returned its byte to the client. The boot observer checked issued words,
 member order, HTIF and the console. Replaying the same image reproduced all
-38 events, 10,753,256 instruction records and commit digest `b0d4d70420ecd9eb`
+38 events, 10,753,259 instruction records and commit digest `abed90c121d07480`
 with HTIF exit 0.
-[Six-member development image, profile and observed replay](../../docs/implementation/retained-evidence/m71-single-image-20261227/manifest.json), SHA256 `2dfb4d463fbb38f94fc8c656c2057fd659639c46fb5b3f6f427b58d68b84b289`.
+[Six-member development image, profile and observed replay](../../docs/implementation/retained-evidence/m71-single-image-20261230/manifest.json), SHA256 `0fb7f67f5fcc08f896f4a0d6e53c954ad8359d4602dbe43ca053f35308ea052b`.
 
 The [untraced run](../vos/roster_signature.py#run) installs the staged
 ML-DSA-87 verifier in M-mode with the same payload, key and signature.
@@ -982,7 +982,12 @@ Changing the signature stopped execution at 90 and changing the reference
 ELF stopped it at 91. The [host controls](../tests/test_roster_signature.py)
 reconstruct the three target images and check the installed copy ABI,
 observed sentries and complete code population against the retained report.
-[On-target signature and snapshot controls for the captured payload](../../docs/implementation/retained-evidence/m71-target-signature-20261227/manifest.json), SHA256 `4493106575252714065391ef9219ea7409572ae6ac08558d1fd265ac0f58df10`.
+[Target signature controls](../../docs/implementation/retained-evidence/m71-target-signature-20261230/manifest.json), SHA256 `337c09542129f6df48f91c9d33aa63c2fa4b8e0db7b6ef7255b55cdb04668d99`.
+
+The [earlier grant replay](../../docs/implementation/completion-log.md#m71d-ii-p-observe-installed-grants-and-revocation-through-restart)
+used the December 27 pair. Use those artifacts together when checking that record.
+[Original development image](../../docs/implementation/retained-evidence/m71-single-image-20261227/manifest.json), SHA256 `2dfb4d463fbb38f94fc8c656c2057fd659639c46fb5b3f6f427b58d68b84b289`.
+[Original target controls](../../docs/implementation/retained-evidence/m71-target-signature-20261227/manifest.json), SHA256 `4493106575252714065391ef9219ea7409572ae6ac08558d1fd265ac0f58df10`.
 
 These are development runs. The loader supplies the public key and reset
 authorities. The switchers retain privileged continuations. Crypto readiness
@@ -1175,16 +1180,22 @@ requires separate machine observations.
 
 Inspect `inventory.privileged_handoffs` for the
 [reset data root and privileged sentries](../vos/roster_roots.py#inspect).
-The kernel clears its storage sentry slot after loading it. Its private
-data root slot has no corresponding clear in the adapter. The storage
-switcher saves the incoming root and the copy sentry in separate slots.
-It reloads them before scrubbing its private frame. On the successful
-path the copy switcher clears those registers before client entry.
-On the storage failure path the adapter can reach its halt loop with
-the root in c1 and the sentry in c6. Keep both residuals open when
-reviewing the production handoff. The record describes static paths
-in the signed development image and supplies no observation of a live
-tag on a fault.
+The kernel clears each private slot immediately after loading its storage
+sentry and data root. It clears MTDC before entering storage. The storage
+switcher reloads the root and copy sentry before scrubbing its frame.
+The [trace observer](../vos/roster_cleanup.py#Observer) follows the tagged
+stores, reloads and null stores in all four slots. Compare
+`inventory.observed_privileged_slots` with the decoded instruction sites
+and the kernel, storage and copy entry orders.
+
+On success the copy switcher clears the registers before client entry.
+For the [storage refusal](../vos/roster_cleanup.py#refusal), a separate
+unsigned run enters the storage switcher directly with the same executable
+bytes and an empty provisioning fixture. The trace shows the root in c1
+and the sentry in c6 before the failure handler clears both registers
+and reports HTIF 91. Inspect `inventory.storage_refusal` for that order.
+This check covers the development adapters. Whole-machine authority and
+production root distribution remain open.
 
 The [bootstrap reader](../vos/roster_bootstrap.py#inspect) keeps separate
 records for the traced image and the signature-verifying image. It matches
@@ -1269,3 +1280,8 @@ shared build and `--details` to include every checked slot and its
 retirement order. The [observer](../vos/roster_grants.py#Observer)
 shares the strict boot trace. Run `python tools/run.py test --only
 test_roster_grants` for [focused controls](../tests/test_roster_grants.py).
+
+The December 30 replay checks the same grant destinations on the image
+with the kernel and storage cleanup instructions. The grant test binds
+the observations to both the capture and target verification manifests.
+[Grant replay after adapter cleanup](../../docs/implementation/retained-evidence/m71-cleanup-grants-20261230/manifest.json), SHA256 `757188a36c7ed858d020d455deacf189b0bc1ce1bb16f0c75aa0f3402a9abe64`.

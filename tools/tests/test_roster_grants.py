@@ -57,11 +57,13 @@ def _image() -> None:
     inventory = roster_grants._inventory(root, inputs, replay, lifecycle)
     plan = roster_grants._plan(replay.report, inventory, lifecycle.symbols)
     capture, _ = composition_copy._retained_report(
-        root, inputs, "docs/implementation/retained-evidence/m71-installed-grants-20261230/grants.json",
-        "06211db1df22b76a5191bae8174b8e6aadd540f21d482e8b04323f07415c1279")
+        root, inputs, "docs/implementation/retained-evidence/m71-cleanup-grants-20261230/grants.json",
+        "757188a36c7ed858d020d455deacf189b0bc1ce1bb16f0c75aa0f3402a9abe64")
     composition_copy._stable(inputs)
     recorded = capture["observations"]
-    ensure(capture["boot"] == replay.report["expected"] and capture["htif_exit"] == 0
+    ensure(capture["capture_manifest_sha256"] == roster_rebuild._CAPTURE_MANIFEST
+           and capture["target_manifest_sha256"] == roster_rebuild._TARGET_MANIFEST
+           and capture["boot"] == replay.report["expected"] and capture["htif_exit"] == 0
            and capture["payload_sha256"] == receipts.digest_bytes(replay.payload)
            and capture["observations_sha256"] == receipts.digest_bytes(composer.canonical_bytes(recorded)),
            "retained grant observations do not describe the signed replay")

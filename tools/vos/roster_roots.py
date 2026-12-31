@@ -73,7 +73,7 @@ def inspect(layout: authenticated_kernel_boot._Payload, symbols: dict[str, int],
         return grant_site(code, slot)
 
     def holder(code: image.FixedSection, data: image.FixedSection, address: int,
-               store: int, load: int, clear: int | None) -> dict[str, Any]:
+               store: int, load: int, clear: int) -> dict[str, Any]:
         displacement = address - data.addr
         if (address in occupied or address % 8 or not data.writable or displacement < 0
                 or data.data[displacement:displacement + 8] != bytes(8)):
@@ -100,10 +100,13 @@ def inspect(layout: authenticated_kernel_boot._Payload, symbols: dict[str, int],
     reader.expect("lc", 20, 96, 31)
     reader.expect("sc", 0, 96, 31)
     reader.expect("lc", 1, 0, 31)
+    reader.expect("sc", 0, 0, 31)
+    reader.expect("cmove", 5, 0)
+    reader.expect("cspecialrw", 0, dialect.SCRS["mtdc"], 5)
     _clear(reader, {1, 20})
     kernel_jump = reader.pc
     reader.expect("cjalr", 0, 20, 0)
-    first = {"data": holder(kernel, private, base, root, reload + 8, None),
+    first = {"data": holder(kernel, private, base, root, reload + 8, reload + 12),
              "sentry": holder(kernel, private, base + 96, continuation, reload, reload + 4),
              "dispatch": kernel_jump, "target": storage.addr}
 
@@ -137,6 +140,8 @@ def inspect(layout: authenticated_kernel_boot._Payload, symbols: dict[str, int],
     reader.expect("cmove", 7, 0)
     storage_jump = reader.pc
     reader.expect("cjalr", 0, 6, 0)
+    failure_clear = reader.pc
+    reader.expect("cclear", 0, 0xfb7f)
     reader.expect("slli", 10, 10, 1)
     reader.expect("ori", 10, 10, 1)
     reader.expect("sd", 10, 0, 7)
@@ -145,7 +150,7 @@ def inspect(layout: authenticated_kernel_boot._Payload, symbols: dict[str, int],
     second = {"data": holder(storage, private, private.addr + 80, root, reload, scrub),
               "sentry": holder(storage, private, private.addr + 88, continuation, reload + 4, scrub),
               "readiness_clear": ready, "dispatch": storage_jump, "target": copy.addr,
-              "failure_halt": halt, "failure_retained_registers": {"data": 1, "sentry": 6}}
+              "failure_halt": halt, "failure_clear": failure_clear, "failure_retained_registers": {}}
 
     reader = read(copy, len(copy.data))
     reader.expect("cmove", 4, 1)
