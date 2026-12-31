@@ -668,8 +668,9 @@ both volumes to check that the result is independent of copy order.
 Retain the [damaged-copy controls](#selection-between-durable-checkpoint-copies)
 on the completed replacement. The target replays commands and selects
 checkpoints. It also [reads the replacement from the journal](#protected-reads-from-committed-redo).
-The installed writer, durable redo repair, Fresh seals and full reopen
-remain with the [target storage transaction](README.md#typed-device-persistence-entry).
+The [cold repair replay](#repairing-a-committed-replacement) exercises
+the native writer. The installed writer, Fresh seals and full target
+reopen remain with the [target storage transaction](README.md#typed-device-persistence-entry).
 
 The [controller replay](../../tools/vos/storage_resident_publication.py#run)
 on Sail completed 70 writes and 16 flushes. Native recovery of all 45
@@ -707,20 +708,87 @@ compares the exact protected calls and every caller output store with
 the native publication. An HTIF success reports the end of the two
 attempts. The per-volume length and stores decide delivery.
 
-The [control images](../../tools/vos/storage_resident_controls.py#_redo_cases)
+The [paired control images](../../tools/vos/storage_resident_controls.py#_redo_cases)
 change the frame ciphertext or frame MAC in each volume. A third control
 changes the manifest commitment and recomputes the checkpoint MAC with
 the public fixture key. The primary and mirror must still authenticate.
 The affected check must refuse before opening a leaf or writing a reply.
-All controls use the same compiled reader. The fixture recovers the
-requested bytes in memory and leaves the device untouched. Durable
-journal repair and service reactivation remain open.
+All controls use the same compiled reader. The protected clients recover
+the requested bytes in memory and leave the device untouched. The
+separate controller below replays writes from cold native recovery.
 
 The Sail replay read 28 blocks per case. Both clients delivered the
 expected 39 bytes in the intact run. All three changed media returned
 zero bytes on both volumes. The frame check stopped both frame changes.
 The manifest check stopped the third after the frame check passed.
 [Protected reads of committed redo before home installation on both Sail volumes](../../docs/implementation/retained-evidence/q44-redo-20261231/manifest.json), SHA256 `bc21acf87871ca0ff6df809c6ba989f1405d307b0bb9bf03553f7ba24077c72e`.
+
+### Isolating a failed redo read
+
+The [checkpoint command](#selection-between-durable-checkpoint-copies)
+also runs two [single-volume changes](../../docs/implementation/contracts/resident-object-reads.md#failure-isolation-during-committed-redo).
+One changes the system frame MAC. The other changes the user extent
+ciphertext without touching its journal. In each trace, check the
+protected calls, private reply and stores to each caller independently.
+The clients share a serial switcher. A refusal on either volume must
+leave the other able to deliver its replacement once.
+
+These are storage integration tests with public test keys. They exercise
+the [existing implementation](README.md#storage-executable-boundary)
+of HMAC-SHA-256 under FIPS 198-1 and AES-GCM under FIPS 197 and
+NIST SP 800-38D. The [authentication assumptions](../../docs/assurance/aes-gcm-premise-dossier.md#selected-construction-and-claim)
+and production key lifetimes remain separate.
+
+On Sail, the changed system frame stopped at its authenticator before
+leaf opening. The user client delivered 39 bytes. With the changed user
+extent, the system client delivered 39 bytes. The user client verified
+the journal, opened the leaf and refused the extent. Its private reply
+was zeroed and it skipped the payload digest. Both refusals issued zero
+caller stores. [Shared replay evidence](#repairing-a-committed-replacement)
+
+### Repairing a committed replacement
+
+The same run gives a fresh [native PIO writer](host/typed_device.c)
+the interrupted medium from before home installation. It reopens both
+stores and checks both versions on each before issuing any write.
+The [repair reader](../../tools/vos/storage_resident_publication.py#repair_plan)
+checks the order and contents of every command against the uninterrupted
+publication. Each home leaf must reach the device before its journal
+becomes reusable. The writer then refreshes the mirror and flushes.
+
+The [controller replay](../../tools/vos/storage_resident_publication.py#_repair)
+starts with that same interrupted medium on Sail. It reads all blocks
+after each write and flush. Separate native processes reopen each
+readback and repeat the repair, writing only what remains. After a new
+open, deletion must reproduce the generation-four medium exactly.
+A [test copy](../../tools/vos/storage_resident_publication.py#home_only)
+with the journal frames and mirrors removed checks that the installed
+home leaves can serve both keys on their own.
+
+Inspect `publication.repair` in the report for the readback digests and
+remaining writes after each interruption. `native_repair_replayed` covers
+the [native writer and controller](../../docs/implementation/contracts/resident-object-reads.md#completing-interrupted-replacement-on-the-modeled-device).
+`durable_redo_repair` stays false for the read-only purecap clients.
+The modeled device retains writes in memory. This test restarts from
+captured bytes and leaves persistent host-image restart, the installed
+writer, general tree recovery and service reactivation open.
+
+Sail completed 14 repair writes and two flushes. Cold recovery passed
+after all 16 operations. Repeating the final repair issued no writes.
+Both home leaves served both keys after removal of the alternate copies.
+The [native controls](../../tools/tests/test_storage_resident_join.py#_native_successor)
+refused a changed home leaf on either volume. Changing a frame, its
+authenticator or the replacement extent on either interrupted volume
+stopped the native writer before it issued a repair command.
+
+The shared report binds the storage sources at `a141c90f4`, Q39
+`qual-v2-1` and the no-GDB focused simulator built from the model tree
+`3d98b0959fb3c88fc2ffef210df42f8fa018f7e2` at `b843b8c61`.
+The simulator SHA-256 was
+`6214680a2b39747041350b77641876c0caf0ef774b21adedc4b0aa0a39b26d9f`.
+The build receipt SHA-256 was
+`50d029affdcc01aca181f965d04b4424d0eec0045432180e96652f846d80e78d`.
+[Isolated protected reads and replay of cold repair on both volumes](../../docs/implementation/retained-evidence/q44-isolation-20261231/manifest.json), SHA256 `69546d07f0bd2d6d11f4de24d2780288b49204a53a750c7c9458fd9511ce2472`.
 
 ### Physical sweep of both resident service allocations
 
