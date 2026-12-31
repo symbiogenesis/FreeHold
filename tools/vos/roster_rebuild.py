@@ -27,6 +27,7 @@ from vos import (
     roster_copy,
     roster_inventory,
     roster_kernel,
+    roster_policy,
     roster_signature,
     roster_storage,
     roster_supervisor,
@@ -209,8 +210,11 @@ def export_copy(root: Path) -> dict[str, Any]:
 
 
 def run(root: Path, lane: Path, compiler: Path, *, export_supervisor: bool = False,
-        export_members: bool = False) -> dict[str, object]:
+        export_members: bool = False, policy_refusals: Path | None = None,
+        build_source: Path | None = None) -> dict[str, object]:
     """Compare the complete fresh payload against the historical signed snapshot."""
+    if build_source is not None and policy_refusals is None:
+        raise ValueError("--build-source requires --policy-refusals")
     root = root.resolve()
     inputs: dict[Path, bytes] = {}
     sources = receipts.inputs(root, *roster_target._INPUTS)
@@ -247,6 +251,8 @@ def run(root: Path, lane: Path, compiler: Path, *, export_supervisor: bool = Fal
             raise ValueError("reconstructed entry, HTIF or timer account differs")
         if storage_grants != replay.storage_grants:
             raise ValueError("compiled storage targets differ from installed grants")
+        refusals = (roster_policy.run(root, work, policy_refusals, build_source, replay, lifecycle)
+                    if policy_refusals is not None else None)
         members = {}
         if export_members:
             kernel = roster_kernel.export(root, lifecycle, report)
@@ -271,6 +277,7 @@ def run(root: Path, lane: Path, compiler: Path, *, export_supervisor: bool = Fal
         "kernel_grants": lifecycle.grants, "storage_grants": storage_grants,
         "copy_wiring": installed["wiring"], "copy_export_sha256": digest_bytes(composer.canonical_bytes(installed)),
         "supervisor_export_sha256": digest_bytes(composer.canonical_bytes(publisher)),
+        **({"policy_refusals": refusals} if refusals is not None else {}),
         **({"supervisor_export": publisher} if export_supervisor else {}),
         **({"member_export": members, "member_export_sha256": digest_bytes(composer.canonical_bytes(members))}
            if export_members else {}),

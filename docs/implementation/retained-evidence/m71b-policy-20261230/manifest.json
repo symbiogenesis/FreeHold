@@ -1,0 +1,20 @@
+{
+  "files": {
+    "rebuild.json.gz": {
+      "bytes": 994601,
+      "encoding": "gzip",
+      "path": "rebuild.json.gz",
+      "sha256": "39db34ca4cf3dbbc432d13a53e554cd5a8d88c56c633426b0dc56b9757117dd2",
+      "stored_bytes": 142581,
+      "stored_sha256": "cbfe73558096e93fd89be082f02e7cd3acc64669c3def4a4dbcd2be8bef07603"
+    },
+    "simulator-build.json.gz": {
+      "bytes": 637626,
+      "encoding": "gzip",
+      "path": "simulator-build.json.gz",
+      "sha256": "aa3bb8b93bc7b7c27be04c88592bb6460f47530e16a4dfe0c32d0fe034e7192d",
+      "stored_bytes": 114339,
+      "stored_sha256": "041bc16797f9132fe137ff46dbe7b2db9666a1ba6e41c3db36186e2e9b4f0e5d"
+    }
+  }
+}

@@ -506,6 +506,32 @@ supervisor. The [production handoff](../../docs/implementation/contracts/boot-ro
 requires the real root distribution, RoT chain and authenticated static
 image.
 
+### Kernel refusal of malformed policies
+
+Run `python tools/run.py boot rebuild-roster --ccomp CCOMP --policy-refusals BUILD`
+with the [qualified compiler](../../tools/composer/README.md#rebuilding-the-signed-development-roster)
+and a focused Sail simulator directory. Add `--export-members` to inspect the
+same rebuild's installed instructions and grants. The rebuild must reproduce
+the complete signed payload before any control runs.
+
+The [policy controls](../../tools/vos/roster_policy.py#changes) change one
+32-bit word at a time in the read-only manifest. They exercise unit counts,
+startup order, dependency edges, restart membership, detector thresholds and
+actions, escalation, backoff entries and their count and ceiling.
+Each test enters the kernel directly with the original executable bytes.
+The [observer](../../tools/vos/roster_policy.py#observe) requires the kernel to
+read the changed word during initialization, return failure and take the
+refusal branch before dispatch. It checks the private root slot, MTDC and
+register clears. Only the failure word and an eight-byte HTIF capability
+may remain in general registers when the kernel reports exit code 1.
+
+Inspect `policy_refusals.cases` for each image and trace digest, the read
+address and instruction, and the cleanup order. Compare `successful_boot`
+with the [signed development replay](../../tools/composer/README.md#single-image-scalar-replay).
+The malformed inputs are unsigned. The [signature checks](#signed-scalar-image-handoff)
+cover authenticity separately. Run `python tools/run.py test --only test_roster_policy`
+for the [host controls](../../tools/tests/test_roster_policy.py).
+
 ## Focused comparison
 
 `python tools/run.py supervisor check` compares the C harness with the
