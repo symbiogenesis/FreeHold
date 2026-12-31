@@ -235,7 +235,7 @@ loads and full-granule stores. Other effect classes remain open.
 
 **For each corpus member in the declared scope:**
 1. The golden emulator run exits with HTIF success and matches the manifest's commit-trace digest.
-2. The RTL harness loads the same image, enters at the same initial PC with the same reset capability grants (execute root in `PCC`, `MTCC`, and `MEPCC`; data, seal, and unseal roots in `c1`–`c3`), and stops after the retirement whose store reaches `tohost`.
+2. The RTL harness loads the same image, enters at the same initial PC with the same reset capability grants (execute root in `PCC`, `MTCC`, and `MEPCC`; data, seal, and unseal roots in `c1`–`c3`), and stops after the retirement whose store sends the HTIF exit command to `tohost`.
 3. The emitted retirement frame decodes without refusal, `rtltrace.compare` against the golden trace is complete, and the RTL HTIF exit status matches the golden verdict.
 
 `python tools/run.py testrig adapt FRAME TRACE` checks frame decoding, trace comparison, and entry/exit completeness for a single member, but does not verify image identity, reset root grants, or the manifest digest.
@@ -300,6 +300,28 @@ Distinguish forwarded loads from bank reads and record pre-grant waits
 separately from fixed service latency. Reject a grant during that bank's
 refresh, any deviation from the class latency, or any missing,
 repeated or changed retirement effect against the matching Sail run.
+
+### 5.2 Compiled client and terminal writes
+
+Run the unmodified [compiled client](../../corpus/gallina-hello.s) through
+the [live scalar bench](../hardware/core-port-contract.md#live-scalar-execution)
+with `python tools/run.py rtl scalar-run --client`. Load its complete stack
+and data image. Compare all fetches, retirements, raw loads, destination
+registers, committed stores and bus transactions under the same rules as
+the other memory members. Require the [Sail manifest](../../corpus/manifest.json)
+digest before comparing the version-2 frame.
+
+The [HTIF store](../../model/model/sys/platform.sail#htif_store) sends
+terminal writes before the final exit. For this client accept only aligned
+untagged doublewords carrying a single output byte on device one, command
+one, followed by the success word. Keep each store in its retirement and
+check its physical write and reply. Compare the byte stream observed on
+successful replies with Sail's terminal log. Require the final success
+word in drained SRAM. A changed or omitted observation must fail the
+terminal comparison even if the program still exits successfully. Exercise
+both changes on the live bench. This comparison covers the test hook and
+the compiled program under canonical fetch. It excludes other HTIF
+commands, physical console timing and the full kernel boot.
 
 ## 6. Generated streams over RVFI-DII
 
