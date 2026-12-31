@@ -4739,7 +4739,7 @@ failure word and the bounded HTIF grant. Exit code 1 took 302 to 1,083
 retired instructions. Both host cases and the six member and rebuild
 cases passed. [Kernel policy refusals and rebuilt development members](retained-evidence/m71b-policy-20261230/manifest.json), SHA256 `669d8bdba4d75328b61c16940c44be6eb6945c4b919727084138d428505777e3`.
 
-At `6cfdd5a55`, the combined sources reproduced the payload and all
+At `3ac81ded4`, the combined sources reproduced the payload and all
 44 policy records on the same simulator. Only source, descriptor and
 projection identities changed inside the member export. Its new SHA256
 was `7d995574704b107f5deb68c7f4c07d81e52f0c1e09206d668bc696daa0f50e1e`.
@@ -5388,11 +5388,13 @@ and destination capacity supplied the staging fact. All eight argument
 cases passed, including head substitution, a second sample, a smaller
 mask, a changed stride and reversed or bypassed guards.
 
-At `6cfdd5a55` all three [detached replay cases](../../tools/tests/test_tal_copy_wire.py)
-and three [member cases](../../tools/tests/test_roster_members.py) passed
-on the joined sources. The [signed export](../../tools/admission/README.md#signed-copy-certificate-replay)
+At `6cfdd5a55` all three [member cases](../../tools/tests/test_roster_members.py)
+passed on the joined sources. After separating block checks from
+diagnostics at `3ac81ded4`, all eight argument cases and three
+[detached replay cases](../../tools/tests/test_tal_copy_wire.py) passed.
+The [signed export](../../tools/admission/README.md#signed-copy-certificate-replay)
 produced 6,192 bytes including 882 stack bytes and 837 argument bytes.
-Certificate SHA256 `83454a9da13735b424ec5fef7a6b2171bfd7b83bc54a7d87853dd631086ca9c6`.
+Certificate SHA256 `30e230a591caa21da55ec746a8f4f17e9d9396ef1d7a44ece7409d80b8538b83`.
 The detached reader reproduced the result with the assembler and both
 state searches disabled.
 
