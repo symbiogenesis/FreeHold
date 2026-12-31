@@ -40,8 +40,9 @@ Each component retains its upstream license file unmodified. ArenaPlan shares th
 
 FreeHold redistributes ArenaPlan's [contract](proofs/MemoryPlannerContracts.v),
 [resource](proofs/MemoryPlannerResources.v) and [encoding](proofs/MemoryPlannerCertificates.v)
-models. The [import command](tools/README.md#updating-arenaplan) adds FreeHold's
-generated requirement manifests. The selected revision's license and
+models from the separate Rocq revision in the [pin](tools/memory-planner/arenaplan.json).
+The [import check](tools/README.md#updating-arenaplan) removes FreeHold's
+generated requirement manifests before verifying those bytes. The donor license and
 [NOTICE](tools/memory-planner/NOTICE.md) were reviewed with the source.
 The notice retains the upstream bytes under a Markdown filename. The planner
 package is [fetched separately](#optional-static-memory-research-tools).

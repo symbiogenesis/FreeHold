@@ -541,10 +541,16 @@ python tools/run.py test --only memory_planner
 python tools/run.py test --only protected_placement
 ```
 
-Sync updates the pin, [notice](memory-planner/NOTICE.md) and the three
-[proof inputs](vos/arenaplan_pin.py#PROOFS) with their
-[generated requirement manifests](vos/proofheaders.py#render). The check
-reverses that insertion and requires an exact round trip. Execution receipts
+Sync updates the package revision, all source hashes and the
+[notice](memory-planner/NOTICE.md). The package must supply the five HoldFast
+planner models. FreeHold also retains three independently replayable
+[Rocq models](vos/arenaplan_pin.py#PROOFS) for its registered obligations.
+The pin records their original ArenaPlan revision and donor hashes separately.
+Package updates preserve that record. Offline checking must reverse the
+[generated requirement manifests](vos/proofheaders.py#render), require an
+exact round trip and match each donor digest. With a full checkout, the check
+also compares the two sets of pinned Git objects. Reject a missing model,
+a stale header, an extra source or a digest mismatch. Execution receipts
 hash both the prepared package and the local proofs.
 Review the [distribution record](../THIRD-PARTY.md#vendored-and-redistributed-here)
 and update pinned source links in the [planner guide](../docs/implementation/portable-memory-planner.md)
