@@ -633,10 +633,43 @@ ahead of the durable state. Every case read the same 24 blocks. Each client
 used the mirror when its primary failed. Failure of both copies on one
 volume left its peer's selection intact.
 
-The fixture supplies the expected generation and public keys. It covers
-the mirrored state after an acknowledged publication. Recovery across
-uncommitted redo, Fresh seals and interrupted publication still requires
-the [target storage transaction](README.md#typed-device-persistence-entry).
+The fixture supplies the expected generation and public test keys. The
+following replay also tests selection during publication.
+
+### Publication and recovery on the modeled device
+
+Run the [checkpoint command](#selection-between-durable-checkpoint-copies)
+to replay a replacement and its deletion on both volumes. Start each volume
+at generation 2. The [native publisher](host/typed_device.c) supplies the
+changed blocks and flushes for the [single-leaf layout](README.md#typed-device-layout-and-codec).
+Interleave corresponding commands on the modeled device. After each pair,
+read back the entire device. Also read it between volumes when the last
+changed block of either new primary checkpoint reaches the first volume.
+Require the expected block order, data, fences, successful completions and
+acknowledgments. Every readback must match the corresponding native bytes.
+
+Reopen each readback in a fresh native process. Check each volume's
+reserved and recovered generations independently. The original version
+must remain readable throughout. The second version must be readable
+only at generation 3. At generations 2 and 4 its lookup must miss and
+the read must preserve the caller's buffer and length.
+
+Run the protected clients on selected readbacks before and after the
+primary changes, during mirror publication and after deletion. Require
+each client to select the admitted generation 3 only where a complete,
+authenticated copy is present. Retain the [damaged-copy controls](#selection-between-durable-checkpoint-copies)
+on the completed replacement. The target replays commands and selects
+checkpoints. The installed writer, target redo recovery, Fresh seals and
+full reopen remain with the [target storage transaction](README.md#typed-device-persistence-entry).
+
+The [controller replay](../../tools/vos/storage_resident_publication.py#run)
+on Sail completed 70 writes and 16 flushes. Native recovery of all 45
+readbacks preserved the original version. At the two points between
+primary updates the system and user volumes recovered generations 3 and 2,
+then 4 and 3. The protected clients passed all 12 selection cases. Only
+the system client admitted generation 3 when its primary completed first.
+Both clients refused it after deletion.
+[Two-volume publication replay and protected checkpoint selection on Sail](../../docs/implementation/retained-evidence/q44-publication-20261231/manifest.json), SHA256 `77018d7148f3ce685eb82c3706cea9934d5551e6b28234819c8cc38c64bfc787`.
 
 ### Physical sweep of both resident service allocations
 

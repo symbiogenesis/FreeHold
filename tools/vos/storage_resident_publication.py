@@ -1,0 +1,291 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Replay the [native publisher](../../components/storage/host/typed_device.c) on the modeled disk.
+
+The target replays a bounded transaction stream. A fresh native process reopens
+each full readback, and fresh protected clients check the checkpoint transitions.
+"""
+
+import struct
+import subprocess
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from vos import compiler_diff, image, receipts, trace
+from vos import storage_resident_join as resident
+from vos import storage_resident_pio as pio
+from vos.storage_resident_tree import (
+    CHECKPOINT_SECTOR,
+    CHECKPOINT_SPAN,
+    EXTENT_SECTOR,
+    ROOT_SECTOR,
+    SECTOR,
+    VOLUME,
+)
+
+_BASE = 0x80600000
+_DATA = _BASE + 0x10000
+_BACK = _BASE + 0x20000
+_REPORT = _BASE + 0x30000
+_COUNT = 2 * pio.SECTORS
+# Changed blocks for these two-frame, one-leaf transactions.
+# Each phase ends with a barrier, including nonce reservation before sealing.
+_REPLACE = ((0,), (EXTENT_SECTOR, 20, 21, 22, 23, 1),
+            (CHECKPOINT_SECTOR, CHECKPOINT_SECTOR + 1, CHECKPOINT_SECTOR + 2),
+            (ROOT_SECTOR, ROOT_SECTOR + 1, ROOT_SECTOR + 2, 1, 6, 7, 8))
+_DELETE = ((0,), (20, 21, 22, 23, 1), (2, 3, 4, 5), (17, 18, 19, 1, 6, 7, 8, 9))
+type Operation = tuple[int, bytes] | None
+
+
+@dataclass(frozen=True)
+class Cut:
+    commands: tuple[Operation, ...]
+    medium: bytes
+    generations: tuple[int, int]
+    reservation: int
+
+
+def _decode(raw: bytes, slot: int) -> tuple[Operation, ...]:
+    """Require the expected writes in each phase and a successful final flush."""
+    offset = VOLUME
+    commands: list[Operation] = []
+    for phase in (*_REPLACE, *_DELETE):
+        for index in phase:
+            sector = slot * pio.SECTORS + index
+            if raw[offset:offset + 2] != bytes((ord("W"), sector)):
+                raise ValueError("wrong native publication block or order")
+            commands.append((sector, raw[offset + 2:offset + 2 + SECTOR]))
+            offset += 2 + SECTOR
+        if raw[offset:offset + 1] != b"F":
+            raise ValueError("missing native publication barrier")
+        commands.append(None)
+        offset += 1
+    if len(raw) != offset + VOLUME:
+        raise ValueError("surplus native publication commands")
+    return tuple(commands)
+
+
+def plan(exports: tuple[bytes, bytes], trees: tuple[bytes, ...]) -> list[Cut]:
+    """Interleave the two publications. Read back all blocks after each command pair."""
+    if len(trees) != 2:
+        raise ValueError("both successor volumes required")
+    initial = b"".join(raw[:VOLUME] for raw in exports)
+    media = bytearray(initial)
+    successors = b"".join(tree[-VOLUME:] for tree in trees)
+    deleted = b"".join(raw[-VOLUME:] for raw in exports)
+    streams = [_decode(raw, slot) for slot, raw in enumerate(exports)]
+    cuts: list[Cut] = []
+    cp = CHECKPOINT_SECTOR * SECTOR
+    for slot in range(2):
+        first = slot * VOLUME + cp
+        if (initial[first + 32:first + 40] != (2).to_bytes(8, "little") or
+                initial[first:first + CHECKPOINT_SPAN] != initial[first + CHECKPOINT_SPAN:first + 2 * CHECKPOINT_SPAN]):
+            raise ValueError("wrong native predecessor")
+    replacement = sum(len(phase) + 1 for phase in _REPLACE)
+    for index, pair in enumerate(zip(*streams, strict=True)):
+        reservation = 3 if index < replacement else 4
+        expected = successors if reservation == 3 else deleted
+        last_primary = (_REPLACE if reservation == 3 else _DELETE)[2][-1]
+        pending: list[Operation] = []
+        for slot, op in enumerate(pair):
+            pending.append(op)
+            if op is not None:
+                block, payload = op
+                start = block * SECTOR
+                if media[start:start + SECTOR] == payload:
+                    raise ValueError("unchanged native publication block")
+                media[start:start + SECTOR] = payload
+            # Also capture the instant when only the first primary has landed.
+            if slot == 0 and (op is None or op[0] != last_primary):
+                continue
+            generations = []
+            for i in range(2):
+                at = VOLUME * i + cp
+                selected = media[at:at + CHECKPOINT_SPAN] == expected[at:at + CHECKPOINT_SPAN]
+                generations.append(reservation if selected else reservation - 1)
+            cuts.append(Cut(tuple(pending), bytes(media), (generations[0], generations[1]), reservation))
+            pending.clear()
+        if index == replacement - 1 and media != successors:
+            raise ValueError("incomplete native publication transition")
+    if (media != deleted or
+            {cut.generations for cut in cuts} != {(2, 2), (3, 2), (3, 3), (4, 3), (4, 4)}):
+        raise ValueError("incomplete native publication transition")
+    return cuts
+
+
+def _controller(device: int, size: int, cuts: list[Cut]) -> tuple[bytes, bytes]:
+    lines = [".text", "_start:", "cmove c4, c1"]
+    data = b"".join(op[1] for cut in cuts for op in cut.commands if op is not None)
+    for reg, address, length, mask in ((9, device, size, 6), (8, _DATA, len(data), 2),
+                                        (14, _BACK, 2 * VOLUME, 6), (15, _REPORT, 8, 6)):
+        lines += [f"li x5, {address}", f"csetaddr c{reg}, c4, x5", f"li x5, {length}",
+                  f"csetbounds c{reg}, c{reg}, x5", f"li x5, {mask}", f"candperm c{reg}, c{reg}, x5"]
+    lines += ["cmove c1, cnull", "cmove c4, cnull"]
+    for offset, value in ((0, 1), (8, SECTOR), (16, _COUNT), (24, 0)):
+        lines += ["fence iorw, iorw", f"ld x6, {offset}(c9)", "fence iorw, iorw",
+                  f"li x5, {value}", "bne x5, x6, refuse"]
+    for cut in cuts:
+        for op in cut.commands:
+            if op is None:
+                lines += ["li x5, 3", "cjal c17, issue"]
+            else:
+                lines += [f"li x11, {op[0]}", "cjal c17, write_block"]
+        lines += ["cmove c10, c14", "li x11, 0", f"li x12, {_COUNT}", "cjal c17, read_span"]
+    lines += [
+        "li x5, 1", "j exit", "refuse:", "li x5, 3", "exit:", "sd x5, 0(c15)", "halt:", "j halt",
+        "write_block:", "fence iorw, iorw", "sd x11, 40(c9)", "fence iorw, iorw",
+        "cincoffsetimm c13, c9, 256", f"li x7, {SECTOR // 8}", "stage:", "ld x6, 0(c8)",
+        "fence iorw, iorw", "sd x6, 0(c13)", "fence iorw, iorw", "cincoffsetimm c8, c8, 8",
+        "cincoffsetimm c13, c13, 8", "addi x7, x7, -1", "bnez x7, stage", "li x5, 2",
+        "issue:", "fence iorw, iorw", "sd x5, 48(c9)", "fence iorw, iorw",
+        f"li x7, {pio.POLL_LIMIT}", "poll:", "fence iorw, iorw", "ld x6, 24(c9)", "fence iorw, iorw",
+        "li x5, 2", "beq x6, x5, done", "li x5, 1", "bne x6, x5, refuse",
+        "addi x7, x7, -1", "bnez x7, poll", "j refuse", "done:",
+        "fence iorw, iorw", "ld x6, 32(c9)", "fence iorw, iorw", "bnez x6, refuse",
+        "li x5, 1", "fence iorw, iorw", "sd x5, 56(c9)", "fence iorw, iorw", "cjr c17",
+        *pio.reader(),
+    ]
+    return resident._assemble("\n".join(lines) + "\n", _BASE).text, data
+
+
+def _effects(log: Path, text: bytes, device: int, size: int, digest: trace.CommitDigest) -> Iterator[pio.Effect]:
+    pc = word = last_pc = last_word = 0
+    prior = None
+    fence = False
+    terminal = False
+    with log.open(encoding="utf-8") as lines:
+        for line in lines:
+            parsed = trace.parse_commit_line(line)
+            if parsed is None:
+                if line[:2] in ("I ", "T ", "R ", "W ", "X ", "C ", "S "):
+                    raise ValueError("malformed publication trace")
+                continue
+            kind, order, fields, normalized = parsed
+            digest.add(normalized)
+            if kind == "I":
+                last_pc, last_word = pc, word
+                pc, word = fields
+                if prior is None and pc != _BASE:
+                    continue
+                if (order is None or (prior is not None and order != prior + 1) or pc % 4 or
+                        not _BASE <= pc <= _BASE + len(text) - 4 or struct.unpack_from("<I", text, pc - _BASE)[0] != word):
+                    raise ValueError("wrong retired publication instruction")
+                prior = order
+                if fence and (pc, word) != (last_pc + 4, pio.FENCE):
+                    raise ValueError("missing trailing publication fence")
+                fence = False
+            elif kind == "T":
+                raise ValueError("publication trap")
+            elif prior is not None and kind in ("R", "W"):
+                address, width, tag, value = fields
+                if width != 8 or tag or terminal:
+                    raise ValueError("unexpected publication width, tag or terminal access")
+                if device <= address < device + size:
+                    if (pc, last_word) != (last_pc + 4, pio.FENCE):
+                        raise ValueError("missing leading publication fence")
+                    fence = True
+                terminal = address == _REPORT
+                yield kind, address, value
+    if not terminal or fence:
+        raise ValueError("incomplete publication trace")
+
+
+def verify(events: Iterator[pio.Effect], device: int, cuts: list[Cut]) -> list[bytes]:
+    """Read the returned medium from retired stores and compare it to the native prefixes."""
+    def expect(kind: str, addr: int, value: int) -> None:
+        if next(events, None) != (kind, addr, value):
+            raise ValueError(f"unexpected publication effect at {addr:#x}")
+
+    for offset, value in ((0, 1), (8, SECTOR), (16, _COUNT), (24, 0)):
+        expect("R", device + offset, value)
+    data = _DATA
+    result = []
+    for cut in cuts:
+        for op in cut.commands:
+            if op is not None:
+                block, payload = op
+                expect("W", device + 40, block)
+                for i, (value,) in enumerate(struct.iter_unpack("<Q", payload)):
+                    expect("R", data, value)
+                    data += 8
+                    expect("W", device + 256 + 8 * i, value)
+            expect("W", device + 48, 3 if op is None else 2)
+            pio.completion(events, device)
+            expect("W", device + 56, 1)
+        medium = bytearray()
+        for block in range(_COUNT):
+            expect("W", device + 40, block)
+            expect("W", device + 48, 1)
+            pio.completion(events, device)
+            for offset in range(0, SECTOR, 8):
+                read = next(events, None)
+                store = next(events, None)
+                if (read is None or read[:2] != ("R", device + 256 + offset) or
+                        store != ("W", _BACK + len(medium), read[2])):
+                    raise ValueError("wrong publication readback transfer")
+                medium.extend(store[2].to_bytes(8, "little"))
+            expect("W", device + 56, 1)
+        if medium != cut.medium:
+            raise ValueError("publication readback disagrees with native medium")
+        result.append(bytes(medium))
+    expect("W", _REPORT, 1)
+    if next(events, None) is not None:
+        raise ValueError("surplus publication effects")
+    return result
+
+
+def recover(binary: Path, medium: bytes, expected: tuple[int, int], reservation: int) -> None:
+    result = subprocess.run([binary, "replacement-recover"], cwd=binary.parent, input=medium, capture_output=True,
+                            timeout=15, check=False)
+    if result.returncode or result.stdout != b"".join(f"{value} {reservation}\n".encode() for value in expected):
+        raise ValueError(f"native readback recovery disagrees with the generation transition: {result.stderr!r}")
+
+
+def run(work: Path, simulator: Path, profile: Path, trees: tuple[bytes, ...],
+        producer: str) -> tuple[dict[str, Any], dict[str, tuple[bytes, tuple[int, int]]]]:
+    """Reuse one controller execution for all prefixes, reopening each from cold state."""
+    exports = ((work / "system.bin").read_bytes(), (work / "user.bin").read_bytes())
+    cuts = plan(exports, trees)
+    device, size, config = pio.device(profile, tuple(raw[:VOLUME] for raw in exports))
+    text, data = _controller(device, size, cuts)
+    elf, cfg, log = (work / f"publish.{suffix}" for suffix in ("elf", "json", "log"))
+    image.write_elf(elf, [
+        image.FixedSection(".text", _BASE, text, executable=True),
+        image.FixedSection(".inputs", _DATA, data),
+        image.FixedSection(".snapshot", _BACK, bytes(2 * VOLUME), writable=True),
+        image.FixedSection(".report", _REPORT, bytes(8), writable=True),
+    ], {"tohost": (".report", _REPORT)}, _BASE)
+    cfg.write_bytes(config)
+    identity = receipts.digest(elf)
+    with log.open("wb") as output:
+        result = subprocess.run([simulator, "--config", cfg, "--inst-limit", "2000000", "--trace-commit", elf],
+                                cwd=work, stdout=output, stderr=subprocess.STDOUT, check=False, timeout=180)
+    with log.open("rb") as stream:
+        stream.seek(max(0, log.stat().st_size - 1024))
+        verdict = compiler_diff.htif_verdict(stream.read().decode(), result.returncode)
+    if result.returncode or verdict[:2] != ("pass", 0) or identity != receipts.digest(elf) or cfg.read_bytes() != config:
+        raise ValueError(f"bad publication exit or changed image: {verdict}")
+    digest = trace.CommitDigest()
+    images = verify(_effects(log, text, device, size, digest), device, cuts)
+    binary = work / "publisher"
+    if receipts.digest(binary) != producer:
+        raise ValueError("changed native recovery executable")
+    prefixes = []
+    for cut, medium in zip(cuts, images, strict=True):
+        recover(binary, medium, cut.generations, cut.reservation)
+        prefixes.append({"commands": [op[0] if op is not None else "flush" for op in cut.commands],
+                         "reserved": cut.reservation, "recovered": list(cut.generations),
+                         "readback_sha256": receipts.digest_bytes(medium)})
+    if receipts.digest(binary) != producer:
+        raise ValueError("changed native recovery executable")
+    # Select one readback on each side of the primary transition, including
+    # active redo before either copy of the new home leaf has been written.
+    first = next(i for i, cut in enumerate(cuts) if cut.generations == (3, 2))
+    published = next(i for i, cut in enumerate(cuts) if cut.reservation == 4) - 1
+    probes = {name: (images[i], cuts[i].generations) for name, i in (
+        ("partial-primary", first - 1), ("one-primary", first), ("before-home", first + 2),
+        ("partial-mirror", published - 2), ("deleted", len(cuts) - 1), ("published", published))}
+    return {"elf_sha256": identity, "trace_digest": digest.hexdigest(), "htif_exit": 0,
+            "profile_sha256": receipts.digest_bytes(config), "native_reopen": True,
+            "native_export_sha256": [receipts.digest_bytes(raw) for raw in exports], "prefixes": prefixes}, probes

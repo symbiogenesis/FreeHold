@@ -2,6 +2,7 @@
 """Serialized bootstrap reads of the two native volumes on the [modeled device](../../interfaces/block-device-contract.md#register-layout)."""
 
 import json
+from collections.abc import Iterator
 from pathlib import Path
 
 from vos import jsonc
@@ -61,6 +62,20 @@ def reader() -> list[str]:
 type Effect = tuple[str, int, int]
 
 
+def completion(records: Iterator[Effect], device_base: int) -> None:
+    """All three [commands](../../interfaces/block-device-contract.md#register-layout) share this handshake."""
+    for _ in range(POLL_LIMIT):
+        status = next(records, None)
+        if status == ("R", device_base + 24, 2):
+            break
+        if status != ("R", device_base + 24, 1):
+            raise ValueError("unexpected storage device status")
+    else:
+        raise ValueError("storage device timeout")
+    if next(records, None) != ("R", device_base + 32, 0):
+        raise ValueError("unexpected storage device result")
+
+
 def verify(events: list[Effect], device_base: int, destinations: tuple[int, int],
            trees: tuple[bytes, ...]) -> list[int]:
     """Match every register and staging word to the published medium before either client starts."""
@@ -81,15 +96,7 @@ def verify(events: list[Effect], device_base: int, destinations: tuple[int, int]
                 block = slot * SECTORS + sector
                 expect("W", device_base + 40, block)
                 expect("W", device_base + 48, 1)
-                for _ in range(POLL_LIMIT):
-                    status = next(records, None)
-                    if status == ("R", device_base + 24, 2):
-                        break
-                    if status != ("R", device_base + 24, 1):
-                        raise ValueError("unexpected storage device status")
-                else:
-                    raise ValueError("storage device timeout")
-                expect("R", device_base + 32, 0)
+                completion(records, device_base)
                 for offset in range(0, SECTOR, 8):
                     start = sector * SECTOR + offset
                     word = int.from_bytes(volume[start:start + 8], "little")
