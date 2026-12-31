@@ -2,6 +2,21 @@
 
 ## Purpose and scope
 
+FreeHold's security work is defensive. We implement published designs and
+standards, then check that FreeHold enforces its own access, isolation and
+recovery rules. A test of a read-only grant, for example, must show both a
+successful read and a refusal to write the same object. An unrelated fault
+or a timeout cannot establish that the permission check worked.
+
+The [cryptographic implementation](#4-verified-crypto-core-coq) uses fixed
+algorithms and parameter sets. We check conformance to the
+[published standards](docs/assurance/pq-reference-contract.md) and prove
+properties of their use under stated assumptions. Developing attacks,
+assessing the difficulty of the underlying mathematical problems and
+relaxing the specified protections are outside this work. The plan tracks
+[open proof obligations](docs/assurance/proof-reuse.md#reuse-priorities-and-gaps)
+and [systems research](#static-memory-research) separately.
+
 The first release targets a general-purpose laptop. M8a accepts the composed
 software and its measurements on the Sail emulator. M8b independently checks
 the same image on scalar RTL. Release also requires software hardening and physical qualification.
@@ -272,8 +287,8 @@ AEAD ([§6](docs/spec.md#6-trusted-computing-base-exhaustive), item 2, and
 parameter sets are fixed inputs. Check functional correctness and
 interoperability against Gallina references, published test vectors and
 independent implementations. These tests establish agreement on the cases
-run. Assessing the hardness of the underlying mathematical problems is
-outside this integration work.
+run. The [security proof obligations](docs/assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs)
+identify the assumptions needed for each claim.
 
 Production separately requires verified C through CHERI-CompCert, including
 field arithmetic, constant-time and masking proofs for the final artifact,
