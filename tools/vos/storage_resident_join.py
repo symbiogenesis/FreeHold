@@ -364,12 +364,13 @@ def _grants(authenticated: bool) -> tuple[tuple[int, int, int, int], ...]:
 
 def _tree_inputs(old: bytes, new: bytes, tree: bytes) -> bytes:
     """Keep the predecessor and admission metadata. The bootstrap supplies ciphertext and MAC."""
-    successor = bytes(64) + new[64:164] + bytes(32) + new[196:260] + bytes(384 - 260)
+    successor = bytes(96) + new[96:104] + bytes(12) + new[116:164] + bytes(384 - 164)
     cp, block = storage_resident_tree.CHECKPOINT, storage_resident_tree.BLOCK
     data = old + successor
     exposed = data + tree[cp + block:]
     if (len(tree) != cp + block + storage_resident_tree.VOLUME or len(data) != 768 or
-            len(data) + pio.SNAPSHOT > _CLIENT_STACK - _ROWS or new[:39] in exposed or tree[cp:cp + block] in exposed):
+            len(data) + pio.SNAPSHOT > _CLIENT_STACK - _ROWS or tree[cp:cp + block] in exposed or
+            any(value in exposed for value in (new[:39], new[196:228], new[228:260]))):
         raise ValueError("unexpected successor plaintext or invalid resident input size")
     return data
 
@@ -929,7 +930,9 @@ class PairedObserver(Observer):
         self.prefixes: list[dict[str, Any]] = []
         self.cuts: Counter[str] = Counter()
         self.late_output: list[tuple[int, int]] = []
+        self.after_replace: list[tuple[str, tuple[tuple[int, int], ...], int]] = []
         self.open_output: tuple[int, int] | None = None
+        self.admission: list[tuple[bytes, bytes]] = []
         self.open_writes: list[tuple[int, ...]] = []
         self.published = False
         self.device_events: list[pio.Effect] = []
@@ -938,6 +941,14 @@ class PairedObserver(Observer):
         self.snapshot_addresses = (self.base + _BANK + _ROWS + 768, self.base + 2 * _BANK + _ROWS + 768)
         self.fence_after: int | None = None
         self.last_pc = 0
+
+    @override
+    def _returned(self) -> None:
+        admission = self.open_output is not None and self.kind == _DIGEST and self.digest_bytes in (39, 164)
+        super()._returned()
+        if admission:
+            self.admission.append((bytes(self.payload[i] for i in range(self.digest_bytes)),
+                                   bytes(self.reply[i] for i in range(32))))
 
     @override
     def _verified_checkpoint(self) -> None:
@@ -1038,6 +1049,7 @@ class PairedObserver(Observer):
             self.node_address = None
             self.published = False
             self.late_output.clear()
+            self.after_replace.clear()
         if name == "vos_storage_typed_read_extent":
             out, length = (self.registers[i][1] & ((1 << 36) - 1) for i in (15, 17))
             stack = self.bank + _CLIENT_STACK
@@ -1058,6 +1070,10 @@ class PairedObserver(Observer):
             self._publication()
         if name.startswith("vos_resident_"):
             self.cuts[name.removeprefix("vos_resident_")] += 1
+        if self.cuts["replace"] and name in ("vos_resident_complete", "vos_resident_grants"):
+            end = 18 if name == "vos_resident_complete" else 12
+            args = tuple(self.registers[reg] for reg in range(10, end))
+            self.after_replace.append((name, args, len(self.late_output)))
         if name == "read_window" and self.active:
             if self.product.trees:
                 if (not self.published or self.cuts.pop("publish", 0) != 1 or
@@ -1076,22 +1092,29 @@ class PairedObserver(Observer):
             failures = 4
             predecessor: list[tuple[int, int]] = []
             if self.product.trees:
-                expected.update({"admit": 4, "begin": 11, "complete": 16, "replace": 1, "retire_predecessor": 1,
-                                 "publish": 1})
+                expected.update({"admit": 5, "begin": 12, "complete": 21, "grants": 4,
+                                 "replace": 1, "retire_predecessor": 1, "publish": 1})
                 failures += 2
                 checks = [("checkpoint", True), ("root", True)] * 6
                 checks.extend([("checkpoint", False), ("checkpoint", True), ("root", False),
                                ("checkpoint", True), ("root", True)])
+                old, current = self.product.rows[2 * self.slot:2 * self.slot + 2]
+                self._check_replacement(int.from_bytes(current[116:124], "big"))
                 predecessor.append((0, 0xa5))
+                predecessor.extend(enumerate(current[1:39]))
+                predecessor.append((0, 0xa5))
+                checks.extend([("checkpoint", True), ("root", True)])
                 if self.slot:
                     checks.extend([("checkpoint", True), ("root", True)] * 2)
-                    predecessor.extend(enumerate(self.product.rows[2 * self.slot][1:39]))
+                    predecessor.extend(enumerate(old[1:39]))
                 else:
                     expected["generation"] = 1
                 if self.auth_events != checks:
                     raise ValueError("missing checkpoint or root fault and recovery")
                 self.windows[self.slot]["authentication"] = self.auth_events.copy()
-                self.windows[self.slot]["predecessor_bytes"] = len(predecessor) - 1
+                self.windows[self.slot]["predecessor_bytes"] = 38 if self.slot else 0
+                self.windows[self.slot]["replacement_bytes"] = 38
+                self.windows[self.slot]["replacement_calls"] = self.after_replace.copy()
                 self.windows[self.slot]["extent_open_verdicts"] = self.opens.copy()
                 self.windows[self.slot]["node_open_verdicts"] = self.node_opens.copy()
             peer = self.product.rows[2 * self.slot + 1][1]
@@ -1100,17 +1123,55 @@ class PairedObserver(Observer):
                 raise ValueError("incomplete paired resident lifecycle or late output")
             self.windows[self.slot]["lifecycle_calls"] = dict(self.cuts)
 
+    def _check_replacement(self, domain: int) -> None:
+        """Bind both outstanding requests to distinct handles and receipts on the same owner."""
+        if len(self.after_replace) != 9:
+            raise ValueError("incomplete replacement history")
+        first, second = (self.after_replace[i][1] for i in (0, 1))
+        if len(first) != 8 or len(second) != 8:
+            raise ValueError("wrong replacement entry")
+        owner, prior, receipt, destination = (first[i] for i in (0, 1, 6, 7))
+        fresh, successor = second[1], second[6]
+        if (not all(grant[0] for grant in (owner, prior, receipt, destination, fresh, successor)) or
+                (prior[1] ^ fresh[1]) & ((1 << 36) - 1) == 0 or
+                (receipt[1] ^ successor[1]) & ((1 << 36) - 1) == 0 or
+                destination[1] & ((1 << 36) - 1) != self.bounds[1]):
+            raise ValueError("wrong replacement grants")
+        writes = self.after_replace[0][2]
+
+        def complete(handle: tuple[int, int], caller: int, now: int, policy: int, proof: tuple[int, int],
+                     added: int = 0) -> tuple[str, tuple[tuple[int, int], ...], int]:
+            args = owner, handle, (0, caller), (0, 1), (0, now), (0, policy), proof, destination
+            return "vos_resident_complete", args, writes + added
+
+        if self.after_replace != [
+            complete(prior, domain, 3, 1, receipt),
+            complete(fresh, domain ^ 1, 4, 1, successor),
+            complete(fresh, domain, 4, 1, receipt),
+            complete(prior, domain, 4, 2, successor),
+            ("vos_resident_grants", (owner, (0, 2)), writes),
+            complete(prior, domain, 4, 2, receipt),
+            complete(fresh, domain, 4, 1, successor),
+            ("vos_resident_grants", (owner, (0, 3)), writes + 38),
+            complete(prior, domain, 5, 2, receipt, 39),
+        ]:
+            raise ValueError("replacement request, authority or reply order mismatch")
+
     def _publication(self) -> None:
         if (self.open_output is None or self.node_opens != [False, True] or self.opens != [False, True] or
                 self.counts["vos_storage_typed_read_extent"] != 2 * (self.slot + 1) or
                 self.counts["vos_crypto_core_open"] != 4 * (self.slot + 1)):
             raise ValueError("missing live protected extent calls")
         out, length = self.open_output
-        data = self.product.rows[2 * self.slot + 1][:39]
+        row = self.product.rows[2 * self.slot + 1]
+        data = row[:39]
         expected = [(out + i, 1, 0, byte) for i, byte in enumerate(data)]
         if (self.open_writes != [*expected, (length, 8, 0, 39)] or self.registers[13] != (0, 39)
                 or not self.registers[12][0] or self.registers[12][1] & ((1 << 36) - 1) != out):
             raise ValueError("extent publication differs from authenticated reader output")
+        if self.admission != [(data, row[196:228])] * 2 + [(row[64:228], row[228:260])]:
+            raise ValueError("successor admission differs from native publication")
+        self.admission.clear()
         self.open_output = None
         self.open_writes.clear()
         self.published = True

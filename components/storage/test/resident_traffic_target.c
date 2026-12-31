@@ -69,12 +69,39 @@ static int predecessor(struct service *s, const uint8_t *pair, const uint8_t *pa
         !vos_resident_begin(&previous, &handle, next->domain, 0u, handle.length, 2u, &sequence)) return 0;
     if (!user) vos_resident_generation(&previous, 3u);
     if (!vos_resident_replace(&previous, next, payload, PAYLOAD_BYTES)) return 0;
+    /* Both requests cover the same suffix and have the same sequence.
+     * Only the new holder may use the successor receipt. */
+    struct vos_resident_handle fresh;
+    uint64_t fresh_sequence;
+    if (!vos_resident_admit(&previous, 1u, next->domain, next, handle.start, handle.length, 3u, 10u, &fresh) ||
+        !vos_resident_begin(&previous, &fresh, next->domain, 0u, fresh.length, 3u, &fresh_sequence) ||
+        fresh_sequence != sequence || handle.token == fresh.token ||
+        equal_bytes_ct(pair + 1u, payload + 1u, fresh.length)) return 0;
     size_t length = 999u;
     s->output[0] = 0xa5u;
     if (vos_resident_complete(&previous, &handle, next->domain, sequence, 3u,
                               VOS_RESIDENT_EXACT, old, s->output, sizeof(s->output), &length) ||
         length != 999u || s->output[0] != 0xa5u || !previous.pending[0].active) return 0;
-    const int accepted = vos_resident_complete(&previous, &handle, next->domain, sequence, 4u,
+    const struct vos_storage_typed_resident_receipt *current = &s->receipt[1];
+    if (vos_resident_complete(&previous, &fresh, next->domain ^ 1u, fresh_sequence, 4u,
+                              VOS_RESIDENT_EXACT, current, s->output, sizeof(s->output), &length) ||
+        vos_resident_complete(&previous, &fresh, next->domain, fresh_sequence, 4u,
+                              VOS_RESIDENT_EXACT, old, s->output, sizeof(s->output), &length) ||
+        vos_resident_complete(&previous, &handle, next->domain, sequence, 4u,
+                              VOS_RESIDENT_RETAINED, current, s->output, sizeof(s->output), &length)) return 0;
+    vos_resident_grants(&previous, 2u);
+    if (vos_resident_complete(&previous, &handle, next->domain, sequence, 4u,
+                              VOS_RESIDENT_RETAINED, old, s->output, sizeof(s->output), &length) ||
+        length != 999u || s->output[0] != 0xa5u ||
+        !previous.pending[0].active || !previous.pending[1].active) return 0;
+    if (!vos_resident_complete(&previous, &fresh, next->domain, fresh_sequence, 4u,
+                               VOS_RESIDENT_EXACT, current, s->output, sizeof(s->output), &length) ||
+        length != fresh.length || !equal_bytes_ct(s->output, payload + 1u, length) ||
+        !previous.pending[0].active || previous.pending[1].active) return 0;
+    vos_resident_grants(&previous, 3u);
+    length = 999u;
+    s->output[0] = 0xa5u;
+    const int accepted = vos_resident_complete(&previous, &handle, next->domain, sequence, 5u,
                                                VOS_RESIDENT_RETAINED, old, s->output,
                                                sizeof(s->output), &length);
     if (accepted != user || previous.pending[0].active != (uint32_t)!user) return 0;
@@ -149,7 +176,6 @@ static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
     r->store = store;
     r->medium = medium;
     r->crypto = &s->core;
-    r->pinned = get_le32(row + RECORD + 48u);
     r->length = PAYLOAD_BYTES;
     copy_bytes(r->checkpoint_mac, mac, 32u);
     if (!vos_storage_typed_key_decode(row + TYPED_KEY, 48u, &r->key)) return 1;
@@ -157,9 +183,8 @@ static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
     r->identity.domain = domain;
     r->identity.object = r->key.object;
     r->identity.version = r->key.version;
-    r->identity.generation = 3u;
+    r->identity.generation = store->committed_generation;
     r->identity.kind = slot == VOS_CRYPTO_DOMAIN_USER ? VOS_RESIDENT_USER : VOS_RESIDENT_SYSTEM;
-    copy_bytes(r->identity.root, row + ROOT, 32u);
     struct vos_resident_owner *owner = &s->owner;
     const uint8_t *payload = row;
 #ifdef VOS_RESIDENT_TREE
@@ -177,8 +202,17 @@ static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
                                        opened, sizeof(opened), &length) ||
         length != PAYLOAD_BYTES) return 21;
     payload = opened;
+    /* Construct the admission from the authenticated volume. The client
+     * receives neither the successor's payload digest nor its resident root. */
+    uint8_t digest[VOS_CRYPTO_DIGEST_BYTES];
+    r->pinned = resident_pinned(store, store->committed_generation);
+    if (!vos_storage_typed_object_digest(store, payload, length, digest) ||
+        !resident_root(r, digest, r->identity.root)) return 26;
+#else
+    r->pinned = get_le32(row + RECORD + 48u);
+    copy_bytes(r->identity.root, row + ROOT, 32u);
 #endif
-    if (!vos_resident_init(owner, 1u, 3u, 99u) ||
+    if (!vos_resident_init(owner, 1u, store->committed_generation, 99u) ||
         !vos_resident_publish(owner, &r->identity, payload, r->length)) return 2;
     for (uint32_t i = 0u; i < 2u; ++i) {
         if (!vos_resident_admit(owner, i, domain, &r->identity, i, r->length - i,
