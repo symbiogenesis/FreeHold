@@ -5439,8 +5439,11 @@ validation, reader presence and notification arming. The reader matched
 the ordered effects, including refusal without writes or payload access.
 These cases are separate from the three recorded calls in the signed image.
 
-Of 40 focused copy cases, 39 passed. [Signed replay](../../tools/tests/test_tal_copy_wire.py#_signed)
+[Signed replay](../../tools/tests/test_tal_copy_wire.py#_signed) initially
 stopped at a stale source binding for the [admission guide](../../tools/admission/README.md).
+After the storage and admission bindings were refreshed at `80f8a52a3`,
+the [composition projections](../../tools/composer/README.md#production-composition-checkpoint)
+reproduced and all 40 focused copy cases passed.
 The checks assume serialized access and external grants. They leave
 arbitrary histories, multicore ordering and full correspondence open.
 No separate prior estimate.
@@ -6754,6 +6757,11 @@ Both refused it after deletion. All 14 resident cases and the typed
 device campaign passed in WSL. The host retention check passed 14 cases
 and skipped one guest-only symlink control.
 [Two-volume publication replay and protected checkpoint selection on Sail](retained-evidence/q44-publication-20261231/manifest.json), SHA256 `77018d7148f3ce685eb82c3706cea9934d5551e6b28234819c8cc38c64bfc787`.
+
+At `81aab97ef` the [kernel interface](../../kernel/include/vos_elastic_exec.h)
+was the only changed input. All 88 input identities matched the new
+report. The publication results and all 12 checkpoint cases reproduced.
+[Two-volume checkpoint replay after integration](retained-evidence/q44-publication-joined-20261231/manifest.json), SHA256 `2ba73a972fd86f2bb5548a2d3d30412122d07a43711f6e16042b82dce45d646d`.
 
 No separate prior estimate. The measured time covers both storage
 sessions. Q44-ii and M5.3d retain the installed writer, target redo
