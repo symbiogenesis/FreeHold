@@ -512,6 +512,27 @@ altered stride, a reversed comparison, a bypassed branch, a substituted
 capacity and a changed short-circuit refusal. This check does not
 establish the other lifecycle guards or the timing of publication.
 
+### The live request window at submission
+
+M7.1u extends the [submission checks](#request-identity-through-the-copy-guards)
+in the offline copy checker. Start with a stable, well-formed ring and
+the existing disjoint argument and frame assumptions. Use the acquired
+producer and consumer cursors from each direct or batch submission.
+Require the declared modular occupancy, the original generation check
+and refusal of a full ring before the duplicate scan. Starting at the
+consumer cursor, compare the original request number with just the live
+request fields in order, wrapping at the declared capacity. The first
+match must return failure without publication or a signal. Only exhaustion
+may reach the producer slot, indexed by the original producer cursor.
+
+Check both translated bodies and replay the signed certificate without
+the assembler. Reject coherent changes to cursor selection, generation,
+occupancy, scan order, request identity, refusal and the producer index.
+Exercise the compiled calls across both slot and cursor wrap, including
+reuse of a consumed request number. This check covers the selected
+lowering under serialized access. Concurrency, ownership of the snapshot
+and the complete lifecycle proof remain open.
+
 ## Offline CIC consumer
 
 Select **the bounded Gallina PCUIC checker evaluated at composition time**
