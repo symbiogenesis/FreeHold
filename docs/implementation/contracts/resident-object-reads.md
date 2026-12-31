@@ -213,6 +213,28 @@ ordered stores and returned lengths. Reject swapped or missing verdicts
 and attempts to deliver either payload before its own digest.
 The fixture still supplies the expected generation and the snapshots.
 
+### Completing interrupted replacement on the modeled device
+
+Q44-xviii starts from the [same pre-installation readback](#reading-committed-redo-before-home-installation).
+Give a cold native PIO client just that two-volume medium. Check both
+retained and replacement values before generating a single repair write.
+Use the existing typed PIO persistence path and capture its actual writes
+and flushes. On Sail, replay the commands from that readback and compare
+every transfer with the independently captured uninterrupted publication.
+Install each home leaf before its journal can be reused, preserve
+the peer throughout each write, and match both mirrors and both original
+nonce reservations at completion.
+
+Stop after each repair write and flush. Recover the old and new keys
+from every resulting device image in a fresh process. Repairing the same
+cut again must issue only the remaining changed writes and reach the
+identical final bytes. Reopening the completed medium must issue no
+repair writes. Verify that the subsequent deletion can still commit
+generation 4. Reject wrong write order, changed transferred bytes,
+early journal reuse and missing flushes. This bounded controller
+replay uses the native writer and rollbackable test volumes. The installed
+purecap writer and Fresh seals remain open.
+
 ## Acceptance boundary
 
 A successful qualification establishes the stated no-common-write path and its
