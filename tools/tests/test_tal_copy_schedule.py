@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Controls for [overlap and wake decisions](../../docs/implementation/contracts/production-admission.md#overlapping-publication-consumption-and-sleep)."""
 
+from collections import Counter
 from dataclasses import replace
 from functools import partial
 from math import comb
@@ -30,6 +31,33 @@ def coverage(result: dict[str, int]) -> None:
            "lost an SC order or decision")
 
 
+def partial_coverage(result: dict[str, int], capacity: int) -> None:
+    largest = capacity - 1
+    # Two producer loads before the third consumer event keep the old
+    # ID live. After release, the two producer stores follow both loads.
+    stale = comb(4, 2)
+    fresh = comb(10, 4)
+    reuse = fresh - sum((i + 1) * comb(8 - i, 2) for i in range(3))
+    # A match after the oldest always refuses, leaving just two loads.
+    duplicates = (largest - 1 + largest - 2) * comb(8, 2)
+    # With an initially clear arm only an exchange after arm signals.
+    # Count producer completions before arm by preceding consumer events.
+    early = sum(comb(3 + i, i) for i in range(4))
+    # A pending request at sleep requires a single initial item and
+    # publication after the fifth consumer event, the head recheck.
+    late = sum(comb(4 + i, i) * (5 - i) for i in range(3))
+    ensure(result["occupancies"] == largest
+           and result["orders"] == 2 * (largest * (fresh + reuse + stale) + duplicates)
+           and result["stale_refusals"] == 2 * largest * stale
+           and result["reused"] == 2 * largest * reuse
+           and result["fresh_publications"] == 2 * largest * fresh
+           and result["live_refusals"] == 2 * duplicates
+           and result["signals"] == largest * (2 * (fresh + reuse) - early - 4)
+           and result["pending_at_sleep"] == 2 * (2 * late - 3 * stale)
+           and 0 < result["representatives"] < result["orders"],
+           f"incomplete partial-window coverage: {result}")
+
+
 def _placements() -> None:
     product = copy_replay._load(TOOLS.parent, {})
     reports = []
@@ -37,10 +65,12 @@ def _placements() -> None:
         trial = schedule.Trial(*_inputs(product, placement, product.body), product.config)
         report = schedule.schedules(trial)
         coverage(report)
+        windows = schedule.partial_windows(trial)
+        partial_coverage(windows, product.config.capacity)
         cuts = schedule.restarts(trial)
         restart_coverage(cuts)
         ensure(not trial.machine.cells, "schedule inputs were modified")
-        reports.append((report, cuts))
+        reports.append((report, windows, cuts))
     ensure(reports[0] == reports[1], "translated bodies disagree on copy schedules")
 
 
@@ -94,7 +124,49 @@ def _controls() -> None:
         _refused(partial(schedule.schedules, replace(trial, machine=changed)), reason)
 
 
+def _partial_controls() -> None:
+    product = copy_replay._load(TOOLS.parent, {})
+    trial = schedule.Trial(*_inputs(product, "lower", product.body), product.config)
+    machine = trial.machine
+    base = min(machine.code)
+    match, = (pc for pc, w in machine.code.items() if w.op == "bne" and w.args[:2] == (13, 14))
+    release, = (pc for pc, w in machine.code.items() if (w.op, w.args) == ("sw", (13, 0, 14)))
+    request, = (pc for pc, w in machine.code.items() if (w.op, w.args) == ("sw", (15, 0, 14)))
+    for pc, op, args, reason in (
+            (match - 20, "addi", [14, 0, 8], "outside the acquired window"),
+            (match, "beq", list(machine.code[match].args), "outside the acquired window"),
+            (release, "sw", [13, 8, 14], "consumer wrote"),
+            (request, "sw", [0, 0, 14], "wrong remaining copy request"),
+    ):
+        data = bytearray(product.body)
+        data[pc - base:pc - base + 4] = dialect.encode(op, args, pc).to_bytes(4, "little")
+        changed = replace(machine, code=tal_copy_decode.extent(bytes(data), base))
+        _refused(partial(schedule.partial_windows, replace(trial, machine=changed)), reason)
+
+
+def _reduction() -> None:
+    """For two live items compare every merged order with the grouped execution."""
+    product = copy_replay._load(TOOLS.parent, {})
+    trial = schedule.Trial(*_inputs(product, "lower", product.body), product.config)
+    producer, consumer = schedule._actors(trial)
+    cursor = trial.config.span - 1
+    initial, items = schedule._initial(trial, cursor, 2, 0)
+    for index, mode in enumerate(("release", "duplicate", "fresh")):
+        outcomes: Counter[tuple[object, ...]] = Counter()
+        for groups, sign in ((schedule._classes(mode, partial=True), 1),
+                             (((order, 1) for order in schedule._orders(mode)), -1)):
+            for order, weight in groups:
+                cells = initial.copy()
+                producer.machine.cells = consumer.machine.cells = cells
+                queue, tail, signal, sleep = schedule._overlap(
+                    producer, consumer, order, cursor, items, 0, schedule._ID + index)
+                outcomes[tuple(queue), tail, signal, sleep, tuple(sorted(cells.items()))] += sign * weight
+        ensure(bool(outcomes) and not any(outcomes.values()), f"grouped {mode} schedules changed a terminal state")
+
+
 def cases() -> list[Case]:
     return [Case("overlap orders and restart cuts at both placements", _placements),
+            Case("same outcomes and complete memory with and without order reduction", _reduction),
+            Case("duplicate scans and delivery across partial windows", _partial_controls),
             Case("changed generation checks, reset and publication at interruption", _restart_controls),
             Case("changed copy wake, ordering, publication and release", _controls)]

@@ -619,6 +619,16 @@ duplicate, change the consumed identifier or publish a wrong request.
 Keep this finite check separate from the installed workload, general
 progress and the multicore memory model.
 
+The [overlap replay](../../../tools/vos/tal_copy_schedule.py#partial_windows)
+reports `synthetic_partial_windows` alongside the
+[signed copy certificate](../../../tools/admission/README.md#signed-copy-certificate-replay).
+It counts all feasible orders and the representatives run on the
+interpreter separately. For two live requests the
+[reduction control](../../../tools/tests/test_tal_copy_schedule.py#_reduction)
+also runs every ungrouped order with the arm initially clear and
+compares the complete shared memory, queue, wake decisions and
+multiplicities.
+
 ### Restart after partial publication
 
 M7.1x uses the same instruction reader on the

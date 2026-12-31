@@ -25,7 +25,7 @@ _MAGIC: Final = b"FH-COPY\x03"
 _KINDS: Final = ("next", "branch", "jump", "call", "return", "guard")
 _ARITY: Final = (1, 2, 1, 2, 0, 0)
 _DECODER: Final = "canonical-rv64-copy-v1"
-_PROFILE: Final = "copy-frames-instructions-and-payload-v10"
+_PROFILE: Final = "copy-frames-instructions-and-payload-v11"
 
 
 def _hash(value: object) -> str:
@@ -312,6 +312,7 @@ def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str,
     result["payload_flow"], machine = tal_copy_flow.installed(record, config, result["entry_bounds"], checked.code)
     trial = tal_copy_schedule.Trial(machine, dict(home.entries), result["entry_bounds"], config)
     result["synthetic_sc_schedules"] = tal_copy_schedule.schedules(trial)
+    result["synthetic_partial_windows"] = tal_copy_schedule.partial_windows(trial)
     result["synthetic_restart_cuts"] = tal_copy_schedule.restarts(trial)
     if source is None:
         result["certificate_hex"] = raw.hex()

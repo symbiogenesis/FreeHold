@@ -10,8 +10,9 @@ from unittest.mock import patch
 from tests.harness import TOOLS, Case, ensure
 from tests.test_composition_copy import _refused
 from tests.test_tal_copy_certificate import _BASE, _assemble
-from tests.test_tal_copy_schedule import coverage, restart_coverage
+from tests.test_tal_copy_schedule import coverage, partial_coverage, restart_coverage
 from vos import (
+    copy_service,
     dialect,
     encoding_sites,
     roster_rebuild,
@@ -94,6 +95,7 @@ def _signed() -> None:
            "entry prefix omitted")
     flow = result["payload_flow"]
     coverage(result["synthetic_sc_schedules"])
+    partial_coverage(result["synthetic_partial_windows"], copy_service.configuration(root).capacity)
     restart_coverage(result["synthetic_restart_cuts"])
     origins = result["argument_origins"]
     aliases = result["stack_aliases"]
