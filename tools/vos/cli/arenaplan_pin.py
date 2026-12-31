@@ -31,6 +31,16 @@ def _proof_source(data: bytes, reg: Register) -> bytes:
     return source.encode("utf-8")
 
 
+def _check_proofs(root: Path, record: pin.Pin, repo: Path | None) -> None:
+    reg = _register(root)
+    donor = pin.snapshot(repo, record.proof_revision) if repo is not None else None
+    for name in pin.PROOFS:
+        original = _proof_source((root / name).read_bytes(), reg)
+        if (digest_bytes(original) != record.proof_hashes[name]
+                or (donor is not None and donor.get(f"arenaplan/{name}") != original)):
+            raise ValueError(f"{name} differs from ArenaPlan at {record.proof_revision}")
+
+
 def check(root: Path, repo: Path | None = None) -> str:
     """Check the local import offline, optionally comparing with committed Git objects."""
     record = pin.read(root)
@@ -43,28 +53,23 @@ def check(root: Path, repo: Path | None = None) -> str:
     for name, source in ((pin.NOTICE, "NOTICE"), ("LICENSE.md", "LICENSE.md")):
         if (root / name).read_bytes() != (directory / source).read_bytes():
             raise ValueError(f"{name} differs from ArenaPlan at {record.revision}")
-    reg = _register(root)
-    for name in pin.PROOFS:
-        if _proof_source((root / name).read_bytes(), reg) != (directory / "arenaplan" / name).read_bytes():
-            raise ValueError(f"{name} differs from ArenaPlan at {record.revision}")
+    _check_proofs(root, record, repo)
     return record.revision
 
 
 def sync(root: Path, repo: Path, revision: str) -> None:
-    """Refresh the tracked receipt and FreeHold proof inputs from a reviewed revision."""
+    """Refresh the package receipt and preserve the separately reviewed Rocq donor."""
     upstream = pin.snapshot(repo, revision)
     if upstream["LICENSE.md"] != (root / "LICENSE.md").read_bytes():
         raise ValueError("ArenaPlan license differs from the shared license. Review before importing.")
     hashes = {name: digest_bytes(data) for name, data in upstream.items()}
-    record = {"repository": pin.REPOSITORY, "revision": revision, "sha256": hashes}
-    reg = _register(root)
+    if not set(pin.MODELS) <= hashes.keys():
+        raise ValueError("missing ArenaPlan HoldFast proof source")
+    prior = pin.read(root)
+    _check_proofs(root, prior, repo)
+    record = {"repository": pin.REPOSITORY, "revision": revision, "sha256": hashes,
+              "rocq": {"revision": prior.proof_revision, "sha256": prior.proof_hashes}}
     files = {pin.NOTICE: upstream["NOTICE"]}
-    for name in pin.PROOFS:
-        data = upstream[f"arenaplan/{name}"]
-        rendered = proofheaders.render(data.decode("utf-8"), reg).encode("utf-8")
-        if _proof_source(rendered, reg) != data:
-            raise ValueError(f"{name} cannot round-trip through FreeHold's header generator")
-        files[name] = rendered
     files[pin.MANIFEST] = (json.dumps(record, indent=2) + "\n").encode()
     for name in files:
         target = root / name

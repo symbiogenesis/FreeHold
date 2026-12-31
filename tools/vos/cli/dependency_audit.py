@@ -157,7 +157,9 @@ def collect(root: Path, *, runner_packages: bool = False) -> tuple[Inventory, di
         else:
             version("GIT", f"https://github.com/{tag[1]}.git", tag[2] or tag[3], owner)
 
-    commit(arenaplan_pin.read(root).revision, arenaplan_pin.MANIFEST)
+    planner = arenaplan_pin.read(root)
+    commit(planner.revision, arenaplan_pin.MANIFEST)
+    commit(planner.proof_revision, arenaplan_pin.MANIFEST)
     commit(gitfanout_bootstrap.read(root)[0], "tools/gitfanout-pin.json")
     commit(assembly_sources.pin.verify(root / "tools"), assembly_sources.PIN)
     commit(release.CYCLONEDX_REVISION, "tools/vos/cli/release.py")

@@ -38,6 +38,19 @@ def _snapshot() -> None:
             path.write_bytes(original + b"\n")
             _refused(root)
             path.write_bytes(original)
+        manifest = root / pin.MANIFEST
+        saved = manifest.read_bytes()
+        for model in pin.MODELS:
+            item = json.loads(saved)
+            del item["sha256"][model]
+            manifest.write_text(json.dumps(item), encoding="utf-8")
+            _refused(root)
+        for name in pin.PROOFS:
+            item = json.loads(saved)
+            item["rocq"]["sha256"][name] = "0" * 64
+            manifest.write_text(json.dumps(item), encoding="utf-8")
+            _refused(root)
+        manifest.write_bytes(saved)
         proof = root / pin.PROOFS[0]
         original = proof.read_bytes()
         proof.write_bytes(original.replace(b"SHA256:", b"SHA256: 0"))
