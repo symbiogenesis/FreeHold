@@ -208,6 +208,23 @@ def cmd_verify_roster(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_replay_roster_grants(args: argparse.Namespace) -> int:
+    from vos import dialect, roster_grants
+
+    try:
+        record = roster_grants.run(corpus.find_root(), env.load().lane_root, args.build, args.build_source)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"FAIL boot replay-roster-grants: {error}")
+        return 2
+    except (RuntimeError, ValueError, KeyError, TypeError, dialect.AsmError) as error:
+        print(f"FAIL boot replay-roster-grants: {error}")
+        return 1
+    if not args.details:
+        record.pop("observations")
+    print(json.dumps(record, indent=2))
+    return 0
+
+
 def cmd_export_roster(args: argparse.Namespace) -> int:
     from vos import composer, dialect, roster_rebuild
 
@@ -455,6 +472,12 @@ def main(argv: list[str] | None = None) -> int:
     verify.add_argument("--report-sha256", required=True, help="independent SHA-256 from probe-roster")
     verify.add_argument("--out", required=True, help="fresh checkout-relative directory under out/")
     verify.set_defaults(run=cmd_verify_roster)
+    grants = sub.add_parser("replay-roster-grants", suggest_on_error=True,
+                            help="observe the installed capability slots on a new replay of the signed roster")
+    grants.add_argument("--build", type=Path, required=True, help="focused simulator output directory")
+    grants.add_argument("--build-source", type=Path, help="original checkout for a shared simulator")
+    grants.add_argument("--details", action="store_true", help="include every physical grant observation")
+    grants.set_defaults(run=cmd_replay_roster_grants)
     installed = sub.add_parser("export-roster-copy", suggest_on_error=True,
                                help="recover the installed copy service and its grants from the signed scalar replay")
     certificates = installed.add_mutually_exclusive_group()
