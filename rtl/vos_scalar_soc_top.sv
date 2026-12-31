@@ -19,7 +19,7 @@ module vos_scalar_soc_top
   localparam int unsigned RowBits = Rows > 1 ? $clog2(Rows) : 1
 ) (
   input logic clk_i, reset_i,
-  input logic slot_i, drain_i,
+  input logic slot_i, drain_i, fail_stop_i,
   output logic drained_o, wbuffer_empty_o,
 
   // Core-facing AXI4 + 1-bit capability tag user channel (CTLEN=65).
@@ -112,6 +112,16 @@ module vos_scalar_soc_top
 
   assign dtb_hit_o = dtb_present;
 
+  // [Stop and reset](../docs/hardware/platform-device-contracts.md#holding-the-scalar-write-queue-after-a-stop)
+  // A core-only reset can drop the stop input while an acknowledged
+  // store is still buffered. Only the shared reset discards that entry.
+  logic stopped_q, issue_slot;
+  always_ff @(posedge clk_i) begin
+    if (reset_i) stopped_q <= 1'b0;
+    else if (fail_stop_i) stopped_q <= 1'b1;
+  end
+  assign issue_slot = slot_i && !fail_stop_i && !stopped_q;
+
   vos_scalar_bus #(
     .BlockBytes(BlockBytes),
     .BlockCount(BlockCount),
@@ -123,7 +133,7 @@ module vos_scalar_soc_top
     .Rows(Rows),
     .Depth(Depth)
   ) bus (
-    .clk_i, .reset_i, .slot_i, .drain_i, .drained_o, .wbuffer_empty_o,
+    .clk_i, .reset_i, .slot_i(issue_slot), .drain_i, .drained_o, .wbuffer_empty_o,
     .aw_valid_i, .aw_ready_o, .aw_addr_i, .aw_id_i, .aw_len_i, .aw_size_i,
     .aw_prot_i, .aw_burst_i, .aw_atop_i, .aw_lock_i, .aw_user_i,
     .aw_authorized_i, .aw_ordinary_i,

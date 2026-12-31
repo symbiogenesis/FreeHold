@@ -77,7 +77,8 @@ module vos_scalar_core_tb #(
   vos_scalar_soc_top #(.Base(Base), .Rows(Rows), .Depth(Depth),
     .BlockBytes(BlockBytes), .BlockCount(BlockCount), .TimerDivider(TimerDivider), .ReadSteps(ReadSteps),
     .WriteSteps(WriteSteps), .FlushSteps(FlushSteps)) soc (
-    .clk_i(clk), .reset_i(reset), .slot_i(slot), .drain_i(drain), .drained_o(drained), .wbuffer_empty_o(empty),
+    .clk_i(clk), .reset_i(reset), .slot_i(slot), .fail_stop_i(fail_stop),
+    .drain_i(drain), .drained_o(drained), .wbuffer_empty_o(empty),
     .aw_valid_i(req.aw_valid), .aw_ready_o(rsp.aw_ready), .aw_addr_i(req.aw.addr),
     .aw_id_i(req.aw.id), .aw_size_i(req.aw.size), .aw_len_i(req.aw.len), .aw_burst_i(req.aw.burst),
     .aw_prot_i(req.aw.prot), .aw_user_i(req.aw.user), .aw_lock_i(req.aw.lock), .aw_atop_i(req.aw.atop),
@@ -230,7 +231,8 @@ module vos_scalar_core_tb #(
   // outstanding writes to drain before it grants any device operation.
   assign slot = !running || (scheduled ? stamp % GrantPeriod == grant_phase :
                              !forward_run || finished || soc.bus.sram_drain ||
-                             (core.fence_head && !starve && fence_age >= release_age));
+                             (core.fence_head && !starve && fence_age >= release_age) ||
+                             (starve && core.stopped));
 
   always_ff @(posedge clk) begin
     if (!running || !core.fence_head || retired) fence_age <= 0;
@@ -408,6 +410,7 @@ module vos_scalar_core_tb #(
     cause = `CSR.mcause_q;
     value = `CSR.mtval_q;
     for (int i = 0; i <= GrantPeriod; i++) begin
+      if (starve && i > 0 && !slot) $fatal(1, "no slot offered after fence timeout");
       if (!fail_stop || core.commit_ack[0] || core.ex_commit.valid || core.eret || writing ||
           core.csr_commit_commit_ex || `STORES.req_port_i.data_gnt || `STORES.req_port_i.data_fault ||
           req.aw_valid || req.w_valid || issued || (starve ? empty : !empty) || accepted || backend_commit || tx ||
@@ -424,6 +427,14 @@ module vos_scalar_core_tb #(
     tick();
     if (fail_stop || core.stopped || core.i_fault_guard.trap_live_q)
       $fatal(1, "reset did not clear fault state");
+    if (starve) begin
+      if (!slot || issued || empty) $fatal(1, "core reset released the store");
+      tick();
+      if (issued || empty) $fatal(1, "old store escaped on the next grant");
+      reset = 1;
+      tick();
+      if (issued || !empty || soc.stopped_q) $fatal(1, "platform reset failed to discard the store");
+    end
   endtask
 
   initial begin : run
