@@ -1290,7 +1290,7 @@
         },
         {
           "path": "tools/vos/capability_reachability.py",
-          "sha256": "adb92d19072b16724617b757d6fb71f733a75208f91171da2237e503596582b0"
+          "sha256": "79f9788b538b9cd58fd3cfd82920a5c2097b744baff0629d34c9926597b14756"
         },
         {
           "path": "tools/vos/capability_traffic.py",
@@ -1631,7 +1631,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "9454ffd4f221f7d6cdb157965179b103ffe0919402019f5be1e22c2e22cd47c7"
+        "sha256": "7241f3653bf097de58c9cdc614c14ca03a6c4a783f8e48d32a254d80afaf8305"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
