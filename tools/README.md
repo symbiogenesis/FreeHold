@@ -649,7 +649,9 @@ same decision. See the checks for the [checksum call](vos/holdfast_clight_read.p
 [rejection paths](vos/holdfast_clight_reject.py#verify_rejections) and
 [complete instance](vos/holdfast_clight_instance.py#verify_instance).
 The [history reader](vos/holdfast_packet_history.py#verify) replays retired
-instructions across all exits. External call premises remain open.
+instructions across all exits. For the scheduled handoff it also checks
+the [schedule theorem](vos/holdfast_packet_execution.py#_schedule_subject)
+for each exit against the caller's trace. External call premises remain open.
 
 #### Protected packet package
 
@@ -738,6 +740,11 @@ spill and private storage peaks. It checks statement counts at both
 packet capacities. With the raw projections, the
 [register reader](vos/holdfast_native_registers.py#verify) checks every
 function's span under both assignments. The
+[caller-save check](vos/holdfast_native_resources.py#_caller_saves)
+reconstructs each save, restore and clearing instruction and checks how
+many registers each caller needs. The
+[service comparison](vos/holdfast_native_service.py#mask_reuse) checks
+which callers need rebuilding after the slot mask changes. The
 [service counter](vos/holdfast_native_work.py#verify) reconstructs each
 visit bound before and after optimization from the same terms.
 These are IR quantities. Earlier receipts predate the allocation checks.
@@ -750,6 +757,11 @@ proof with the ordered arena effects and the extracted service evaluator
 with both the frozen caller and refusal
 controls. The [helper probes](vos/holdfast_native_history.py#exercise) also
 check the last stored value of each byte after a trap. The
+[successive packet trial](vos/holdfast_stream.py#exercise) runs the
+erased validator repeatedly on one arena. It checks the unread suffix,
+cursor, accessed bytes and released payload view after each call.
+Offline readiness regenerates the expected histories from the frame
+sequences and compares their digest with the execution receipt. The
 [guard controls](vos/holdfast_native_history.py#guard_controls) deny a
 late access on a caller loan or at the physical memory boundary and
 check the preceding access sequence and the entire private arena. Offline readiness
