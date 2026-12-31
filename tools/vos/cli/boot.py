@@ -218,7 +218,7 @@ def cmd_replay_roster_grants(args: argparse.Namespace) -> int:
             record = roster_permissions.run(root, lane, args.build, args.build_source)
         else:
             record = roster_grants.run(root, lane, args.build, args.build_source,
-                                       load_refusals=args.load_refusals)
+                                       load_refusals=args.load_refusals, authority_stops=args.authority_stops)
     except (OSError, subprocess.TimeoutExpired) as error:
         print(f"FAIL boot {args.command}: {error}")
         return 2
@@ -488,6 +488,8 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--build-source", type=Path, help="original checkout for a shared simulator")
         command.set_defaults(run=cmd_replay_roster_grants)
     grants.add_argument("--details", action="store_true", help="include every physical grant observation")
+    grants.add_argument("--authority-stops", action="store_true",
+                        help="compare scalar register, RAM tag and revocation snapshots with the installation")
     grants.add_argument("--load-refusals", action="store_true",
                         help="check M-mode refusal after changing each installed load separately")
     installed = sub.add_parser("export-roster-copy", suggest_on_error=True,
