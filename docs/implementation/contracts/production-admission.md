@@ -593,6 +593,42 @@ reports `synthetic_sc_schedules` in the
 The `pending_at_sleep` count covers orders in which a producer signal
 must carry the wake request past the consumer's empty recheck.
 
+### Duplicate checks during delivery
+
+M7.1y extends the [overlap comparison](#overlapping-publication-consumption-and-sleep)
+to every partially occupied window starting at the last wire index.
+Use a fresh identifier and the first and last queued identifiers at
+each occupancy. Exercise every possible match in the largest non-full
+window. Vary the initial armed bit. Enumerate all sequentially consistent
+orders of the two cursor snapshots, conditional publication and exchange,
+consumption, arm and recheck. Share replay only across orders preserving
+the reads from each write and the order of conflicting operations.
+
+Compare the compiled producer's actual scan with the window it acquired.
+It may read the consumer's request field while delivery changes other
+fields. Require that field to stay unchanged. A snapshot before release
+must refuse reuse of the oldest identifier even when the scan finishes
+after release. A snapshot after release must allow reuse. Refuse every
+other live match at the first occurrence without reading the source or
+writing outputs. Check delivery, the remaining ordered queue, signal and
+sleep decision against the independent queue model.
+
+Use both placements and the signed detached replay. Reject changed
+instruction copies that read a lifecycle field during the scan, miss a
+duplicate, change the consumed identifier or publish a wrong request.
+Keep this finite check separate from the installed workload, general
+progress and the multicore memory model.
+
+The [overlap replay](../../../tools/vos/tal_copy_schedule.py#partial_windows)
+reports `synthetic_partial_windows` alongside the
+[signed copy certificate](../../../tools/admission/README.md#signed-copy-certificate-replay).
+It counts all feasible orders and the representatives run on the
+interpreter separately. For two live requests the
+[reduction control](../../../tools/tests/test_tal_copy_schedule.py#_reduction)
+also runs every ungrouped order with the arm initially clear and
+compares the complete shared memory, queue, wake decisions and
+multiplicities.
+
 ### Restart after partial publication
 
 M7.1x uses the same instruction reader on the
@@ -617,6 +653,44 @@ The [restart comparison](../../../tools/vos/tal_copy_schedule.py#restarts)
 reports `synthetic_restart_cuts` separately. The
 [focused controls](../../../tools/tests/test_tal_copy_schedule.py)
 cover cursor zero and both wrap boundaries.
+
+### Restart during a copy take
+
+M7.1z follows [the interrupted submission](#restart-after-partial-publication)
+through the consumer. Start with its complete published two-byte request.
+Fork before the first external access and after each external memory
+instruction of the decoded take. Use cursor zero and both wrap boundaries.
+Check the ordered prefix of slot reads, acceptance, reader acquisition,
+output bytes, length and request, reader release, terminal state,
+reclamation and tail publication. A partial output can survive a cut.
+Distinguish that prefix from a completed take. While the tail still
+includes the request, a producer must refuse the same identifier without
+touching its source or publishing. After release the queue must be empty.
+
+At each cut supply quiescence and segregate the old consumer outputs.
+Require separate new grants for the destination and both metadata
+fields. After resetting the ring, refuse the stale generation, reuse the
+identifier with a shorter payload and deliver only that new byte once.
+Check the untouched suffix, the old output prefix and both metadata
+values through recovery. Reject an overlap with any retired output,
+including an overlap confined to a guard byte.
+
+Run both translated bodies and the signed detached replay. Change the
+consumer's reader stores, byte transfer, metadata, terminal transition
+and release in separate test copies. Require each change to stop the
+check. This trial supplies separate output storage and stops the old
+thread. It checks the service's private reply buffer. The
+[client outcome](supervisor-context.md#copy-service-recovery-across-publication),
+fault delivery, revocation, erasure and release times still require the
+installed system.
+
+The [replay](../../../tools/vos/tal_copy_schedule.py#restarts) shares one
+complete submission between the producer and consumer checks. Inspect
+`synthetic_take_cuts` for the distribution from the queued request to
+release. A partial reply starts with the first destination store. It
+becomes complete when both the length and request number have also
+arrived. The [controls](../../../tools/tests/test_tal_copy_schedule.py#_reply_grants)
+check all pairings of fresh and retired output grants.
 
 ## Offline CIC consumer
 
