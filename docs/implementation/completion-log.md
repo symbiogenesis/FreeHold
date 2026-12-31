@@ -6734,6 +6734,33 @@ and refinement.
 
 Landed: Tier A.
 
+<a id="q44-xiv-replay-publication-and-recover-checkpoints-on-both-volumes"></a>
+
+### Q44-xiv · Replay publication and recover checkpoints on both volumes
+
+**Archived estimate** · Q · 0.31 h actual · agent-parallel
+
+On 2026-12-31 at `540495d22`, all 88 input hashes matched the retained
+[publication replay](../../components/storage/resident-reads.md#publication-and-recovery-on-the-modeled-device).
+Sail completed 70 writes and 16 flushes from the native publisher.
+Fresh native processes reopened all 45 device readbacks and recovered
+the original version each time. Between primary updates the system and
+user volumes recovered generations 3 and 2 during replacement, then 4
+and 3 during deletion.
+
+The protected clients passed all 12 checkpoint cases on Sail. Only the
+system client accepted generation 3 when its primary completed first.
+Both refused it after deletion. All 14 resident cases and the typed
+device campaign passed in WSL. The host retention check passed 14 cases
+and skipped one guest-only symlink control.
+[Two-volume publication replay and protected checkpoint selection on Sail](retained-evidence/q44-publication-20261231/manifest.json), SHA256 `77018d7148f3ce685eb82c3706cea9934d5551e6b28234819c8cc38c64bfc787`.
+
+No separate prior estimate. The measured time covers both storage
+sessions. Q44-ii and M5.3d retain the installed writer, target redo
+recovery, Fresh seals and full target reopen.
+
+Landed: Tier A.
+
 <a id="q44-ix-open-authenticated-successor-extents-through-protected-calls-on-purecap"></a>
 
 ### Q44-ix · Open authenticated successor extents through protected calls on purecap

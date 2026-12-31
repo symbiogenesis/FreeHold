@@ -1673,6 +1673,7 @@ The standalone [Q25 series](https://github.com/symbiogenesis/HoldFast/blob/76297
   * [Q44-xi](docs/implementation/completion-log.md#q44-xi-recover-mirrored-checkpoints-on-both-purecap-resident-volumes) checks checkpoint choice on both modeled volumes before opening and reading the selected roots.
   * [Q44-xii](docs/implementation/completion-log.md#q44-xii-compare-authenticated-resident-reads-through-physical-reuse) checks both read histories through quarantine and compares physical reuse with a delayed holder.
   * [Q44-xiii](docs/implementation/completion-log.md#q44-xiii-separate-overlapping-resident-reads-across-replacement) checks overlapping reads and grant changes across replacement on both volumes.
+  * [Q44-xiv](docs/implementation/completion-log.md#q44-xiv-replay-publication-and-recover-checkpoints-on-both-volumes) checks native recovery and protected checkpoint selection during replacement and deletion on both modeled volumes.
   * [ ] **Q44-ii · Complete purecap target resident-read and two-instance storage join** · 1.5 h, range 1.1–1.9 · I
     * The [purecap resident clients](components/storage/resident-reads.md#protected-calls-during-purecap-resident-completion) completed both domains through protected imports in the [single-image replay](tools/composer/README.md#single-image-scalar-replay). Neither read window wrote common owner state. The compiled reacquisition control wrote twice in the system window and four times in the user window despite returning the correct bytes. Native successor lookup, public test keys and the post-compilation import adaptation limit this evidence.
     * **Live protected-call checkpoint:** [Live protected storage and crypto-core join](components/storage/README.md#live-protected-storage-and-crypto-core-join) ran Q39 `qual-v2-1` compiled `crypto_core.c` and switcher calls on the shared focused Sail simulator across both `slot 0` and `slot 1` (8 cases: 2 passing at `162,352` retired instructions with `1,552` scrubbed granules zeroed; 6 wrong-slot/length+1/output-substitution refusals at HTIF `91` with `512` granules zeroed and no reply digest). [Live protected storage and crypto-core Sail join](docs/implementation/retained-evidence/m53d-q44-live-protected-join-20261225/manifest.json), SHA256 `59f5ededa3855fc1f6ec2f626a94392a4d17fc0db3e7bda295ad0b35926118e3`.
@@ -3029,6 +3030,7 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | M7.1u | n/a | n/a |
 | M7.1v | n/a | n/a |
 | R1b-xvi | n/a | n/a |
+| Q44-xiv | n/a | n/a |
 
 ## Static-memory research
 
