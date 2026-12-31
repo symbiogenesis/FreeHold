@@ -556,6 +556,68 @@ separately from the signed execution. Keep the serialized access and
 external grant assumptions. These cases leave arbitrary histories,
 multicore ordering and full source correspondence open.
 
+### Overlapping publication, consumption and sleep
+
+M7.1w uses the [decoded copy instructions](#publication-and-consumption-at-wrap)
+with separate private call frames and a shared ring. Exercise one producer
+submission against one consumer take followed by arming and rechecking.
+Start empty and full at slot and cursor wrap. In the full case reuse the
+oldest request number with a different symbolic byte. Enumerate every
+sequentially consistent order of the two cursor snapshots, conditional
+cursor stores, armed-word exchange, arm and recheck accesses. Keep the
+exchange indivisible. Only the two endpoints can change the shared state.
+Replay one representative for orders with identical sequences on each
+shared word. Check that each instruction accesses the expected word
+and keep ordinary slot traffic within the acquired window. Count orders
+and representatives separately.
+
+Compare the actual shared operations and fences, slot ownership, results,
+delivery and signal with an independent queue model. A producer seeing
+the old full window must refuse. A consumer seeing an empty queue must
+leave outputs untouched. A successful publication that remains queued
+must prompt another visit through the recheck or a signal request.
+Compare both initial armed values and check that a later drain returns
+the original staged bytes in order, including after caller mutation.
+
+Apply the comparison to both placements and the signed detached replay.
+Refuse changes to ordering, wake decisions, publication and delivery.
+Keep simulated schedules separate from the captured calls. Assume disjoint
+frames, stable arguments during staging and the
+[atomic interface](../../../components/copy-service/README.md#executable-boundary).
+These bounded orders leave weak-memory correspondence, actual device
+notification, installed scheduling and general progress open.
+
+The [schedule comparison](../../../tools/vos/tal_copy_schedule.py#schedules)
+reports `synthetic_sc_schedules` in the
+[signed replay](../../../tools/admission/README.md#signed-copy-certificate-replay).
+The `pending_at_sleep` count covers orders in which a producer signal
+must carry the wake request past the consumer's empty recheck.
+
+### Restart after partial publication
+
+M7.1x uses the same instruction reader on the
+[interrupted producer](../../../components/copy-service/README.md#interrupted-publication).
+Cut after each externally visible producer memory instruction including
+the atomic exchange, and before the first one. At slot and cursor wrap
+check visibility on each side of the producer cursor store. When visible,
+test both draining once and leaving the request outstanding.
+
+After quiescence, refuse a zero generation without changes. Install a
+new generation, refuse the stale one before payload access and reuse
+the identifier with a shorter fresh payload. Require a single delivery,
+the untouched destination suffix, correct arming and signal effects and
+no old delivery. Check both placements and the signed detached replay.
+Use changed instruction copies to test the reader. This trial supplies
+the cut, quiescence and new generation. Its synthetic grants extend
+the source to two bytes and the destination to three within the
+existing spacing. Actual fault handling, physical
+erasure and holder retirement remain with the installed lifecycle.
+
+The [restart comparison](../../../tools/vos/tal_copy_schedule.py#restarts)
+reports `synthetic_restart_cuts` separately. The
+[focused controls](../../../tools/tests/test_tal_copy_schedule.py)
+cover cursor zero and both wrap boundaries.
+
 ## Offline CIC consumer
 
 Select **the bounded Gallina PCUIC checker evaluated at composition time**

@@ -70,6 +70,12 @@ def _retained_analysis() -> None:
                and entries["vos_copy_submit"]["calls"] == observed["request_count"] + (4 if name == "upper" else 0)
                and entries["vos_copy_prepare_sleep"]["calls"] == observed["observed_notifications"]
                and entries["vos_copy_init_generation"]["calls"] == 1, "unexpected public routine counts")
+        execution = item["execution"]
+        ensure(execution["calls"] == work["public_calls"]
+               and execution["instructions"] == work["service_instructions"]
+               and execution["scalar_accesses"] > item["slots"]["live_id_reads"] + 5 * limits["capacity"]
+               and execution["capability_accesses"] >= 2 * work["nested_calls"],
+               "incomplete independent instruction comparison")
         ensure(work["nested_calls"] > work["public_calls"] and work["body_sha256"] == archive["service_sha256"]
                and all(e["maximum"] <= e["conditional_bound"] for e in entries.values())
                and sum(e["instructions"] for e in entries.values()) == work["service_instructions"],

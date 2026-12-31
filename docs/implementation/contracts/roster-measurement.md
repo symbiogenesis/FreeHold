@@ -649,6 +649,33 @@ The [slot controls](../../../tools/tests/test_copy_slots.py) change
 individual effects under fresh trace digests. The [joint check](../../../tools/tests/test_roster_measurements_runner.py)
 also checks the counts against both retained workloads.
 
+#### Instruction and memory agreement on timed visits
+
+M7.3h joins the [retired work](#retired-work-within-each-visit) and
+[slot history](#independent-holder-and-slot-coverage) to independent
+execution of the decoded service. Use the reconstructed workload to
+supply each call's inputs. Reuse the cost reader's decoded words and
+limits. Keep a shared ring across calls, a fresh private frame at each
+entry and distinct symbolic source bytes. Require the predicted path
+and every memory effect at its exact instruction throughout each call.
+Include stack traffic, tag state, scalar bits and capability cursors.
+Check both placements, empty and full refusals, wrap, notification
+and the entire matched workload in the existing trace pass.
+
+Change the observed branch path, a stack value, a tag, the instruction
+carrying a memory effect and a caller result. Require a specific
+disagreement even where the earlier footprint or cost checks alone
+could admit the observation. Keep full capability permissions, the
+caller's register derivation, multicore execution, installed scheduling
+and production admission outside this bounded comparison.
+
+The [execution observer](../../../tools/vos/copy_visit_replay.py#Observer)
+predicts one invocation at a time. The `execution` section of each
+[replayed placement](#replay-both-measurements-from-the-retained-images)
+counts calls, instructions, scalar accesses and tagged accesses. The
+[prefix controls](../../../tools/tests/test_copy_visit_replay.py)
+exercise the first delivery and the stack activity leading to it.
+
 #### Inspecting a request offline
 
 Reconstruct a human-readable timeline from development observations. Start
