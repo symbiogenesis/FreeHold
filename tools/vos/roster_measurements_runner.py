@@ -225,7 +225,8 @@ def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
             work_reader = copy_work.Observer(product, base + copy_activation.SERVICE_OFFSET,
                                              sites["begin_clock"], layout["drain_checkpoint"])
             slots = copy_slots.Observer(product.config, expected.layout, sites)
-            replay = copy_visit_replay.Observer(work_reader, slots, product.config, expected.layout, sites, visits)
+            replay = copy_visit_replay.Observer(work_reader, slots, product.config, expected.layout, sites,
+                                                visits, divisor)
             observed = copy_measurement.measure(elf, log, expected, sites, visits, world, divisor=divisor,
                                                 instruction=replay.instruction, traffic=replay.traffic)
         attributed = work_reader.finish(visits, observed, divisor)
@@ -245,6 +246,12 @@ def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
         item["holder_inventory"] = inventory
         item["work"] = attributed
         item["execution"] = replay.finish()
+        ledger = attributed["accounting"]
+        if (ledger["instructions"]["caller"] != item["execution"]["caller_instructions"]
+                or ledger["end_order_exclusive"] != item["execution"]["instructions"] + ledger["instructions"]["caller"]
+                or ledger["overhead_declaration_units"] + sum(r["declaration_units"] for r in ledger["requests"])
+                != sum(a["cost"] for a in item["ring"]["rings"][0]["activations"])):
+            raise ValueError("copy work differs from the decoded execution or declaration charges")
         item["slots"] = slots.finish(work_reader.calls, timing["deliveries"])
         item["response"] = _responses(timing, row["charges"], bounds["max_batch_size"], trial)
         if item["response"]["within_budget"] is False:
@@ -256,6 +263,9 @@ def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
     first = placements["lower"]["work"]["visits"]
     if first != placements["upper"]["work"]["visits"][:len(first)]:
         raise ValueError("translated placements disagree on charged visit work")
+    requests = placements["lower"]["work"]["accounting"]["requests"]
+    if requests != placements["upper"]["work"]["accounting"]["requests"][:len(requests)]:
+        raise ValueError("translated placements disagree on request work")
     first_slots = placements["lower"]["slots"]["deliveries"]
     if first_slots != placements["upper"]["slots"]["deliveries"][:len(first_slots)]:
         raise ValueError("translated placements disagree on matched slot histories")
@@ -263,7 +273,7 @@ def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
     if helpers != file_digests(root, sources):
         raise ValueError("measurement sources changed during replay")
     return {
-        "schema_version": 6, "scope": "retained standalone copy workload and trial limits",
+        "schema_version": 7, "scope": "retained standalone copy workload and trial limits",
         "milestone_acceptance": "open", "full_roster": False, "production_admission": False,
         "installed_reservations": False, "archive_revision": _REVISION, "manifest_sha256": _MANIFEST,
         "report": reference, "profile_sha256": report["profile_sha256"], "sources_sha256": helpers,

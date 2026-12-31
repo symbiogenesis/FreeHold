@@ -446,7 +446,7 @@ def measure(elf: bytes, log: bytes | Path, expected: ring_trace.CopyRingInputs,
 
     def record_effect(order: int, pc: int, kind: str, fields: tuple[int, ...]) -> None:
         effects.record(order, pc, kind, fields)
-        if traffic is not None and kind in ("R", "W"):
+        if traffic is not None:
             traffic(order, pc, kind, fields)
 
     observation = ring_trace.observe_bound_copy_ring(elf, log, expected, effect=record_effect,

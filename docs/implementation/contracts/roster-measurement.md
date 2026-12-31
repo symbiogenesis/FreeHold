@@ -676,6 +676,79 @@ counts calls, instructions, scalar accesses and tagged accesses. The
 [prefix controls](../../../tools/tests/test_copy_visit_replay.py)
 exercise the first delivery and the stack activity leading to it.
 
+#### Register and caller agreement on timed visits
+
+M7.3i extends the [instruction comparison](#instruction-and-memory-agreement-on-timed-visits)
+on the same two Sail traces. Compare each service entry with the
+[timed caller's](../../../tools/vos/copy_measurement.py#_caller) scalar arguments,
+exact grants, code target, stack cursor and return sentry. Predict every
+register write from the decoded service, including integer extension,
+tagged spills and reloads, nested links and the return status. Check the
+whole capability encoding in registers and memory. The service has a
+logical stack budget below the caller's frame. Its actual stack grant
+also covers that frame.
+
+Replay the caller from the development entry through the return from
+the last visit clock. Follow its actual control transfers, argument
+construction, clock reads, debits, notification decision and delivered
+outputs. Use the checked profile's tick divisor and service results.
+Include both policies, refusals and wrap. Check the observed instruction
+and effect sequence in the existing measurement pass. Distinguish
+caller and service work. Refuse a changed target, a wrong scalar or
+capability argument, a changed permission with the same cursor, an
+omitted or extra write, a shifted register result and an incorrect
+caller branch or debit. Keep [reclamation](#reconstructing-the-two-swept-spans)
+under its separate observer.
+
+These checks cover two development images with broad reset authority.
+They leave general instruction semantics, privilege separation, other
+schedules and installed roster qualification open.
+
+The [caller reader](../../../tools/vos/copy_visit_caller.py#Caller)
+consumes the [service reader's](../../../tools/vos/copy_visit_replay.py#Observer)
+checked register and result stores before the next caller instruction.
+The `execution` section of the [shared replay](#replay-both-measurements-from-the-retained-images)
+separates service scalar and capability register writes from caller
+instructions, register writes and memory accesses. The sum of the two
+instruction counts reaches the return following the last visit's closing
+clock. [Trace controls](../../../tools/tests/test_copy_visit_replay.py)
+exercise individual changes through the first delivery.
+
+#### Response accounting across overlapping requests
+
+M7.3j uses the [checked calls](#register-and-caller-agreement-on-timed-visits)
+to explain each delay from publication to the caller's last read. Count
+caller, initialization, arm, submission, notification, refusal, empty take
+and successful take instructions separately. Assign every retirement
+from entry through the final visit's return exactly once. For each
+half-open interval, subtract the CLINT tick at the left endpoint from
+the tick at the right endpoint. Check the total against the final order.
+
+Bind each request to its burst, publication, charged visit and terminal
+read. Split its wait by the work above, then count its own take through
+tail publication, the return and caller observation. Check each interval
+against the recorded response. Requests may wait concurrently. Keep their
+overlapping costs separate from the total work. Preserve the abstract
+declaration charge per request, with visit overhead counted separately.
+
+Require agreement at both placements on matched requests. Include the
+upper run's extra full queues and refused submissions in its own totals.
+Check changed publication and arm identities, overlapping call intervals,
+misplaced reads and a changed response duration. A small independent
+instruction count must agree across shared waits and odd tick boundaries.
+These finite traces supply no installed response bound.
+
+The [shared replay](#replay-both-measurements-from-the-retained-images)
+reports the exclusive totals and each response in `work.accounting`
+under schema version 7. Join its `requests` to `response.deliveries`
+by `publication_order` and to `work.visits` by zero-based `visit`.
+The [ledger](../../../tools/vos/copy_work.py#_Ledger) subtracts the
+running totals at each accepted submission from those after its take,
+then adjusts for the publication and service boundaries. A missing
+`wait_` field contributes zero. The
+[independent count](../../../tools/tests/test_copy_work.py#_overlap)
+assigns work one instruction at a time.
+
 #### Inspecting a request offline
 
 Reconstruct a human-readable timeline from development observations. Start
@@ -721,6 +794,36 @@ reporting the first difference by one-based request and event position.
 Exit 0 means a match, 1 a difference and 2 malformed input. The saved display
 serves only as a comparison target. Both modes recheck the retained evidence.
 [Timeline controls](../../../tools/tests/test_ipc_timeline.py)
+
+#### Following timed requests through slot reuse
+
+M7.3k projects the [shared replay](#replay-both-measurements-from-the-retained-images)
+onto the same timeline interface. Use the selected image, declaration,
+ring and verified [charged work](#response-accounting-across-overlapping-requests).
+Keep both placement verdicts. Show no timeline if either image fails
+its trial limits or its evidence checks.
+
+Identify each accepted request by publication order even when the same
+number and slot recur within one generation. Include the slot transitions,
+arm exchange, observed notification if sent, charged visit and final
+caller read. Distinguish a suppressed hint from a missing observation.
+Keep the unobserved session explicit. Exclude payloads and refused
+attempts that never published. Compare the matching requests at both
+placements and locate the first additional request, a missing event and
+a changed operation. Reject disagreement about a publication, visit,
+slot transition or notification. Reuse the existing trace pass.
+
+```console
+python tools/run.py ring-measurement --replay-copy --sweep-budget-ticks 518 --quarantine-bytes 8 --timeline lower --json > out/lower.json
+python tools/run.py ring-measurement --replay-copy --sweep-budget-ticks 518 --quarantine-bytes 8 --timeline upper --compare out/lower.json
+```
+
+The [timed viewer](../../../tools/vos/ipc_timeline.py#timed) numbers slots and
+visits from zero. The [paired controls](../../../tools/tests/test_roster_measurements_runner.py#_timelines)
+expect the second command to exit 1 at the first request in the additional
+full queues on the upper image. A trial limit failure returns the ordinary
+measurement report and exits 1 before comparison. Use the same replay mode
+for both displays. Positions count instructions in the standalone model.
 
 #### Scheduled recovery measurement
 

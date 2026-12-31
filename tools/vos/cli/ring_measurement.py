@@ -6,6 +6,7 @@ import json
 import sys
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
 from vos import corpus
 from vos import ring as ring_owner
@@ -48,6 +49,15 @@ def _project_scalar(argv: list[str]) -> int:
     return 0
 
 
+def _show_timeline(view: dict[str, Any], args: argparse.Namespace) -> int:
+    from vos import ipc_timeline
+
+    if args.compare is not None:
+        view["comparison"] = ipc_timeline.compare(view, args.compare.read_bytes())
+    print(json.dumps(view, indent=2) if args.json else ipc_timeline.render(view))
+    return int(args.compare is not None and view["comparison"]["first_difference"] is not None)
+
+
 def _replay_activity(argv: list[str], *, installed: bool) -> int:
     from vos import copy_installed_measurement, copy_recovery_measurement, ipc_timeline
 
@@ -68,11 +78,7 @@ def _replay_activity(argv: list[str], *, installed: bool) -> int:
         root = corpus.find_root()
         report = reader.analyze(root)
         if args.timeline:
-            view = ipc_timeline.project(root, report, installed=installed)
-            if args.compare is not None:
-                view["comparison"] = ipc_timeline.compare(view, args.compare.read_bytes())
-            print(json.dumps(view, indent=2) if args.json else ipc_timeline.render(view))
-            return int(args.compare is not None and view["comparison"]["first_difference"] is not None)
+            return _show_timeline(ipc_timeline.project(root, report, installed=installed), args)
         rendered = json.dumps(report, indent=2)
     except (OSError, TypeError, ValueError, RecursionError, KeyError, IndexError) as error:
         if args.json:
@@ -96,6 +102,7 @@ def _replay_activity(argv: list[str], *, installed: bool) -> int:
 
 
 def _replay_copy(argv: list[str]) -> int:
+    from vos import ipc_timeline
     from vos import roster_measurements_runner as runner
 
     parser = argparse.ArgumentParser(
@@ -107,12 +114,18 @@ def _replay_copy(argv: list[str]) -> int:
     parser.add_argument("--response-budget-ticks", type=int,
                         help="optional trial limit from head publication through the client's last output read")
     parser.add_argument("--json", action="store_true", help="include identities and complete analyzer reports")
+    parser.add_argument("--timeline", choices=("lower", "upper"), help="show requests for one passing placement")
+    parser.add_argument("--compare", type=Path, metavar="BASELINE", help="compare against saved --timeline JSON")
     args = parser.parse_args(argv)
+    if args.compare is not None and not args.timeline:
+        parser.error("--compare requires --timeline")
     try:
         trial = runner.Trial(args.sweep_budget_ticks, args.quarantine_bytes, args.response_budget_ticks)
         report = runner.analyze_retained_captures(corpus.find_root(), trial)
+        if args.timeline and report["within_trial_limits"]:
+            return _show_timeline(ipc_timeline.timed(report, args.timeline), args)
         rendered = json.dumps(report, indent=2)
-    except (OSError, TypeError, ValueError, RecursionError) as error:
+    except (OSError, TypeError, ValueError, RecursionError, KeyError, IndexError) as error:
         if args.json:
             print(json.dumps({"verdict": "malformed", "reason": str(error), "milestone_acceptance": "open"}))
         else:
@@ -136,6 +149,10 @@ def _replay_copy(argv: list[str]) -> int:
             work = item["work"]
             print(f"    {work['service_instructions']} service instructions over {work['public_calls']} "
                   f"public calls including {work['nested_calls']} nested calls")
+            ledger = work["accounting"]
+            print(f"    {ledger['instructions']['caller']} caller instructions, "
+                  f"{sum(ledger['ticks'].values())} total ticks through final visit return, "
+                  f"{ledger['ticks'].get('refused_submit', 0)} ticks inside refused submissions")
             for group, counts in item["response"]["groups"].items():
                 print(f"    {group}: publication through client read at most {counts['max_client_ticks']} "
                       f"ticks over {counts['requests']} observed requests")
@@ -158,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         suggest_on_error=True, prog="run.py ring-measurement", description=__doc__,
         epilog="See --project-scalar, --replay-copy, --replay-recovery or --replay-installed with --help. "
-               "The recovery and installed replays also support --timeline and --compare.",
+               "All three replays support --timeline and --compare.",
     )
     parser.add_argument("capture", type=Path, help="ring capture JSON under roster-measurement")
     parser.add_argument("--expected-identity", type=Path, required=True,

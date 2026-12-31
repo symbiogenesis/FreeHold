@@ -219,6 +219,9 @@ class Machine:
     def _parameters(self, name: str) -> dict[int, str]:
         return activation._CALLS[name]
 
+    def _write_register(self, step: int, register: int, value: _Word) -> None:
+        """Observation point after the decoded write, indexed from the call's first instruction."""
+
     def call(self, name: str, entry: int, scalars: dict[int, int], steps: int, peak: int) -> Run:
         """Start a fresh stack for each protected entry. Preserve only shared data."""
         run = Run()
@@ -294,6 +297,7 @@ class Machine:
                 run.peak = max(run.peak, top - value.offset)
             if word.dest:
                 registers[word.dest] = value
+                self._write_register(len(run.path) - 1, word.dest, value)
         if registers[2] != _Address(_STACK, top):
             raise ValueError("unrestored copy stack")
         run.result = _public(registers[10], "return")

@@ -9,7 +9,15 @@ from collections import Counter, deque
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, override
 
-from vos import compiler_diff, copy_authority, copy_sweep, copy_target
+from vos import (
+    compiler_diff,
+    copy_activation,
+    copy_authority,
+    copy_sweep,
+    copy_target,
+    copy_visit_caller,
+    holdfast_packet_caller,
+)
 from vos import tal_copy_flow as flow
 from vos.composition_copy_activation import _Grant
 from vos.tal_copy_schedule import _Endpoint
@@ -27,7 +35,7 @@ if TYPE_CHECKING:
     )
 
 _NOTIFY = "vos_copy_notify"
-type _Event = tuple[int, str, int, int, int, int]
+type _Event = tuple[int, str, tuple[int, ...]]
 
 
 @dataclass
@@ -35,7 +43,7 @@ class _Execution(_Endpoint):
     start: int = 0
     resume: int = 0
     payloads: list[int] = field(default_factory=list)
-    memory: deque[_Event] = field(default_factory=deque)
+    effects: deque[_Event] = field(default_factory=deque)
 
     @override
     def _parameters(self, name: str) -> dict[int, str]:
@@ -49,17 +57,38 @@ class _Execution(_Endpoint):
             return False
         return super()._external(name, role, offset, op, width)
 
-    def _record(self, order: int, kind: str, address: int, width: int, value: flow._Word) -> None:
+    def _packed(self, value: flow._Word, width: int = 8) -> tuple[int, int]:
         if isinstance(value, flow._Address):
-            bits = self.grants[value.role].base + value.offset
+            grant = self.grants[value.role]
+            # The timed stack capability covers the 16-byte caller frame
+            # above the logical service budget.
+            size = compiler_diff.STACK_BYTES if value.role == "service_stack" else grant.size
+            bits = holdfast_packet_caller._data_capability(grant.base, size, grant.permissions) + value.offset
         elif isinstance(value, flow._Link):
-            bits = self.resume if value.resume == -1 else value.resume
+            cursor = self.resume if value.resume == -1 else value.resume
+            bits = holdfast_packet_caller._DEVELOPMENT_PCC | holdfast_packet_caller._BACKWARD | cursor
         elif isinstance(value, flow.Byte):
             bits = self.payloads[value.position]
         else:
             bits = value & ((1 << (8 * width)) - 1)
-        tag = int(isinstance(value, (flow._Address, flow._Link)))
-        self.memory.append((order, kind, address, width, tag, bits))
+        return int(isinstance(value, (flow._Address, flow._Link))), bits
+
+    def _record(self, order: int, kind: str, address: int, width: int, value: flow._Word) -> None:
+        self.effects.append((order, kind, (address, width, *self._packed(value, width))))
+
+    @override
+    def _write_register(self, step: int, register: int, value: flow._Word) -> None:
+        self.effects.append((self.start + step, "X", (register, *self._packed(value))))
+
+    def enter(self, name: str, pc: int, args: dict[int, int], registers: dict[int, tuple[int, int]]) -> None:
+        expected = {1: self._packed(flow._Link(-1)),
+                    2: self._packed(flow._Address("service_stack", self.grants["service_stack"].size)),
+                    5: (1, holdfast_packet_caller._DEVELOPMENT_PCC | pc)}
+        expected.update({reg: (0, scalar) for reg, scalar in args.items()})
+        expected.update({reg: self._packed(flow._Address(role, 0)) for reg, role in self._parameters(name).items()})
+        for reg, value in expected.items():
+            if registers.get(reg) != value:
+                raise ValueError(f"timed caller register {reg} differs at {name}")
 
     @override
     def _memory(self, name: str, word: tal_copy_decode.Word, registers: list[flow._Word],
@@ -104,12 +133,15 @@ class Observer:
     """Compare at most one predicted invocation at a time in the existing capture pass."""
 
     def __init__(self, work: copy_work.Observer, slots: copy_slots.Observer, config: copy_service.Config,
-                 layout: ring_trace.CopyRingLayout, sites: dict[str, int], visits: list[copy_measurement.Visit]) -> None:
+                 layout: ring_trace.CopyRingLayout, sites: dict[str, int], visits: list[copy_measurement.Visit],
+                 divisor: int) -> None:
         self.work = work
         self.slots = slots
         self.calls = _calls(visits, config, layout.notification_identity)
         self.counts: Counter[str] = Counter()
         self.path: deque[int] = deque()
+        self.caller = copy_visit_caller.Caller(work.lo - copy_activation.SERVICE_OFFSET, sites, layout,
+                                               len(visits), divisor)
         self.sources = sites["balance"] + 8
         # The caller has reserved its own 16-byte frame above the service.
         grants = {name: _Grant(base, width, permissions, base) for name, base, width, permissions in (
@@ -133,6 +165,7 @@ class Observer:
             machine.cells[source] = 1, flow.Byte(len(machine.payloads))
             machine.payloads.append(request)
         machine.start, machine.resume = order, resume
+        machine.enter(name, pc, args, self.caller.registers)
         limit = self.work.bounds[pc]
         run = machine.call(name, pc, args, limit.instructions, limit.stack_bytes)
         if run.result != result:
@@ -141,9 +174,13 @@ class Observer:
         self.counts["calls"] += 1
 
     def instruction(self, order: int, pc: int, raw: int) -> None:
-        if self.machine.memory and self.machine.memory[0][0] < order:
-            raise ValueError(f"missing decoded memory effect before {order}")
-        if self.work.lo <= pc < self.work.hi and not self.path:
+        if self.machine.effects and self.machine.effects[0][0] < order:
+            effect = "register" if self.machine.effects[0][1] == "X" else "memory"
+            raise ValueError(f"missing decoded {effect} effect before {order}")
+        service = self.work.lo <= pc < self.work.hi
+        if not self.path:
+            self.caller.step(order, pc, raw, service)
+        if service and not self.path:
             previous = self.work.previous
             if previous is None:
                 raise ValueError("missing timed copy caller")
@@ -155,17 +192,20 @@ class Observer:
         self.work.record(order, pc, raw)
 
     def traffic(self, order: int, pc: int, kind: str, fields: tuple[int, ...]) -> None:
-        if self.work.lo <= pc < self.work.hi:
-            address, width, tag, value = fields
-            if tag:
-                value &= copy_authority._MASK
-            if not self.machine.memory or self.machine.memory.popleft() != (order, kind, address, width, tag, value):
-                raise ValueError(f"decoded copy memory differs at {order}, {pc:#x}, {address:#x}")
-            self.counts["capability_accesses" if tag else "scalar_accesses"] += 1
+        service = self.work.lo <= pc < self.work.hi
+        if service:
+            if not self.machine.effects or self.machine.effects.popleft() != (order, kind, fields):
+                effect = "memory" if kind in ("R", "W") else "register"
+                raise ValueError(f"decoded copy {effect} differs at {order}, {pc:#x}")
+            if kind == "X":
+                self.counts["capability_writes" if fields[1] else "scalar_writes"] += 1
+            else:
+                self.counts["capability_accesses" if fields[2] else "scalar_accesses"] += 1
+        self.caller.record(order, kind, fields, service)
         self.slots.record(order, pc, kind, fields)
 
     def finish(self) -> dict[str, int]:
-        if (self.path or self.machine.memory or next(self.calls, None) is not None
+        if (self.path or self.machine.effects or not self.caller.done or next(self.calls, None) is not None
                 or self.counts["instructions"] != self.work.attributed or self.counts["calls"] != len(self.work.calls)):
             raise ValueError("incomplete timed copy execution comparison")
-        return dict(self.counts)
+        return {**self.counts, **self.caller.counts}
