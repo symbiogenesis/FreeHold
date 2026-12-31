@@ -714,6 +714,30 @@ instruction counts reaches the return following the last visit's closing
 clock. [Trace controls](../../../tools/tests/test_copy_visit_replay.py)
 exercise individual changes through the first delivery.
 
+#### Response accounting across overlapping requests
+
+M7.3j uses the [checked calls](#register-and-caller-agreement-on-timed-visits)
+to explain each delay from publication to the caller's last read. Count
+caller, initialization, arm, submission, notification, refusal, empty take
+and successful take instructions separately. Assign every retirement
+from entry through the final visit's return exactly once. For each
+half-open interval, subtract the CLINT tick at the left endpoint from
+the tick at the right endpoint. Check the total against the final order.
+
+Bind each request to its burst, publication, charged visit and terminal
+read. Split its wait by the work above, then count its own take through
+tail publication, the return and caller observation. Check each interval
+against the recorded response. Requests may wait concurrently. Keep their
+overlapping costs separate from the total work. Preserve the abstract
+declaration charge per request, with visit overhead counted separately.
+
+Require agreement at both placements on matched requests. Include the
+upper run's extra full queues and refused submissions in its own totals.
+Check changed publication and arm identities, overlapping call intervals,
+misplaced reads and a changed response duration. A small independent
+instruction count must agree across shared waits and odd tick boundaries.
+These finite traces supply no installed response bound.
+
 #### Inspecting a request offline
 
 Reconstruct a human-readable timeline from development observations. Start
