@@ -543,7 +543,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/storage.json",
-        "sha256": "47a5c50a26606e0c747d2cac47117e80556731eabe9075dba09a5f10b7c54ba6"
+        "sha256": "c914119ab3b6fa6d6e43214ffc1c963c966b7dd41ddc214d27b7c84381c5acb5"
       },
       "artifact_slot": "storage-artifact",
       "entry": null,
@@ -1058,7 +1058,7 @@
         },
         {
           "path": "tools/vos/storage_resident_join.py",
-          "sha256": "1e666bf557f447898507ba31841296e711a6caa63b330fe0b061f262bb9294e3"
+          "sha256": "e087311bab6a2d72404fc33325c4e59472e7a6c6e8c1a6641dc8309c6f517b12"
         },
         {
           "path": "tools/vos/storage_resident_pio.py",
@@ -1099,7 +1099,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "0b7e7df86078f835f6cad3be2613d811af33686396b009825bb2619b47b4ad3f"
+        "sha256": "d8c6b91f90be2ffe4711e24f6cbe4f2f78432df8404d657c06c4c7485c86444d"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -1903,7 +1903,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "6d0b64617b93b56bead83b25ca8cda9e278ca5f30adb338cd37302395eb18bc1"
+        "sha256": "3303be0be9a4736b3ec343f48d98b67cef99d1328fe4446ff0b1eaa4466cd824"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
