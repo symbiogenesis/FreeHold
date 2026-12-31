@@ -9,6 +9,7 @@ and allowed interval rights (v1 direct access, v2 all effective permissions
 on unsealed ranges). The snapshot binds its exact bytes and carries one
 decoded value per root and RAM granule, including cleared tags. Revocation
 entries use aligned loaded-base addresses and explicitly state even clear bits.
+The version 2 roster also checks exact slots before traversal can collapse aliases.
 The optional handoff projects resident and filtered-restore roots to Q22a's
 observer and checks in-flight device extents independently of open windows.
 """
@@ -88,12 +89,27 @@ class Comparison:
 
 
 @dataclass(frozen=True)
+class SlotMismatch:
+    principal: str | None
+    slot: str | int
+    expected: Capability | None
+    observed: Capability | None
+
+
+@dataclass(frozen=True)
+class SlotCheck:
+    granules: tuple[int, ...]
+    mismatches: tuple[SlotMismatch, ...]
+
+
+@dataclass(frozen=True)
 class StopIdentity:
     composition_sha256: str
     snapshot_sha256: str
     root_rosters: dict[str, tuple[str, ...]]
     opaque_device_intervals: tuple[Span, ...]
     surviving_holders: tuple[str, ...] | None
+    slots: SlotCheck | None
 
 
 @dataclass(frozen=True)
@@ -406,19 +422,70 @@ def _subject(policy: Json, values: Json, limit: int,
     return roots, tuple(allowed)
 
 
+def _check_slots(value: Json, roots: dict[str, dict[str, Capability]], memory: Memory,
+                 limit: int) -> SlotCheck:
+    """Compare each physical slot before load filtering, even if it was never read."""
+    policy = _object(value, {"roots", "granules"})
+    principals = _object(policy["roots"], set(roots))
+    mismatches = []
+
+    def expected(raw: Json) -> Capability | None:
+        if raw is None:
+            return None
+        cap = _capability(raw, limit)
+        if not cap.tag:
+            raise ValueError("expected a tagged grant or null for a vacant slot")
+        return cap
+
+    def check(name: str | None, slot: str | int, grant: Capability | None, actual: Capability) -> None:
+        observed = actual if actual.tag else None
+        if observed != grant:
+            mismatches.append(SlotMismatch(name, slot, grant, observed))
+
+    for name, registers in roots.items():
+        required = _object(principals[name], set(registers))
+        for slot in sorted(registers):
+            check(name, slot, expected(required[slot]), registers[slot])
+    required_cells = _address_map(policy["granules"], limit, "expected slot", expected)
+    if required_cells.keys() != memory.cells.keys():
+        raise ValueError("slot expectations differ from declared readable RAM")
+    addresses = tuple(sorted(required_cells))
+    for address in addresses:
+        check(None, address, required_cells[address], memory.cells[address])
+    return SlotCheck(addresses, tuple(mismatches))
+
+
 @dataclass(frozen=True)
 class _Stop:
     identity: StopIdentity
     limit: int
     rights: frozenset[str]
     subjects: dict[str, _Authority]
+    handoff: Json
+
+    def check_coverage(self, other: _Stop) -> None:
+        if self.subjects.keys() != other.subjects.keys():
+            raise ValueError("principal rosters differ between stops")
+        if self.limit != other.limit or self.rights != other.rights:
+            raise ValueError("inconsistent address width or checked permissions between stops")
+        first, second = self.identity, other.identity
+        if first.slots is None and second.slots is None:
+            return
+        if (first.slots is None or second.slots is None or first.slots.granules != second.slots.granules
+                or first.root_rosters != second.root_rosters or self.handoff != other.handoff
+                or first.opaque_device_intervals != second.opaque_device_intervals):
+            raise ValueError("slot or handoff coverage differs between stops")
 
 
 def _stop(composition: bytes, snapshot: bytes, *, allow_roster: bool) -> _Stop:
     plan_fields = {"schema", "address_bits", "ram", "device", "handoff"}
     snap_fields = {"schema", "composition_sha256", "roots", "granules", "revoked", "handoff"}
     data = _decode(composition)
-    if allow_roster and isinstance(data, dict) and data.get("schema") == "q49b-synthetic-roster-v1":
+    roster = data.get("schema") if allow_roster and isinstance(data, dict) else None
+    exact = roster == "q49b-synthetic-roster-v2"
+    if exact or roster == "q49b-synthetic-roster-v1":
+        if exact:
+            plan_fields.add("slots")
         plan = _object(data, plan_fields | {"principals"})
         snap = _object(_decode(snapshot), snap_fields)
         if snap["schema"] != "q49b-synthetic-stop-v1":
@@ -454,12 +521,14 @@ def _stop(composition: bytes, snapshot: bytes, *, allow_roster: bool) -> _Stop:
     # All principals see one decoded RAM, device map and revocation bitmap.
     memory = _memory(plan, snap, limit)
     surviving = _handoff(plan["handoff"], snap["handoff"], limit, memory)
-    rosters = {name: tuple(sorted(roots)) for name, (roots, _) in inputs.items()}
+    registers = {name: roots for name, (roots, _) in inputs.items()}
+    slots = _check_slots(plan["slots"], registers, memory, limit) if exact else None
+    rosters = {name: tuple(sorted(roots)) for name, roots in registers.items()}
     subjects = {name: _Authority(_walk(roots, memory), allowed, rights)
                 for name, (roots, allowed) in inputs.items()}
     identity = StopIdentity(plan_hash, sha256(snapshot).hexdigest(), rosters,
-                            tuple(sorted(memory.device)), surviving)
-    return _Stop(identity, limit, rights, subjects)
+                            tuple(sorted(memory.device)), surviving, slots)
+    return _Stop(identity, limit, rights, subjects, plan["handoff"])
 
 
 def compare(composition: bytes, snapshot: bytes) -> Comparison:
@@ -499,14 +568,12 @@ def query_range(composition: bytes, snapshot: bytes, bounds: Span, *,
     first = _stop(composition, snapshot, allow_roster=True)
     low, high = _span(list(bounds), first.limit)
     second = None if after is None else _stop(*after, allow_roster=True)
+    if second is not None:
+        first.check_coverage(second)
     endpoints = {low, high}
     for stop in (first, second):
         if stop is None:
             continue
-        if stop.subjects.keys() != first.subjects.keys():
-            raise ValueError("principal rosters differ between stops")
-        if stop.limit != first.limit or stop.rights != first.rights:
-            raise ValueError("inconsistent address width or checked permissions between stops")
         for subject in stop.subjects.values():
             endpoints.update(point for point in subject.endpoints() if low < point < high)
     intervals = tuple(RangeInterval(span, _holdings(span, first, second))
