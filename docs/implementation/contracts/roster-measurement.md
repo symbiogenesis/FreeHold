@@ -704,6 +704,16 @@ These checks cover two development images with broad reset authority.
 They leave general instruction semantics, privilege separation, other
 schedules and installed roster qualification open.
 
+The [caller reader](../../../tools/vos/copy_visit_caller.py#Caller)
+consumes the [service reader's](../../../tools/vos/copy_visit_replay.py#Observer)
+checked register and result stores before the next caller instruction.
+The `execution` section of the [shared replay](#replay-both-measurements-from-the-retained-images)
+separates service scalar and capability register writes from caller
+instructions, register writes and memory accesses. The sum of the two
+instruction counts reaches the return following the last visit's closing
+clock. [Trace controls](../../../tools/tests/test_copy_visit_replay.py)
+exercise individual changes through the first delivery.
+
 #### Inspecting a request offline
 
 Reconstruct a human-readable timeline from development observations. Start

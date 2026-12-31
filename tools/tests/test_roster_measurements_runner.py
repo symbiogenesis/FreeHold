@@ -73,6 +73,9 @@ def _retained_analysis() -> None:
         execution = item["execution"]
         ensure(execution["calls"] == work["public_calls"]
                and execution["instructions"] == work["service_instructions"]
+               and execution["instructions"] + execution["caller_instructions"] == windows[-1]["end_order"] + 2
+               and execution["caller_register_writes"] > execution["caller_accesses"] > observed["request_count"]
+               and execution["scalar_writes"] > execution["capability_writes"] > work["nested_calls"]
                and execution["scalar_accesses"] > item["slots"]["live_id_reads"] + 5 * limits["capacity"]
                and execution["capability_accesses"] >= 2 * work["nested_calls"],
                "incomplete independent instruction comparison")

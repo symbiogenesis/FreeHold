@@ -225,7 +225,8 @@ def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
             work_reader = copy_work.Observer(product, base + copy_activation.SERVICE_OFFSET,
                                              sites["begin_clock"], layout["drain_checkpoint"])
             slots = copy_slots.Observer(product.config, expected.layout, sites)
-            replay = copy_visit_replay.Observer(work_reader, slots, product.config, expected.layout, sites, visits)
+            replay = copy_visit_replay.Observer(work_reader, slots, product.config, expected.layout, sites,
+                                                visits, divisor)
             observed = copy_measurement.measure(elf, log, expected, sites, visits, world, divisor=divisor,
                                                 instruction=replay.instruction, traffic=replay.traffic)
         attributed = work_reader.finish(visits, observed, divisor)
