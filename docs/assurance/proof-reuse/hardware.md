@@ -996,6 +996,17 @@ continued execution in the supervisor. Require the kernel's fault path to
 invalidate the request and report failure. Keep the signed boot verdict
 and the complete stopped-state comparison separate.
 
+Run `python tools/run.py boot probe-supervisor-grants --build BUILD`
+with a [validated simulator](../../../tools/composer/README.md#single-image-scalar-replay).
+The [observer](../../../tools/vos/roster_permissions.py#Observer) checks
+the manifest and acknowledgment reads against each kernel publication.
+Direct kernel entry changes the timer origin. The two retirement visits
+must still fall on opposite sides of the restart deadline. The test writes
+the reserved sequence value into the supervisor's writable request slot
+so every byte must change when the kernel clears it. The guest reports
+failure code 10 after cleanup. The command succeeds only if the simulator
+reports that result and all the trace checks pass.
+
 ### Authority and effects of the private copy calls
 
 Run `python tools/run.py capability-reachability --copy` to check the
