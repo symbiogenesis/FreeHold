@@ -654,6 +654,36 @@ reports `synthetic_restart_cuts` separately. The
 [focused controls](../../../tools/tests/test_tal_copy_schedule.py)
 cover cursor zero and both wrap boundaries.
 
+### Restart during a copy take
+
+M7.1z follows [the interrupted submission](#restart-after-partial-publication)
+through the consumer. Start with its complete published two-byte request.
+Fork before the first external access and after each external memory
+instruction of the decoded take. Use cursor zero and both wrap boundaries.
+Check the ordered prefix of slot reads, acceptance, reader acquisition,
+output bytes, length and request, reader release, terminal state,
+reclamation and tail publication. A partial output can survive a cut.
+Distinguish that prefix from a completed take. While the tail still
+includes the request, a producer must refuse the same identifier without
+touching its source or publishing. After release the queue must be empty.
+
+At each cut supply quiescence and segregate the old consumer outputs.
+Require separate new grants for the destination and both metadata
+fields. After resetting the ring, refuse the stale generation, reuse the
+identifier with a shorter payload and deliver only that new byte once.
+Check the untouched suffix, the old output prefix and both metadata
+values through recovery. Reject an overlap with any retired output,
+including an overlap confined to a guard byte.
+
+Run both translated bodies and the signed detached replay. Change the
+consumer's reader stores, byte transfer, metadata, terminal transition
+and release in separate test copies. Require each change to stop the
+check. This trial supplies separate output storage and stops the old
+thread. It checks the service's private reply buffer. The
+[client outcome](supervisor-context.md#copy-service-recovery-across-publication),
+fault delivery, revocation, erasure and release times still require the
+installed system.
+
 ## Offline CIC consumer
 
 Select **the bounded Gallina PCUIC checker evaluated at composition time**
