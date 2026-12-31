@@ -41,6 +41,11 @@ _HANDOFF_GENERATED: Final = {
     **_ROUNDTRIP_GENERATED,
     "ExecutedPacket.v": "0fedd2643e8ff0275b0b7ee288bb1041174727c493d0719231117ec16254afb9",
 }
+_SCHEDULE_GENERATED: Final = {
+    **_HANDOFF_GENERATED,
+    "ObservedPacket.v": "685619be00a995448945da5128166c066ddd05a40f5618ae105ddb9d00259c05",
+    "ExecutedPacket.v": "02cea1273fbfc5328ba412396e6d3cfc061d37d5aa50de226374995b2663c65f",
+}
 _FLOW_UNITS: Final = (
     "span_layout", "entry_exclusion", "entry_bridge", "guard_words", "image_flow",
     "frame_bound", "frame_integrity", "frame_alias", "frame_paths",
@@ -93,7 +98,7 @@ def _caller() -> list[str]:
     return refs
 
 
-def _execution(*, sentry: bool, roundtrip: bool, handoff: bool) -> list[str]:
+def _execution(*, sentry: bool, roundtrip: bool, handoff: bool, schedule: bool) -> list[str]:
     refs = [
         *_laws("PacketSteps", "sound compose"),
         *_laws("PacketExecution", "evaluated object_byte evidence to_memory no_metadata"),
@@ -120,8 +125,11 @@ def _execution(*, sentry: bool, roundtrip: bool, handoff: bool) -> list[str]:
             *_laws("PacketHandoff", "owner payload lookup reads release dispatch returned_view through_close"),
             *_laws("PacketRestart", "reuse after_drain"),
         ))
+    refs.extend(_laws("PacketResidue", "instruction replay continuation progress"))
+    if schedule:
+        refs.append("PacketResidue.abort_control")
     refs.extend((
-        *_laws("PacketResidue", "instruction replay continuation progress arbitrary_state"),
+        "PacketResidue.arbitrary_state",
         *_laws("PacketView", "no_store grants consume"),
         *_laws("PacketConsumer", "derived instruction confinement handoff"),
         *_laws("PacketPrivacy", "instruction replay indistinguishable handoff"),
@@ -151,6 +159,9 @@ def _execution(*, sentry: bool, roundtrip: bool, handoff: bool) -> list[str]:
             *_laws("PacketCallbackContext", "retained refinement"),
             *_laws("PacketCallbackOrder", "external commute transport serialize sequences linked refusal"),
         ))
+    if schedule:
+        refs.extend(_laws("PacketSchedule", "charge insert remove count progress recover scheduled "
+                                           "handoff refusal serial decision compose link"))
     refs.extend(_laws("PacketInterruption", "suspend_prefix every_cut"))
     for name in _NAMES:
         if sentry:
@@ -159,6 +170,8 @@ def _execution(*, sentry: bool, roundtrip: bool, handoff: bool) -> list[str]:
             refs.extend(_per_case("ExecutedPacket", name, "startup boundary"))
         if handoff:
             refs.append(f"ExecutedPacket.order_{name}")
+        if schedule:
+            refs.append(f"ExecutedPacket.schedule_{name}")
         if name != "truncated":
             refs.extend(_per_case("ExecutedPacket", name,
                                   "view confined private reuse readers dispatch lifetime scratch interrupted"))
@@ -236,7 +249,25 @@ def _handoff_subjects(key: str) -> tuple[str, ...]:
     )
 
 
-def _histories() -> list[str]:
+def _schedule_subject(key: str) -> bytes:
+    """Connect both phases to the same caller and transcript. Refusal has only the guard phase."""
+    image = f"LinkedPacket.image_{key}"
+    if key == "truncated":
+        return (
+            f"Theorem schedule_{key} : PacketSchedule.denied {image} transcript_{key}\n"
+            "  CallerPacket.truncated_args CallerPacket.truncated_stores.\n"
+            f"Proof. exact (PacketSchedule.refusal _ _ _ _ boundary_{key}). Qed."
+        ).encode("ascii")
+    return (
+        f"Theorem schedule_{key} : PacketSchedule.joined reader (tl owner) erased_run {image}\n"
+        f"  transcript_{key} ReviewedPacket.call_{key} ReviewedPacket.stores_{key} ReviewedPacket.trace_{key}.\n"
+        f"Proof. apply PacketSchedule.link. exact (PacketSchedule.handoff _ _ _ _ _ _ _ _ _ _ checked_sentry_{key}\n"
+        f"  startup_{key} CallerPacket.switch_{key} execution_{key} funded_{key}\n"
+        f"  access_{key} footprint_{key}). Qed."
+    ).encode("ascii")
+
+
+def _histories(*, schedule: bool) -> list[str]:
     refs = [
         *_laws("PacketHistory", "publication_agrees replay_sound check_sound observed_sound"),
         *_laws("PacketPublication", "confined interleaving release isolation root_separation root_controls noninterference"),
@@ -249,6 +280,8 @@ def _histories() -> list[str]:
         *_laws("PacketReentry", "overlay_partition disjoint_call both_calls same_frame_excluded interpose"),
         *_laws("PacketFootprint", "checked_access untouched sound"),
     ]
+    if schedule:
+        refs.append("PacketFootprint.frame_reads")
     for name in _NAMES[:-1]:
         refs.extend(f"{kind}_{name}" for kind in ("observed", "isolated", "callbacks", "footprint"))
     refs.extend((
@@ -301,6 +334,12 @@ def _sample(group: list[str]) -> str:
 
 def _rows(items: list[str], width: int) -> str:
     return "[" + ";\n    ".join("; ".join(group) for group in batched(items, width, strict=False)) + "]"
+
+
+def _transcript(key: str, records: list[str]) -> bytes:
+    samples = [_sample(group) for group in trace.instruction_groups(records)]
+    transcript = " ++\n    ".join(_rows(list(part), 1) for part in batched(samples, 64, strict=False))
+    return f"Definition transcript_{key} : list Sample :=\n    {transcript}.".encode("ascii")
 
 
 def _session(calls: list[dict[str, Any]]) -> bytes:
@@ -358,12 +397,15 @@ class Linked:
     sentry: bool = False
     roundtrip: bool = False
     handoff: bool = False
+    schedule: bool = False
     words: dict[str, int] = field(default_factory=dict, init=False)
     indirect: dict[str, int] = field(default_factory=dict, init=False)
     units: dict[str, bytes] = field(default_factory=dict, init=False)
 
     @property
     def generated(self) -> dict[str, str]:
+        if self.schedule:
+            return _SCHEDULE_GENERATED
         if self.handoff:
             return _HANDOFF_GENERATED
         if self.roundtrip:
@@ -371,6 +413,8 @@ class Linked:
         return _SENTRY_GENERATED if self.sentry else _GENERATED
 
     def __post_init__(self) -> None:
+        if self.schedule and not self.handoff:
+            raise ValueError("packet schedule requires the checked handoff")
         if self.handoff and not self.roundtrip:
             raise ValueError("packet handoff requires the resumed caller")
         if self.roundtrip and not self.sentry:
@@ -391,6 +435,14 @@ class Linked:
             if source.count(f"Definition {name} : list N := {words}.".encode("ascii")) != 1:
                 raise ValueError(f"packet loan {name} instructions differ from the call layout")
 
+    def check_transcript(self, key: str, records: list[str]) -> None:
+        """The schedule uses the uninterrupted retirements, excluding callback and restart costs."""
+        source = self.units["ExecutedPacket.v"]
+        if source.count(_transcript(key, records)) != 1:
+            raise ValueError(f"{key} linked packet transcript differs")
+        if self.schedule and source.count(_schedule_subject(key)) != 1:
+            raise ValueError(f"{key} packet schedule projection differs")
+
     def observe(self, name: str, executable: image.ExecutableImage | None, size: int, grants: list[str],
                 records: list[str], registers: list[int]) -> None:
         if name in self.words or (name == "truncated") == bool(grants):
@@ -404,8 +456,7 @@ class Linked:
         words = _rows([f"0x{word:08x}" for word, in struct.iter_unpack("<I", raw)], 8)
         if start != asm.TEXT_BASE or len(raw) != 4 * size:
             raise ValueError(f"{name} linked text size differs")
-        samples = [_sample(group) for group in trace.instruction_groups(records)]
-        transcript = " ++\n    ".join(_rows(list(part), 1) for part in batched(samples, 64, strict=False))
+        self.check_transcript(key, records)
         roots = "; ".join(f"0x{value:016x}" for value in registers)
         args = "truncated_args" if key == "truncated" else f"ReviewedPacket.call_{key}"
         if self.sentry:
@@ -419,7 +470,6 @@ class Linked:
         for filename, subject in (
             ("LinkedPacket.v", f"Theorem certified_{key} : certified image_{key}\n  {words} "),
             ("LinkedPacket.v", f"Definition transfers_{key} : list PacketFrameIntegrity.Observation := {_rows(grants, 1)}."),
-            ("ExecutedPacket.v", f"Definition transcript_{key} : list Sample :=\n    {transcript}."),
             ("CallerPacket.v", f"Theorem roots_{key} : census LinkedPacket.image_{key} {args} [{roots}]."),
         ):
             if self.units[filename].count(subject.encode("ascii")) != 1:
@@ -442,10 +492,12 @@ class Linked:
             units += ("startup", "roundtrip")
         if self.handoff:
             units += ("abi", "handoff", "restart", "callback", "callback_privacy", "callback_context", "callback_order")
-        execution = _execution(sentry=self.sentry, roundtrip=self.roundtrip, handoff=self.handoff)
+        if self.schedule:
+            units += ("schedule",)
+        execution = _execution(sentry=self.sentry, roundtrip=self.roundtrip, handoff=self.handoff, schedule=self.schedule)
         return {
             "axioms": [], "rocq_verified": True,
-            "theorems": [*_histories(), *flow, *_caller(), *execution],
+            "theorems": [*_histories(schedule=self.schedule), *flow, *_caller(), *execution],
             "unit_sha256": {**core, **sources(units), **self.generated, "ReviewedPacket.v": digest},
             "linked_control_flow": {
                 "axioms": [], "rocq_verified": True, "theorems": flow,

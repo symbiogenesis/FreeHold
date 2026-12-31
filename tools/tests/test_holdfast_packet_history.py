@@ -304,6 +304,32 @@ def _linked() -> None:
             ensure("projection inventory" in str(error), f"unexpected handoff proof failure: {error}")
         else:
             raise AssertionError("accepted altered packet handoff or callback order proof")
+    linked.schedule = True
+    sources = holdfast_handoff_census.SCHEDULE_SOURCES
+    proof = linked.proof(sources, core["rocq"]["unit_sha256"], history._review_source(declarations, linked=True))
+    ensure(digest_bytes(history._canonical(proof["theorems"])) ==
+           "7a4c050d7b18886f11cbb9344d8ac05ffaaa3a7b4918ded4dfb70947dea5c898",
+           "scheduled proof inventory differs from the reviewed history")
+    changes = [
+        lambda p: p["unit_sha256"].pop("packet_schedule.v"),
+        lambda p: p["unit_sha256"].update(execution._HANDOFF_GENERATED),
+        lambda p: p["theorems"].remove("PacketFootprint.frame_reads"),
+        lambda p: p["theorems"].remove("PacketResidue.abort_control"),
+        lambda p: p["theorems"].remove("PacketSchedule.recover"),
+        lambda p: p["theorems"].remove("PacketSchedule.compose"),
+        lambda p: p["theorems"].remove("ExecutedPacket.schedule_truncated"),
+        lambda p: p["theorems"].remove("ExecutedPacket.schedule_full"),
+        lambda p: p["axioms"].append("assumed_callback"),
+    ]
+    for change in changes:
+        altered = deepcopy(proof)
+        change(altered)
+        try:
+            history._proof({"rocq": altered}, sources, core, declarations, None, linked)
+        except ValueError as error:
+            ensure("projection inventory" in str(error), f"unexpected schedule proof failure: {error}")
+        else:
+            raise AssertionError("accepted altered packet schedule proof")
     changes = [
         lambda c: c.update(observed_peak_frame_bytes=240),
         lambda c: c["guard_data_authority"]["registers"].pop("c4"),
@@ -320,6 +346,45 @@ def _linked() -> None:
             ensure("full instructions, entry or result" in str(error), f"unexpected caller failure: {error}")
         else:
             raise AssertionError("accepted altered linked packet authority or peak")
+
+
+def _schedule() -> None:
+    """Bind both schedule routes to the exact transcripts in the reviewed proof unit."""
+    report, _, _, _, logs, _ = _fixture()
+    linked = execution.Linked(None, [], sentry=True, roundtrip=True, handoff=True, schedule=True)
+    records = {
+        name.replace("-", "_"): history._records(report, name, report["cases"][name], logs[name], None)
+        for name in history.ALL_CASES
+    }
+    transcripts = b"".join(execution._transcript(key, rows) for key, rows in records.items())
+    subjects = b"".join(execution._schedule_subject(key) for key in records)
+    ensure(digest_bytes(transcripts) == "b7bef760896c3ce35148e6eea94c9629ca7595017ef1b35b98632def4a146100",
+           "packet retirements differ from the reviewed schedule inputs")
+    ensure(digest_bytes(subjects) == "debaa10eef4f375b8228307eb7b626fdb2ee5aadddb55b17dd7e60555b4d1028",
+           "packet schedules differ from the reviewed theorem subjects")
+    linked.units["ExecutedPacket.v"] = transcripts + subjects
+    for key, rows in records.items():
+        linked.check_transcript(key, rows)
+
+    def reject(key: str, source: bytes, rows: list[str], reason: str) -> None:
+        linked.units["ExecutedPacket.v"] = source
+        try:
+            linked.check_transcript(key, rows)
+        except ValueError as error:
+            ensure(reason in str(error), f"unexpected schedule failure: {error}")
+        else:
+            raise AssertionError(f"accepted altered {key} {reason}")
+
+    for key, other in (("full", "partial"), ("truncated", "short")):
+        source = execution._transcript(key, records[key])
+        subject = execution._schedule_subject(key)
+        reject(key, source + subject, records[other], "transcript")
+        reject(key, source + subject + subject, records[key], "schedule")
+        for field in (("image", "transcript", "boundary") if key == "truncated" else
+                      ("image", "transcript", "call", "stores", "trace", "checked_sentry", "startup",
+                       "switch", "execution", "funded", "access", "footprint")):
+            changed = subject.replace(f"{field}_{key}".encode(), f"{field}_{other}".encode())
+            reject(key, source + changed, records[key], "schedule")
 
 
 def _sentry() -> None:
@@ -521,6 +586,7 @@ def cases() -> list[Case]:
         Case("protected history rehashed spills, payload access, publication and caller readback", _effects),
         Case("protected history rehashed root, arithmetic, capability and control effects", _execution),
         Case("linked packet guard authority, stack, execution and successive reader proofs", _linked),
+        Case("packet schedules bind the guard, caller stores and uninterrupted Sail retirements", _schedule),
         Case("packet sentry and guard refusal edges from the observed caller grants", _sentry),
         Case("packet setup writes, first validator state and complete result at return", _roundtrip),
         Case("packet reader and owner proof words from the checked call layout", _loan_words),
