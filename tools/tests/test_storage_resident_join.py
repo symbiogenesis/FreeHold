@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Controls for the [live storage import adapter](../vos/storage_resident_join.py)."""
 
+import hmac
 import json
 import tempfile
 from collections.abc import Callable
@@ -74,6 +75,13 @@ resident_entry:
     _refuses(lambda: resident._client_stream(omitted, imports, authenticated=True), "call sites")
     bypass = checked.replace(" cjal cra, resident_open", " call resident_open")
     _refuses(lambda: resident._client_stream(bypass, imports, authenticated=True), "call sites")
+    calls = " cjal cra, vos_crypto_core_verify_commit_mac\n"
+    redo = checked.replace(calls, calls * 3)
+    resident._client_stream(redo, imports, authenticated=True, redo=True)
+    _refuses(lambda: resident._client_stream(redo, imports, authenticated=True), "call sites")
+    for count in (1, 2, 4):
+        changed = checked.replace(calls, calls * count)
+        _refuses(lambda raw=changed: resident._client_stream(raw, imports, authenticated=True, redo=True), "call sites")
 
 
 def _extent_open() -> None:
@@ -221,7 +229,14 @@ def _paired_sources() -> None:
 
 def _device() -> None:
     """Challenge every transfer with a synthetic medium distinct at each sector."""
-    blocks = [2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 28, 34, 35, 36, 37, 38, 39, 40, 41, 47, 48, 49, 60]
+    for redo in (False, True):
+        _check_transfers(redo)
+
+
+def _check_transfers(redo: bool) -> None:
+    first = [2, 3, 4, 5, 6, 7, 8, 9]
+    first += [1, 20, 21, 22, 23, 28] if redo else [15, 16, 17, 28]
+    blocks = first + [i + 32 for i in first]
     backing = b"".join(bytes([i]) * 128 for i in range(64))
     trees = (backing[:4096], backing[4096:])
     base, _, profile = pio.device(_ROOT / resident.PROFILE, trees)
@@ -232,23 +247,28 @@ def _device() -> None:
     addresses = (0x807c2300, 0x808c2300)
     events: list[pio.Effect] = [("R", base + i * 8, value) for i, value in enumerate((1, 128, 64, 0))]
     for i, block in enumerate(blocks):
-        dst = addresses[i // 12] + 128 * (i % 12)
+        dst = addresses[i // len(first)] + 128 * (i % len(first))
         events.extend([("W", base + 40, block), ("W", base + 48, 1), ("R", base + 24, 1),
                        ("R", base + 24, 2), ("R", base + 32, 0)])
         value = int.from_bytes(bytes([block]) * 8, "little")
         for offset in range(0, 128, 8):
             events.extend([("R", base + 256 + offset, value), ("W", dst + offset, value)])
         events.append(("W", base + 56, 1))
-    ensure(pio.verify(events, base, addresses, trees) == blocks, "wrong block attribution")
+
+    def verify(seq: list[pio.Effect]) -> list[int]:
+        return pio.verify(seq, base, addresses, trees, redo=redo)
+
+    ensure(verify(events) == blocks, "wrong block attribution")
+    _refuses(lambda: pio.verify(events, base, addresses, trees, redo=not redo), "unexpected storage")
     for i, (kind, address, value) in enumerate(events):
         mutated = events.copy()
         mutated[i] = (kind, address, value ^ 1)
-        _refuses(lambda altered=mutated: pio.verify(altered, base, addresses, trees), "unexpected storage")
+        _refuses(lambda altered=mutated: verify(altered), "unexpected storage")
     busy = events[:6] + [events[6]] * pio.POLL_LIMIT + events[7:]
-    _refuses(lambda: pio.verify(busy, base, addresses, trees), "timeout")
-    _refuses(lambda: pio.verify(events[:-1], base, addresses, trees), "unexpected storage")
-    _refuses(lambda: pio.verify(events + events[-1:], base, addresses, trees), "surplus")
-    _refuses(lambda: pio.verify(events, base, addresses, trees[::-1]), "unexpected storage")
+    _refuses(lambda: verify(busy), "timeout")
+    _refuses(lambda: verify(events[:-1]), "unexpected storage")
+    _refuses(lambda: verify(events + events[-1:]), "surplus")
+    _refuses(lambda: pio.verify(events, base, addresses, trees[::-1], redo=redo), "unexpected storage")
 
 
 def _device_grants() -> None:
@@ -438,6 +458,93 @@ def _publication() -> None:
     _refuses(lambda: publication.verify(iter(events[:-1]), device, cuts), "publication effect")
 
 
+def _redo_delivery() -> None:
+    """The protected reader must return every expected byte after the digest, once."""
+    base = 0x80600000
+    keys, rows = resident._rows(_ROOT, authenticated=True)
+    sections = (image.FixedSection(".storage.fixture", base + resident._KEYS, keys),)
+    product = resident.Product(base, 0, 0, sections, {}, rows, "", "", redo=True)
+    seen = resident.RedoObserver(product, "redo")
+    seen.slot = 0
+    seen.copies = [True, True]
+    seen.macs = [True, True]
+    seen.opens = [True]
+    seen.kind = resident._DIGEST
+    seen.digest_bytes = 39
+    seen.registers[10] = (0, 1)
+    seen.payload = dict(enumerate(rows[1][:39]))
+    seen.reply = dict(enumerate(rows[1][196:228]))
+    out = base + resident._BANK + resident._SERVICES
+    _refuses(lambda: seen._memory("W", (out, 1, 0, 0)), "premature")
+    seen._returned()
+    _refuses(lambda: seen._memory("W", (out + resident._BANK, 1, 0, 0)), "premature")
+    seen.registers[10] = (0, 39)
+    for index, value in enumerate(rows[1][:39]):
+        _refuses(lambda: seen._visit("checkpoint_result", 1), "wrong redo")
+        seen._memory("W", (out + index, 1, 0, value))
+    seen._memory("W", (out, 1, 0, rows[1][0]))
+    _refuses(lambda: seen._visit("checkpoint_result", 1), "wrong redo")
+    seen.output.pop()
+    seen.registers[10] = (0, 0)
+    _refuses(lambda: seen._visit("checkpoint_result", 1), "wrong redo")
+    seen.registers[10] = (0, 39)
+    seen._visit("checkpoint_result", 1)
+    _refuses(lambda: seen._memory("W", (out, 1, 0, 0)), "premature")
+    _refuses(lambda: seen._visit("checkpoint_result", 2), "wrong redo")
+
+
+def _redo_observations(keys: bytes, rows: tuple[bytes, ...], trees: tuple[bytes, ...],
+                       probe: tuple[bytes, tuple[int, int]]) -> None:
+    """Keep the commit manifest distinct from the frame and the caller's output."""
+    base = 0x80600000
+    sections = (image.FixedSection(".storage.fixture", base + resident._KEYS, keys),)
+    profile = _ROOT / resident.PROFILE
+    product = resident.Product(base, 0, 0, sections, {}, rows, "", "", trees, redo=True)
+    cases = storage_resident_controls._redo_cases(product, profile, probe)
+    ensure(set(cases) == {"redo", "redo-ciphertext", "redo-mac", "redo-manifest"}, "wrong redo roster")
+    _refuses(lambda: storage_resident_controls._redo_cases(product, profile, (probe[0], (3, 2))), "interrupted")
+    _refuses(lambda: storage_resident_tree.redo_records(trees[0]), "before home")
+    for name, variant in cases.items():
+        for slot, tree in enumerate(variant.trees):
+            seen = resident.RedoObserver(variant, name)
+            seen.slot = slot
+            seen.bank = base + (slot + 1) * resident._BANK
+            seen.service = seen.bank + resident._SERVICES
+            seen.copies = [True, True]
+            frame, mac, manifest, expected = storage_resident_tree.redo_records(tree)
+            key = keys[slot * 384 + 88:slot * 384 + 120]
+            cp = tree[:348]
+            ensure(hmac.digest(key, cp, "sha256") == tree[-4096 + 604:-4096 + 636],
+                   "changed redo checkpoint lacks its own valid MAC")
+            ensure((hmac.digest(key, frame, "sha256") == mac) == (name in ("redo", "redo-manifest")),
+                   "wrong frame disposition")
+            ensure((hmac.digest(key, manifest, "sha256") == expected) == (name != "redo-manifest"),
+                   "wrong manifest disposition")
+            _refuses(lambda obs=seen: obs._memory("W", (obs.service, 1, 0, 0)), "premature")
+            _refuses(lambda obs=seen: obs._visit("edge_open", 1), "before redo")
+            for i, valid in enumerate(seen.expected_macs):
+                payload, commitment = (manifest, expected) if i else (frame, mac)
+                seen.input_address = (seen.bank + resident._CLIENT_STACK + 128 if i
+                                      else seen.snapshot_addresses[slot] + 1152)
+                seen.output_address = seen.bank + 184 if i else seen.input_address + len(payload)
+                seen.payload = dict(enumerate(payload))
+                seen.reply = dict(enumerate(commitment))
+                seen.digest_bytes = len(payload)
+                seen.registers[10] = (0, int(not valid))
+                _refuses(seen._verified_checkpoint, "verdict")
+                seen.registers[10] = (0, int(valid))
+                seen.input_address += 1
+                if not i:
+                    _refuses(seen._verified_checkpoint, "snapshot")
+                seen.input_address -= 1
+                seen.payload[0] ^= 1
+                _refuses(seen._verified_checkpoint, "record")
+                seen.payload[0] ^= 1
+                seen._verified_checkpoint()
+            _refuses(seen._verified_checkpoint, "unexpected redo")
+            _refuses(seen.finish, "incomplete")
+
+
 def _native_successor() -> None:
     """Challenge the actual two-store export, expected MAC and observed verdict."""
     with tempfile.TemporaryDirectory() as directory:
@@ -475,6 +582,7 @@ def _native_successor() -> None:
             _refuses(lambda raw=data: publication.recover(work / "publisher", raw, (3, 3), 3), "recovery")
     core, rows = resident._rows(_ROOT)
     keys = storage_resident_tree.provision(core, trees, rows)
+    _redo_observations(keys, rows, trees, probes["before-home"])
     _refuses(lambda: storage_resident_tree.provision(core, trees[::-1], rows), "checkpoint")
     _refuses(lambda: storage_resident_tree.provision(core, trees[:1], rows), "both domain trees")
     for slot, tree in enumerate(trees):
@@ -641,6 +749,7 @@ def cases() -> list[Case]:
             Case("resident_device_grants", _device_grants),
             Case("resident_checkpoint_selection", _checkpoint_selection),
             Case("resident_checkpoint_lengths", _checkpoint_lengths),
+            Case("resident_redo_delivery", _redo_delivery),
             Case("resident_replacement_requests", _replacement),
             Case("resident_retired_store_coverage", _writers), Case("resident_paired_sources", _paired_sources),
             Case("resident_native_successor", _native_successor, lane="guest"),

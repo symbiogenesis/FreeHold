@@ -48,6 +48,70 @@ int resident_checkpoint_probe(const uint8_t *pair, uint32_t slot, struct service
     return checked_checkpoint(store, row_domain(pair + ROW_BYTES)) ? selected : 3;
 }
 
+#ifdef VOS_RESIDENT_REDO
+/* One replacement leaf. The read-only snapshot omits the home copy. */
+static int committed_leaf(const struct vos_storage_typed_store *store,
+                          const uint8_t *journal, const uint8_t *frame)
+{
+    const uint8_t *cp = store->active_checkpoint_bytes;
+    const uint64_t generation = store->committed_generation;
+    const size_t frame_bytes = STORAGE_FRAME_HEADER_BYTES + TREE_BLOCK_BYTES;
+    if (get_le64(journal) != TYPED_DEVICE_JOURNAL_MAGIC || get_le32(journal + 8u) != 1u ||
+        get_le32(journal + 12u) != 0u || get_le32(cp + 52u) != 1u) return 0;
+    for (size_t i = 16u; i < VOS_STORAGE_BLKDEV_BLOCK_BYTES; ++i)
+        if (journal[i] != 0u) return 0;
+    if (!vos_crypto_core_verify_commit_mac(store->crypto, store->crypto_slot, frame,
+                                           frame_bytes, frame + frame_bytes) ||
+        get_le64(frame) != TYPED_STORAGE_FRAME_TAG || get_le64(frame + 8u) != store->domain_id ||
+        get_le64(frame + 16u) != store->key_epoch || get_le64(frame + 24u) != generation ||
+        get_le32(frame + 32u) != 0u || get_le32(frame + 36u) != VOS_NODE_LEAF ||
+        get_le64(frame + 40u) != get_le64(cp + 40u) ||
+        !equal_bytes_ct(frame + 48u, cp + TREE_CHECKPOINT_BYTES - VOS_CRYPTO_TAG_BYTES,
+                        VOS_CRYPTO_TAG_BYTES) ||
+        !equal_bytes_ct(frame + 64u, cp + 120u, VOS_CRYPTO_DIGEST_BYTES)) return 0;
+
+    /* Rebuild the ordered manifest under the verify-only import. */
+    uint8_t manifest[32u + 24u + VOS_CRYPTO_TAG_BYTES + VOS_CRYPTO_DIGEST_BYTES];
+    put_le64(manifest, TYPED_PAYLOAD_MANIFEST_TAG);
+    put_le64(manifest + 8u, store->domain_id);
+    put_le64(manifest + 16u, generation);
+    put_le32(manifest + 24u, 1u);
+    put_le32(manifest + 28u, 0u);
+    copy_bytes(manifest + 32u, frame + 32u, 16u);
+    put_le64(manifest + 48u, generation);
+    copy_bytes(manifest + 56u, frame + 48u, VOS_CRYPTO_TAG_BYTES + VOS_CRYPTO_DIGEST_BYTES);
+    return vos_crypto_core_verify_commit_mac(store->crypto, store->crypto_slot,
+                                             manifest, sizeof(manifest), cp + 184u);
+}
+
+struct redo_workspace {
+    uint8_t output[PAYLOAD_BYTES];
+    struct service client;
+};
+_Static_assert(sizeof(struct redo_workspace) <= 8192u, "redo service grant");
+
+int resident_redo_probe(const uint8_t *pair, uint32_t slot, struct redo_workspace *workspace,
+                        struct vos_storage_typed_store *store, struct vos_storage_typed_medium *medium)
+{
+    struct service *s = &workspace->client;
+    const uint8_t *journal = pair + 2u * ROW_BYTES + 2u * CHECKPOINT_SPAN;
+    const uint8_t *frame = journal + VOS_STORAGE_BLKDEV_BLOCK_BYTES;
+    const uint8_t *extent = frame + 4u * VOS_STORAGE_BLKDEV_BLOCK_BYTES;
+    struct vos_storage_typed_key key;
+    size_t length = 0u;
+    if (resident_checkpoint_entry(pair, slot, s, store, medium) != 1 ||
+        !committed_leaf(store, journal, frame) ||
+        !open_root(store, store->domain_id, frame + STORAGE_FRAME_HEADER_BYTES) ||
+        !vos_storage_typed_key_decode(pair + ROW_BYTES + TYPED_KEY, 48u, &key) ||
+        !vos_storage_typed_read_extent(store, store->domain_id, &key, extent, PAYLOAD_BYTES,
+                                       workspace->output, PAYLOAD_BYTES, &length)) {
+        store->open = 0u;
+        return 0;
+    }
+    return (int)length;
+}
+#endif
+
 /* A separate owner holds an outstanding read across publication. Keep the
  * paired owner's closed backing undisturbed until the switcher reclaims it. */
 static int predecessor(struct service *s, const uint8_t *pair, const uint8_t *payload, int user)

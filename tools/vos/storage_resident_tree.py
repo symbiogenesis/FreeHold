@@ -25,6 +25,10 @@ CHECKPOINT_SPAN = 4 * SECTOR
 ROOT_SECTOR = 15
 EXTENT_SECTOR = 28
 READS = ((CHECKPOINT_SECTOR, 8), (ROOT_SECTOR, 3), (EXTENT_SECTOR, 1))
+REDO_SECTOR = 20
+REDO_READS = ((CHECKPOINT_SECTOR, 8), (1, 1), (REDO_SECTOR, 4), (EXTENT_SECTOR, 1))
+FRAME_BYTES = 96 + BLOCK
+MANIFEST_BYTES = 104
 _INCLUDE = ("components/storage/include", "kernel/include", "components/supervisor/include")
 _SOURCES = ("node_image", "tree_image", "tree_update", "typed_tree", "resident_scalar", "crypto_core",
             "storage_publish", "storage_typed_device", "storage_pio", "typed_entry", "storage_typed_pio",
@@ -75,7 +79,7 @@ def provision(core: bytes, trees: tuple[bytes, ...], rows: tuple[bytes, ...]) ->
     return bytes(slots)
 
 
-def node_request(tree: bytes) -> bytes:
+def node_request(tree: bytes, *, redo: bool = False) -> bytes:
     """Independently reconstruct the target request from the authenticated leaf coordinates."""
     if len(tree) != CHECKPOINT + BLOCK + VOLUME:
         raise ValueError("incomplete native successor")
@@ -86,8 +90,31 @@ def node_request(tree: bytes) -> bytes:
         raise ValueError("unexpected native leaf coordinates")
     nonce = struct.pack("<Q", generation) + root.to_bytes(3, "little") + bytes([epoch * 2 + kind])
     aad = struct.pack("<8s4Q2I", b"VOSTNAD1", domain, epoch, root, generation, kind, 0)
-    start = CHECKPOINT + BLOCK + ROOT_SECTOR * SECTOR
+    start = CHECKPOINT + BLOCK + (REDO_SECTOR * SECTOR + 96 if redo else ROOT_SECTOR * SECTOR)
     return checkpoint[-16:] + tree[start:start + BLOCK] + nonce + aad
+
+
+def redo_records(tree: bytes) -> tuple[bytes, bytes, bytes, bytes]:
+    """Build the one-leaf manifest independently from the selected native checkpoint."""
+    cp = tree[:CHECKPOINT]
+    volume = tree[-VOLUME:]
+    domain, epoch, generation, target = struct.unpack_from("<4Q", cp, 16)
+    info = struct.pack("<IIQ", 0, 0, target)
+    identities = cp[-16:] + cp[120:152]
+    manifest = struct.pack("<8sQQII", b"VOSTPMN1", domain, generation, 1, 0)
+    manifest += info + struct.pack("<Q", generation) + identities
+    header = struct.pack("<8sQQQ", b"VOSTJFR1", domain, epoch, generation) + info + identities
+    at = REDO_SECTOR * SECTOR
+    frame = volume[at:at + FRAME_BYTES]
+    home = ROOT_SECTOR * SECTOR
+    if (len(tree) != CHECKPOINT + BLOCK + VOLUME or
+            (epoch, generation, target, int.from_bytes(cp[52:56], "little")) != (1, 3, 2, 1) or
+            volume[SECTOR:2 * SECTOR] != b"VOSTJST1\x01".ljust(SECTOR, b"\0") or
+            volume[2 * SECTOR:2 * SECTOR + CHECKPOINT] != cp or
+            int.from_bytes(volume[6 * SECTOR + 32:6 * SECTOR + 40], "little") != 2 or
+            not frame.startswith(header) or frame[len(header):] == volume[home:home + BLOCK]):
+        raise ValueError("expected active committed redo before home installation")
+    return frame, volume[at + FRAME_BYTES:at + FRAME_BYTES + 32], manifest, cp[184:216]
 
 
 def publish(root: Path, work: Path, *, capture: bool = False) -> tuple[tuple[bytes, ...], dict[str, str]]:
