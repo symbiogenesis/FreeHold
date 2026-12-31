@@ -967,6 +967,108 @@ VERDICT_SOURCES: Final = {
 }
 
 
+STORAGE_REVISION: Final = "d1c0ddacc2057ce7b7300ac8ae6684fb57e77412"
+
+# Packet storage and observation, relocated calls and the checked frontend.
+STORAGE_SOURCES: Final = {
+    **VERDICT_SOURCES,
+    "tools/cheriasm-pin.json": "0e16cf6e022ecab5c58a80bc4c5da3f6c68615215e1009419030d3cd97a17e64",
+    "tools/rocq/native_stage0_activation.v": "2898ba21c081d626605b1b9152c77955c254fb81f8905c13a796df64e0ad80ac",
+    "tools/rocq/native_stage0_arguments.v": "d3a7cc1b3071d338ff86c59a0c95d1b5134241ee818d3cd70aa95ed85ec5da1e",
+    "tools/rocq/native_stage0_branches.v": "6dc46a419031a3c9488ec66363c14e977964d91915fd4e7252f5c0498bd8db3e",
+    "tools/rocq/native_stage0_cursors.v": "ad08acbcb01f9e49f56163e130ee0ede32d074397f8521c62dec046baa79b930",
+    "tools/rocq/native_stage0_destination.v": "d7641de6ef67fbbe9574a720627ec44dfc8a3a0bd99d2b8be7b78b05da5c45dd",
+    "tools/rocq/native_stage0_dispatch.v": "c2c090c1fcfb99e5fc56725d5b68ce99f4c7b4328517bf69201c46dbfac58990",
+    "tools/rocq/native_stage0_envelope.v": "ce621a5e55c4aaf274dfd6aad24424b15f4cd4c34b4634efe15b25343e4e176e",
+    "tools/rocq/native_stage0_export.v": "d17b916c141dc53b515c81995364788383e90859ece7836a1c86dace15e809b8",
+    "tools/rocq/native_stage0_invoke.v": "4fcbfb848364829dfedce7f4526b0a34a3538ff5994a76eb68639085ce179f26",
+    "tools/rocq/native_stage0_link.v": "25efca7029b8b233998a3238e9abca9f9078698cd24c1e8fec7ae0f2067a008f",
+    "tools/rocq/native_stage0_link_words.v": "02fc6168816b5d024b1c38b3fe3be61903107ab1e577e0ed74a4fc7a0bbbed32",
+    "tools/rocq/native_stage0_low_byte.v": "4bbe756855974751c8ec7ad0a59f87131cc981a150cad4cd616fd3f0449a673b",
+    "tools/rocq/native_stage0_low_call.v": "88801c40dbf53b775743ed4e5ea67c3c20b7709c73e043b2e21bf8c93e830566",
+    "tools/rocq/native_stage0_overflow.v": "daa74ac0e740de0a945ee72196a4c436a6a6381e6e38802549f119043db8dd7f",
+    "tools/rocq/native_stage0_projection.v": "4e1480e8ed1ae2e21386b3f2613a4ea7313383738bfb7b3dcc42602b1aa3288d",
+    "tools/rocq/native_stage0_relocations.v": "4addd16991a920c8e5a3c33eab653d57dd2db9812274f3782bb9de362a8b66da",
+    "tools/rocq/native_stage0_representation.v": "b4a365d0b9142a8622c2ef5ddc449175e6479adb86c918fd613665c6dd0edce8",
+    "tools/rocq/native_stage0_word.v": "e6a672969966b91be07de4fdc40ef8d182d8f5a4847037d07612bb6668c011c3",
+    "tools/rocq/native_stage0_word_call.v": "8a3cc18ebb72ee6323b2858fbbf1fb60bb899becd16484c939bac7152fe0e8ad",
+    "tools/rocq/native_stage0_word_image.v": "70b794231564a008e2e159bbfd2961b7aad61bdffc00796853ded127b6eb7b15",
+    "tools/rocq/packet_capability_bits.v": "5a402150bfc425a632583805da327cc0280564a50dc780b14b36fc545cb64bca",
+    "tools/rocq/packet_guard_execution.v": "e881dcfc25a4a18a870dbab707db7f7cdc9e1662423aa1f7aeb34246c8e7d660",
+    "tools/rocq/packet_guard_matrix.v": "b74b09f53724cd5fad7a8eea913dc6b431d1b6a0a2cd7357d5679fdf944b71e0",
+    "tools/rocq/packet_observation.v": "0f5a8efb2e900fe091d31928d5b3aae02de288336eb96a2b7d89cc064f250496",
+    "tools/rocq/packet_storage.v": "df67bb484a8cf2e7bcb637aea561a0176836614ba49554a3ac2572b9e9b9eb91",
+    "tools/rocq/packet_storage_replay.v": "74ff967b2541865aa5a6cc175be2bea65265ce061ce541c548af0eaa9334726a",
+    "tools/rocq/source_contracts_finite_review.v": "ca1f63e546dfdbab89d90b1ecfa09fabd20c70b9c9dfd55c4a4fd5fe6fc59f9e",
+    "tools/rocq/source_contracts_language.v": "d3bafd10b2c6d953a7bccc1fdfc332a6946af7f0acab379d340f5c0a56a489bf",
+    "tools/rocq/source_contracts_locals.v": "b9a3f012703b920099cc87f4db9e919fa46a0dfcfd875a653e896f0a30fba2c5",
+    "tools/rocq/source_contracts_rank.v": "3139dc5fe4a36694be7e542b12093c1bf64b9ca384b7be7e7e5906bae58b4832",
+    "tools/rocq/source_contracts_rank_review.v": "dde48a137be99569e2aeb68e6fa6d633b71b9149df070295505d5609c6bad9d1",
+    "tools/rocq/source_machine_refinement.v": "a59ebbd20272ac0721f0505f766391b4b071438e9d0889baad3bdf87ab755f4d",
+    "tools/rocq/source_machine_refinement_review.v": "f30bf6f2d809a70b5ab4633339b6f7d90afbfaa08c25ba75ef583d1aea8a4449",
+    "tools/rocq/source_typing_calls.v": "67c458fa677f501fb64baddbf0441b6077506cdbc2f6506232bd102593ecd16c",
+    "tools/rocq/source_typing_instantiation.v": "405d014171e24e14d6e19137f185c2aaef712f1fbcb9ba6c960261438422f837",
+    "tools/rocq/source_typing_review.v": "6e341c933a58710f83569f396394ea0270e667004418ff10a5e26ed9134c1849",
+    "tools/rocq/source_typing_substitution.v": "550a88bd40cc1385d5baccdc33946e48ceb49280896151507a8d3824f6e6b19f",
+    "tools/rocq/source_typing_transport.v": "9884149be856eb72228579cfd81573af94b20245106a5fd2cd08f01a397ef785",
+    "tools/toolchain/cli/holdfast_parser.py": "2dd1a09afd40e1f2017505b61a626753b58b4fb7391966e08854547adf3bec37",
+    "tools/toolchain/elaborate.py": "5c59c6213406af2f165c4016255dc279512f072b997e48189fd5c6834bfcceda",
+    "tools/toolchain/elaborate_intrinsics.py": "8e66192e7af33877bcec695bafdaae22dda7bf1d1af452aef1e8eac00ad65048",
+    "tools/toolchain/elaborate_statements.py": "3e8780ac58a19063cee4416bb6f05d794671c53e8fa4423b739655096e2c0f28",
+    "tools/toolchain/model_check.py": "b5df6cc20cc2cc32481498fd90e65085bfedda16f531845a4c42981f43c04d1e",
+    "tools/toolchain/model_refinement.py": "4e97d962265c8f7a1104bfea162bfa1eb011ee625d98d9fa9e72275193ccd263",
+    "tools/toolchain/model_replay.py": "7a7caa0842bc5f2f5385692d620c1c516db4dccb7583ed53f4503d2d67967490",
+    "tools/toolchain/native_parser.py": "b95e4858a4219e1a57f8a7d649e92a3ba5328960292708e4c03e27816e82972b",
+    "tools/toolchain/native_stage0_opt_replay.py": "3f46526a29d28c04986c55ea8530cf9d8e8abf4b14bc2234af8a4da677eb83dc",
+    "tools/toolchain/native_stage0_pipeline.py": "6f7a87a369247dfcf1fcc27f1e8d39bf41649f7a9528259e7ba65299a249867e",
+    "tools/toolchain/packet_entry_audit.py": "3b52909b8a4851cfcaeb941231a760405750eae6fbb282f1f3f93d8e0379e947",
+    "tools/toolchain/packet_execution.py": "23c4b62dc12344cfd8627ee11a0a40566c72b04befa47e8a5a5f15742001b68a",
+    "tools/toolchain/packet_guard_matrix.py": "f4c67ed0d017161002438001b76fe9516bd975f1e8c115fa32256242aeb0a2df",
+    "tools/toolchain/packet_machine.py": "7f11bf1402db620d943662c873f0db7e251a76f4c029a1b0a09ede585a5635ff",
+    "tools/toolchain/packet_protected.py": "d0436d337712a54cc04cfc9c971c8b6406f86bee020e480e41694f25e7cd3549",
+    "tools/toolchain/parser/Declarations.hf": "af539450a031ed9e52574ed9995485d210f0f6fb53504a4143006f6b10fd89fd",
+    "tools/toolchain/parser/Pure.hf": "4bf56cd0d1d3a2c7bfd3b391280288db21eb7148e1d9813ade33f72a29ce7e00",
+    "tools/toolchain/parser/Types.hf": "b14e6ab7fcb70421ffcd703682d2f6f3f9cb37b63698253ed31cbafb794dea01",
+    "tools/toolchain/parser/declarations_driver.c": "0cae900291b4cc9034eede22e5c4be51258ac74899e5974f295b528057e662a2",
+    "tools/toolchain/parser/pure_driver.c": "ff54165cd427b45ef693a98d299797b0038176e987c80b774ed561a0a37a602f",
+    "tools/toolchain/parser/types_driver.c": "4a895875763f055ac396d7b25100cf645afee9a9ba4619a181882b1e860c6de8",
+    "tools/toolchain/source_contracts.py": "7456507112a62b5ce8a69f66269f9a439aafd9d0d5b1d810856d06ebf70f0da4",
+    "tools/toolchain/source_refinement.py": "a2092db291e80824c9af26a58126085af9c875d657f14c9c584617990026ff40",
+    "tools/toolchain/source_theory.py": "5d90a952754b23ff225a500b55f020f7f7570fe225898828958bfb308862ec03",
+    "tools/toolchain/source_typing.py": "8b7411fce3cf8ad19c1a3cac2350ca91329a2a73ea3b120ee80236fd8b7c200a",
+    "tools/toolchain/source_typing_replay.py": "16c52c24c5c3c00d20aeda6080113aa165d524b06bd3422147bd357671b31f26",
+    "tools/toolchain/surface_host.py": "954f5a9a7db414639b9792b5c5b5ef9cd06448cd63053b861c64e5b6552c2b0d",
+}
+
+
+def reviewed_sources(revision: str) -> Mapping[str, str]:
+    """Use the latest reviewed inventory unless a historical replay names its own."""
+    return {
+        PRIOR_REVIEWED_REVISION: _PRIOR_REVIEWED_SOURCES,
+        BODY_REVISION: _BODY_SOURCES,
+        CONTRACT_REVISION: _CONTRACT_SOURCES,
+        REVIEWED_REVISION: _REVIEWED_SOURCES,
+        RECONSTRUCTION_REVISION: RECONSTRUCTION_SOURCES,
+        CLIGHT_REVISION: CLIGHT_SOURCES,
+        SESSION_REVISION: SESSION_SOURCES,
+        REPRESENTATION_REVISION: REPRESENTATION_SOURCES,
+        NATIVE_V2_REVISION: NATIVE_V2_SOURCES,
+        SLOT_REVISION: SLOT_SOURCES,
+        DECISION_REVISION: DECISION_SOURCES,
+        HEADER_REVISION: HEADER_SOURCES,
+        REJECTION_REVISION: REJECTION_SOURCES,
+        COVERAGE_REVISION: COVERAGE_SOURCES,
+        PACKET_SUCCESS_REVISION: PACKET_SUCCESS_SOURCES,
+        PACKET_INSTANCE_REVISION: PACKET_INSTANCE_SOURCES,
+        PACKET_EXECUTION_REVISION: PACKET_EXECUTION_SOURCES,
+        SENTRY_REVISION: SENTRY_SOURCES,
+        ROUNDTRIP_REVISION: ROUNDTRIP_SOURCES,
+        HANDOFF_REVISION: HANDOFF_SOURCES,
+        SCHEDULE_REVISION: SCHEDULE_SOURCES,
+        VERDICT_REVISION: VERDICT_SOURCES,
+    }.get(revision, STORAGE_SOURCES)
+
+
 def requires_clight(revision: str) -> bool:
     """New packet handoffs bind erased span resources and the Q39 replay together."""
     return requires_packet_reconstruction(revision) and revision != RECONSTRUCTION_REVISION
@@ -1055,6 +1157,11 @@ def requires_packet_schedule(revision: str) -> bool:
 def requires_packet_verdict(revision: str) -> bool:
     """Bind the protected verdict and native route proofs for subsequent handoffs."""
     return requires_packet_schedule(revision) and revision != SCHEDULE_REVISION
+
+
+def requires_packet_storage(revision: str) -> bool:
+    """Require the storage, observation and guard-branch witnesses at this join and beyond."""
+    return requires_packet_verdict(revision) and revision != VERDICT_REVISION
 
 
 def uses_mapped_frontend(revision: str) -> bool:
@@ -1304,33 +1411,10 @@ def validate_handoff_census(
     closure = _mapping(handoff.get("source_closure"), "source_closure")
     strengthened = has_copy_source_law_coverage(revision)
     reconstruction = requires_packet_reconstruction(revision)
-    reviewed_sources = {
-        PRIOR_REVIEWED_REVISION: _PRIOR_REVIEWED_SOURCES,
-        BODY_REVISION: _BODY_SOURCES,
-        CONTRACT_REVISION: _CONTRACT_SOURCES,
-        REVIEWED_REVISION: _REVIEWED_SOURCES,
-        RECONSTRUCTION_REVISION: RECONSTRUCTION_SOURCES,
-        CLIGHT_REVISION: CLIGHT_SOURCES,
-        SESSION_REVISION: SESSION_SOURCES,
-        REPRESENTATION_REVISION: REPRESENTATION_SOURCES,
-        NATIVE_V2_REVISION: NATIVE_V2_SOURCES,
-        SLOT_REVISION: SLOT_SOURCES,
-        DECISION_REVISION: DECISION_SOURCES,
-        HEADER_REVISION: HEADER_SOURCES,
-        REJECTION_REVISION: REJECTION_SOURCES,
-        COVERAGE_REVISION: COVERAGE_SOURCES,
-        PACKET_SUCCESS_REVISION: PACKET_SUCCESS_SOURCES,
-        PACKET_INSTANCE_REVISION: PACKET_INSTANCE_SOURCES,
-        PACKET_EXECUTION_REVISION: PACKET_EXECUTION_SOURCES,
-        SENTRY_REVISION: SENTRY_SOURCES,
-        ROUNDTRIP_REVISION: ROUNDTRIP_SOURCES,
-        HANDOFF_REVISION: HANDOFF_SOURCES,
-        SCHEDULE_REVISION: SCHEDULE_SOURCES,
-    }.get(revision, VERDICT_SOURCES)
     if requires_packet_roundtrip(revision):
         _require(not any(path == "tools/cheriasm" or path.startswith("tools/cheriasm/") for path in closure),
                  "source_closure contains tracked CheriAsm files")
-    for path, digest in reviewed_sources.items():
+    for path, digest in reviewed_sources(revision).items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")
 
