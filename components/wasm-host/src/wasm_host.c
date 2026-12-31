@@ -285,6 +285,9 @@ enum vos_whost_status vos_whost_launch(struct vos_whost_pool *pool,
     if (slot->phase != VOS_WHOST_PHASE_PREPARED || slot->has_prepared == 0u) {
         return VOS_WHOST_ERR_BAD_PHASE;
     }
+    if (pool->next_act_id == UINT64_MAX) {
+        return VOS_WHOST_ERR_EPOCH_EXHAUSTED;
+    }
     if (slot->epoch_retired != 0u || slot->epoch >= pool->policy.max_epoch) {
         slot->epoch_retired = 1u;
         return VOS_WHOST_ERR_EPOCH_EXHAUSTED;
@@ -369,15 +372,33 @@ enum vos_whost_status vos_whost_invoke_import(const struct vos_whost_pool *pool,
     return VOS_WHOST_OK;
 }
 
+static enum vos_whost_status resolve_activation(struct vos_whost_pool *pool,
+                                                struct vos_whost_activation target,
+                                                struct vos_whost_slot **out)
+{
+    if (pool == NULL || target.slot_id >= VOS_WHOST_MAX_HOSTS) {
+        return VOS_WHOST_ERR_INVALID_ARG;
+    }
+    struct vos_whost_slot *slot = &pool->slots[target.slot_id];
+    if (target.epoch == 0u || target.epoch != slot->epoch || target.act_id != slot->act_id) {
+        return VOS_WHOST_ERR_EPOCH_MISMATCH;
+    }
+    *out = slot;
+    return VOS_WHOST_OK;
+}
+
 enum vos_whost_status vos_whost_replace(struct vos_whost_pool *pool,
-                                        uint32_t slot_id,
                                         const struct vos_whost_replace_req *req,
                                         uint64_t new_session_key)
 {
-    if (pool == NULL || slot_id >= VOS_WHOST_MAX_HOSTS || req == NULL) {
+    if (req == NULL) {
         return VOS_WHOST_ERR_INVALID_ARG;
     }
-    struct vos_whost_slot *slot = &pool->slots[slot_id];
+    struct vos_whost_slot *slot = NULL;
+    const enum vos_whost_status status = resolve_activation(pool, req->target, &slot);
+    if (status != VOS_WHOST_OK) {
+        return status;
+    }
     if (slot->phase != VOS_WHOST_PHASE_ACTIVE || slot->has_active_bundle == 0u) {
         return VOS_WHOST_ERR_BAD_PHASE;
     }
@@ -393,6 +414,9 @@ enum vos_whost_status vos_whost_replace(struct vos_whost_pool *pool,
     const enum vos_whost_status vst = validate_bundle(pool, &req->candidate);
     if (vst != VOS_WHOST_OK) {
         return vst;
+    }
+    if (pool->next_act_id == UINT64_MAX) {
+        return VOS_WHOST_ERR_EPOCH_EXHAUSTED;
     }
     if (slot->epoch_retired != 0u || slot->epoch >= pool->policy.max_epoch) {
         return VOS_WHOST_ERR_EPOCH_EXHAUSTED;
@@ -468,14 +492,18 @@ enum vos_whost_status vos_whost_replace(struct vos_whost_pool *pool,
 }
 
 enum vos_whost_status vos_whost_cancel_begin(struct vos_whost_pool *pool,
-                                             uint32_t slot_id)
+                                             struct vos_whost_close_req request)
 {
-    if (pool == NULL || slot_id >= VOS_WHOST_MAX_HOSTS) {
-        return VOS_WHOST_ERR_INVALID_ARG;
+    struct vos_whost_slot *slot = NULL;
+    const enum vos_whost_status status = resolve_activation(pool, request.target, &slot);
+    if (status != VOS_WHOST_OK) {
+        return status;
     }
-    struct vos_whost_slot *slot = &pool->slots[slot_id];
     if (slot->phase != VOS_WHOST_PHASE_ACTIVE) {
         return VOS_WHOST_ERR_BAD_PHASE;
+    }
+    if (request.authorized != 1u) {
+        return VOS_WHOST_ERR_COMMIT_UNAUTHORIZED;
     }
     slot->phase = VOS_WHOST_PHASE_CANCELLING;
     slot->exec_stopped = 1u;
@@ -486,12 +514,13 @@ enum vos_whost_status vos_whost_cancel_begin(struct vos_whost_pool *pool,
 }
 
 enum vos_whost_status vos_whost_drain_imports(struct vos_whost_pool *pool,
-                                              uint32_t slot_id)
+                                              struct vos_whost_activation target)
 {
-    if (pool == NULL || slot_id >= VOS_WHOST_MAX_HOSTS) {
-        return VOS_WHOST_ERR_INVALID_ARG;
+    struct vos_whost_slot *slot = NULL;
+    const enum vos_whost_status status = resolve_activation(pool, target, &slot);
+    if (status != VOS_WHOST_OK) {
+        return status;
     }
-    struct vos_whost_slot *slot = &pool->slots[slot_id];
     if (slot->phase != VOS_WHOST_PHASE_CANCELLING) {
         return VOS_WHOST_ERR_BAD_PHASE;
     }
@@ -500,12 +529,13 @@ enum vos_whost_status vos_whost_drain_imports(struct vos_whost_pool *pool,
 }
 
 enum vos_whost_status vos_whost_enter_sweeping(struct vos_whost_pool *pool,
-                                               uint32_t slot_id)
+                                               struct vos_whost_activation target)
 {
-    if (pool == NULL || slot_id >= VOS_WHOST_MAX_HOSTS) {
-        return VOS_WHOST_ERR_INVALID_ARG;
+    struct vos_whost_slot *slot = NULL;
+    const enum vos_whost_status status = resolve_activation(pool, target, &slot);
+    if (status != VOS_WHOST_OK) {
+        return status;
     }
-    struct vos_whost_slot *slot = &pool->slots[slot_id];
     if (slot->phase != VOS_WHOST_PHASE_CANCELLING ||
         slot->exec_stopped == 0u ||
         slot->ingress_stopped == 0u) {
@@ -519,12 +549,13 @@ enum vos_whost_status vos_whost_enter_sweeping(struct vos_whost_pool *pool,
 }
 
 enum vos_whost_status vos_whost_sweep_and_zeroize(struct vos_whost_pool *pool,
-                                                  uint32_t slot_id)
+                                                  struct vos_whost_activation target)
 {
-    if (pool == NULL || slot_id >= VOS_WHOST_MAX_HOSTS) {
-        return VOS_WHOST_ERR_INVALID_ARG;
+    struct vos_whost_slot *slot = NULL;
+    const enum vos_whost_status status = resolve_activation(pool, target, &slot);
+    if (status != VOS_WHOST_OK) {
+        return status;
     }
-    struct vos_whost_slot *slot = &pool->slots[slot_id];
     if (slot->phase != VOS_WHOST_PHASE_SWEEPING) {
         return VOS_WHOST_ERR_BAD_PHASE;
     }
@@ -551,12 +582,13 @@ enum vos_whost_status vos_whost_sweep_and_zeroize(struct vos_whost_pool *pool,
 }
 
 enum vos_whost_status vos_whost_complete_reuse(struct vos_whost_pool *pool,
-                                               uint32_t slot_id)
+                                               struct vos_whost_activation target)
 {
-    if (pool == NULL || slot_id >= VOS_WHOST_MAX_HOSTS) {
-        return VOS_WHOST_ERR_INVALID_ARG;
+    struct vos_whost_slot *slot = NULL;
+    const enum vos_whost_status status = resolve_activation(pool, target, &slot);
+    if (status != VOS_WHOST_OK) {
+        return status;
     }
-    struct vos_whost_slot *slot = &pool->slots[slot_id];
     if (slot->phase != VOS_WHOST_PHASE_SANITIZED ||
         slot->sweep_done == 0u ||
         slot->zeroized == 0u) {
@@ -612,6 +644,9 @@ enum vos_whost_status vos_whost_restore(struct vos_whost_pool *pool,
     }
     if (ckpt->schema_id != bundle->schema_id) {
         return VOS_WHOST_ERR_STALE_SCHEMA;
+    }
+    if (pool->next_act_id == UINT64_MAX) {
+        return VOS_WHOST_ERR_EPOCH_EXHAUSTED;
     }
     if (slot->epoch_retired != 0u || slot->epoch >= pool->policy.max_epoch) {
         slot->epoch_retired = 1u;

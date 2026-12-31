@@ -372,15 +372,21 @@ static int test_session_accounting(void)
                 VOS_ELASTIC_OK && next == 1, "initial selection at the budget limit");
   CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &st, 0, 3u, 11u, &outcome, &next, 0, 0) ==
                 VOS_ELASTIC_OK && next == 0, "serve member 1 before close");
+  const struct vos_session_request issued = {
+      .kind = VOS_SREQ_CLOSE, .member = 1u, .activation = st.contexts[1].dispatch.activation};
   sm->request_cell = (struct vos_session_request){.kind = VOS_SREQ_LAUNCH, .member = 1u};
   CHECK_MSG(vos_elastic_enact_session_request(&d, &st) == VOS_ELASTIC_OK &&
                 vos_rat_eq(vos_elastic_accounting_lag(&d, &st, 1u), vos_rat_make(-1, 1)),
             "a duplicate launch must retain lag");
-  sm->request_cell = (struct vos_session_request){.kind = VOS_SREQ_CLOSE, .member = 1u};
+  sm->request_cell = issued;
   CHECK_MSG(vos_elastic_enact_session_request(&d, &st) == VOS_ELASTIC_OK &&
                 vos_rat_eq(sm->vtime, vos_rat_make(0, 1)) && vos_elastic_select(&d, &st) == 0,
             "session close must publish the departing lag");
-  sm->request_cell = (struct vos_session_request){.kind = VOS_SREQ_CLOSE, .member = 0u};
+  sm->request_cell = issued;
+  CHECK_MSG(vos_elastic_enact_session_request(&d, &st) == VOS_ELASTIC_ERR_STALE_ACTIVATION &&
+                sm->request_cell.kind == VOS_SREQ_NONE, "duplicate close accepted");
+  sm->request_cell = (struct vos_session_request){
+      .kind = VOS_SREQ_CLOSE, .member = 0u, .activation = st.contexts[0].dispatch.activation};
   CHECK_MSG(vos_elastic_enact_session_request(&d, &st) == VOS_ELASTIC_OK && st.current == -1,
             "closing the current member retires it");
   CHECK_MSG(vos_elastic_init_state(&d, &st, 0u, 3u) == VOS_ELASTIC_OK, "focus init");
@@ -392,6 +398,51 @@ static int test_session_accounting(void)
   CHECK_MSG(vos_elastic_enact_session_request(&d, &st) == VOS_ELASTIC_OK &&
                 vos_rat_eq(st.contexts[0].dispatch.deadline, vos_rat_make(10, 1)) &&
                 vos_elastic_select(&d, &st) == 1, "clearing focus restores base deadlines");
+  return 0;
+}
+
+static int test_close_after_reuse(void)
+{
+  const struct vos_elastic_decl d = make_test_decl();
+  struct vos_elastic_domain_state st;
+  CHECK_MSG(vos_elastic_init_state(&d, &st, 0u, 3u) == VOS_ELASTIC_OK, "close init");
+  struct vos_session_mgr_fields *sm = &st.contexts[0].sm;
+  const struct vos_member_dispatch_fields *df = &st.contexts[1].dispatch;
+  const struct vos_session_request old = {
+      .kind = VOS_SREQ_CLOSE, .member = 1u, .activation = df->activation};
+  sm->request_cell = old;
+  CHECK_MSG(vos_elastic_enact_session_request(&d, &st) == VOS_ELASTIC_OK, "initial close");
+  const struct vos_session_request launch = {.kind = VOS_SREQ_LAUNCH, .member = 1u};
+  sm->request_cell = launch;
+  CHECK_MSG(vos_elastic_enact_session_request(&d, &st) == VOS_ELASTIC_OK &&
+                df->activation != 0u && df->activation != old.activation, "relaunch kept identity");
+  const struct vos_session_request live = {
+      .kind = VOS_SREQ_CLOSE, .member = 1u, .activation = df->activation};
+  CHECK_MSG(vos_elastic_published_leave(&d, &st, 1u) == VOS_ELASTIC_OK &&
+                vos_elastic_join(&d, &st, 1u) == VOS_ELASTIC_OK &&
+                df->activation == live.activation, "scheduling leave changed activation");
+  enum vos_yield_outcome outcome;
+  int32_t next = -1;
+  CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &st, 0, 0u, 11u, &outcome, &next, 0, 0) ==
+                VOS_ELASTIC_OK && next == 1, "relaunch did not dispatch");
+  const uint64_t invalid[] = {old.activation, st.contexts[0].dispatch.activation, 0u};
+  for (size_t i = 0u; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+    sm->request_cell = old;
+    sm->request_cell.activation = invalid[i];
+    CHECK_MSG(vos_elastic_enact_session_request(&d, &st) == VOS_ELASTIC_ERR_STALE_ACTIVATION &&
+                  sm->request_cell.kind == VOS_SREQ_NONE && st.current == 1 &&
+                  df->active && df->pending && df->activation == live.activation &&
+                  vos_rat_eq(sm->vtime, vos_rat_make(0, 1)) && vos_elastic_select(&d, &st) == 1,
+              "stale close affected replacement");
+  }
+  sm->request_cell = live;
+  CHECK_MSG(vos_elastic_enact_session_request(&d, &st) == VOS_ELASTIC_OK && st.current == -1 &&
+                !df->active && !df->pending && df->activation == 0u, "live close failed");
+  sm->last_activation = UINT64_MAX;
+  sm->request_cell = launch;
+  CHECK_MSG(vos_elastic_enact_session_request(&d, &st) == VOS_ELASTIC_ERR_ACTIVATION_EXHAUSTED &&
+                sm->last_activation == UINT64_MAX && !df->active && !df->pending &&
+                df->activation == 0u, "activation counter wrapped");
   return 0;
 }
 
@@ -491,7 +542,7 @@ int main(int argc, char **argv)
       test_table_permutation_and_boundary_swap() != 0 ||
       test_same_label_group_rotation() != 0 ||
       test_eevdf_dispatch_vmclear_boundary_and_leave() != 0 ||
-      test_session_accounting() != 0 || test_eevdf_arithmetic() != 0) {
+      test_session_accounting() != 0 || test_close_after_reuse() != 0 || test_eevdf_arithmetic() != 0) {
     return 1;
   }
   printf("ok elastic_exec %u checks\n", g_checks);

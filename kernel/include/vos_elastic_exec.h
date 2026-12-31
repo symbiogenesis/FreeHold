@@ -36,7 +36,9 @@ enum vos_elastic_status {
   VOS_ELASTIC_ERR_BOUNDARY = 10,
   VOS_ELASTIC_ERR_NOT_COMPETING = 11,
   VOS_ELASTIC_ERR_CLOCK_HORIZON = 12,
-  VOS_ELASTIC_ERR_ARITHMETIC = 13
+  VOS_ELASTIC_ERR_ARITHMETIC = 13,
+  VOS_ELASTIC_ERR_STALE_ACTIVATION = 14,
+  VOS_ELASTIC_ERR_ACTIVATION_EXHAUSTED = 15
 };
 
 /* Exact integer-backed rationals. Arithmetic propagates {0, 0} on invalid
@@ -144,9 +146,11 @@ struct vos_session_request {
   uint32_t member;
   uint32_t core;
   uint8_t has_focus;
+  uint64_t activation; /* Close names the lifetime selected at issue. */
 };
 
 struct vos_member_dispatch_fields {
+  uint64_t activation;
   uint8_t active;
   uint8_t pending;
   uint32_t weight;
@@ -157,6 +161,7 @@ struct vos_member_dispatch_fields {
 };
 
 struct vos_session_mgr_fields {
+  uint64_t last_activation;
   struct vos_rat vtime;
   uint8_t has_focus;
   uint32_t focus;

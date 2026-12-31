@@ -122,6 +122,13 @@ class _OracleCheckpoint:
     mac: bytes
 
 
+@dataclass(frozen=True, slots=True)
+class _Activation:
+    slot_id: int
+    act_id: int
+    epoch: int
+
+
 @dataclass(slots=True)
 class _OracleSlot:
     slot_id: int
@@ -146,6 +153,10 @@ class _OracleSlot:
     durable_schema_id: int = 0
     durable_digest: bytes | None = None
     durable_acked: bool = False
+
+    @property
+    def activation(self) -> _Activation:
+        return _Activation(self.slot_id, self.act_id, self.epoch)
 
 
 @dataclass(slots=True)
@@ -290,6 +301,8 @@ class _OraclePool:
         slot = self.slots[slot_id]
         if slot.phase != PHASE_PREPARED or slot.prepared is None:
             return "BAD_PHASE"
+        if self.next_act_id >= 2**64 - 1:
+            return "EPOCH_EXHAUSTED"
         if slot.epoch_retired or slot.epoch >= self.policy.max_epoch:
             slot.epoch_retired = True
             return "EPOCH_EXHAUSTED"
@@ -364,7 +377,7 @@ class _OraclePool:
 
     def replace(
         self,
-        slot_id: int,
+        target: _Activation,
         candidate: _OracleBundle,
         consent: _OracleConsent | None,
         new_grants_mask: int,
@@ -376,7 +389,9 @@ class _OraclePool:
         uses_fs_path: bool,
         new_session_key: int,
     ) -> str:
-        slot = self.slots[slot_id]
+        slot = self.slots[target.slot_id]
+        if target.epoch == 0 or slot.activation != target:
+            return "EPOCH_MISMATCH"
         if slot.phase != PHASE_ACTIVE or slot.active_bundle is None:
             return "BAD_PHASE"
         if uses_fs_path:
@@ -388,6 +403,8 @@ class _OraclePool:
         err = self._validate(candidate)
         if err is not None:
             return err
+        if self.next_act_id >= 2**64 - 1:
+            return "EPOCH_EXHAUSTED"
         if slot.epoch_retired or slot.epoch >= self.policy.max_epoch:
             return "EPOCH_EXHAUSTED"
         if consent is None or not consent.user_consented or not consent.credential_ok:
@@ -441,10 +458,14 @@ class _OraclePool:
         slot.zeroized = True
         return "POST_COMMIT_CLOSED"
 
-    def cancel_begin(self, slot_id: int) -> str:
-        slot = self.slots[slot_id]
+    def cancel_begin(self, target: _Activation, authorized: bool) -> str:
+        slot = self.slots[target.slot_id]
+        if target.epoch == 0 or slot.activation != target:
+            return "EPOCH_MISMATCH"
         if slot.phase != PHASE_ACTIVE:
             return "BAD_PHASE"
+        if not authorized:
+            return "COMMIT_UNAUTHORIZED"
         slot.phase = PHASE_CANCELLING
         slot.exec_stopped = True
         slot.ingress_stopped = True
@@ -452,15 +473,19 @@ class _OraclePool:
         slot.zeroized = False
         return "OK"
 
-    def drain_imports(self, slot_id: int) -> str:
-        slot = self.slots[slot_id]
+    def drain_imports(self, target: _Activation) -> str:
+        slot = self.slots[target.slot_id]
+        if target.epoch == 0 or slot.activation != target:
+            return "EPOCH_MISMATCH"
         if slot.phase != PHASE_CANCELLING:
             return "BAD_PHASE"
         slot.pending_imports = 0
         return "OK"
 
-    def enter_sweeping(self, slot_id: int) -> str:
-        slot = self.slots[slot_id]
+    def enter_sweeping(self, target: _Activation) -> str:
+        slot = self.slots[target.slot_id]
+        if target.epoch == 0 or slot.activation != target:
+            return "EPOCH_MISMATCH"
         if slot.phase != PHASE_CANCELLING or not slot.exec_stopped or not slot.ingress_stopped:
             return "BAD_PHASE"
         if slot.pending_imports != 0:
@@ -468,8 +493,10 @@ class _OraclePool:
         slot.phase = PHASE_SWEEPING
         return "OK"
 
-    def sweep_and_zeroize(self, slot_id: int) -> str:
-        slot = self.slots[slot_id]
+    def sweep_and_zeroize(self, target: _Activation) -> str:
+        slot = self.slots[target.slot_id]
+        if target.epoch == 0 or slot.activation != target:
+            return "EPOCH_MISMATCH"
         if slot.phase != PHASE_SWEEPING:
             return "BAD_PHASE"
         if slot.active_bundle is not None:
@@ -489,8 +516,10 @@ class _OraclePool:
         slot.phase = PHASE_SANITIZED
         return "OK"
 
-    def complete_reuse(self, slot_id: int) -> str:
-        slot = self.slots[slot_id]
+    def complete_reuse(self, target: _Activation) -> str:
+        slot = self.slots[target.slot_id]
+        if target.epoch == 0 or slot.activation != target:
+            return "EPOCH_MISMATCH"
         if slot.phase != PHASE_SANITIZED or not slot.sweep_done or not slot.zeroized:
             return "NOT_SANITIZED"
         if slot.pending_imports != 0:
@@ -533,6 +562,8 @@ class _OraclePool:
             return "INCOMPATIBLE_GEN"
         if ckpt.schema_id != bundle.schema_id:
             return "STALE_SCHEMA"
+        if self.next_act_id >= 2**64 - 1:
+            return "EPOCH_EXHAUSTED"
         if slot.epoch_retired or slot.epoch >= self.policy.max_epoch:
             slot.epoch_retired = True
             return "EPOCH_EXHAUSTED"
@@ -668,19 +699,22 @@ def _oracle_wasm_host() -> None:
         "stale reply epoch accepted",
     )
 
+    original = s0.activation
+    ensure(pool.cancel_begin(replace(original, slot_id=1), True) == "EPOCH_MISMATCH",
+           "cross-slot close accepted")
     ensure(
-        pool.replace(0, app_b, None, 0x04, True, True, True, True, _digest(0x71), False, 888)
+        pool.replace(original, app_b, None, 0x04, True, True, True, True, _digest(0x71), False, 888)
         == "NO_CONSENT",
         "replace without consent accepted",
     )
     ensure(pool.slots[0].epoch == 1 and pool.slots[0].active_grants_mask == 0x01, "pre-commit mutated old")
     ensure(
-        pool.replace(0, app_b, consent_b, 0x04, True, True, True, True, _digest(0x71), False, 888)
+        pool.replace(original, app_b, consent_b, 0x04, True, True, True, True, _digest(0x71), False, 888)
         == "OK",
         "valid replace failed",
     )
     ensure(
-        pool.replace(1, app_b, consent_b, 0x04, True, True, True, False, _digest(0x72), False, 999)
+        pool.replace(pool.slots[1].activation, app_b, consent_b, 0x04, True, True, True, False, _digest(0x72), False, 999)
         == "POST_COMMIT_CLOSED",
         "post-commit failure did not close",
     )
@@ -698,14 +732,18 @@ def _oracle_wasm_host() -> None:
 
     status, delayed = invoke(old_act, old_epoch, old_epoch)
     ensure((status, delayed) == ("OK", old_epoch), "import before cancellation failed")
-    ensure(pool.cancel_begin(0) == "OK", "cancel_begin failed")
+    prior = s0.activation
+    ensure(pool.cancel_begin(original, True) == "EPOCH_MISMATCH", "pre-replacement close accepted")
+    ensure(pool.cancel_begin(prior, False) == "COMMIT_UNAUTHORIZED", "unauthorized close accepted")
+    ensure(pool.cancel_begin(prior, True) == "OK", "cancel_begin failed")
+    ensure(pool.cancel_begin(prior, True) == "BAD_PHASE", "duplicate close accepted")
     pool.slots[0].pending_imports = 2
-    ensure(pool.enter_sweeping(0) == "PENDING_IMPORTS", "sweeping entered with pending imports")
-    ensure(pool.complete_reuse(0) == "NOT_SANITIZED", "reuse allowed before sanitize")
-    ensure(pool.drain_imports(0) == "OK", "drain failed")
-    ensure(pool.enter_sweeping(0) == "OK", "enter_sweeping failed")
-    ensure(pool.sweep_and_zeroize(0) == "OK", "sweep failed")
-    ensure(pool.complete_reuse(0) == "OK", "reuse failed")
+    ensure(pool.enter_sweeping(prior) == "PENDING_IMPORTS", "sweeping entered with pending imports")
+    ensure(pool.complete_reuse(prior) == "NOT_SANITIZED", "reuse allowed before sanitize")
+    ensure(pool.drain_imports(prior) == "OK", "drain failed")
+    ensure(pool.enter_sweeping(prior) == "OK", "enter_sweeping failed")
+    ensure(pool.sweep_and_zeroize(prior) == "OK", "sweep failed")
+    ensure(pool.complete_reuse(prior) == "OK", "reuse failed")
     ensure(pool.avail_pages == 64 and pool.slots[0].epoch == 2, "reuse accounting mismatch")
 
     ckpt = pool.seal_checkpoint(app_b.bundle_digest, 1, 10, 2, 4, _digest(0x73), 0x07, True, 12345)
@@ -734,10 +772,15 @@ def _oracle_wasm_host() -> None:
     ensure(invoke(act, old_epoch, epoch) == ("HANDLE_SCOPE", 0), "retired handle epoch accepted after restore")
     ensure(invoke(act, epoch, epoch) == ("OK", epoch), "current reply refused after restore")
 
-    ensure(pool.cancel_begin(0) == "OK", "cancel 2 failed")
-    ensure(pool.enter_sweeping(0) == "OK", "sweep enter 2 failed")
-    ensure(pool.sweep_and_zeroize(0) == "OK", "sweep 2 failed")
-    ensure(pool.complete_reuse(0) == "OK", "reuse 2 failed")
+    live = s0.activation
+    s0.pending_imports = 1
+    for stale in (prior, replace(live, act_id=old_act), replace(live, epoch=old_epoch)):
+        ensure(pool.cancel_begin(stale, True) == "EPOCH_MISMATCH" and s0.pending_imports == 1
+               and invoke(act, epoch, epoch) == ("OK", epoch), "stale close affected restored guest")
+    ensure(pool.cancel_begin(live, True) == "OK", "cancel 2 failed")
+    for step in (pool.drain_imports, pool.enter_sweeping, pool.sweep_and_zeroize, pool.complete_reuse):
+        ensure(step(prior) == "EPOCH_MISMATCH" and step(live) == "OK",
+               "retirement advanced on stale identity or refused live identity")
     ensure(pool.prepare(0, app_a) == "OK", "prepare 2 failed")
     ensure(pool.launch(0, consent_a, 0x01, False, 111) == "EPOCH_EXHAUSTED", "epoch wrap allowed")
     ensure(pool.slots[0].epoch == 3 and pool.slots[0].epoch_retired, "exhausted epoch not retired")
@@ -845,6 +888,21 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         return source.replace(before, after, 1)
 
     return [
+        (
+            "close-ignores-activation",
+            replaced(" || target.act_id != slot->act_id", "", "close-ignores-activation"),
+            "close accepted another slot at the same epoch",
+        ),
+        (
+            "close-ignores-epoch",
+            replaced("target.epoch != slot->epoch || ", "", "close-ignores-epoch"),
+            "close ignored stale epoch",
+        ),
+        (
+            "unauthorized-close",
+            replaced("if (request.authorized != 1u)", "if (0)", "unauthorized-close"),
+            "unauthorized close accepted",
+        ),
         (
             "allow-forged-closure",
             replaced(

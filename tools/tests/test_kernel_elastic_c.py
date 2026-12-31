@@ -85,6 +85,12 @@ def _variants(source: str) -> list[tuple[str, str, str]]:
 
     return [
         ("pristine", source, ""),
+        ("close-by-member-only",
+         replaced(" || req.activation != df->activation", ""),
+         "stale close affected replacement"),
+        ("reuse-exhausted-activation",
+         replaced("if (sm->last_activation == UINT64_MAX)", "if (0)"),
+         "activation counter wrapped"),
         ("wrong-table-order-accepted",
          replaced("  if (vos_frame_validate(next_frame) != VOS_OK) {\n    return VOS_ELASTIC_ERR_INVALID;\n  }",
                   "  if (0 && vos_frame_validate(next_frame) != VOS_OK) {\n    return VOS_ELASTIC_ERR_INVALID;\n  }"),
