@@ -449,7 +449,7 @@ class Capture:
 
 def _capture(program: Program, log: str, wire: bytes, forwarded: bool, phase: int | None = None) -> Capture:
     timing: tuple[str, ...] = ()
-    if program.name == "wakeup":
+    if program.name in ("wakeup", "responses"):
         timing = tuple(line for line in log.splitlines() if line.startswith("Q "))
         log = "\n".join(line for line in log.splitlines() if not line.startswith("Q "))
     elif program.name in ("memory-model", "fence-stores"):
@@ -739,6 +739,26 @@ def _identifier_source() -> str:
     return "\n".join(lines) + "\n"
 
 
+def _counter_words() -> list[int]:
+    """Read and write the counter banks, high halves, selectors and access controls."""
+    addresses = [0x106, 0x306, 0x606, 0x320, *range(0x323, 0x340), *range(0x723, 0x740),
+                 *(base + n for base in (0xb00, 0xb80, 0xc00, 0xc80) for n in range(32))]
+    return [dialect.encode(op, [6, addr, src], 0) for addr in addresses for op, src in (("csrrs", 0), ("csrrw", 5))]
+
+
+def _counter_source() -> str:
+    lines = [".text", ".globl _start", "_start:", "cmove c8, c1", "li t0, handler", "csrw mtvec, t0",
+             "li t0, -1", "li t1, 123", "li s2, 0"]
+    words = _counter_words()
+    lines.extend(f".word 0x{word:08x}" for word in words)
+    lines.extend((f"li t2, {len(words)}", "bne s2, t2, fail", "li t2, 123", "bne t1, t2, fail",
+                  "li t0, 1", "j exit", "handler:", "csrr t4, mepc", "addi t4, t4, 4", "csrw mepc, t4",
+                  "addi s2, s2, 1", "mret", "fail:", "li t0, 3", "exit:", "li t1, tohost",
+                  "csetaddr c31, c8, t1", "sd t0, 0(c31)", "halt:", "j halt",
+                  ".data", ".align 3", "tohost:", ".dword 0"))
+    return "\n".join(lines) + "\n"
+
+
 def _timer_source(compare: int) -> str:
     """Arm the comparator inside a synchronous handler with every enable setting."""
     lines = [".text", ".globl _start", "_start:", "cmove c8, c1", "li t0, handler", "csrw mtvec, t0",
@@ -782,16 +802,19 @@ def _check_timer(program: Program, capture: Capture) -> None:
             raise ValueError("pending timer missed the return boundary")
 
 
-def _wakeup_source(clint: int) -> str:
-    """Trigger immediately in normal code, then expire while waiting."""
+def _wakeup_source(clint: int, *, responses: bool = False) -> str:
+    """Expire on a comparator write, then on a wait or a counter write."""
     lines = [".text", ".globl _start", "_start:", "cmove c8, c1", "li t0, handler", "csrw mtvec, t0",
              f"li t0, {clint + 0x4000}", "csetaddr c9, c8, t0",
              f"li t0, {clint + 0xbff8}", "csetaddr c10, c8, t0",
              "li s2, 6", "li s3, 0", "li s4, 0", "csrw mie, zero"]
     for status in (0, 8):
-        for wait in (False, True):
+        for rearm in (False, True):
             lines.extend((f"li t0, {status}", "csrw mstatus, t0"))
-            lines.extend(("sd zero, 0(c10)", "sd s2, 0(c9)", "wfi") if wait else ("sd zero, 0(c9)",))
+            if rearm:
+                lines.extend(("sd zero, 0(c10)", "sd s2, 0(c9)", "sd s2, 0(c10)" if responses else "wfi"))
+            else:
+                lines.append("sd zero, 0(c9)")
             # A late or repeated interrupt leaves the counters unequal.
             lines.extend(("addi s4, s4, 1", "bne s3, s4, fail"))
     lines.extend(("li t0, 1", "j exit", "handler:", "bne s3, s4, fail", "csrr t1, mcause", "bge t1, zero, fail",
@@ -802,20 +825,19 @@ def _wakeup_source(clint: int) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _check_wakeup(program: Program, capture: Capture) -> list[tuple[int, int]]:
-    """Bind the physical timer, wait and handler edges to Sail retirement order."""
+def _wakeup_traps(program: Program, capture: Capture, *, responses: bool) -> list[int]:
+    """Require one timer trap per expiry and a precise return to the interrupted word."""
     _check_memory(program, capture)
     headers = [row.split() for row in capture.wire.decode("ascii").splitlines() if row.startswith("P ")]
     groups = list(trace.instruction_groups(program.golden))
     traps = [i for i, group in enumerate(groups) if group[-1].startswith("T ")]
     returns = [i for i, group in enumerate(groups) if group[0].endswith(" 30200073")]
     waits = [i for i, group in enumerate(groups) if group[0].endswith(" 10500073")]
-    if (len(traps) != 4 or len(returns) != 4 or waits != [trap - 1 for trap in traps[1::2]]
+    if (len(traps) != 4 or len(returns) != 4 or waits != ([] if responses else [trap - 1 for trap in traps[1::2]])
             or any(groups[i][-1] != "T 1 7" for i in traps)):
         raise ValueError("wrong wait or interrupt population")
     vector, = (row.split()[2] for row in program.golden if row.startswith("C 305 "))
-    expected = []
-    for index, (trap, ret) in enumerate(zip(traps, returns, strict=True)):
+    for trap, ret in zip(traps, returns, strict=True):
         if (trap == 0 or not trap < ret < len(groups) - 1
                 or headers[trap][3] != vector or headers[trap + 1][2] != vector
                 or int(headers[trap][2], 16) != int(headers[trap - 1][2], 16) + 4
@@ -824,6 +846,13 @@ def _check_wakeup(program: Program, capture: Capture) -> list[tuple[int, int]]:
                 or groups[trap][1] != "C 344 0000000000000000"
                 or "C 344 0000000000000080" not in groups[trap - 1]):
             raise ValueError("wrong wakeup vector, interrupted PC or pending state")
+    return traps
+
+
+def _check_wakeup(program: Program, capture: Capture) -> list[tuple[int, int]]:
+    """Bind the physical timer, wait and handler edges to Sail retirement order."""
+    expected = []
+    for index, trap in enumerate(_wakeup_traps(program, capture, responses=False)):
         if index % 2:
             expected.append(("W", trap - 1))
         expected.extend((("E", trap - 1), ("T", trap), ("H", trap + 1)))
@@ -845,6 +874,52 @@ def _check_wakeup(program: Program, capture: Capture) -> list[tuple[int, int]]:
     return delays
 
 
+def _check_responses(program: Program, capture: Capture, clint: int, phase: int) -> list[tuple[int, int, int]]:
+    """Measure expiry to store retirement, trap entry and first handler retirement."""
+    traps = _wakeup_traps(program, capture, responses=True)
+    compare, counter = clint + 0x4000, clint + 0xbff8
+    writes = [(i, int(row.split()[1], 16), int(row.split()[-1], 16))
+              for i, group in enumerate(trace.instruction_groups(program.golden))
+              for row in group if row.startswith("W ") and int(row.split()[1], 16) != program.tohost]
+    if (not 0 <= phase < _GRANT_PERIOD or
+            [(a, d) for _, a, d in writes] != [(compare, 0), (counter, 0), (compare, 6), (counter, 6)] * 2 or
+            [order + 1 for index, (order, _, _) in enumerate(writes) if index % 4 in (0, 3)] != traps):
+        raise ValueError("wrong timer response workload")
+    events = iter(capture.timing)
+
+    def edge(kind: str, order: int) -> int:
+        line = next(events, "")
+        if len(line.split()) != 4:
+            raise ValueError(f"missing timer response {kind} at {order}")
+        clock = int(line.split()[2])
+        if line != f"Q {kind} {clock} {order}":
+            raise ValueError(f"unexpected timer response: {line}")
+        return clock
+
+    previous = 0
+    delays = []
+    for index, (order, _, _) in enumerate(writes):
+        acceptance = edge("A", order)
+        if acceptance <= previous:
+            raise ValueError("timer store accepted out of order")
+        if index % 4 in (1, 2):
+            previous = edge("R", order)
+            if previous != acceptance + 1:
+                raise ValueError("unexpected stall on timer setup")
+            continue
+        expiry = edge("E", order)
+        reply = edge("R", order)
+        entry = edge("T", order + 1)
+        previous = edge("H", order + 2)
+        if (expiry != acceptance + 1 or reply != expiry + (phase - expiry) % _GRANT_PERIOD or
+                entry != reply + 1 or previous <= entry):
+            raise ValueError("wrong timer expiry, response phase or interrupt timing")
+        delays.append((reply - expiry, entry - expiry, previous - expiry))
+    if next(events, None) is not None:
+        raise ValueError("extra timer response events")
+    return delays
+
+
 def _check_traps(program: Program, capture: Capture) -> None:
     """Require the actual vector and each return to link the observed retirements."""
     _check_memory(program, capture)
@@ -855,6 +930,11 @@ def _check_traps(program: Program, capture: Capture) -> None:
         causes = [28] * 6
     if program.name == "memory-model":
         causes = [2]
+    if program.name == "counters":
+        words = _counter_words()
+        causes = [2] * len(words)
+        if [int(row[4], 16) for row in headers if row[5] == "1"] != words:
+            raise ValueError("unexpected counter instruction or order")
     if program.name == "identifiers":
         causes = [2] * (len(_IDENTIFIERS) * len(_CSR_OPS)) + [28, 2] * len(_IDENTIFIERS) + [28, 28]
         expected_words = [dialect.encode(op, [6, dialect.CSRS[csr], 1 if op.endswith("i") else 5], 0)
@@ -1180,6 +1260,13 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
             _check_traps(program, capture)
             record(program.name, program, capture, "matched")
             print(f"PASS identifiers: {len(program.golden)} records")
+            source = _counter_source()
+            (output / "counters.s").write_text(source, encoding="ascii")
+            program = _sail(lane, output, "counters", asm.Assembler(source, "counters.s"))
+            capture = _simulate(binary, output / program.name, program, False, "+traps", "+counters")
+            _check_traps(program, capture)
+            record(program.name, program, capture, "matched")
+            print(f"PASS counters: {len(program.golden)} records, {len(_counter_words())} illegal accesses")
             program = _member(lane, output, "cap-trap")
             capture = _simulate(binary, output / program.name, program, False, "+traps")
             _check_traps(program, capture)
@@ -1237,6 +1324,21 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
             delays = _check_wakeup(program, capture)
             record(program.name, program, capture, "matched")
             print(f"PASS wakeup: {len(program.golden)} records, clocks to trap and handler {delays}")
+            source = _wakeup_source(clint, responses=True)
+            (output / "responses.s").write_text(source, encoding="ascii")
+            program = replace(_sail(lane, output, "responses", asm.Assembler(source, "responses.s")),
+                              device_paths={compare: 6, clint + 0xbff8: 6})
+            response_delays = []
+            for phase in range(_GRANT_PERIOD):
+                label = f"responses-{phase}"
+                capture = _simulate(binary, output / label, program, False, "+traps", "+timer", "+wake",
+                                    f"+response={phase}")
+                response_delays.extend(_check_responses(program, capture, clint, phase))
+                record(label, program, capture, "matched")
+            if {reply for reply, _, _ in response_delays} != set(range(_GRANT_PERIOD)):
+                raise ValueError("timer response sweep missed a stall length")
+            print(f"PASS timer responses: {_GRANT_PERIOD} phases, {len(response_delays)} interrupts, "
+                  f"maximum clocks to reply, trap and handler {tuple(map(max, zip(*response_delays, strict=True)))}")
         members = ["base-integer", "mul-div", "bitmanip"] if integer else []
         if capabilities:
             members.extend(("cap-inspect", "cap-derive", "cap-control", "cap-select"))

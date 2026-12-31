@@ -413,6 +413,34 @@ three programs, including 42 refused instructions. The
 altered effects and a matched pair of traces with the wrong fault priority.
 [Live scalar machine CSR comparison](../implementation/retained-evidence/r1b-csr-20261229/manifest.json), SHA256 `9eea0ef540e9e0e20cf5584733bc2ea9b7048f20655c7ef23a808fb6d8816ba9`.
 
+### Counter removal
+
+The imported CSR bank advanced its cycle and retirement counters even
+with `PerfCounterEn` clear. The decoder already rejected those addresses.
+The [curated edits](../../tools/rtl-width-transforms.json) also remove
+the counters, their control registers, event selectors, read and write
+cases and privilege exceptions from the staged bank. The
+[staging guard](../../tools/vos/rtl_width.py#transform) rejects the
+former state and selector names while allowing the unused RVFI fields
+tied to zero. [Profile exclusions](isa-profile.md#52-absent)
+
+On the Verilator tree, `rtl flatcheck` requires exactly one instantiated
+CSR bank, its interrupt registers and the tied-off inhibit port. The
+[inventory](../../tools/vos/cli/rtl.py#_inventory) rejects the performance
+counter module and declarations bearing the cycle, retirement, event,
+counter or inhibit names in that bank. Renamed logic and the production
+netlist still need an independent absence audit.
+
+Under `rtl scalar-run --traps`, the
+[counter program](../../tools/vos/rtl_execution.py#_counter_source)
+attempts a read and a write at every slot in the machine and user
+counter ranges, their high halves, the event selectors and their high
+halves, and the enable and inhibit registers. The bench checks that the
+performance interface remains zero. Require an illegal instruction at
+each attempt, an unchanged integer destination, the handler's count
+and a precise return. [Replay controls](../../tools/tests/test_rtl_execution.py#_counter_replay)
+also check the word population independently of the assembler.
+
 ### Machine trap capabilities
 
 The [staged decoder](scalar-width-transform-contract.md#canonical-capability-decode)
@@ -690,6 +718,33 @@ without retirement. Resume service and check [queue containment](platform-device
 through a core-only reset. Detect an early completion and a missing drain.
 These checks cover the development core. The production slot bound,
 cross-hart ordering and flush-set refinement remain open.
+
+### Timer entry behind an outstanding device store
+
+The [live bench](../../tools/cheri-equiv/vos_scalar_core_tb.sv) holds
+the AXI reply to the expiring store until the selected response phase.
+Run `rtl scalar-run --traps` to sweep the local 64-clock period with
+`mstatus.MIE` clear and set. The [program](../../tools/vos/rtl_execution.py#_wakeup_source)
+first writes an expired comparator and then writes the counter to an
+armed future threshold. Each setup write completes without added delay.
+
+Require a single physical pulse on the clock after accepting the expiring
+write. Its pending bit must survive every stall. The same store must
+hold the retirement head until the first scheduled reply, and the timer
+must interrupt the next instruction one clock later. The
+[comparison](../../tools/vos/rtl_execution.py#_check_responses) matches
+the entire architectural trace against Sail and checks the acceptance,
+expiry, response, trap and first handler retirement clocks separately.
+These delays cover only the testbench's successful timer writes. Faulting
+transactions, other devices and the production schedule remain open.
+
+At `9d9b808c2` on 2026-12-30, `rtl scalar-run --traps` under Verilator
+5.054 matched 6,876 Sail records for the 380 rejected counter accesses.
+Each of 64 reply phases matched the same 174 Sail records over 81
+retirements. Across the 256 expirations, the longest waits from expiry
+were 63 clocks to reply, 64 to trap entry and 77 to first handler
+retirement. The deferred timer, wait and nested fault controls passed.
+[Scalar counters and timer responses](../implementation/retained-evidence/r1b-responses-20261230/manifest.json), SHA256 `afa652b3a4e34c351ee33469e315c0132a828188766a73892b641119b1c0ca20`.
 
 ## What stays owed at the boundary
 

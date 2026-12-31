@@ -3,6 +3,7 @@
 
 import gzip
 import json
+from collections.abc import Callable
 from dataclasses import replace
 
 from tests.harness import TOOLS, Case, ensure
@@ -518,6 +519,18 @@ def _timer_replay() -> None:
         raise AssertionError(f"missing timer observation accepted: {row}")
 
 
+def _timing_controls(capture: execution.Capture, check: Callable[[execution.Capture], object]) -> None:
+    for index, row in enumerate(capture.timing):
+        prefix, suffix = capture.timing[:index], capture.timing[index + 1:]
+        for changed in ((), (row, row), (row.rsplit(" ", 1)[0] + " 0",),
+                        (f"Q {row.split()[1]} 0 {row.split()[-1]}",)):
+            try:
+                check(replace(capture, timing=prefix + changed + suffix))
+            except ValueError:
+                continue
+            raise AssertionError(f"changed timing accepted at {row!r}")
+
+
 def _wakeup_replay() -> None:
     clint = 0x02000000
     path = TOOLS.parent / "docs/implementation/retained-evidence/r1b-wakeup-20261229/wakeup.json.gz"
@@ -531,15 +544,7 @@ def _wakeup_replay() -> None:
     capture = execution.Capture(wire, [], timing)
     delays = execution._check_wakeup(program, capture)
     ensure(len(delays) == 4 and all(0 < t < h for t, h in delays), "missing wakeup observations")
-    for index, row in enumerate(timing):
-        prefix, suffix = timing[:index], timing[index + 1:]
-        for changed in ((), (row, row), (row.rsplit(" ", 1)[0] + " 0",),
-                        (f"Q {row.split()[1]} 0 {row.split()[-1]}",)):
-            try:
-                execution._check_wakeup(program, replace(capture, timing=prefix + changed + suffix))
-            except ValueError:
-                continue
-            raise AssertionError(f"changed timing accepted at {row!r}")
+    _timing_controls(capture, lambda changed: execution._check_wakeup(program, changed))
     for packet in wire.splitlines():
         if not packet.startswith(b"P ") or not packet.endswith(b" 1 7"):
             continue
@@ -550,6 +555,64 @@ def _wakeup_replay() -> None:
             except ValueError:
                 continue
             raise AssertionError(f"changed wakeup transfer accepted at {packet!r}")
+
+
+_RESPONSE_REPORT = TOOLS.parent / "docs/implementation/retained-evidence/r1b-responses-20261230/responses.json.gz"
+
+
+def _counter_replay() -> None:
+    report = gzip.decompress(retained_evidence.read_record(_RESPONSE_REPORT))
+    program, _, wire = _replay_arm("counters", execution._counter_source(), report, {})
+    arm = json.loads(report)["runs"]["counters"]
+    ensure(receipts.digest_bytes(program.elf) == arm["elf_sha256"], "changed counter workload ELF")
+    ensure(receipts.digest_bytes(wire) == arm["frame_sha256"], "changed counter frame")
+    execution._check_traps(program, execution.Capture(wire, []))
+    # Check the ranges independently of the workload generator and assembler.
+    addresses = {0x106, 0x306, 0x606, 0x320, *range(0x323, 0x340), *range(0x723, 0x740), *range(0xb00, 0xb20),
+                 *range(0xb80, 0xba0), *range(0xc00, 0xc20), *range(0xc80, 0xca0)}
+    words = [int(row.split()[4], 16) for row in wire.splitlines() if row.startswith(b"P ") and row.endswith(b" 1 6")]
+    ensure(len(words) == len(addresses) * 2 and
+           set(words) == {addr << 20 | op for addr in addresses for op in (0x2373, 0x29373)},
+           "missing counter read or write")
+    for old, new in ((b" T 0 2\n", b" T 0 28\n"), (b" B0002373 ", b" B0102373 ")):
+        changed = wire.replace(old, new, 1)
+        # A changed word or cause must fail even if compared with itself.
+        same = replace(program, golden=rtltrace.decode_v2(changed).records)
+        try:
+            execution._check_traps(same, execution.Capture(changed, []))
+        except ValueError:
+            continue
+        raise AssertionError(f"changed counter trial accepted at {old!r}")
+
+
+def _response_replay() -> None:
+    clint = 0x02000000
+    runs = json.loads(gzip.decompress(retained_evidence.read_record(_RESPONSE_REPORT)))["runs"]
+    source = execution._wakeup_source(clint, responses=True)
+    assembler = asm.Assembler(source, "responses.s")
+    sections, symbols, entry = assembler.assemble()
+    elf = image.elf_bytes(sections, symbols, entry)
+    golden = rtltrace.decode_v2(("\n".join(runs["responses-0"]["frame"]) + "\n").encode("ascii")).records
+    trace_hash = trace.CommitDigest(golden).hexdigest()
+    program = execution.Program("responses", elf, symbols["tohost"][1], symbols["halt"][1], golden,
+                                device_paths={clint + 0x4000: 6, clint + 0xbff8: 6})
+    stalls = set()
+    for phase in range(execution._GRANT_PERIOD):
+        arm = runs[f"responses-{phase}"]
+        wire = ("\n".join(arm["frame"]) + "\n").encode("ascii")
+        ensure(trace_hash == arm["reference_sha256"] and receipts.digest_bytes(elf) == arm["elf_sha256"] and
+               receipts.digest_bytes(wire) == arm["frame_sha256"], "timer workload drift")
+        capture = execution._capture(program, "\n".join(arm["bus"]), wire, False)
+        delays = execution._check_responses(program, capture, clint, phase)
+        stalls.update(reply for reply, _, _ in delays)
+        if phase == 0:
+            _timing_controls(capture, lambda changed: execution._check_responses(program, changed, clint, 0))
+            try:
+                execution._check_responses(program, capture, clint, 1)
+            except ValueError:
+                continue
+            raise AssertionError("changed response phase accepted")
+    ensure(stalls == set(range(execution._GRANT_PERIOD)), "missing response stalls")
 
 
 def _authority_replay() -> None:
@@ -625,6 +688,8 @@ def cases() -> list[Case]:
             Case("masked-register-replay", _register_replay),
             Case("deferred-timer-replay", _timer_replay),
             Case("ordinary-and-waiting-timer-replay", _wakeup_replay),
+            Case("counter-omission-replay", _counter_replay),
+            Case("timer-response-phase-replay", _response_replay),
             Case("machine-trap-capability-replay", _authority_replay),
             Case("late-store-and-nested-fail-stop", _fail_stop),
             Case("device-access-faults", _access_faults),

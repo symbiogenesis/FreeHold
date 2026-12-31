@@ -54,6 +54,11 @@ def transform(text: str, source: Source, notice: str) -> str:
         grants = [line.strip() for line in text.splitlines() if "REG_ROOT" in line]
         if grants != ["mtvec_q <= REG_ROOT_CODE;", "mepc_q <= REG_ROOT_CODE;"]:
             raise ValueError(f"{source.path}: unexpected CSR reset or runtime root grant")
+        # Only constant observation fields remain for the [deleted counters](../../model/model/core/sys_regs.sail).
+        bank = re.sub(r"(?m)^\s*assign rvfi_csr_o\.\w+ = '0;$", "", text)
+        if re.search(r"\b(?:(?:cycle|instret|[msh]counteren|mcountinhibit)_[qd]|"
+                     r"CSR_(?:[MSH]COUNTEREN|MCOUNTINHIBIT|M?(?:CYCLE|INSTRET)H?|M?HPM_\w+))\b", bank):
+            raise ValueError(f"{source.path}: unexpected counter state or CSR selection")
     return text
 
 

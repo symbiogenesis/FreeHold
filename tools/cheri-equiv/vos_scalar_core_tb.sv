@@ -38,6 +38,8 @@ module vos_scalar_core_tb #(
   int unsigned fence_age, release_age;
   logic deny, early, access_faults, late, nested, fail_stop;
   logic timer_run, timer_access, timer_irq, interrupt, wake_run;
+  logic response_run, response_valid, response_open, pending_response;
+  int unsigned response_phase;
   localparam addr_t TimerCompare = VosApertures[VosApClint].base + 64'h4000;
   localparam addr_t TimerCounter = VosApertures[VosApClint].base + 64'hbff8;
   localparam int TimerDivider = 16;
@@ -85,7 +87,8 @@ module vos_scalar_core_tb #(
     .aw_authorized_i((!deny || !mapped(req.aw.addr)) && !(running && late)), .aw_ordinary_i(1'b1),
     .w_valid_i(req.w_valid), .w_ready_o(rsp.w_ready), .w_data_i(req.w.data), .w_strb_i(req.w.strb),
     .w_user_i(req.w.user), .w_last_i(req.w.last),
-    .b_valid_o(rsp.b_valid), .b_ready_i(req.b_ready), .b_id_o(rsp.b.id), .b_resp_o(rsp.b.resp),
+    .b_valid_o(response_valid), .b_ready_i(req.b_ready && response_open),
+    .b_id_o(rsp.b.id), .b_resp_o(rsp.b.resp),
     .ar_valid_i(req.ar_valid), .ar_ready_o(rsp.ar_ready), .ar_addr_i(req.ar.addr),
     .ar_id_i(req.ar.id), .ar_size_i(req.ar.size), .ar_len_i(req.ar.len), .ar_burst_i(req.ar.burst),
     .ar_prot_i(req.ar.prot), .ar_user_i(req.ar.user), .ar_lock_i(req.ar.lock),
@@ -227,6 +230,15 @@ module vos_scalar_core_tb #(
   logic scheduled;
   int unsigned stamp, grant_phase;
   localparam int GrantPeriod = 64;
+  // Hold the physical reply at the slave and the store at the retirement
+  // head. The timer pulse and the pending CSR remain visible to the core.
+  assign response_open = !response_run || !(timer_irq || pending_response) ||
+                         stamp % GrantPeriod == response_phase;
+  assign rsp.b_valid = response_valid && response_open;
+  always_ff @(posedge clk) begin
+    if (!running || (rsp.b_valid && req.b_ready)) pending_response <= 0;
+    else if (response_run && timer_irq) pending_response <= 1;
+  end
   // Force forwarding between device accesses. The ordered bus requires
   // outstanding writes to drain before it grants any device operation.
   assign slot = !running || (scheduled ? stamp % GrantPeriod == grant_phase :
@@ -319,7 +331,7 @@ module vos_scalar_core_tb #(
       count = 1;
     end
     if (storing) begin
-      if (timer_irq) begin
+      if (timer_irq || pending_response) begin
         effects[0][0] = csr_write(12'h344, `CSR.mip_d);
         count = 1;
       end
@@ -439,6 +451,7 @@ module vos_scalar_core_tb #(
 
   initial begin : run
     int fd;
+    int cycle_limit;
     addr_t address;
     data_t data;
     logic observe, change, committed, stop_frame, waiting;
@@ -456,6 +469,7 @@ module vos_scalar_core_tb #(
     data_t waiting_data;
     boot = '0;
     devices = $test$plusargs("devices");
+    cycle_limit = devices ? 1000000 : $test$plusargs("counters") ? 50000 : 5000;
     if (devices) begin
       fd = $fopen("devices.txt", "r");
       if (fd == 0) $fatal(1, "no device inputs");
@@ -475,6 +489,9 @@ module vos_scalar_core_tb #(
     nested = $test$plusargs("nested");
     timer_run = $test$plusargs("timer");
     wake_run = $test$plusargs("wake");
+    response_run = $value$plusargs("response=%d", response_phase) != 0;
+    if (response_run && (!wake_run || response_phase >= GrantPeriod))
+      $fatal(1, "bad timer response phase");
     waiting = 0;
     retired_store = 0;
     refused_store = 0;
@@ -527,7 +544,7 @@ module vos_scalar_core_tb #(
         core.csr_regfile_i.mtvec_q !== RootCodeCap || core.csr_regfile_i.mepc_q !== RootCodeCap)
       $fatal(1, "invalid reset grants");
     running = 1;
-    for (int cycle = 0; cycle < (devices ? 1000000 : 5000); cycle++) begin
+    for (int cycle = 0; cycle < cycle_limit; cycle++) begin
       #1;
       if (core.fence_head) begin
         if (short_pad && `COMMIT.ex.tval[31:0] == 32'h0000400f && fence_age == 1) begin
@@ -545,6 +562,9 @@ module vos_scalar_core_tb #(
           $display("G %0d %h %h %0d", order, `COMMIT.pc, `COMMIT.ex.tval[31:0], fence_age + 1);
         end
       end else if (fence_age != 0) $fatal(1, "stalled fence disappeared");
+      if (core.csr_regfile_i.perf_we_o || core.csr_regfile_i.perf_addr_o != 0 ||
+          core.csr_regfile_i.perf_data_o != 0 || core.csr_regfile_i.mcountinhibit_o != 0)
+        $fatal(1, "active counter interface");
       if (late && (issued || soc.bus.sram.store || !empty))
         $fatal(1, "rejected store reached the SRAM FIFO");
       if (late && storing) begin
@@ -657,6 +677,13 @@ module vos_scalar_core_tb #(
           64'(`HEAD.address) != waiting_addr || `HEAD.data != waiting_data ||
           `COMMIT.pc != waiting_pc || `STORES.commit_status_cnt_q != 0))
         $fatal(1, "pending device operation changed");
+      if (response_run && (timer_irq || pending_response)) begin
+        if (!mapped_write || !mapped_accepted || !response_valid || !req.b_ready ||
+            !(waiting_addr inside {TimerCompare, TimerCounter}) || rsp.b.id != 3 || rsp.b.resp != 0 ||
+            trapping || writing || retired != response_open || timer_irq == pending_response ||
+            `CSR.mip_q != (pending_response ? 64'd128 : 64'd0) || `CSR.mip_d != 128)
+          $fatal(1, "lost pending timer or advanced past an outstanding store");
+      end
       if (storing && mapped(64'(`HEAD.address))) begin
         if (!mapped_write || !mapped_accepted || !rsp.b_valid || !req.b_ready ||
             rsp.b.id != 3 || rsp.b.resp != 0 || !`STORES.req_port_i.data_gnt)
@@ -674,6 +701,7 @@ module vos_scalar_core_tb #(
           $fatal(1, "invalid timer write");
         mapped_accepted = 1;
         $display("M W %h %h", waiting_addr, soc.bus.data_q);
+        if (response_run) $display("Q A %0d %0d", cycle, order);
       end
       if (wake_run) begin
         if (core.wait_head) begin
@@ -687,6 +715,8 @@ module vos_scalar_core_tb #(
           waiting = 0;
         end
         if (timer_irq) $display("Q E %0d %0d", cycle, order);
+        if (response_run && storing && 64'(`HEAD.address) inside {TimerCompare, TimerCounter})
+          $display("Q R %0d %0d", cycle, order);
         if (interrupt) $display("Q T %0d %0d", cycle, order);
         if ((timer_irq || `CSR.mip_q[7]) && !core.trap_live && `SB.decoded_instr_ack_o[0] &&
             (!`SB.decoded_instr_i[0].ex.valid || `SB.decoded_instr_i[0].ex.cause != 64'h8000000000000007))
@@ -897,7 +927,7 @@ module vos_scalar_core_tb #(
       end
       if (committed) order++;
       if (stop_frame) finished = 1;
-      if (cycle == (devices ? 999999 : 4999)) $fatal(1, "no exit");
+      if (cycle == cycle_limit - 1) $fatal(1, "no exit");
     end
   end
   `undef COMMIT

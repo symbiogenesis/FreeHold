@@ -1235,7 +1235,7 @@ def _flatcheck(root: Path, work: Path, binary: str) -> int:
         return 1
     if findings:
         raise ValueError("\n".join(findings))
-    inventory = _inventory(ast)
+    inventory = _inventory(ast, check_counters=True)
     authored, imported = _substitution_modules(root, (FLAT_PORT,))
     residue = inventory.kinds & ((imported.keys() - authored.keys()) | set(ARRAY_KINDS))
     if (set(authored) != {Path(name).stem for name in FLAT_PORT.placed}
@@ -1244,7 +1244,8 @@ def _flatcheck(root: Path, work: Path, binary: str) -> int:
     diagnostics = ast.with_suffix(".log").read_text(encoding="utf-8", errors="replace")
     warnings = Counter(re.findall(r"^%Warning-(\w+):", diagnostics, re.MULTILINE))
     print(f"flat core: {len(inventory.kinds)} module kinds, {inventory.cells} cells, "
-          f"{inventory.variables} declared variables, no imported cache arrays")
+          f"{inventory.variables} declared variables, no imported cache arrays, "
+          "no performance counter module or CSR counter declarations")
     print(f"Verilator {VERILATOR_PIN}: {warnings.total()} warnings {dict(warnings)}")
     needed = {"config_pkg.sv", Path(provenance.CONFIG).name, "riscv_pkg.sv", "ariane_pkg.sv",
               "build_config_pkg.sv", "axi_pkg.sv", Path(FLAT_PORT.authored).name,
@@ -1297,7 +1298,7 @@ class Inventory:
     arrays: tuple[tuple[str, int, tuple[int, ...]], ...]
 
 
-def _inventory(ast: Path) -> Inventory:
+def _inventory(ast: Path, *, check_counters: bool = False) -> Inventory:
     """Extract the `Inventory` from a Verilator JSON netlist at `ast`."""
     tree = json.loads(ast.read_text(encoding="utf-8"))
     if not isinstance(tree, dict) or tree.get("type") != "NETLIST":
@@ -1349,6 +1350,27 @@ def _inventory(ast: Path) -> Inventory:
     for name in modules:
         expand(name, frozenset())
     top = roots[0]
+
+    if check_counters:
+        banks = [module for name, module in modules.items() if _kind(name) == "csr_regfile"]
+        if len(banks) != 1 or banks[0]["type"] != "MODULE" or below[top]["csr_regfile"] != 1:
+            raise ValueError(f"{ast}: expected a single instantiated CSR bank")
+        if "perf_counters" in kinds:
+            raise ValueError(f"{ast}: performance counter module present")
+        # The inhibit output is a constant for the otherwise unused performance interface.
+        signals: set[str] = set()
+        for node in _json_nodes(banks[0]):
+            if node.get("type") == "VAR":
+                signal = node.get("name")
+                if not isinstance(signal, str) or not signal:
+                    raise ValueError(f"{ast}: unnamed CSR variable")
+                signals.add(signal)
+        if not {"mip_q", "mie_q", "mcountinhibit_o"} <= signals:
+            raise ValueError(f"{ast}: missing CSR register or interface declarations")
+        residue = sorted(signal for signal in signals - {"mcountinhibit_o"}
+                         if re.search("cycle|instret|counter|hpmevent|countinhibit", signal, re.IGNORECASE))
+        if residue:
+            raise ValueError(f"{ast}: CSR counter declarations: {residue}")
 
     def within(scope: str) -> Counter[str]:
         """Each kind's instances at or below an instance of `scope`, each once."""

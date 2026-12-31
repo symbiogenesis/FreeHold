@@ -601,7 +601,7 @@
     {
       "path": "core/csr_regfile.sv",
       "source_sha256": "5f0a8cfca5f393bfb58e824d740221911d9eaa8b4d8c743d4115bbefb7e1bd2f",
-      "output_sha256": "2dec4ce306b7e8cbe6dd7d1d5e2a8385b4e0c9c14016f9a9880b25f1955e5b31",
+      "output_sha256": "edcfc521aa6cbbf76b607211fa7ae8fd2610bed8b66045220e3adaf25c9dbeb8",
       "edits": [
         {
           "old": "        riscv::CSR_MSTATUS: csr_rdata = mstatus_extended;\n",
@@ -1001,6 +1001,256 @@
         {
           "old": "    if (cheri_access_violation) begin\n      cheri_tval = cva6_cheri_pkg::capex_tval(",
           "new": "    // Read-only address violations precede the PCC permission check.\n    if (csr_addr_i[11:10] == 2'b11 && csr_op_i inside {CSR_WRITE, CSR_SET, CSR_CLEAR}) begin\n      csr_exception_o.cause = riscv::ILLEGAL_INSTR;\n      csr_exception_o.valid = 1'b1;\n    end else if (cheri_access_violation) begin\n      cheri_tval = cva6_cheri_pkg::capex_tval(",
+          "count": 1
+        },
+        {
+          "old": "    // Commit acknowledged an instruction -> increase instret CSR - COMMIT_STAGE\n",
+          "new": "    // Commit acknowledged an instruction - COMMIT_STAGE\n",
+          "count": 1
+        },
+        {
+          "old": "  localparam int SELECT_COUNTER_WIDTH = CVA6Cfg.IS_XLEN64 ? 6 : 5;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "  logic [CVA6Cfg.XLEN-1:0] mcounteren_q, mcounteren_d;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "  logic [CVA6Cfg.XLEN-1:0] scounteren_q, scounteren_d;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "  logic [CVA6Cfg.XLEN-1:0] hcounteren_q, hcounteren_d;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "  logic [MHPMCounterNum+3-1:0] mcountinhibit_d, mcountinhibit_q;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    automatic logic [63:0] instret;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    mcounteren_d = mcounteren_q;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      hcounteren_d             = hcounteren_q;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      scounteren_d = scounteren_q;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      mcounteren_q <= {CVA6Cfg.XLEN{1'b0}};\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      mcountinhibit_q <= '0;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        scounteren_q <= {CVA6Cfg.XLEN{1'b0}};\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        hcounteren_q <= {CVA6Cfg.XLEN{1'b0}};\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      mcounteren_q     <= mcounteren_d;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      mcountinhibit_q <= mcountinhibit_d;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        scounteren_q <= scounteren_d;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        hcounteren_q <= hcounteren_d;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "  logic [63:0] cycle_q, cycle_d;\n  logic [63:0] instret_q, instret_d;\n\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        riscv::CSR_SCOUNTEREN:\n        if (CVA6Cfg.RVS) csr_rdata = scounteren_q;\n        else read_access_exception = 1'b1;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        riscv::CSR_HCOUNTEREN:\n        if (CVA6Cfg.RVH) csr_rdata = hcounteren_q;\n        else read_access_exception = 1'b1;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        riscv::CSR_MCOUNTEREN:\n        if (CVA6Cfg.RVU) csr_rdata = mcounteren_q;\n        else read_access_exception = 1'b1;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        riscv::CSR_MCOUNTINHIBIT:\n        csr_rdata = {{(CVA6Cfg.XLEN - (MHPMCounterNum + 3)) {1'b0}}, mcountinhibit_q};\n        // Counters and Timers\n        riscv::CSR_MCYCLE: csr_rdata = cycle_q[CVA6Cfg.XLEN-1:0];\n        riscv::CSR_MCYCLEH:\n        if (CVA6Cfg.XLEN == 32) csr_rdata = cycle_q[63:32];\n        else read_access_exception = 1'b1;\n        riscv::CSR_MINSTRET: csr_rdata = instret_q[CVA6Cfg.XLEN-1:0];\n        riscv::CSR_MINSTRETH:\n        if (CVA6Cfg.XLEN == 32) csr_rdata = instret_q[63:32];\n        else read_access_exception = 1'b1;\n        riscv::CSR_CYCLE:\n        if (CVA6Cfg.RVZicntr) csr_rdata = cycle_q[CVA6Cfg.XLEN-1:0];\n        else read_access_exception = 1'b1;\n        riscv::CSR_CYCLEH:\n        if (CVA6Cfg.RVZicntr)\n          if (CVA6Cfg.XLEN == 32) csr_rdata = cycle_q[63:32];\n          else read_access_exception = 1'b1;\n        else read_access_exception = 1'b1;\n        riscv::CSR_INSTRET:\n        if (CVA6Cfg.RVZicntr) csr_rdata = instret_q[CVA6Cfg.XLEN-1:0];\n        else read_access_exception = 1'b1;\n        riscv::CSR_INSTRETH:\n        if (CVA6Cfg.RVZicntr)\n          if (CVA6Cfg.XLEN == 32) csr_rdata = instret_q[63:32];\n          else read_access_exception = 1'b1;\n        else read_access_exception = 1'b1;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        //Event Selector\n        riscv::CSR_MHPM_EVENT_3,\n                riscv::CSR_MHPM_EVENT_4,\n                riscv::CSR_MHPM_EVENT_5,\n                riscv::CSR_MHPM_EVENT_6,\n                riscv::CSR_MHPM_EVENT_7,\n                riscv::CSR_MHPM_EVENT_8,\n                riscv::CSR_MHPM_EVENT_9,\n                riscv::CSR_MHPM_EVENT_10,\n                riscv::CSR_MHPM_EVENT_11,\n                riscv::CSR_MHPM_EVENT_12,\n                riscv::CSR_MHPM_EVENT_13,\n                riscv::CSR_MHPM_EVENT_14,\n                riscv::CSR_MHPM_EVENT_15,\n                riscv::CSR_MHPM_EVENT_16,\n                riscv::CSR_MHPM_EVENT_17,\n                riscv::CSR_MHPM_EVENT_18,\n                riscv::CSR_MHPM_EVENT_19,\n                riscv::CSR_MHPM_EVENT_20,\n                riscv::CSR_MHPM_EVENT_21,\n                riscv::CSR_MHPM_EVENT_22,\n                riscv::CSR_MHPM_EVENT_23,\n                riscv::CSR_MHPM_EVENT_24,\n                riscv::CSR_MHPM_EVENT_25,\n                riscv::CSR_MHPM_EVENT_26,\n                riscv::CSR_MHPM_EVENT_27,\n                riscv::CSR_MHPM_EVENT_28,\n                riscv::CSR_MHPM_EVENT_29,\n                riscv::CSR_MHPM_EVENT_30,\n                riscv::CSR_MHPM_EVENT_31 :\n        csr_rdata = perf_data_i;\n\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        riscv::CSR_MHPM_COUNTER_3,\n                riscv::CSR_MHPM_COUNTER_4,\n                riscv::CSR_MHPM_COUNTER_5,\n                riscv::CSR_MHPM_COUNTER_6,\n                riscv::CSR_MHPM_COUNTER_7,\n                riscv::CSR_MHPM_COUNTER_8,\n                riscv::CSR_MHPM_COUNTER_9,\n                riscv::CSR_MHPM_COUNTER_10,\n                riscv::CSR_MHPM_COUNTER_11,\n                riscv::CSR_MHPM_COUNTER_12,\n                riscv::CSR_MHPM_COUNTER_13,\n                riscv::CSR_MHPM_COUNTER_14,\n                riscv::CSR_MHPM_COUNTER_15,\n                riscv::CSR_MHPM_COUNTER_16,\n                riscv::CSR_MHPM_COUNTER_17,\n                riscv::CSR_MHPM_COUNTER_18,\n                riscv::CSR_MHPM_COUNTER_19,\n                riscv::CSR_MHPM_COUNTER_20,\n                riscv::CSR_MHPM_COUNTER_21,\n                riscv::CSR_MHPM_COUNTER_22,\n                riscv::CSR_MHPM_COUNTER_23,\n                riscv::CSR_MHPM_COUNTER_24,\n                riscv::CSR_MHPM_COUNTER_25,\n                riscv::CSR_MHPM_COUNTER_26,\n                riscv::CSR_MHPM_COUNTER_27,\n                riscv::CSR_MHPM_COUNTER_28,\n                riscv::CSR_MHPM_COUNTER_29,\n                riscv::CSR_MHPM_COUNTER_30,\n                riscv::CSR_MHPM_COUNTER_31 :\n        csr_rdata = perf_data_i;\n\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        riscv::CSR_MHPM_COUNTER_3H,\n                riscv::CSR_MHPM_COUNTER_4H,\n                riscv::CSR_MHPM_COUNTER_5H,\n                riscv::CSR_MHPM_COUNTER_6H,\n                riscv::CSR_MHPM_COUNTER_7H,\n                riscv::CSR_MHPM_COUNTER_8H,\n                riscv::CSR_MHPM_COUNTER_9H,\n                riscv::CSR_MHPM_COUNTER_10H,\n                riscv::CSR_MHPM_COUNTER_11H,\n                riscv::CSR_MHPM_COUNTER_12H,\n                riscv::CSR_MHPM_COUNTER_13H,\n                riscv::CSR_MHPM_COUNTER_14H,\n                riscv::CSR_MHPM_COUNTER_15H,\n                riscv::CSR_MHPM_COUNTER_16H,\n                riscv::CSR_MHPM_COUNTER_17H,\n                riscv::CSR_MHPM_COUNTER_18H,\n                riscv::CSR_MHPM_COUNTER_19H,\n                riscv::CSR_MHPM_COUNTER_20H,\n                riscv::CSR_MHPM_COUNTER_21H,\n                riscv::CSR_MHPM_COUNTER_22H,\n                riscv::CSR_MHPM_COUNTER_23H,\n                riscv::CSR_MHPM_COUNTER_24H,\n                riscv::CSR_MHPM_COUNTER_25H,\n                riscv::CSR_MHPM_COUNTER_26H,\n                riscv::CSR_MHPM_COUNTER_27H,\n                riscv::CSR_MHPM_COUNTER_28H,\n                riscv::CSR_MHPM_COUNTER_29H,\n                riscv::CSR_MHPM_COUNTER_30H,\n                riscv::CSR_MHPM_COUNTER_31H :\n        if (CVA6Cfg.XLEN == 32) csr_rdata = perf_data_i;\n        else read_access_exception = 1'b1;\n\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        // Performance counters (User Mode - R/O Shadows)\n        riscv::CSR_HPM_COUNTER_3,\n                riscv::CSR_HPM_COUNTER_4,\n                riscv::CSR_HPM_COUNTER_5,\n                riscv::CSR_HPM_COUNTER_6,\n                riscv::CSR_HPM_COUNTER_7,\n                riscv::CSR_HPM_COUNTER_8,\n                riscv::CSR_HPM_COUNTER_9,\n                riscv::CSR_HPM_COUNTER_10,\n                riscv::CSR_HPM_COUNTER_11,\n                riscv::CSR_HPM_COUNTER_12,\n                riscv::CSR_HPM_COUNTER_13,\n                riscv::CSR_HPM_COUNTER_14,\n                riscv::CSR_HPM_COUNTER_15,\n                riscv::CSR_HPM_COUNTER_16,\n                riscv::CSR_HPM_COUNTER_17,\n                riscv::CSR_HPM_COUNTER_18,\n                riscv::CSR_HPM_COUNTER_19,\n                riscv::CSR_HPM_COUNTER_20,\n                riscv::CSR_HPM_COUNTER_21,\n                riscv::CSR_HPM_COUNTER_22,\n                riscv::CSR_HPM_COUNTER_23,\n                riscv::CSR_HPM_COUNTER_24,\n                riscv::CSR_HPM_COUNTER_25,\n                riscv::CSR_HPM_COUNTER_26,\n                riscv::CSR_HPM_COUNTER_27,\n                riscv::CSR_HPM_COUNTER_28,\n                riscv::CSR_HPM_COUNTER_29,\n                riscv::CSR_HPM_COUNTER_30,\n                riscv::CSR_HPM_COUNTER_31 :\n        if (CVA6Cfg.RVZihpm) begin\n          csr_rdata = perf_data_i;\n        end else begin\n          read_access_exception = 1'b1;\n        end\n\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        riscv::CSR_HPM_COUNTER_3H,\n                riscv::CSR_HPM_COUNTER_4H,\n                riscv::CSR_HPM_COUNTER_5H,\n                riscv::CSR_HPM_COUNTER_6H,\n                riscv::CSR_HPM_COUNTER_7H,\n                riscv::CSR_HPM_COUNTER_8H,\n                riscv::CSR_HPM_COUNTER_9H,\n                riscv::CSR_HPM_COUNTER_10H,\n                riscv::CSR_HPM_COUNTER_11H,\n                riscv::CSR_HPM_COUNTER_12H,\n                riscv::CSR_HPM_COUNTER_13H,\n                riscv::CSR_HPM_COUNTER_14H,\n                riscv::CSR_HPM_COUNTER_15H,\n                riscv::CSR_HPM_COUNTER_16H,\n                riscv::CSR_HPM_COUNTER_17H,\n                riscv::CSR_HPM_COUNTER_18H,\n                riscv::CSR_HPM_COUNTER_19H,\n                riscv::CSR_HPM_COUNTER_20H,\n                riscv::CSR_HPM_COUNTER_21H,\n                riscv::CSR_HPM_COUNTER_22H,\n                riscv::CSR_HPM_COUNTER_23H,\n                riscv::CSR_HPM_COUNTER_24H,\n                riscv::CSR_HPM_COUNTER_25H,\n                riscv::CSR_HPM_COUNTER_26H,\n                riscv::CSR_HPM_COUNTER_27H,\n                riscv::CSR_HPM_COUNTER_28H,\n                riscv::CSR_HPM_COUNTER_29H,\n                riscv::CSR_HPM_COUNTER_30H,\n                riscv::CSR_HPM_COUNTER_31H :\n        if (CVA6Cfg.RVZihpm) begin\n          if (CVA6Cfg.XLEN == 32) csr_rdata = perf_data_i;\n          else read_access_exception = 1'b1;\n        end else begin\n          read_access_exception = 1'b1;\n        end\n\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    instret         = instret_q;\n\n    mcountinhibit_d = mcountinhibit_q;\n\n    // --------------------\n    // Counters\n    // --------------------\n    cycle_d         = cycle_q;\n    instret_d       = instret_q;\n    if (!(CVA6Cfg.DebugEn && debug_mode_q)) begin\n      // increase instruction retired counter\n      for (int i = 0; i < CVA6Cfg.NrCommitPorts; i++) begin\n        if (commit_ack_i[i] && !ex_i.valid && (!CVA6Cfg.PerfCounterEn || (CVA6Cfg.PerfCounterEn && !mcountinhibit_q[2])))\n          instret++;\n      end\n      instret_d = instret;\n      // increment the cycle count\n      if (!CVA6Cfg.PerfCounterEn || (CVA6Cfg.PerfCounterEn && !mcountinhibit_q[0]))\n        cycle_d = cycle_q + 1'b1;\n      else cycle_d = cycle_q;\n    end\n\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        riscv::CSR_SCOUNTEREN:\n        if (CVA6Cfg.RVS) scounteren_d = {{CVA6Cfg.XLEN - 32{1'b0}}, csr_wdata[31:0]};\n        else update_access_exception = 1'b1;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        riscv::CSR_HCOUNTEREN: begin\n          if (CVA6Cfg.RVH) begin\n            hcounteren_d = {{CVA6Cfg.XLEN - 32{1'b0}}, csr_wdata[31:0]};\n          end else begin\n            update_access_exception = 1'b1;\n          end\n        end\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        riscv::CSR_MCOUNTEREN: begin\n          if (CVA6Cfg.RVU) mcounteren_d = {{CVA6Cfg.XLEN - 32{1'b0}}, csr_wdata[31:0]};\n          else update_access_exception = 1'b1;\n        end\n\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        riscv::CSR_MCOUNTINHIBIT:\n        if (CVA6Cfg.PerfCounterEn)\n          mcountinhibit_d = {csr_wdata[MHPMCounterNum+2:2], 1'b0, csr_wdata[0]};\n        else mcountinhibit_d = '0;\n        // performance counters\n        riscv::CSR_MCYCLE: cycle_d[CVA6Cfg.XLEN-1:0] = csr_wdata;\n        riscv::CSR_MCYCLEH:\n        if (CVA6Cfg.XLEN == 32) cycle_d[63:32] = csr_wdata;\n        else update_access_exception = 1'b1;\n        riscv::CSR_MINSTRET: instret_d[CVA6Cfg.XLEN-1:0] = csr_wdata;\n        riscv::CSR_MINSTRETH:\n        if (CVA6Cfg.XLEN == 32) instret_d[63:32] = csr_wdata;\n        else update_access_exception = 1'b1;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        //Event Selector\n        riscv::CSR_MHPM_EVENT_3,\n                riscv::CSR_MHPM_EVENT_4,\n                riscv::CSR_MHPM_EVENT_5,\n                riscv::CSR_MHPM_EVENT_6,\n                riscv::CSR_MHPM_EVENT_7,\n                riscv::CSR_MHPM_EVENT_8,\n                riscv::CSR_MHPM_EVENT_9,\n                riscv::CSR_MHPM_EVENT_10,\n                riscv::CSR_MHPM_EVENT_11,\n                riscv::CSR_MHPM_EVENT_12,\n                riscv::CSR_MHPM_EVENT_13,\n                riscv::CSR_MHPM_EVENT_14,\n                riscv::CSR_MHPM_EVENT_15,\n                riscv::CSR_MHPM_EVENT_16,\n                riscv::CSR_MHPM_EVENT_17,\n                riscv::CSR_MHPM_EVENT_18,\n                riscv::CSR_MHPM_EVENT_19,\n                riscv::CSR_MHPM_EVENT_20,\n                riscv::CSR_MHPM_EVENT_21,\n                riscv::CSR_MHPM_EVENT_22,\n                riscv::CSR_MHPM_EVENT_23,\n                riscv::CSR_MHPM_EVENT_24,\n                riscv::CSR_MHPM_EVENT_25,\n                riscv::CSR_MHPM_EVENT_26,\n                riscv::CSR_MHPM_EVENT_27,\n                riscv::CSR_MHPM_EVENT_28,\n                riscv::CSR_MHPM_EVENT_29,\n                riscv::CSR_MHPM_EVENT_30,\n                riscv::CSR_MHPM_EVENT_31 :     begin\n          perf_we_o   = 1'b1;\n          perf_data_o = csr_wdata;\n        end\n\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        riscv::CSR_MHPM_COUNTER_3,\n                riscv::CSR_MHPM_COUNTER_4,\n                riscv::CSR_MHPM_COUNTER_5,\n                riscv::CSR_MHPM_COUNTER_6,\n                riscv::CSR_MHPM_COUNTER_7,\n                riscv::CSR_MHPM_COUNTER_8,\n                riscv::CSR_MHPM_COUNTER_9,\n                riscv::CSR_MHPM_COUNTER_10,\n                riscv::CSR_MHPM_COUNTER_11,\n                riscv::CSR_MHPM_COUNTER_12,\n                riscv::CSR_MHPM_COUNTER_13,\n                riscv::CSR_MHPM_COUNTER_14,\n                riscv::CSR_MHPM_COUNTER_15,\n                riscv::CSR_MHPM_COUNTER_16,\n                riscv::CSR_MHPM_COUNTER_17,\n                riscv::CSR_MHPM_COUNTER_18,\n                riscv::CSR_MHPM_COUNTER_19,\n                riscv::CSR_MHPM_COUNTER_20,\n                riscv::CSR_MHPM_COUNTER_21,\n                riscv::CSR_MHPM_COUNTER_22,\n                riscv::CSR_MHPM_COUNTER_23,\n                riscv::CSR_MHPM_COUNTER_24,\n                riscv::CSR_MHPM_COUNTER_25,\n                riscv::CSR_MHPM_COUNTER_26,\n                riscv::CSR_MHPM_COUNTER_27,\n                riscv::CSR_MHPM_COUNTER_28,\n                riscv::CSR_MHPM_COUNTER_29,\n                riscv::CSR_MHPM_COUNTER_30,\n                riscv::CSR_MHPM_COUNTER_31 :  begin\n          perf_we_o   = 1'b1;\n          perf_data_o = csr_wdata;\n        end\n\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        riscv::CSR_MHPM_COUNTER_3H,\n                riscv::CSR_MHPM_COUNTER_4H,\n                riscv::CSR_MHPM_COUNTER_5H,\n                riscv::CSR_MHPM_COUNTER_6H,\n                riscv::CSR_MHPM_COUNTER_7H,\n                riscv::CSR_MHPM_COUNTER_8H,\n                riscv::CSR_MHPM_COUNTER_9H,\n                riscv::CSR_MHPM_COUNTER_10H,\n                riscv::CSR_MHPM_COUNTER_11H,\n                riscv::CSR_MHPM_COUNTER_12H,\n                riscv::CSR_MHPM_COUNTER_13H,\n                riscv::CSR_MHPM_COUNTER_14H,\n                riscv::CSR_MHPM_COUNTER_15H,\n                riscv::CSR_MHPM_COUNTER_16H,\n                riscv::CSR_MHPM_COUNTER_17H,\n                riscv::CSR_MHPM_COUNTER_18H,\n                riscv::CSR_MHPM_COUNTER_19H,\n                riscv::CSR_MHPM_COUNTER_20H,\n                riscv::CSR_MHPM_COUNTER_21H,\n                riscv::CSR_MHPM_COUNTER_22H,\n                riscv::CSR_MHPM_COUNTER_23H,\n                riscv::CSR_MHPM_COUNTER_24H,\n                riscv::CSR_MHPM_COUNTER_25H,\n                riscv::CSR_MHPM_COUNTER_26H,\n                riscv::CSR_MHPM_COUNTER_27H,\n                riscv::CSR_MHPM_COUNTER_28H,\n                riscv::CSR_MHPM_COUNTER_29H,\n                riscv::CSR_MHPM_COUNTER_30H,\n                riscv::CSR_MHPM_COUNTER_31H :  begin\n          perf_we_o = 1'b1;\n          if (CVA6Cfg.XLEN == 32) perf_data_o = csr_wdata;\n          else update_access_exception = 1'b1;\n        end\n\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      automatic riscv::priv_lvl_t curr_priv;\n      automatic logic [SELECT_COUNTER_WIDTH-1:0] sel_cnt_en;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      curr_priv = priv_lvl_o;\n      sel_cnt_en = {{SELECT_COUNTER_WIDTH - 5{1'b0}}, csr_addr_i[4:0]};\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        // check counter-enabled counter CSR accesses\n        // counter address range is C00 to C1F\n        if (CVA6Cfg.RVZihpm) begin\n          if (csr_addr_i inside {[riscv::CSR_HPM_COUNTER_3 : riscv::CSR_HPM_COUNTER_31]} |\n              csr_addr_i inside {[riscv::CSR_HPM_COUNTER_3H : riscv::CSR_HPM_COUNTER_31H]}) begin\n            if (curr_priv == riscv::PRIV_LVL_S && CVA6Cfg.RVS) begin\n              virtual_privilege_violation = v_q & mcounteren_q[sel_cnt_en] & ~hcounteren_q[sel_cnt_en];\n              privilege_violation = ~mcounteren_q[sel_cnt_en];\n            end else if (priv_lvl_o == riscv::PRIV_LVL_U && CVA6Cfg.RVU) begin\n              virtual_privilege_violation = v_q & mcounteren_q[sel_cnt_en] & ~hcounteren_q[sel_cnt_en];\n              if (v_q) begin\n                privilege_violation = ~mcounteren_q[sel_cnt_en] & ~scounteren_q[sel_cnt_en] & hcounteren_q[sel_cnt_en];\n              end else begin\n                privilege_violation = ~mcounteren_q[sel_cnt_en] & ~scounteren_q[sel_cnt_en];\n              end\n            end else if (priv_lvl_o == riscv::PRIV_LVL_M) begin\n              privilege_violation = 1'b0;\n            end\n          end\n        end\n        if (CVA6Cfg.RVZicntr) begin\n          if (csr_addr_i inside {[riscv::CSR_CYCLE : riscv::CSR_INSTRET]} |\n              csr_addr_i inside {[riscv::CSR_CYCLEH : riscv::CSR_INSTRETH]}) begin\n            if (curr_priv == riscv::PRIV_LVL_S && CVA6Cfg.RVS) begin\n              virtual_privilege_violation = v_q & mcounteren_q[sel_cnt_en] & ~hcounteren_q[sel_cnt_en];\n              privilege_violation = ~mcounteren_q[sel_cnt_en];\n            end else if (priv_lvl_o == riscv::PRIV_LVL_U && CVA6Cfg.RVU) begin\n              virtual_privilege_violation = v_q & mcounteren_q[sel_cnt_en] & ~hcounteren_q[sel_cnt_en];\n              if (v_q) begin\n                privilege_violation = ~mcounteren_q[sel_cnt_en] & ~scounteren_q[sel_cnt_en] & hcounteren_q[sel_cnt_en];\n              end else begin\n                privilege_violation = ~mcounteren_q[sel_cnt_en] & ~scounteren_q[sel_cnt_en];\n              end\n            end else if (priv_lvl_o == riscv::PRIV_LVL_M) begin\n              privilege_violation = 1'b0;\n            end\n          end\n        end\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        // check counter-enabled counter CSR accesses\n        // counter address range is C00 to C1F\n        if (CVA6Cfg.RVZihpm) begin\n          if (csr_addr_i inside {[riscv::CSR_HPM_COUNTER_3 : riscv::CSR_HPM_COUNTER_31]} |\n              csr_addr_i inside {[riscv::CSR_HPM_COUNTER_3H : riscv::CSR_HPM_COUNTER_31H]}) begin\n            if (priv_lvl_o == riscv::PRIV_LVL_S && CVA6Cfg.RVS) begin\n              privilege_violation = ~mcounteren_q[csr_addr_i[4:0]];\n            end else if (priv_lvl_o == riscv::PRIV_LVL_U && CVA6Cfg.RVU) begin\n              privilege_violation = ~mcounteren_q[csr_addr_i[4:0]] | ~scounteren_q[csr_addr_i[4:0]];\n            end else if (priv_lvl_o == riscv::PRIV_LVL_M) begin\n              privilege_violation = 1'b0;\n            end\n          end\n        end\n        if (CVA6Cfg.RVZicntr) begin\n          if (csr_addr_i inside {[riscv::CSR_CYCLE : riscv::CSR_INSTRET]} |\n              csr_addr_i inside {[riscv::CSR_CYCLEH : riscv::CSR_INSTRETH]}) begin\n            if (priv_lvl_o == riscv::PRIV_LVL_S && CVA6Cfg.RVS) begin\n              privilege_violation = ~mcounteren_q[csr_addr_i[4:0]];\n            end else if (priv_lvl_o == riscv::PRIV_LVL_U && CVA6Cfg.RVU) begin\n              privilege_violation = ~mcounteren_q[csr_addr_i[4:0]] | ~scounteren_q[csr_addr_i[4:0]];\n            end else if (priv_lvl_o == riscv::PRIV_LVL_M) begin\n              privilege_violation = 1'b0;\n            end\n          end\n        end\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        // check if we are acessing a HPM registers\n        if (csr_addr_i inside {[riscv::CSR_CYCLE : riscv::CSR_HPM_COUNTER_31]}) begin\n          cheri_access_violation = 1'b0;\n        end\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      // timer and counters\n      cycle_q                <= 64'b0;\n      instret_q              <= 64'b0;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      // timer and counters\n      cycle_q                <= cycle_d;\n      instret_q              <= instret_d;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    perf_addr_o = csr_addr.address[11:0];\n",
+          "new": "    perf_addr_o = '0;\n",
+          "count": 1
+        },
+        {
+          "old": "  assign mcountinhibit_o = {{29 - MHPMCounterNum{1'b0}}, mcountinhibit_q};\n",
+          "new": "  assign mcountinhibit_o = '0;\n",
+          "count": 1
+        },
+        {
+          "old": "  assign rvfi_csr_o.scounteren_q = CVA6Cfg.RVS ? scounteren_q : '0;\n",
+          "new": "  assign rvfi_csr_o.scounteren_q = '0;\n",
+          "count": 1
+        },
+        {
+          "old": "  assign rvfi_csr_o.mcounteren_q = mcounteren_q;\n",
+          "new": "  assign rvfi_csr_o.mcounteren_q = '0;\n",
+          "count": 1
+        },
+        {
+          "old": "  assign rvfi_csr_o.mcountinhibit_q = mcountinhibit_q;\n",
+          "new": "  assign rvfi_csr_o.mcountinhibit_q = '0;\n",
+          "count": 1
+        },
+        {
+          "old": "  assign rvfi_csr_o.cycle_q = cycle_q;\n",
+          "new": "  assign rvfi_csr_o.cycle_q = '0;\n",
+          "count": 1
+        },
+        {
+          "old": "  assign rvfi_csr_o.instret_q = instret_q;\n",
+          "new": "  assign rvfi_csr_o.instret_q = '0;\n",
           "count": 1
         }
       ]

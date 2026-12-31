@@ -615,6 +615,42 @@ def _json_inventory_reports_an_empty_cache_as_reached() -> None:
            f"a reached cache with no arrays is reported as zeros, not absent: {lines!r}")
 
 
+def _json_inventory_checks_flat_counters() -> None:
+    def check(*, extra: str | None = None, reached: int = 1, perf: bool = False,
+              missing: str = "") -> None:
+        bank = "csr_regfile__p123"
+        cells = [{"type": "CELL", "modName": bank} for _ in range(reached)]
+        declarations = [{"type": "VAR", "name": signal}
+                        for signal in ("mip_q", "mie_q", "mcountinhibit_o") if signal != missing]
+        if extra is not None:
+            declarations.append({"type": "VAR", "name": extra})
+        modules = [{"type": "MODULE", "name": "top", "level": 1, "stmtsp": cells},
+                   {"type": "MODULE", "name": bank, "level": 2,
+                    "stmtsp": [{"type": "BEGIN", "stmtsp": declarations}]}]
+        if perf:
+            cells.append({"type": "CELL", "modName": "perf_counters__p456"})
+            modules.append({"type": "MODULE", "name": "perf_counters__p456", "level": 2})
+        tree = json.dumps({"type": "NETLIST", "modulesp": modules})
+        with sandbox_tree({"inventory.json": tree}) as root:
+            rtl._inventory(root / "inventory.json", check_counters=True)
+
+    check()
+    for signal in ("cycle_q", "instret_d", "scounteren_q", "mhpmcounter31", "mhpmevent3", "mcountinhibit_q"):
+        try:
+            check(extra=signal)
+        except ValueError as error:
+            ensure(signal in str(error), f"counter not identified: {error}")
+        else:
+            raise AssertionError(f"elaborated counter accepted: {signal}")
+    for change in (lambda: check(extra=""), lambda: check(reached=0), lambda: check(reached=2),
+                   lambda: check(missing="mip_q"), lambda: check(perf=True)):
+        try:
+            change()
+        except ValueError:
+            continue
+        raise AssertionError("accepted missing or malformed CSR bank or active performance module")
+
+
 def _json_inventory_rejects_unresolved_hierarchy() -> None:
     broken = _JSON_INVENTORY.replace('"modName":"leaf__W1"', '"modName":"missing"')
     with sandbox_tree({"inventory.json": broken}) as root:
@@ -819,6 +855,7 @@ def cases() -> list[Case]:
         Case("sparse-mocha-without-primitives-is-refused-by-name",
              _sparse_mocha_without_primitives_is_refused_by_name),
         Case("json-inventory-validates-all-definitions", _json_inventory_validates_all_definitions),
+        Case("json-inventory-checks-flat-counters", _json_inventory_checks_flat_counters),
         Case("primitives-are-the-integrators-and-sram-is-imported-unmodified",
              _primitives_are_the_integrators_and_sram_is_imported_unmodified),
         Case("json-inventory-preserves-hierarchy-and-declarations",
