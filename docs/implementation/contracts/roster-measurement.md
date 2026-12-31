@@ -694,6 +694,26 @@ an incomplete call, altered release, stale reply or duplicate retirement.
 Keep this bounded inventory separate from complete workload charges,
 installed allocation ledgers, reservation comparisons and roster acceptance.
 
+```console
+python tools/run.py ring-measurement --replay-installed --json
+```
+
+The [activity reader](../../../tools/vos/copy_installed_measurement.py#analyze)
+uses the [pinned image reader](../../../tools/vos/roster_rebuild.py#_replay)
+once for all three stages. It rechecks the [stage chronology](../../../tools/vos/roster_wiring.py#stages)
+and [copy activation](../../../tools/vos/roster_copy.py#inspect) against
+the signed sections. In the kernel stage the two instruction distances
+run from publication to entry into retirement finish and from that entry
+to publication of the first acknowledgment. The bitmap and owned clear
+rely on the [original observations](../../../tools/vos/lifecycle_target.py#observations).
+The [resident windows](../../../tools/vos/storage_resident_join.py)
+give instruction distances, payload bytes and observed storage calls to
+the crypto service. The account separates calls inside and outside these
+windows. The copy stage reports the decision to wake the peer. It lacks
+an observed notification count, scheduled drain or charge ledger.
+The [controls](../../../tools/tests/test_copy_installed_measurement.py)
+change the protected effects, lifecycle, releases and call counts.
+
 ### Shared target evidence
 
 The [joined checks](../../../tools/tests/test_roster_capture.py) compare the
