@@ -750,6 +750,11 @@ def _render_pin_region(
     raise ValueError(f"unknown holdfast-pin region: {name!r}")
 
 
+def _document_urls(repo_url: str) -> re.Pattern[str]:
+    """Read the entire revision segment, including unexpected suffixes."""
+    return re.compile(rf"({re.escape(repo_url.rstrip('/'))}/(?:blob|tree)/)([^/\s#?)>\]`]*)")
+
+
 def _sync_document_text(
     rel: str,
     text: str,
@@ -762,11 +767,12 @@ def _sync_document_text(
 ) -> str:
     short = revision[:7]
     escaped_url = re.escape(repo_url)
-    updated = re.sub(
-        rf"{escaped_url}/(blob|tree)/[0-9a-f]{{40}}",
-        rf"{repo_url}/\1/{revision}",
-        text,
-    )
+
+    def replace(match: re.Match[str]) -> str:
+        prefix, ref = match.groups()
+        return prefix + revision if ref == "main" or _HEX40_RE.fullmatch(ref) else match[0]
+
+    updated = _document_urls(repo_url).sub(replace, text)
     if rel == "PLAN.md":
         updated = re.sub(
             r"at revision `[0-9a-f]{40}` as the first HoldFast consumer",
@@ -1066,14 +1072,14 @@ def check_pin(root: Path) -> list[str]:
         findings.append(f"route_replays: {error}")
 
     if _HEX40_RE.fullmatch(revision) and repo_url:
-        url_re = re.compile(rf"{re.escape(repo_url.rstrip('/'))}/(?:blob|tree)/([0-9a-f]{{40}})")
+        url_re = _document_urls(repo_url)
         for rel in cast(list[str], docs):
             path = root / rel
             if not path.is_file():
                 findings.append(f"missing pinned document: {rel}")
                 continue
             text = path.read_text(encoding="utf-8")
-            drifted = sorted({rev for rev in url_re.findall(text) if rev != revision})
+            drifted = sorted({rev for _, rev in url_re.findall(text) if rev != revision})
             if drifted:
                 findings.append(
                     f"{rel}: contains stale HoldFast URL revision(s) {drifted}; expected {revision}"

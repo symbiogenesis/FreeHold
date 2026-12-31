@@ -205,14 +205,20 @@ def _stale_url_refused_and_repaired() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-hf-pin-") as td:
         vos_root, _, rev = _make_fixture(Path(td))
         ensure(holdfast_pin.check_pin(vos_root) == [], "clean fixture must pass")
-        stale = "a" * 40
         tp = vos_root / "THIRD-PARTY.md"
-        tp.write_text(tp.read_text(encoding="utf-8").replace(rev, stale), encoding="utf-8")
-        findings = holdfast_pin.check_pin(vos_root)
-        ensure(any("stale HoldFast URL" in f for f in findings), f"expected stale URL finding, got {findings}")
-        synced = holdfast_pin.sync_documents(vos_root, holdfast_pin.load_pin(vos_root))
-        ensure(synced["changed"] == ["THIRD-PARTY.md"], f"unexpected sync result: {synced}")
-        ensure(holdfast_pin.check_pin(vos_root) == [], "repaired fixture must pass")
+        original = tp.read_text(encoding="utf-8") + f"[tree]({_URL}/tree/{rev}#overview)\n"
+        for stale in ("a" * 40, "main", rev[:7], rev + "0", rev + "-branch"):
+            changed = original.replace(rev, stale)
+            tp.write_text(changed, encoding="utf-8")
+            findings = holdfast_pin.check_pin(vos_root)
+            ensure(any("stale HoldFast URL" in f for f in findings), f"expected stale URL finding for {stale}")
+            synced = holdfast_pin.sync_documents(vos_root, holdfast_pin.load_pin(vos_root))
+            if stale in ("a" * 40, "main"):
+                ensure(synced["changed"] == ["THIRD-PARTY.md"], f"unexpected sync result: {synced}")
+                ensure(tp.read_text(encoding="utf-8") == original, "sync altered the target or fragment")
+                ensure(holdfast_pin.check_pin(vos_root) == [], "repaired fixture must pass")
+            else:
+                ensure(tp.read_text(encoding="utf-8") == changed, "ambiguous ref silently rewritten")
 
 
 def _manifest_digest_mismatch_refused() -> None:
