@@ -9,7 +9,9 @@ bounds remain separate proof obligations. No requirement is discharged here.
 
 ArenaPlan's [resource analysis](https://github.com/symbiogenesis/ArenaPlan/blob/fc66877ba51655c0770c8db5387e5101c431fd78/arenaplan/resources.py) uses the
 [bounded contract interpreter](https://github.com/symbiogenesis/ArenaPlan/blob/fc66877ba51655c0770c8db5387e5101c431fd78/arenaplan/contracts.py).
-The mathematical models are
+ArenaPlan emits HoldFast clients for its
+[resource model](https://github.com/symbiogenesis/ArenaPlan/blob/fc66877ba51655c0770c8db5387e5101c431fd78/arenaplan/proofs/MemoryPlannerResources.hf).
+FreeHold separately checks the registered Rocq models
 [MemoryPlannerResources.v](../../../proofs/MemoryPlannerResources.v) and
 [MemoryPlannerContracts.v](../../../proofs/MemoryPlannerContracts.v).
 The [planner contract](../portable-memory-planner.md) owns the placement
@@ -103,13 +105,15 @@ reports. `replay_resources(raw, report)` recomputes the report and detects alter
 evidence. `demo_resources()` supplies a complete synthetic wrapper.
 
 `emit_resource_certificate(raw, max_work=1000000)` performs fresh analysis under
-the supplied budget and refuses an invalid resource contract. It emits Rocq
-examples that compute the actual finite credit actions and deadline sums,
-plus source and report digests. The `resource-proof` command renders the
-same fresh analysis that it returns in the report. Emission is proof
-source, pending kernel compilation. Neither the digest nor the generated numeric
-examples prove that the source extractor selected the right events. The optional
-artifact is host output and does not alter target execution.
+the supplied budget and refuses an invalid resource contract. The
+`resource-proof` action must emit the same HoldFast client in `holdfast_source`
+and omit the retired `rocq_source` field. The client binds input and report
+digests and checks each pool's backing, each meter's finite credit trace and
+each release's deadline sum. Refusal must omit both fields. The
+[replay command](https://github.com/symbiogenesis/ArenaPlan/blob/fc66877ba51655c0770c8db5387e5101c431fd78/docs/contracts.md#replay-the-holdfast-models)
+checks the generated obligations with the kernel. The extractor's choice of
+events remains an assumption. This optional host output leaves target
+execution unchanged.
 
 ## Mechanized statements and the remaining bridge
 
@@ -118,9 +122,9 @@ artifact is host output and does not alter target execution.
 The [prefix-discrepancy research review](../../background/open-math-conjectures.md#strong-or-prefix-komlós-conjecture)
 motivates checking intermediate demand independently of final balance. The finite
 credit model can establish that distinction directly, without assuming a
-discrepancy theorem. The model and emitted examples use Rocq's binary natural
-numbers (`N`) for bytes and ticks. Structural counts such as the number of
-repetitions use `nat`.
+discrepancy theorem. The HoldFast client uses unbounded natural numbers for
+bytes and ticks. The registered Rocq model uses binary naturals (`N`)
+for these quantities and `nat` for structural counts such as repetitions.
 
 Acceptance requires an axiom-free proof that sufficient credit is
 equivalent to `taken prefix <= initial + returned prefix` for every prefix.

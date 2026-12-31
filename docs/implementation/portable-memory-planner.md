@@ -9,7 +9,7 @@ source bytes. A receipt for different sources cannot establish a replayed
 certificate.
 
 ArenaPlan owns the portable commands, framework adapters, synthetic comparisons,
-native bridge sources and generic Rocq models. The [FreeHold command](../../tools/vos/cli/memory_planner.py)
+native bridge sources and HoldFast models. The [FreeHold command](../../tools/vos/cli/memory_planner.py)
 selects the supported options and defaults. FreeHold also owns the
 [guest builds and dependency pins](../../tools/README.md#updating-arenaplan),
 local proof requirement manifests, [physical placement checks](contracts/protected-placement.md)
@@ -258,8 +258,9 @@ Free-byte totals alone do not establish a suitably shaped allocation. Its finite
 proofs and executable evidence preserve the source and target refinement boundary.
 `resources` preserves the replayable report under `resource_contract`, alongside
 the command's input-file and source hashes. `resource-proof` additionally emits
-`rocq_source` for the finite credit and deadline facts; emitting that text does
-not certify it until Rocq checks it. `--replay-budget` bounds resource analysis.
+`holdfast_source` for the finite backing, credit and deadline facts. A refused
+contract must yield no proof source. Acceptance requires replay of the emitted
+client against the pinned HoldFast model. `--replay-budget` bounds resource analysis.
 
 R-05-104 excludes ILP machinery from the required toolchain; R-05-105 restricts
 admitted verified analyses whose only yield is bound tightening. This optional
