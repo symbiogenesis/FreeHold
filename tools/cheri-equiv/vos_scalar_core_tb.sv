@@ -5,7 +5,8 @@
 `include "axi/typedef.svh"
 module vos_scalar_core_tb #(
   parameter int unsigned BlockBytes = 8, BlockCount = 1,
-  parameter int unsigned ReadSteps = 1, WriteSteps = 1, FlushSteps = 1
+  parameter int unsigned ReadSteps = 1, WriteSteps = 1, FlushSteps = 1,
+  parameter int unsigned WatchdogEarly = 1, WatchdogLate = 2
 );
   import vos_rvfi_frame_v2_pkg::*;
   import vos_cheri_pkg::*;
@@ -37,6 +38,7 @@ module vos_scalar_core_tb #(
   logic fence_run, starve, ignore_fifo, short_pad;
   int unsigned fence_age, release_age;
   logic deny, early, access_faults, late, nested, fail_stop, rot_fail_stop;
+  logic rot_clk = 0, rot_reset = 1, bite;
   logic timer_run, timer_access, timer_irq, interrupt, wake_run;
   logic response_run, response_valid, response_open, pending_response;
   int unsigned response_phase;
@@ -77,9 +79,12 @@ module vos_scalar_core_tb #(
   assign req = running ? from_core : boot;
   assign rsp.b.user = '0;
   vos_scalar_soc_top #(.Base(Base), .Rows(Rows), .Depth(Depth),
+    .WatchdogEarly(WatchdogEarly), .WatchdogLate(WatchdogLate),
     .BlockBytes(BlockBytes), .BlockCount(BlockCount), .TimerDivider(TimerDivider), .ReadSteps(ReadSteps),
     .WriteSteps(WriteSteps), .FlushSteps(FlushSteps)) soc (
     .clk_i(clk), .reset_i(reset), .slot_i(slot), .fail_stop_i(fail_stop), .rot_fail_stop_o(rot_fail_stop),
+    .rot_clk_i(rot_clk), .rot_reset_i(rot_reset), .rot_bite_o(bite), .rot_arm_i(1'b0), .rot_pet_i(1'b0),
+    .rot_entropy_valid_i(1'b0), .rot_entropy_i('0), .rot_response_i('0), .rot_challenge_o(), .rot_ticks_o(),
     .drain_i(drain), .drained_o(drained), .wbuffer_empty_o(empty),
     .aw_valid_i(req.aw_valid), .aw_ready_o(rsp.aw_ready), .aw_addr_i(req.aw.addr),
     .aw_id_i(req.aw.id), .aw_size_i(req.aw.size), .aw_len_i(req.aw.len), .aw_burst_i(req.aw.burst),
@@ -110,6 +115,10 @@ module vos_scalar_core_tb #(
 
   task automatic tick;
     #1; clk = 1; #1; clk = 0; #1;
+  endtask
+
+  task automatic rot_tick;
+    #1; rot_clk = 1; #1; rot_clk = 0; #1;
   endtask
 
   task automatic install(input addr_t address, input data_t data);
@@ -435,9 +444,17 @@ module vos_scalar_core_tb #(
       tick();
     end
     if (req.ar_valid || req.r_ready || req.b_ready) $fatal(1, "undrained stop");
+    // Advance only the RoT clock, with no running-core or firmware assistance.
+    repeat (2) begin
+      rot_tick();
+      if (bite) $fatal(1, "premature watchdog bite");
+    end
+    rot_tick();
+    if (!bite) $fatal(1, "scalar stop did not reach the watchdog");
     running = 0;
     tick();
-    if (fail_stop || !rot_fail_stop || core.stopped || core.i_fault_guard.trap_live_q)
+    rot_tick();
+    if (fail_stop || !rot_fail_stop || !bite || core.stopped || core.i_fault_guard.trap_live_q)
       $fatal(1, "reset did not clear fault state");
     if (starve) begin
       if (!slot || issued || empty) $fatal(1, "core reset released the store");
@@ -445,7 +462,7 @@ module vos_scalar_core_tb #(
       if (issued || empty) $fatal(1, "old store escaped on the next grant");
       reset = 1;
       tick();
-      if (issued || !empty || rot_fail_stop) $fatal(1, "platform reset failed to discard the store");
+      if (issued || !empty || rot_fail_stop || !bite) $fatal(1, "platform reset failed to discard the store");
     end
   endtask
 
@@ -521,6 +538,8 @@ module vos_scalar_core_tb #(
       $fatal(1, "wrong scalar configuration");
     if (Cfg.INSTR_PER_FETCH != 1 || Cfg.RASDepth != 0 || Cfg.BTBEntries != 0 || Cfg.BHTEntries != 0)
       $fatal(1, "unexpected fetch width or predictor storage");
+    rot_tick();
+    rot_reset = 0;
     if ($test$plusargs("scan")) begin
       tick();
       scan_predictions();

@@ -38,6 +38,62 @@ class soc_bench {
 
   void tick() { adapter.advance(false, false); }
 
+  void slow(bool simultaneous = false) {
+    rtl.rot_clk_i = true;
+    rtl.clk_i = simultaneous;
+    rtl.eval();
+    rtl.rot_clk_i = rtl.clk_i = false;
+    rtl.eval();
+  }
+
+  void reset_watchdog() {
+    rtl.rot_reset_i = true;
+    slow();
+    rtl.rot_reset_i = false;
+    check(!rtl.rot_bite_o && !rtl.rot_ticks_o && !rtl.rot_challenge_o, "watchdog reset");
+  }
+
+  void arm(uint64_t challenge) {
+    rtl.rot_entropy_i = challenge;
+    rtl.rot_entropy_valid_i = rtl.rot_arm_i = true;
+    slow();
+    rtl.rot_arm_i = false;
+    check(!rtl.rot_bite_o && rtl.rot_ticks_o == 0
+          && rtl.rot_challenge_o == (challenge ? challenge : UINT64_MAX), "watchdog arming");
+  }
+
+  void pet(uint64_t response, uint64_t draw, bool valid = true) {
+    rtl.rot_pet_i = true;
+    rtl.rot_response_i = response;
+    rtl.rot_entropy_valid_i = valid;
+    rtl.rot_entropy_i = draw;
+    slow();
+    rtl.rot_pet_i = false;
+  }
+
+  void advance_watchdog(uint64_t ticks) {
+    const auto challenge = rtl.rot_challenge_o;
+    for (uint64_t i = 1; i <= ticks; ++i) {
+      slow();
+      check(!rtl.rot_bite_o && rtl.rot_ticks_o == i && rtl.rot_challenge_o == challenge,
+            "watchdog interval or challenge changed");
+    }
+  }
+
+  void check_bite(uint64_t ticks) {
+    check(rtl.rot_bite_o && !rtl.rot_challenge_o && rtl.rot_ticks_o == ticks, "watchdog bite state");
+    // Neither petting nor arming nor a reset confined to the scalar bus
+    // can clear a bite, even after the stop leaves the synchronizer.
+    reset();
+    for (int i = 0; i < 3; ++i) slow();
+    pet(1, 2);
+    rtl.rot_arm_i = true;
+    slow();
+    rtl.rot_arm_i = false;
+    check(rtl.rot_bite_o && !rtl.rot_challenge_o && rtl.rot_ticks_o == ticks, "watchdog bite cleared");
+    reset_watchdog();
+  }
+
   void reset() {
     rtl.reset_i = true;
     rtl.eval();
@@ -167,10 +223,75 @@ public:
     rtl.r_ready_i = true;
     rtl.tx_ready_i = true;
     rtl.fail_stop_i = false;
+    rtl.rot_clk_i = rtl.rot_arm_i = rtl.rot_pet_i = false;
     reset();
+    reset_watchdog();
   }
 
   void close() { check(image.close(), "block image close failed"); }
+
+  void watchdog(uint64_t early, uint64_t late) {
+    constexpr uint64_t First = 0xa0f1, Second = 0xc9d2;
+    arm(First);
+    advance_watchdog(early - 1);
+    pet(First, Second);
+    check_bite(early - 1);
+    for (uint64_t boundary : {early, late}) {
+      arm(First);
+      advance_watchdog(boundary);
+      pet(First, Second);
+      check(!rtl.rot_bite_o && !rtl.rot_ticks_o, "refused in-window pet");
+      check(rtl.rot_challenge_o == Second, "stale watchdog challenge");
+      advance_watchdog(early);
+      pet(First, 7);
+      check_bite(early);
+    }
+    arm(0);
+    advance_watchdog(early);
+    pet(UINT64_MAX, 7, false);
+    check(!rtl.rot_challenge_o && !rtl.rot_bite_o && !rtl.rot_ticks_o, "issued a failed draw");
+    advance_watchdog(early);
+    pet(0, 8);
+    check_bite(early);
+    arm(First);
+    advance_watchdog(late);
+    slow();
+    check_bite(late + 1);
+
+    // Place the stop edge after, on, and before a slow edge. Once the
+    // source is latched, stop the scalar clock entirely.
+    for (int phase = -1; phase <= 1; ++phase) {
+      arm(First);
+      const uint64_t before = phase > 0 && early > 2 ? early - 2 : 0;
+      advance_watchdog(before);
+      rtl.fail_stop_i = true;
+      rtl.eval();
+      check(rtl.rot_fail_stop_o && !rtl.rot_bite_o, "wrong local stop");
+      if (phase < 0) slow();
+      if (phase == 0) slow(true);
+      else tick();
+      rtl.fail_stop_i = false;
+      // An arm at the first sampling edge cannot mask the stop.
+      rtl.rot_arm_i = phase <= 0;
+      slow();
+      rtl.rot_arm_i = false;
+      slow();
+      check(!rtl.rot_bite_o, "bypassed slow-clock synchronizer");
+      const auto elapsed = rtl.rot_ticks_o;
+      if (phase > 0) {
+        check(elapsed >= early && elapsed <= late, "pet collision outside watchdog window");
+        pet(First, Second);
+      } else {
+        rtl.rot_arm_i = phase == 0;
+        slow();
+        rtl.rot_arm_i = false;
+      }
+      check(rtl.rot_bite_o, "lost synchronized stop");
+      check_bite(elapsed);
+    }
+    std::cout << "ok watchdog: inclusive window [" << early << ", " << late
+              << "], challenge, expiry, independent clock and three stop phases\n";
+  }
 
   void stop_transactions(uint64_t clint) {
     const auto base = f.interval;
@@ -466,17 +587,19 @@ public:
 
 int main(int argc, char **argv) {
   try {
-    check(argc == 19 || argc == 20, "missing soc-top composition");
+    check(argc == 21 || argc == 22, "missing soc-top composition");
     const auto f = port_fixture(argv);
     const auto path = std::filesystem::path(argv[1]) / "soc-top.img";
     const uint64_t clint = std::stoull(argv[16]);
-    const uint64_t dtb_base = std::stoull(argv[17]);
-    const uint64_t dtb_end = std::stoull(argv[18]);
+    const uint64_t early = std::stoull(argv[17]);
+    const uint64_t late = std::stoull(argv[18]);
+    const uint64_t dtb_base = std::stoull(argv[19]);
+    const uint64_t dtb_end = std::stoull(argv[20]);
     std::vector<uint8_t> rom;
-    if (argc == 20) {
+    if (argc == 22) {
       check(dtb_end > dtb_base && dtb_end - dtb_base <= 65536 && (dtb_end - dtb_base) % 8 == 0,
             "invalid composed DTB window");
-      std::ifstream stream(argv[19], std::ios::binary);
+      std::ifstream stream(argv[21], std::ios::binary);
       check(stream.good(), "missing DTB");
       rom.assign(std::istreambuf_iterator<char>(stream), {});
       check(!stream.bad() && !rom.empty() && rom.size() <= dtb_end - dtb_base, "invalid DTB length");
@@ -490,6 +613,7 @@ int main(int argc, char **argv) {
       soc_bench b(path, f, dtb_base, rom);
       b.run_phase1(incoming);
       b.stop_transactions(clint);
+      b.watchdog(early, late);
       b.close();
     }
     std::ranges::copy(incoming, expected.end() - width);

@@ -90,6 +90,7 @@ DEVICE_SOURCES = (
 )
 SRAM_SOURCES = ("rtl/vos_sram_fifo.sv", "rtl/vos_sram_path.sv")
 SCALAR_BUS = "rtl/vos_scalar_bus.sv"
+WATCHDOG = "rtl/vos_rot_watchdog.sv"
 FAULT_GUARD = "rtl/vos_scalar_fault_guard.sv"
 FENCE = "rtl/vos_scalar_fence.sv"
 
@@ -102,6 +103,7 @@ AUTHORED: tuple[str, ...] = (
     *DEVICE_SOURCES,
     *SRAM_SOURCES,
     SCALAR_BUS,
+    WATCHDOG,
     FAULT_GUARD,
     FENCE,
     "rtl/vos_scalar_soc_top.sv",
@@ -653,7 +655,13 @@ def _soc_top_inputs(root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
     clint = config.integer(root / socmap.COMPOSITION, "platform", "clint", "base")
     if clint is None:
         raise ValueError("missing CLINT base for the scalar stop campaign")
-    return flags, (*args, str(clint), *_dtb_window(root))
+    early = config.integer(root / socmap.COMPOSITION, "platform", "watchdog", "early_ticks")
+    late = config.integer(root / socmap.COMPOSITION, "platform", "watchdog", "late_ticks")
+    if (config.value(root / socmap.COMPOSITION, "platform", "watchdog", "supported") is not True
+            or early is None or late is None or not 0 < early < late < 1 << 32):
+        raise ValueError("missing or invalid windowed watchdog")
+    flags += (f"-GWatchdogEarly={early}", f"-GWatchdogLate={late}")
+    return flags, (*args, str(clint), str(early), str(late), *_dtb_window(root))
 
 
 def cmd_soc_io_compare(options: argparse.Namespace) -> int:
@@ -1154,7 +1162,7 @@ def _scalar_run(args: argparse.Namespace) -> int:
     bench = f"tools/cheri-equiv/{top}.sv"
     # The staged core already includes the physical map for store classification.
     sources = (*(name for name in GENERATED if name != socmap.ARTIFACT), *DEVICE_SOURCES, *SRAM_SOURCES, SCALAR_BUS,
-               "rtl/vos_scalar_soc_top.sv", "tools/rvfi-harness/vos_rvfi_frame_v2_pkg.sv",
+               WATCHDOG, "rtl/vos_scalar_soc_top.sv", "tools/rvfi-harness/vos_rvfi_frame_v2_pkg.sv",
                "tools/rvfi-harness/vos_rvfi_frame_v2.sv",
                "tools/rvfi-harness/vos_rvfi_gpr_probe.sv", bench)
     inputs = _execution_inputs(root, sources)

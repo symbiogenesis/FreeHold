@@ -11,6 +11,7 @@ module vos_scalar_soc_top
   parameter int unsigned WriteSteps = 1,
   parameter int unsigned FlushSteps = 1,
   parameter int unsigned TimerDivider = 1,
+  parameter int unsigned WatchdogEarly = 1, WatchdogLate = 2,
   parameter logic [63:0] Base = VosRevocationBase,
   parameter int unsigned Rows = 8,
   parameter int unsigned Depth = 4,
@@ -22,6 +23,12 @@ module vos_scalar_soc_top
   input logic slot_i, drain_i, fail_stop_i,
   output logic rot_fail_stop_o,
   output logic drained_o, wbuffer_empty_o,
+
+  // RoT-side commands, draw and reset are local to the slow clock.
+  input logic rot_clk_i, rot_reset_i, rot_arm_i, rot_pet_i, rot_entropy_valid_i,
+  input logic [63:0] rot_response_i, rot_entropy_i,
+  output logic [63:0] rot_ticks_o, rot_challenge_o,
+  output logic rot_bite_o,
 
   // Core-facing AXI4 + 1-bit capability tag user channel (CTLEN=65).
   input logic aw_valid_i,
@@ -122,6 +129,14 @@ module vos_scalar_soc_top
     else if (fail_stop_i) stopped_q <= 1'b1;
   end
   assign rot_fail_stop_o = fail_stop_i || stopped_q;
+
+  // Keep the combinational inhibit on the scalar side of the crossing.
+  vos_rot_watchdog #(.Early(WatchdogEarly), .Late(WatchdogLate)) watchdog (
+    .clk_i(rot_clk_i), .reset_i(rot_reset_i), .scalar_stop_i(stopped_q),
+    .arm_i(rot_arm_i), .pet_i(rot_pet_i), .entropy_valid_i(rot_entropy_valid_i),
+    .response_i(rot_response_i), .entropy_i(rot_entropy_i),
+    .ticks_o(rot_ticks_o), .challenge_o(rot_challenge_o), .bite_o(rot_bite_o)
+  );
 
   vos_scalar_bus #(
     .BlockBytes(BlockBytes),
