@@ -709,6 +709,35 @@ def _stage_qualifications(revision: str, *, optimizer: bool) -> None:
             ensure(probe.call_count == 5, "prepared native replay lost a schema 1 export or projection")
 
 
+def _copy_service_receipts() -> None:
+    """Retarget the manifest after replacing a live history with a different, valid digest."""
+    evidence = ROOT / holdfast_pin.EVIDENCE_REL
+    route = holdfast_pin.route_replays(ROOT, holdfast_pin.load_pin(ROOT))
+    if route is None or not holdfast_handoff_census.requires_packet_verdict(route["revision"]):
+        return
+    ir, run = route["native_ir"], route["native_execution"]
+    offline = holdfast_native_ir.verify_active(ROOT, evidence / ir["path"], ir["sha256"])
+    with tempfile.TemporaryDirectory() as tmp:
+        manifest = Path(tmp) / "execution" / "manifest.json"
+        copy_records((evidence / run["path"]).parent, manifest.parent)
+
+        def verify(digest: str) -> dict[str, object]:
+            return holdfast_native_ir.verify_retained_execution(ROOT, manifest, digest, verification=offline)
+
+        live = _read(manifest.parent / "verification.json")
+        service = live["development_execution"]["copy_service"]
+        ensure(verify(run["sha256"])["copy_service"] == service, "missing active service histories")
+        for name, field, other in (
+            ("interleaved", "cases_sha256", "round_trip"),
+            ("interleaved", "arena_accesses_sha256", "round_trip"),
+            ("authority", "trace_sha256", "live_id"),
+        ):
+            altered = deepcopy(live)
+            altered["development_execution"]["copy_service"][name][field] = service[other][field]
+            digest = _retarget_member(manifest, "verification.json", json.dumps(altered).encode())
+            _reject_execution(lambda sha=digest: verify(sha), "coverage")
+
+
 def _optimizer_proofs() -> None:
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
     route = holdfast_pin.route_replays(ROOT, holdfast_pin.load_pin(ROOT))
@@ -1797,6 +1826,7 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-checked-frame-exports", _frame_export),
         Case("holdfast-native-ir-prepared-qualifications", _prepared_native),
         Case("holdfast-native-ir-optimizer-export-bindings", _optimizer_proofs),
+        Case("holdfast-native-ir-copy-service-receipts", _copy_service_receipts),
         Case("holdfast-native-ir-caller-save-words-and-prefixes", _caller_saves),
         Case("holdfast-native-ir-spill-layout", _spill_layout),
         Case("holdfast-native-ir-register-spans", _register_spans),

@@ -240,6 +240,10 @@ def _live_pin_readiness_passes() -> None:
             pools = audits["development_clients"]["pools"]["histories"]
             ensure(pools["ElasticStaleClose"]["refusal"] == "ErrStaleGeneration"
                    and pools["ElasticSecondDrain"]["refusal"] is None, "reader lifetime checks")
+            if holdfast_handoff_census.requires_packet_verdict(pin["revision"]):
+                ensure(pools["ElasticSameHolderWrite"]["refusal"] == "ErrNotQuiescent"
+                       and pools["ElasticSameHolderReclaim"]["refusal"] == "ErrNotQuiescent"
+                       and pools["ElasticSameHolderDrained"]["refusal"] is None, "independent same-holder loans")
     copy_replay = scorecard["copy_service_target_replay"]
     comparison_path = ROOT / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25bb"]["path"]).parent / "comparison.json"
     comparison = json.loads(read_record(comparison_path))
