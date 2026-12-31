@@ -738,6 +738,17 @@ misplaced reads and a changed response duration. A small independent
 instruction count must agree across shared waits and odd tick boundaries.
 These finite traces supply no installed response bound.
 
+The [shared replay](#replay-both-measurements-from-the-retained-images)
+reports the exclusive totals and each response in `work.accounting`
+under schema version 7. Join its `requests` to `response.deliveries`
+by `publication_order` and to `work.visits` by zero-based `visit`.
+The [ledger](../../../tools/vos/copy_work.py#_Ledger) subtracts the
+running totals at each accepted submission from those after its take,
+then adjusts for the publication and service boundaries. A missing
+`wait_` field contributes zero. The
+[independent count](../../../tools/tests/test_copy_work.py#_overlap)
+assigns work one instruction at a time.
+
 #### Inspecting a request offline
 
 Reconstruct a human-readable timeline from development observations. Start

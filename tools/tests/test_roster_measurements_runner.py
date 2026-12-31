@@ -25,7 +25,8 @@ def _retained_analysis() -> None:
     with redirect_stdout(io.StringIO()) as stream:
         status = ring_measurement.main(args)
     report = json.loads(stream.getvalue(), object_pairs_hook=unique_object)
-    ensure(status == 0 and report["within_trial_limits"], str(report.get("reason", "trial limits exceeded")))
+    ensure(status == 0 and report["schema_version"] == 7 and report["within_trial_limits"],
+           str(report.get("reason", "trial limits exceeded")))
     ensure(not report["full_roster"] and not report["production_admission"] and not report["installed_reservations"]
            and report["milestone_acceptance"] == "open", "overstated standalone evidence")
     ensure(set(report["placements"]) == {"lower", "upper"}, "missing placements")
@@ -113,6 +114,25 @@ def _retained_analysis() -> None:
         divisor = response["instructions_per_tick"]
         bursts = {burst["arm_order"]: burst for burst in response["bursts"]}
         deliveries = response["deliveries"]
+        ledger = work["accounting"]
+        ensure(sum(ledger["ticks"].values()) == ledger["end_order_exclusive"] // divisor
+               and ledger["instructions"]["take"] + ledger["instructions"]["empty_take"]
+               == entries["vos_copy_take"]["instructions"]
+               and ledger["instructions"]["submit"] + ledger["instructions"].get("refused_submit", 0)
+               == entries["vos_copy_submit"]["instructions"]
+               and ledger["overhead_declaration_units"] == len(windows), "missing exclusive work")
+        refused = 0
+        for d, account in zip(deliveries, ledger["requests"], strict=True):
+            window = windows[account["visit"]]
+            phases = account["ticks"]
+            ensure(account["publication_order"] == d["publication_order"]
+                   and window["begin_order"] < d["service_order"] < d["client_order"] < window["end_order"]
+                   and sum(account["instructions"].values()) == d["client_order"] - d["publication_order"]
+                   and sum(phases.values()) == d["client_ticks"]
+                   and sum(n for k, n in phases.items() if k.startswith("wait_")) == d["wait_ticks"],
+                   "incorrect work within observed response")
+            refused += int(account["instructions"].get("wait_refused_submit", 0) > 0)
+        ensure(refused == (limits["index_span"] if name == "upper" else 0), "missing wait on full refusal")
         slots = item["slots"]
         count = observed["request_count"]
         ensure(slots["initialized"] == limits["capacity"] and slots["used"] == min(count, limits["capacity"])

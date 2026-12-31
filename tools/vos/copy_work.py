@@ -7,7 +7,7 @@ from collections import Counter, deque
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from vos import copy_activation, dialect, tal_copy_checker, tal_copy_cost
+from vos import copy_activation, dialect, ring_measurement, tal_copy_checker, tal_copy_cost
 from vos.receipts import digest_bytes
 
 if TYPE_CHECKING:
@@ -28,6 +28,82 @@ class Call:
     routine: str
     begin: int
     end: int  # exclusive, after executing the return
+
+
+@dataclass(frozen=True)
+class _Offer:
+    submit: Call
+    arm: int
+    instructions: Counter[str]
+    ticks: Counter[str]
+
+
+class _Ledger:
+    """Compute [overlapping waits](../../docs/implementation/contracts/roster-measurement.md#response-accounting-across-overlapping-requests)
+    by subtracting two snapshots of a single count of retired work.
+    """
+
+    def __init__(self, divisor: int) -> None:
+        self.divisor = divisor
+        self.position = 0
+        self.client = -1
+        self.instructions: Counter[str] = Counter()
+        self.ticks: Counter[str] = Counter()
+        self.requests: list[dict[str, Any]] = []
+
+    def _advance(self, role: str, end: int) -> None:
+        if end < self.position:
+            raise ValueError("overlapping measured copy calls")
+        self.instructions[role] += end - self.position
+        self.ticks[role] += end // self.divisor - self.position // self.divisor
+        self.position = end
+
+    def call(self, role: str, call: Call) -> None:
+        if self.client >= call.begin:
+            raise ValueError("caller observation overlaps the next copy call")
+        self._advance("caller", call.begin)
+        self._advance(role, call.end)
+
+    def offer(self, call: Call, arm: int) -> _Offer:
+        return _Offer(call, arm, self.instructions.copy(), self.ticks.copy())
+
+    def response(self, offer: _Offer, take: Call, visit: int, stop: int,
+                 row: dict[str, int], charge: dict[str, int]) -> None:
+        publication, tail, client = row["publication_order"], row["tail_order"], row["client_order"]
+        if (offer.arm != row["arm_order"]
+                or not offer.submit.begin <= publication < row["exchange_order"] < offer.submit.end
+                or not take.begin <= tail < take.end <= client < stop):
+            raise ValueError("wrong copy burst, exchange or client observation")
+        self.client = client
+
+        def split(current: Counter[str], previous: Counter[str], unit: int) -> dict[str, int]:
+            # The earlier snapshot includes the whole submit. The current one
+            # includes this take. Put only their overlap with the wait into it.
+            wait = current - previous
+            wait["submit"] += offer.submit.end // unit - publication // unit
+            wait["take"] -= take.end // unit - take.begin // unit
+            if (min(wait.values()) < 0 or wait.total() != take.begin // unit - publication // unit):
+                raise ValueError("copy response wait does not cover the measured interval")
+            return {**{f"wait_{role}": amount for role, amount in wait.items() if amount},
+                    "to_tail": tail // unit - take.begin // unit,
+                    "return": take.end // unit - tail // unit,
+                    "observation": client // unit - take.end // unit}
+
+        instructions = split(self.instructions, offer.instructions, 1)
+        ticks = split(self.ticks, offer.ticks, self.divisor)
+        if (row["wait_ticks"] != take.begin // self.divisor - publication // self.divisor
+                or row["tail_ticks"] != row["wait_ticks"] + ticks["to_tail"]
+                or row["client_ticks"] != sum(ticks.values())):
+            raise ValueError("copy response durations disagree with charged work")
+        self.requests.append({"publication_order": publication, "visit": visit, "instructions": instructions,
+                              "ticks": ticks, "declaration_units": sum(charge[k] for k in ring_measurement.COST_FIELDS)})
+
+    def finish(self, end: int, overhead: int) -> dict[str, Any]:
+        self._advance("caller", end)
+        if self.instructions.total() != end or self.ticks.total() != end // self.divisor:
+            raise ValueError("incomplete copy work partition")
+        return {"end_order_exclusive": end, "instructions": dict(self.instructions), "ticks": dict(self.ticks),
+                "overhead_declaration_units": overhead, "requests": self.requests}
 
 
 class Observer:
@@ -110,18 +186,20 @@ class Observer:
         calls = deque(self.calls)
         deliveries = deque(observed["response"]["deliveries"])
         bursts = deque(observed["response"]["bursts"])
-        submitted: deque[Call] = deque()
+        submitted: deque[_Offer] = deque()
+        ledger = _Ledger(divisor)
         totals: Counter[str] = Counter()
         counts: Counter[str] = Counter()
         largest: Counter[str] = Counter()
 
-        def take(name: str, left: int, right: int) -> Call:
+        def take(name: str, left: int, right: int, role: str | None = None) -> Call:
             routine = "vos_copy_" + name
             if not calls or calls[0].routine != routine:
                 raise ValueError(f"missing or misplaced {routine} call")
             call = calls.popleft()
             if not left < call.begin < call.end <= right:
                 raise ValueError(f"{routine} outside charged window")
+            ledger.call(role or name, call)
             counts[routine] += 1
             totals[routine] += call.end - call.begin
             largest[routine] = max(largest[routine], call.end - call.begin)
@@ -145,27 +223,27 @@ class Observer:
                 if not arm.begin <= burst["arm_order"] < burst["recheck_order"] < arm.end:
                     raise ValueError("arm outside preparation call")
                 for j in range(visit.offered):
-                    submitted.append(take("submit", last, start))
+                    submit = take("submit", last, start)
+                    submitted.append(ledger.offer(submit, burst["arm_order"]))
                     notify = take("notify", last, start)
                     if j == 0 and not notify.begin <= burst["send_order"] < notify.end:
                         raise ValueError("send outside notification call")
                 if "refused_snapshot_order" in burst:
-                    refused = take("submit", last, start)
+                    refused = take("submit", last, start, "refused_submit")
                     if not refused.begin <= burst["refused_snapshot_order"] < refused.end:
                         raise ValueError("full queue snapshot outside refused call")
             service = 0
             for j in range(max(1, visit.count)):
-                call = take("take", start, stop)
+                call = take("take", start, stop, "take" if visit.count else "empty_take")
                 service += call.end - call.begin
                 if visit.count:
                     if not deliveries or not submitted:
                         raise ValueError("missing delivery or submission")
-                    request, submit = deliveries.popleft(), submitted.popleft()
+                    request, offer = deliveries.popleft(), submitted.popleft()
                     publication = charge["requests"][j]["publication_order"]
-                    if (request["publication_order"] != publication or request["service_order"] != call.begin
-                            or not submit.begin <= publication < submit.end
-                            or not call.begin <= request["tail_order"] < call.end):
+                    if request["publication_order"] != publication or request["service_order"] != call.begin:
                         raise ValueError("charged request does not match its copy calls")
+                    ledger.response(offer, call, i, stop, request, charge["requests"][j])
             windows.append({"begin_order": start, "end_order": stop, "service_instructions": service,
                             "caller_instructions": stop - start - service, "requests": visit.count})
             last = stop
@@ -174,7 +252,9 @@ class Observer:
         entries = {name: {"calls": counts[name], "instructions": totals[name],
                           "maximum": largest[name], "conditional_bound": self.bounds[pc].instructions}
                    for pc, name in self.public.items()}
+        overhead = sum(row["activation_overhead_cost"] for row in observed["charges"])
         return {"body_sha256": self.code, "public_calls": counts.total(), "nested_calls": self.nested,
                 "service_instructions": self.attributed, "entries": entries, "visits": windows,
+                "accounting": ledger.finish(self.clocks[-1][1] + 2, overhead),
                 "loops": {name: {"limit": n, "observed_peak": self.peaks[name]}
                           for name, n in self.limits.values()}}

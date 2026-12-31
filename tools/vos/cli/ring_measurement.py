@@ -136,6 +136,10 @@ def _replay_copy(argv: list[str]) -> int:
             work = item["work"]
             print(f"    {work['service_instructions']} service instructions over {work['public_calls']} "
                   f"public calls including {work['nested_calls']} nested calls")
+            ledger = work["accounting"]
+            print(f"    {ledger['instructions']['caller']} caller instructions, "
+                  f"{sum(ledger['ticks'].values())} total ticks through final visit return, "
+                  f"{ledger['ticks'].get('refused_submit', 0)} ticks inside refused submissions")
             for group, counts in item["response"]["groups"].items():
                 print(f"    {group}: publication through client read at most {counts['max_client_ticks']} "
                       f"ticks over {counts['requests']} observed requests")
