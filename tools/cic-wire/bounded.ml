@@ -27,23 +27,37 @@ let vector c n f =
   prepay c n (16 + n * 8);
   Array.init n f
 
-(* A constrained universe graph: level 0 is Set, every named level is
-   strictly above it. Variable 0 occurs only in the equality schema. *)
+(* Level 0 is Set. Named levels sit strictly above it and may be related
+   by non-strict constraints. Variable 0 occurs only in the equality schema. *)
 type sort = Prop | Type of int * int
 let set = Type (0,0)
-let below a b = match a,b with
+type graph = {
+  levels:string array; names:(string * int) option array;
+  edges:(int * int * int) array; reachable:bool array array
+}
+let below graph a b = match a,b with
   | Prop,_ -> true
   | _,Prop -> false
-  | Type (u,i),Type (v,j) -> if u = v then i <= j else u = 0 && i <= j+1
+  | Type (u,i),Type (v,j) ->
+    if u = v then i <= j
+    else if u = 0 then i <= j+1
+    else u > 0 && v > 0 && i <= j && graph.reachable.(u-1).(v-1)
 
 type family = Nat | Bool | Equality | Truth | Absurd
 type op =
   | Rel of int | Sort of sort | Pi | Lambda | Let | App | Global of int
   | Ind of family | Make of family * int | Cast | Fix | Case of family
-type term = {op:op; args:term array; free:int}
-type definition = {ty:term; body:term; available:bool}
-type entry = Absent | Enclosing of family | Family of family | Definition of definition
-type prefix = {cost:ledger; slots:entry array}
+(* Conversion ignores binder names and rendering styles. Serialization
+   retains them even on terms which the judgment treats as identical. *)
+type annotation =
+  | Plain | Binder of string | Elimination of string array * int * string array array
+type term = {op:op; args:term array; free:int; note:annotation}
+type definition = {ty:term; body:term; opaque:bool; sealed:bool}
+type packet = {
+  tag:family; default:int option; shape:term; ctors:(string * term) array
+}
+type entry = Absent | Enclosing of family | Family of packet | Definition of definition
+type prefix = {cost:ledger; slots:entry array; symbols:string array; graph:graph}
 
 let params = function Equality -> 2 | _ -> 0
 let indices = function Equality -> 1 | _ -> 0
@@ -61,12 +75,12 @@ let scope op i = match op with
 
 (* All constructors, including intermediate redexes and shifted terms, pay
    for their children before building them. *)
-let node c op n child =
-  prepay c 1 32;
+let node ?(note=Plain) c op n child =
+  prepay c 1 40;
   let args = vector c n child in
   let need = ref (match op with Rel i -> i | _ -> 0) in
   Array.iteri (fun i x -> need := max !need (x.free - scope op i)) args;
-  {op;args;free= !need}
+  {op;args;free= !need;note}
 let atom c op = node c op 0 (fun _ -> refuse "atom")
 let pair c op a b = node c op 2 (function 0 -> a | _ -> b)
 let app c = pair c App
@@ -109,7 +123,7 @@ let identifier s =
   String.length s > 0 && s <> "_" &&
   (match s.[0] with 'A'..'Z' | 'a'..'z' | '_' -> true | _ -> false) &&
   String.for_all (function 'A'..'Z' | 'a'..'z' | '0'..'9' | '_' | '\'' -> true | _ -> false) s
-let binder r = let s = name r in require (s = "" || identifier s) "binder"
+let binder r = let s = name r in require (s = "" || identifier s) "binder"; s
 let path r =
   let s = name r in
   prepay r.c (String.length s) (32 * String.length s);
@@ -122,33 +136,59 @@ let lookup_level r levels =
   | Some i -> i | None -> refuse "universe"
 
 let universes r = frame r (fun () ->
-    let levels = vector r.c (bounded r 256) (fun _ -> match uint r with
-        | 0 -> "Set"
+    let n = bounded r 256 in
+    let names = vector r.c n (fun i -> match uint r with
+        | 0 -> require (i = n-1) "universe order"; None
         | 1 ->
           let dp = path r in
-          prepay r.c 12 (String.length dp+16);
-          dp ^ "." ^ string_of_int (uint r)
+          prepay r.c 1 40;
+          Some (dp,uint r)
         | _ -> refuse "universe") in
-    let n = Array.length levels in
-    Array.iteri (fun i l ->
-        for k = 0 to i-1 do
-          prepay r.c (1 + String.length l) 0;
-          require (levels.(k) <> l) "duplicate level"
-        done) levels;
+    let root = n-1 in
+    require (n > 0 && names.(root) = None) "missing Set";
+    let levels = vector r.c n (fun i -> match names.(i) with
+        | None -> "Set"
+        | Some (dp,id) ->
+          if i > 0 then begin
+            let prev,uid = match names.(i-1) with
+              | Some predecessor -> predecessor | None -> refuse "universe order" in
+            let key path =
+              prepay r.c (3 * String.length path) (64 * String.length path);
+              List.rev (String.split_on_char '.' path) in
+            require (uid > id ||
+                     (uid = id && List.compare String.compare (key prev) (key dp) > 0))
+              "universe order"
+          end;
+          prepay r.c 12 (String.length dp+16);
+          dp ^ "." ^ string_of_int id) in
     let seen = vector r.c n (fun _ -> false) in
-    let root = match Array.find_index (String.equal "Set") levels with
-      | Some i -> i | None -> refuse "missing Set" in
+    let reachable = vector r.c n (fun i -> vector r.c n (fun j -> i = j)) in
     seen.(root) <- true;
-    for _ = 1 to bounded r 1024 do
+    let previous = ref None in
+    let edges = vector r.c (bounded r 1024) (fun _ ->
       let left = lookup_level r levels in
       let relation = uint r in
       let right = lookup_level r levels in
       require (left <> right || relation <> 0) "inconsistent";
-      require (left = root && relation = 0 && not seen.(right)) "constraint";
-      seen.(right) <- true
-    done;
+      prepay r.c 1 80;
+      let key = Some (relation,-left,-right) in
+      require (!previous < key) "constraint order";
+      previous := key;
+      (match relation with
+       | 0 when left = root -> seen.(right) <- true
+       | 1 when left <> root && right <> root -> reachable.(left).(right) <- true
+       | _ -> refuse "constraint");
+      left,relation,right) in
     require (Array.for_all Fun.id seen) "unconstrained level";
-    levels)
+    prepay r.c (n*n*n) 0;
+    for k = 0 to n-1 do
+      for i = 0 to n-1 do
+        for j = 0 to n-1 do
+          if reachable.(i).(k) && reachable.(k).(j) then reachable.(i).(j) <- true
+        done
+      done
+    done;
+    {levels;names;edges;reachable})
 let read_sort r levels template = match uint r with
   | 0 -> Prop
   | 1 -> set
@@ -177,23 +217,28 @@ let term r env levels visible template = frame r (fun () ->
       require (i < visible) "reference";
       i,env.slots.(i) in
     let family () = match reference () with
-      | _,Family f -> f | _ -> refuse "family" in
+      | _,Family p -> p.tag | _ -> refuse "family" in
     let operands n =
       require (!height >= n) "operand";
       let a = vector c n (fun _ -> pop ()) in
       fun i -> a.(n-1-i) in
     let take op n = node c op n (operands n) in
+    let named op n =
+      prepay c 1 16;
+      let note = Binder (binder r) in
+      if op = Fix then require (uint r = 0) "recursive index";
+      node ~note c op n (operands n) in
     let names n =
       require (uint r = n) "binders";
-      for _ = 1 to n do binder r done in
+      vector c n (fun _ -> binder r) in
     while r.pos < r.stop do
       let t = match uint r with
         | 0 ->
           let i = bounded r 4096 in require (i > 0) "index"; rel c i
         | 1 -> sort c (read_sort r levels template)
-        | 2 -> binder r; take Pi 2
-        | 3 -> binder r; take Lambda 2
-        | 4 -> binder r; take Let 3
+        | 2 -> named Pi 2
+        | 3 -> named Lambda 2
+        | 4 -> named Let 3
         | 5 ->
           let n = bounded r 4095 in
           require (n > 0) "empty application";
@@ -205,22 +250,26 @@ let term r env levels visible template = frame r (fun () ->
         | 6 -> (match reference () with
             | i,Definition _ -> atom c (Global i) | _ -> refuse "constant")
         | 7 -> (match reference () with
-            | _,(Family f | Enclosing f) -> ind c f | _ -> refuse "family")
+            | _,Family p -> ind c p.tag
+            | _,Enclosing f -> ind c f | _ -> refuse "family")
         | 8 ->
           let f = family () in
           let k = uint r in
           require (k > 0 && k <= branches f) "constructor";
           make c f k
         | 9 -> take Cast 2
-        | 10 -> binder r; require (uint r = 0) "recursive index"; take Fix 2
+        | 10 -> named Fix 2
         | 11 ->
           let f = family () in
           require (uint r = params f) "parameters";
-          names (indices f+1);
-          ignore (bounded r 3);
+          let motive = names (indices f+1) in
+          let style = bounded r 3 in
           require (uint r = branches f) "branches";
-          for k = 1 to branches f do names (arity f k) done;
-          take (Case f) (params f+2+branches f)
+          let cases = vector c (branches f) (fun i -> names (arity f (i+1))) in
+          prepay c 1 32;
+          let note = Elimination (motive,style,cases) in
+          let n = params f+2+branches f in
+          node ~note c (Case f) n (operands n)
         | _ -> refuse "tag" in
       incr height;
       enter c !height;
@@ -264,7 +313,7 @@ let rec whnf env depth t =
   | Let -> reduce (sub a.(2) a.(0))
   | Global i ->
     let d = definition env i in
-    if d.available then reduce d.body else t
+    if d.opaque || d.sealed then t else reduce d.body
   | App ->
     let f = reduce a.(0) in
     (match f.op with
@@ -298,7 +347,7 @@ let rec compare_terms env depth cumulative x y =
     let x = weak x in
     let y = weak y in
     match x.op,y.op with
-    | Sort a,Sort b when cumulative -> require (below a b) "conversion"
+    | Sort a,Sort b when cumulative -> require (below env.graph a b) "conversion"
     | _ ->
       require (x.op = y.op && Array.length x.args = Array.length y.args) "conversion";
       Array.iteri (fun i arg ->
@@ -363,8 +412,8 @@ let rec infer env depth ctx t =
   | Pi ->
     let dom = universe ctx a.(0) in
     let cod = universe (extend a.(0) ctx) a.(1) in
-    if cod = Prop || below dom cod then sort c cod
-    else if below cod dom then sort c dom
+    if cod = Prop || below env.graph dom cod then sort c cod
+    else if below env.graph cod dom then sort c dom
     else refuse "algebraic universe"
   | Lambda ->
     ignore (universe ctx a.(0));
@@ -469,10 +518,12 @@ let check env ty value =
   with Refuse "conversion" -> refuse "result type"
 
 let prefix r =
-  let levels = universes r in
+  let graph = universes r in
+  let levels = graph.levels in
   let c = r.c in
   let slots = vector c (bounded r 256) (fun _ -> Absent) in
-  let env = {cost=c;slots} in
+  let symbols = vector c (Array.length slots) (fun _ -> "") in
+  let env = {cost=c;slots;graph;symbols} in
   let names = ref [] in
   let reserve s =
     List.iter (fun existing ->
@@ -483,6 +534,7 @@ let prefix r =
   Array.iteri (fun i _ ->
       let symbol = path r in
       reserve symbol;
+      symbols.(i) <- symbol;
       prepay c (String.length symbol) (String.length symbol);
       let base = match String.rindex_opt symbol '.' with
         | Some k -> String.sub symbol 0 (k+1) | None -> refuse "global name" in
@@ -494,38 +546,204 @@ let prefix r =
         let body = term r env levels i false in
         (try check env ty body
          with Refuse "result type" -> refuse "declaration type");
-        slots.(i) <- Definition {ty;body;available=(opaque = 0 && sealed = 0)}
+        slots.(i) <- Definition {ty;body;opaque=(opaque = 1);sealed=(sealed = 1)}
       | 2 ->
         let f = family symbol in
         let template = f = Equality in
         require (uint r = params f) "family parameters";
         require (uint r = (if template then 1 else 0)) "template count";
-        if template then begin
+        let default = if template then begin
           let level = lookup_level r levels in
-          require (levels.(level) <> "Set") "template default"
-        end;
-        let shape,ctors = schema c f in
-        exact c 1 (term r env levels i template) shape;
-        require (uint r = Array.length ctors) "constructor count";
+          require (levels.(level) <> "Set") "template default";
+          prepay c 1 16;
+          Some level
+        end else None in
+        let expected,constructors = schema c f in
+        let shape = term r env levels i template in
+        exact c 1 shape expected;
+        require (uint r = Array.length constructors) "constructor count";
         slots.(i) <- Enclosing f;
-        Array.iter (fun (label,want) ->
-            require (name r = label) "constructor name";
-            prepay c (String.length base) (String.length base+String.length label);
+        let ctors = vector c (Array.length constructors) (fun j ->
+            let label = name r in
+            let expected,want = constructors.(j) in
+            require (label = expected) "constructor name";
+            prepay c (String.length base) (24+String.length base+String.length label);
             reserve (base ^ label);
-            exact c 1 (term r env levels (i+1) template) want) ctors;
-        slots.(i) <- Family f
+            let ty = term r env levels (i+1) template in
+            exact c 1 ty want;
+            label,ty) in
+        slots.(i) <- Family {tag=f;default;shape;ctors}
       | _ -> refuse "declaration kind") slots;
   env,(fun () -> term r env levels (Array.length slots) false)
 
 let digest s = Digest.BLAKE256.to_hex (Digest.BLAKE256.string s)
 let max_size = 1048576
-let decode c build expected wire =
+let format = "FreeHold-CIC-native/2"
+
+let family_slot env tag =
+  prepay env.cost (Array.length env.slots) 0;
+  match Array.find_index (function Family p -> p.tag = tag | _ -> false) env.slots with
+  | Some i -> i | None -> refuse "missing family"
+
+(* Backward references establish availability. A full export also owes
+   exact first-use postorder, including opaque dependencies. Enter before
+   walking a family so constructor occurrences can refer to the family. *)
+let closure env ty proof =
+  let c = env.cost in
+  let seen = vector c (Array.length env.slots) (fun _ -> false) in
+  let levels = vector c (Array.length env.graph.levels)
+      (fun i -> env.graph.names.(i) = None) in
+  let next = ref 0 in
+  let rec visit depth t =
+    enter c depth;
+    (match t.op with
+     | Global i -> dependency (depth+1) i
+     | Case f | Ind f | Make (f,_) -> dependency (depth+1) (family_slot env f)
+     | Sort (Type (u,_)) when u > 0 -> levels.(u-1) <- true
+     | _ -> ());
+    Array.iter (visit (depth+1)) t.args
+  and dependency depth i =
+    enter c depth;
+    if not seen.(i) then begin
+      seen.(i) <- true;
+      let term = visit (depth+1) in
+      (match env.slots.(i) with
+       | Definition d -> term d.ty; term d.body
+       | Family p ->
+         Option.iter (fun level -> levels.(level) <- true) p.default;
+         term p.shape;
+         Array.iter (fun (_,ctor) -> term ctor) p.ctors
+       | _ -> refuse "incomplete prefix");
+      require (i = !next) "declaration order";
+      incr next
+    end in
+  visit 1 ty; visit 1 proof;
+  require (!next = Array.length seen) "unused declaration";
+  prepay c (Array.length levels) 0;
+  require (Array.for_all Fun.id levels) "unused level"
+
+(* Write from the end of one bounded buffer. Postfix headers come first
+   in this traversal, then their children in reverse order. Frame lengths
+   and the prefix digest become known before their fields are emitted.
+   The input bytes are unavailable to this writer. *)
+let serialize env build size ty proof =
+  let c = env.cost in
+  let graph = env.graph in
+  prepay c size size;
+  let bytes = Bytes.create size and pos = ref size in
+  let reserve n =
+    require (n <= !pos) "re-encoding";
+    prepay c n 0;
+    pos := !pos-n in
+  let uint n =
+    require (n >= 0 && n <= 0x3fffffff) "numeric range";
+    let rec put shift =
+      if shift > 0 then begin
+        reserve 1;
+        let b = (n lsr (shift-7)) land 127 in
+        Bytes.set_uint8 bytes !pos (if n lsr shift = 0 then b else b lor 128);
+        put (shift-7)
+      end in
+    let rec width n = if n < 128 then 7 else 7 + width (n lsr 7) in
+    put (width n) in
+  let text s =
+    let n = String.length s in
+    reserve n; Bytes.blit_string s 0 bytes !pos n; uint n in
+  let frame write =
+    let stop = !pos in write (); uint (stop - !pos) in
+  let sequence write xs =
+    for i = Array.length xs-1 downto 0 do write xs.(i) done;
+    uint (Array.length xs) in
+  let level i = text graph.levels.(i) in
+  let universe () =
+    sequence (fun (left,k,right) -> level right; uint k; level left) graph.edges;
+    sequence (function
+        | None -> uint 0
+        | Some (dp,id) -> uint id; text dp; uint 1) graph.names in
+  let slot tag = uint (family_slot env tag) in
+  let sort = function
+    | Prop -> uint 0
+    | Type (0,0) -> uint 1
+    | Type (u,offset) ->
+      uint offset;
+      (match u with -1 -> text "Var(0)" | 0 -> text "Set" | i -> level (i-1));
+      uint 2 in
+  let rec emit depth t =
+    enter c depth;
+    let child = emit (depth+1) in
+    let named tag = match t.note with
+      | Binder name -> text name; uint tag
+      | _ -> refuse "missing binder" in
+    let children () =
+      for i = Array.length t.args-1 downto 0 do child t.args.(i) done in
+    match t.op with
+    | Rel i -> uint i; uint 0
+    | Sort s -> sort s; uint 1
+    | Pi -> named 2; children ()
+    | Lambda -> named 3; children ()
+    | Let -> named 4; children ()
+    | App ->
+      (* The judgment uses binary applications. Recover the single
+         maximal application of the wire grammar from its left spine. *)
+      let rec count n f =
+        prepay c 1 0;
+        if f.op = App then count (n+1) f.args.(0) else n in
+      let rec spine f =
+        prepay c 1 0;
+        if f.op = App then (child f.args.(1); spine f.args.(0)) else child f in
+      uint (count 0 t); uint 5; spine t
+    | Global i -> uint i; uint 6
+    | Ind f -> slot f; uint 7
+    | Make (f,k) -> uint k; slot f; uint 8
+    | Cast -> uint 9; children ()
+    | Fix -> uint 0; named 10; children ()
+    | Case f ->
+      (match t.note with
+       | Elimination (motive,style,cases) ->
+         sequence (sequence text) cases;
+         uint style; sequence text motive; uint (params f); slot f; uint 11
+       | _ -> refuse "missing case annotations");
+      children () in
+  let term t = frame (fun () -> emit 1 t) in
+  term proof; term ty;
+  let stop = !pos in
+  for i = Array.length env.slots-1 downto 0 do
+    prepay c 1 0;
+    (match env.slots.(i) with
+     | Absent | Enclosing _ -> refuse "incomplete prefix"
+     | Definition d ->
+       term d.body; term d.ty; uint (Bool.to_int d.sealed); uint (Bool.to_int d.opaque)
+     | Family p ->
+       sequence (fun (name,t) -> term t; text name) p.ctors;
+       term p.shape;
+       (match p.default with None -> uint 0 | Some i -> level i; uint 1);
+       uint (params p.tag); uint 2);
+    text env.symbols.(i)
+  done;
+  uint (Array.length env.slots);
+  frame universe;
+  let len = stop - !pos in
+  prepay c (2*len) (len+96);
+  let commitment = digest (Bytes.sub_string bytes !pos len) in
+  uint len; text commitment; text build; text format;
+  require (!pos = 0) "re-encoding";
+  Bytes.unsafe_to_string bytes
+
+let reconstruct env build wire ty proof =
+  let size = String.length wire in
+  let output = serialize env build size ty proof in
+  prepay env.cost size 0;
+  require (output = wire) "re-encoding"
+
+type coverage = Full_export | Shared_prefix
+
+let parse scope c build expected wire =
   let n = String.length wire in
   require (n <= max_size) "envelope";
   prepay c n n;
   require (digest wire = expected) "commitment";
   let r = {c;wire;pos=0;stop=n} in
-  require (name r = "FreeHold-CIC-native/2") "format";
+  require (name r = format) "format";
   require (name r = build) "build";
   let commitment = name r in
   let env,read = frame r (fun () ->
@@ -536,10 +754,16 @@ let decode c build expected wire =
   let ty = read () in
   let proof = read () in
   require (r.pos = n) "trailing";
+  if scope = Full_export then closure env ty proof;
   env,ty,proof
 
-let judgment c build expected wire =
-  let env,ty,proof = decode c build expected wire in
+let decode scope c build expected wire =
+  let env,ty,proof = parse scope c build expected wire in
+  reconstruct env build wire ty proof;
+  env,ty,proof
+
+let judgment scope c build expected wire =
+  let env,ty,proof = decode scope c build expected wire in
   check env ty proof
 
 (* A fixture verdict cannot become the reason for its own rejection.
@@ -576,23 +800,44 @@ let read name = In_channel.with_open_bin (name ^ ".cic") (fun ch ->
     require (n <= max_size) "envelope";
     really_input_string ch n)
 
-let controls build controls_digest original sealed =
-  let cases = ref [] in
-  let fixture name =
-    let bytes = read name in
-    cases := (name ^ "=" ^ digest bytes) :: !cases;
-    bytes in
-  let original_bytes = fixture "original" in
-  let trial bytes expected reason =
-    measure (fun c -> judgment c build expected bytes) reason in
-  let cost = trial original_bytes original "ok" in
-  let refusal = trial (fixture "sealed") sealed "conversion" in
-  let restored = trial (read "original") original "ok" in
-  require (restored = cost) "restoration";
+(* Measure the parse and writer separately. One unit below their joint
+   demand has to reach reconstruction and fail before proof checking. *)
+let serialization_controls build original wire =
+  let parse c = parse Full_export c build original wire in
+  let parsed = measure (fun c -> ignore (parse c)) "ok" in
+  let joint = measure (fun c ->
+      let env,ty,value = parse c in
+      reconstruct env build wire ty value) "ok" in
+  require (joint.work > parsed.work && joint.arena > parsed.arena) "serialization cost";
+  (* Change decoded values after parsing, without changing the input or
+     its commitments. Even a different binder with no effect on typing
+     must fail. Toggle the transparent declaration independently. *)
+  let alter change =
+    let c = {limit=joint;spent=0;used=0;peak=0} in
+    let env,ty,value = parse c in
+    let changed = change env value in
+    expect "re-encoding" (fun () -> reconstruct env build wire ty changed) in
+  alter (fun _ value ->
+      match value.note with
+      | Binder s when s <> "" ->
+        let ch = if s.[0] = 'a' then 'b' else 'a' in
+        {value with note=Binder (String.make (String.length s) ch)}
+      | _ -> refuse "expected named binder");
+  alter (fun env value ->
+      let i = match Array.find_index (String.equal "Corelib.Init.Nat.leb") env.symbols with
+        | Some i -> i | None -> refuse "missing definition" in
+      (match env.slots.(i) with
+       | Definition d -> env.slots.(i) <- Definition {d with sealed=not d.sealed}
+       | _ -> refuse "seal control");
+      value);
+  parsed.work,joint.work
+
+let phases build identity bytes cost =
+  let parsed,rebuilt = serialization_controls build identity bytes in
   (* Check the proposition and proof twice in one validated prefix. These
      phase readings instantiate the same credit theorem as the probes. *)
   let repeated c =
-    let env,ty,value = decode c build original original_bytes in
+    let env,ty,value = decode Full_export c build identity bytes in
     let start = c.spent in
     check env ty value;
     let first = c.spent in
@@ -600,17 +845,47 @@ let controls build controls_digest original sealed =
     require (c.spent - first = first - start) "unequal pass" in
   let total = measure repeated "ok" in
   let step = total.work - cost.work in
-  let prefix = cost.work - step in
-  require (prefix > 0 && step > 0) "judgment phases";
-  let check name reason =
+  require (cost.work = rebuilt + step && step > 0) "judgment phases";
+  Printf.sprintf "prefix=%d parse=%d serialize=%d pass=%d work=%d arena=%d stack=%d"
+    rebuilt parsed (rebuilt-parsed) step total.work total.arena total.stack
+
+let controls build controls_digest original sealed opaque_identity =
+  let cases = ref [] in
+  let fixture name =
+    let bytes = read name in
+    cases := (name ^ "=" ^ digest bytes) :: !cases;
+    bytes in
+  let original_bytes = fixture "original" in
+  let trial ?(scope=Full_export) bytes expected reason =
+    measure (fun c -> judgment scope c build expected bytes) reason in
+  let cost = trial original_bytes original "ok" in
+  let refusal = trial (fixture "sealed") sealed "conversion" in
+  let restored = trial (read "original") original "ok" in
+  require (restored = cost) "restoration";
+  let primary = phases build original original_bytes cost in
+  let check ?(scope=Full_export) name reason =
     let bytes = fixture name in
-    try ignore (trial bytes (digest bytes) reason)
+    try ignore (trial ~scope bytes (digest bytes) reason)
     with Failure error -> failwith (name ^ ": " ^ error) in
-  List.iter (fun name -> check name "ok") ["apply";"refl";"identity";"simple"];
-  List.iter (fun name -> check name "result type") ["swap-refl";"swap-trans"];
-  check "ill-typed" "conversion";
+  let probe name reason = check ~scope:Shared_prefix name reason in
+  List.iter (fun name -> probe name "ok") ["apply";"refl";"simple"];
+  List.iter (fun name -> probe name "result type") ["swap-refl";"swap-trans"];
+  probe "ill-typed" "conversion";
+  let identity = fixture "identity" in
+  ignore (trial ~scope:Shared_prefix identity (digest identity) "ok");
+  ignore (trial identity (digest identity) "unused declaration");
+  check "reordered" "declaration order";
+  check "extra-levels" "unused level";
   check "sealed-body" "declaration type";
+  let monotone = fixture "monotone" in
+  let opaque = trial monotone opaque_identity "ok" in
+  check "opaque-body" "declaration type";
+  check "missing-constraint" "conversion";
+  require (trial (read "monotone") opaque_identity "ok" = opaque) "opaque restoration";
+  let secondary = phases build opaque_identity monotone opaque in
   check "wrong-tree" "unguarded";
+  check "universe order" "universe order";
+  check "universe encoding" "constraint order";
   check "premature" "reference";
   check "negative" "family schema";
   check "parameter" "family schema";
@@ -621,14 +896,13 @@ let controls build controls_digest original sealed =
   require (digest (String.concat "\n" (List.sort String.compare !cases)) = controls_digest)
     "control population";
   ignore (trial original_bytes sealed "commitment");
-  ignore (measure (fun c -> judgment c "" original original_bytes) "build");
+  ignore (measure (fun c -> judgment Full_export c "" original original_bytes) "build");
   let malformed bytes reason = ignore (trial bytes (digest bytes) reason) in
   malformed (original_bytes ^ "\000") "trailing";
   malformed (String.sub original_bytes 0 (String.length original_bytes - 1)) "truncated";
-  Printf.printf "independent passed prefix=%d pass=%d work=%d arena=%d stack=%d sealed=%d\n"
-    prefix step total.work total.arena total.stack refusal.work
+  Printf.printf "independent passed %s sealed=%d opaque %s\n" primary refusal.work secondary
 
 let () =
   match Sys.argv with
-  | [|_;build;cases;original;sealed|] -> controls build cases original sealed
-  | _ -> failwith "expected build, control, original and sealed commitments"
+  | [|_;build;cases;original;sealed;opaque|] -> controls build cases original sealed opaque
+  | _ -> failwith "expected build, control, original, sealed and opaque commitments"

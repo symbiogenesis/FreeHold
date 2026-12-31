@@ -182,15 +182,20 @@ let write_term ds b t =
       | _ -> refuse "term outside wire profile" in
     emit t)
 
+(* Order by level identity, independently of the kernel's set storage.
+   In this profile Set comes last, after the descending global levels. *)
+let ordered_levels levels =
+  List.sort (fun a b -> Univ.Level.compare b a) (Univ.Level.Set.elements levels)
+
 (* Restrict the native universe graph to the levels in this export. *)
 let universes kept =
   let globals = Univ.Level.Set.filter (fun l -> Univ.Level.var_index l = None) kept in
   require (Univ.Level.Set.subset globals (UGraph.domain (Global.universes ())))
     "undeclared universe";
   let cs = UGraph.constraints_for ~kept:globals (Global.universes ()) in
-  Univ.Level.Set.elements globals, cs
+  ordered_levels globals, cs
 
-let write_universes (levels,cs) =
+let write_universes ?(reverse=false) (levels,cs) =
   let b = Buffer.create 128 in
   uint b (List.length levels);
   List.iter (fun l ->
@@ -201,10 +206,12 @@ let write_universes (levels,cs) =
       require (process = "") "universe process";
       uint b 1; string b (DirPath.to_string dp); uint b uid) levels;
   uint b (Univ.UnivConstraints.cardinal cs);
-  Univ.UnivConstraints.iter (fun (l,k,r) ->
+  let constraints = Univ.UnivConstraints.elements cs in
+  List.iter (fun (l,k,r) ->
       string b (Univ.Level.to_string l);
-      uint b (match k with Lt -> 0 | Le -> 1 | Eq -> 2);
-      string b (Univ.Level.to_string r)) cs;
+      uint b (match k with Univ.UnivConstraint.Lt -> 0 | Le -> 1 | Eq -> 2);
+      string b (Univ.Level.to_string r))
+    (if reverse then List.rev constraints else constraints);
   Buffer.contents b
 
 (* The ledger describes abstract operations, not native kernel computation
@@ -296,7 +303,7 @@ let read_universes r =
         | _ -> refuse "global universe" in
       prepay r.cost 1 16;
       seen := Univ.Level.Set.add l !seen; l) |> Array.to_list in
-  let ordered = Univ.Level.Set.elements !seen in
+  let ordered = ordered_levels !seen in
   require (List.equal Univ.Level.equal ordered levels) "universe order";
   require (List.exists Univ.Level.is_set levels) "missing Set";
   let graph = List.fold_left (fun g l ->
@@ -1022,6 +1029,50 @@ let scope_controls load ds env ty proof =
   Array.iter (function Definition (_,_,_,t) -> visit t | Family _ -> ()) ds;
   require !asymmetric "missing asymmetric branches"
 
+(* A second closure uses the first theorem as an opaque dependency, and
+   reaches both addition and transitivity through real global references. *)
+let opaque_controls fixture load ds0 ty0 body0 =
+  let target = locate "ProofSupport.nat_leb_add_mono" in
+  let root = Global.lookup_constant target in
+  strict root.const_typing_flags;
+  (match root.const_body with OpaqueDef _ -> () | _ -> refuse "expected opaque theorem");
+  let proposition = root.const_type and proof = complete_body target in
+  let ds,levels = closure proposition proof in
+  let globals,edges = universes levels in
+  let universe = write_universes (globals,edges) in
+  (* The smaller export still typechecks with these extra named levels. *)
+  let extra = write_environment ds0 universe None in
+  replay (load (fixture "extra-levels" (assemble extra ty0 body0)));
+  let ty = term_bytes ds proposition and body = term_bytes ds proof in
+  let encode ds = assemble (write_environment ds universe None) ty body in
+  let wire = fixture "monotone" (encode ds) in
+  let original () =
+    let export = load wire in
+    require (Array.for_all2 same_declaration ds export.declarations &&
+             Constr.equal export.proof proof && Constr.equal export.proposition proposition &&
+             assemble (write_environment export.declarations export.universe None)
+               (term_bytes ds export.proposition) (term_bytes ds export.proof) = wire)
+      "opaque round trip";
+    replay export; replay ~indices_matter:false export in
+  original ();
+  let index = slot ds (Constant.to_string (locate "ProofSupport.nat_leb_trans")) in
+  let damaged = Array.copy ds in
+  (match ds.(index) with
+   | Definition (c,true,t,_) -> damaged.(index) <- Definition (c,true,t,mkProp)
+   | _ -> refuse "missing opaque dependency");
+  let bad = load (fixture "opaque-body" (encode damaged)) in
+  (try ignore (prefix bad); refuse "ill-typed opaque dependency accepted"
+   with Type_errors.TypeError (_,Type_errors.ActualType _) -> ());
+  let weakened = Univ.UnivConstraints.filter (fun (_,kind,_) -> kind <> Univ.UnivConstraint.Le) edges in
+  require (Univ.UnivConstraints.cardinal weakened < Univ.UnivConstraints.cardinal edges)
+    "missing level comparison";
+  let changed = write_environment ds (write_universes (globals,weakened)) None in
+  let missing = load (fixture "missing-constraint" (assemble changed ty body)) in
+  (try replay missing; refuse "missing constraint accepted"
+   with Type_errors.TypeError (_,Type_errors.CantApplyBadType _) -> ());
+  original ();
+  Array.length ds,String.length wire,digest wire
+
 let inspect storage =
   let limits () = limits ~storage () in
   (* Bind all named controls to the native oracle's exact serializations.
@@ -1055,6 +1106,7 @@ let inspect storage =
     let hash = digest s in fun cost -> decode cost hash s in
   let load s = committed s (limits ()) in
   let original = committed wire in
+  let opaque = opaque_controls fixture load ds ty body in
   let cost = limits () in
   let export = original cost in
   require (Array.for_all2 same_declaration ds export.declarations &&
@@ -1063,6 +1115,19 @@ let inspect storage =
            write_environment export.declarations export.universe None = env) "round trip";
   let env0 = prefix export in
   check env0 export.proposition export.proof;
+  (* Exchange independent families, remapping all references. This remains
+     a valid prefix for the kernel but violates full-export postorder. *)
+  let permuted = Array.copy ds in
+  let eq = family_slot ds "eq_refl" and bool = family_slot ds "true" in
+  permuted.(eq) <- ds.(bool);
+  permuted.(bool) <- ds.(eq);
+  let reordered = assemble (write_environment permuted universe None)
+      (term_bytes permuted proposition) (term_bytes permuted proof) in
+  let other = load (fixture "reordered" reordered) in
+  replay other;
+  require (other.environment <> export.environment &&
+           Constr.equal other.proposition proposition && Constr.equal other.proof proof)
+    "reordered export";
   family_controls fixture load ds universe ty body;
   scope_controls load ds env ty proof;
   if storage <> Materialized then begin
@@ -1150,6 +1215,13 @@ let inspect storage =
   let globals,cs = context in
   let repeated = write_universes (List.hd globals::globals,cs) in
   refusal "universe order" (fun () -> load (assemble (write_environment ds repeated None) ty body));
+  let reorder reason levels =
+    refusal reason (fun () ->
+        load (fixture reason (assemble (write_environment ds levels None) ty body))) in
+  (match globals with
+   | a::b::rest when rest <> [] -> reorder "universe order" (write_universes (b::a::rest,cs))
+   | _ -> refuse "level order coverage");
+  reorder "universe encoding" (write_universes ~reverse:true context);
   let impossible = Univ.UnivConstraints.add (Univ.Level.set,Lt,Univ.Level.set) cs in
   let u = write_universes (globals,impossible) in
   refusal "inconsistent" (fun () ->
@@ -1180,7 +1252,7 @@ let inspect storage =
   let result = conversion_trial storage ds index original (committed sealed) work expected in
   let cases = digest (String.concat "\n" (List.sort String.compare !controls)) in
   (Array.length ds,String.length wire,export.environment,altered.environment,
-   digest wire,digest sealed,cases,expected),result,cost.reused
+   digest wire,digest sealed,cases,expected,opaque),result,cost.reused
 
 let metrics prefix t =
   let field name value = Printf.sprintf "%s_%s=%d" prefix name value in
@@ -1194,11 +1266,12 @@ let compare_readers () =
   let shared_inputs,shared,reused = inspect Shared in
   require (inputs = indexed_inputs && inputs = shared_inputs) "reader identity";
   require (shared.pass_work = indexed.pass_work) "hidden expansion";
-  let count,size,env,seal,wire,refutation,cases,expected = inputs in
+  let count,size,env,seal,wire,refutation,cases,expected,(deps,width,opaque) = inputs in
   Feedback.msg_notice (Pp.str (Printf.sprintf
-    "native differential passed declarations=%d wire=%d probes=%d reused=%d %s %s %s controls=%s original=%s sealed=%s envelope=%s refutation=%s"
+    "native differential passed declarations=%d wire=%d probes=%d reused=%d %s %s %s \
+     opaque_declarations=%d opaque_wire=%d opaque_envelope=%s controls=%s original=%s sealed=%s envelope=%s refutation=%s"
     count size (Array.length expected) reused (metrics "stored" stored) (metrics "indexed" indexed)
-    (metrics "shared" shared) cases env seal wire refutation))
+    (metrics "shared" shared) deps width opaque cases env seal wire refutation))
 
 (* Run without loading even the prelude. The driver's expected commitments
    come from the export process, independently of the two input files. *)
@@ -1217,6 +1290,8 @@ let isolated () =
     e in
   let original () = read "original.cic" (Sys.getenv "FH_CIC_ORIGINAL") in
   let a = original () and b = read "sealed.cic" (Sys.getenv "FH_CIC_SEALED") in
+  let opaque_identity = Sys.getenv "FH_CIC_OPAQUE" in
+  let opaque = read "monotone.cic" opaque_identity in
   require (Array.for_all2 same_declaration a.declarations b.declarations &&
            Constr.equal a.proposition b.proposition && Constr.equal a.proof b.proof &&
            a.universe = b.universe && a.environment <> b.environment) "isolated pair";
@@ -1228,9 +1303,11 @@ let isolated () =
   List.iter (fun indices_matter ->
       replay ~indices_matter a;
       check_sealed ~indices_matter b;
-      replay ~indices_matter (original ())) [true;false];
+      replay ~indices_matter (original ());
+      replay ~indices_matter opaque) [true;false];
   Feedback.msg_notice (Pp.str (Printf.sprintf
-    "isolated prefix passed original=%s sealed=%s" a.environment b.environment))
+    "isolated prefix passed original=%s sealed=%s opaque_envelope=%s"
+    a.environment b.environment opaque_identity))
 
 let run () =
   try match Sys.getenv "FH_CIC_STAGE" with
