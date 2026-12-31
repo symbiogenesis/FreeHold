@@ -161,9 +161,14 @@ def _review(root: Path, args: argparse.Namespace) -> None:
     before = previous.routes if previous is not None else {}
     after = current.routes
     keys = sorted(before.keys() | after.keys())
+    if args.member_version is not None and (args.resolve is None or args.previous or args.json):
+        raise composer.ComposerError("--member-version requires a single --resolve request without --previous or --json")
     if args.resolve is not None:
         source, intent, target, world, limit, authority = args.resolve
         key = int(source), intent, int(target), int(world)
+        if args.member_version is not None:
+            print(composer.member_initializer(after, key, int(limit), int(authority), args.member_version))
+            return
         composer.resolve(after, key, int(limit), int(authority))
         keys = [key]
     changes = [key for key in keys if before.get(key) != after.get(key)]
@@ -232,6 +237,8 @@ def main(argv: list[str] | None = None) -> int:
     review.add_argument("--previous", help="compare with this earlier source of the same kind")
     review.add_argument("--graph", help="require exact agreement with these graph bytes")
     review.add_argument("--resolve", nargs=6, metavar=("INPUT", "INTENT", "OUTPUT", "WORLD", "LIMIT", "AUTHORITY"))
+    review.add_argument("--member-version", type=int, metavar="VERSION",
+                        help="emit a C host member route for a reviewed read-only conversion")
     review.add_argument("--json", action="store_true")
     emit.add_argument("--output", metavar="FILE", required=True, help="canonical graph file under out/")
     fixture = commands.add_parser("fixture", suggest_on_error=True, help="emit the reference's synthetic descriptor document")

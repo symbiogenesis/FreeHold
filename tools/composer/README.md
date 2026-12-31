@@ -178,6 +178,13 @@ route fails. A comparison reports changes in alternatives and selected
 handlers. Use `--graph` to check the current graph bytes before display.
 Review reports the graph digest. It cannot authenticate a signature.
 
+For a single read-only conversion, replace `--json` with `--member-version 9`
+to emit a C initializer for the [member view](../../components/router/README.md#read-one-member)
+at package version 9. The host fixture supplies the version explicitly.
+The installed loader must derive it from authenticated package metadata.
+The [native test](../tests/test_router_c.py#_member_route) passes the
+generated initializer to the C compiler and reads both members through it.
+
 Declare `route_defaults` as an optional array in the descriptor document
 or in the composition's `graph` context. The diagnostic for an unresolved
 choice lists every candidate and its ID. Choose one ID for each competing

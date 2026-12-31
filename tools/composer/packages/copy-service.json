@@ -204,7 +204,7 @@
     },
     {
       "path": "tools/vos/commands.py",
-      "sha256": "407efa4bedc789a915c46b606b9890ee44a169d7c10401fd841f029fad8954c4"
+      "sha256": "e8066e9b7d25a79342c4cc97261706c49347fa568c70ee50d476a71f8b828094"
     },
     {
       "path": "tools/vos/compiler_component.py",
@@ -224,7 +224,7 @@
     },
     {
       "path": "tools/vos/composer.py",
-      "sha256": "2cbbc9d6b4b06b70f8a38f416ccdf807b5fcd041b3815d299cf6642e69bb7808"
+      "sha256": "6cf9aa4b101291e7e3d6c293a9e272b7ffbe4b3e1d20020093f98a492a69eab8"
     },
     {
       "path": "tools/vos/composition.py",

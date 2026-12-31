@@ -10,7 +10,7 @@ from pathlib import Path
 
 from tests.harness import Case, ensure
 from tests.host_c import supports_flags
-from vos import toolenv
+from vos import composer, toolenv
 from vos.corpus import find_root
 
 HEADER = "components/router/include/vos_router.h"
@@ -273,6 +273,20 @@ def _variants(source: str) -> list[tuple[str, str, str]]:
     ]
 
 
+def _member_route() -> str:
+    """Produce the actual initializer consumed by the native member fixture."""
+    chosen = composer.Handler("container", "reader", 0, 1, 2, 1)
+    key = (0, "convert-to", 1, 0)
+    edge = composer.Edge(0, 1, 4, 0, 1, 2, 0, 0, 1, 1)
+    descriptors = (
+        composer.Descriptor("container", 1, (replace(edge, edge_limit=1), edge)),
+        composer.Descriptor("reader", 0, ()),
+    )
+    source = composer.CompositionInput(descriptors, (0, 1), 2, 6, 1, frozenset({0}),
+                                       frozenset({0}), 1, (chosen.identity(key),))
+    return composer.member_initializer(composer.evaluate(source).routes, key, 2, 1, 9)
+
+
 def native_router_controls() -> None:
     """Compile components/router/ C17 sources with ASan/UBSan and execute all behavioral mutation kills."""
     candidates = [path for name in ("clang", "cc", "gcc") if (path := shutil.which(name)) is not None]
@@ -283,6 +297,7 @@ def native_router_controls() -> None:
     source = (root / SOURCE).read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="router-", dir=work) as directory:
         scratch = Path(directory)
+        route_define = "-DVOS_TEST_MEMBER_ROUTE=" + _member_route()
         probe_flags = ("-std=c17", "-fsanitize=address,undefined")
         san_compiler = next((c for c in candidates if supports_flags(c, probe_flags, scratch)), None)
         ensure(san_compiler is not None, "native router controls require an ASan/UBSan C17 compiler")
@@ -296,7 +311,7 @@ def native_router_controls() -> None:
                     clang_path, "-std=c17", "-O1", "-Wall", "-Wextra",
                     "-Wstrict-prototypes", "-Werror", "-pedantic",
                     "-I", str(root / "components/router" / "include"),
-                    str(root / SOURCE), str(root / FIXTURE),
+                    route_define, str(root / SOURCE), str(root / FIXTURE),
                     "-o", str(clang_exe),
                 ],
                 capture_output=True, text=True, timeout=30, check=False,
@@ -315,7 +330,7 @@ def native_router_controls() -> None:
                     "-Wstrict-prototypes", "-Werror", "-pedantic",
                     "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
                     "-I", str(root / "components/router" / "include"),
-                    str(c_path), str(root / FIXTURE),
+                    route_define, str(c_path), str(root / FIXTURE),
                     "-o", str(exe_path),
                 ],
                 capture_output=True, text=True, timeout=30, check=False,

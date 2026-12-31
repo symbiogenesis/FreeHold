@@ -101,7 +101,7 @@ COMMANDS: tuple[Command, ...] = (
                                                      "export-roster-storage"})),
     Command("composer", "vos.cli.composer",
             "compose fixed native artifacts and typed graphs", lane="guest",
-            host_exceptions=frozenset({"compose", "fixture", "compare", "project", "check-project",
+            host_exceptions=frozenset({"compose", "routes", "fixture", "compare", "project", "check-project",
                                        "promote", "build-record", "check-build-record", "bind-staged-boot-chain",
                                        "bind-sources", "package-store", "compose-fixed", "check-fixed",
                                        "export-staged-mmode", "export-copy-install"})),

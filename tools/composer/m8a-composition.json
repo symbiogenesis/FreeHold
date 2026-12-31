@@ -64,7 +64,7 @@
         },
         {
           "path": "tools/vos/composer.py",
-          "sha256": "2cbbc9d6b4b06b70f8a38f416ccdf807b5fcd041b3815d299cf6642e69bb7808"
+          "sha256": "6cf9aa4b101291e7e3d6c293a9e272b7ffbe4b3e1d20020093f98a492a69eab8"
         },
         {
           "path": "proofs/HandlerGraph.v",
@@ -273,7 +273,7 @@
         },
         {
           "path": "tools/vos/composer.py",
-          "sha256": "2cbbc9d6b4b06b70f8a38f416ccdf807b5fcd041b3815d299cf6642e69bb7808"
+          "sha256": "6cf9aa4b101291e7e3d6c293a9e272b7ffbe4b3e1d20020093f98a492a69eab8"
         },
         {
           "path": "tools/vos/config.py",
@@ -762,7 +762,7 @@
         },
         {
           "path": "tools/vos/commands.py",
-          "sha256": "407efa4bedc789a915c46b606b9890ee44a169d7c10401fd841f029fad8954c4"
+          "sha256": "e8066e9b7d25a79342c4cc97261706c49347fa568c70ee50d476a71f8b828094"
         },
         {
           "path": "tools/vos/compiler_component.py",
@@ -782,7 +782,7 @@
         },
         {
           "path": "tools/vos/composer.py",
-          "sha256": "2cbbc9d6b4b06b70f8a38f416ccdf807b5fcd041b3815d299cf6642e69bb7808"
+          "sha256": "6cf9aa4b101291e7e3d6c293a9e272b7ffbe4b3e1d20020093f98a492a69eab8"
         },
         {
           "path": "tools/vos/composition.py",
@@ -1099,7 +1099,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "f321ec2d4d8544d45e418da9fb7487b92af2701e45b6e57aa69148e507467a8a"
+        "sha256": "9ec9fc15ae228f6de7568a6e2a533c2e5d7ca5ba4377ebe25c8a76aaa33614b0"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -1170,7 +1170,7 @@
         },
         {
           "path": "tools/vos/composer.py",
-          "sha256": "2cbbc9d6b4b06b70f8a38f416ccdf807b5fcd041b3815d299cf6642e69bb7808"
+          "sha256": "6cf9aa4b101291e7e3d6c293a9e272b7ffbe4b3e1d20020093f98a492a69eab8"
         },
         {
           "path": "proofs/HandlerGraph.v",
@@ -1214,7 +1214,7 @@
         },
         {
           "path": "tools/vos/cli/composer.py",
-          "sha256": "31d85ab999e59a67ba48afa5ef325871db1523d2222f7e0ce94e449bf8c2147a"
+          "sha256": "907995cb578798890e14f6212a80af46a9892a85d45fb1cd656c7916b65d7251"
         },
         {
           "path": "tools/composer/fixed-package.schema.json",
@@ -1314,7 +1314,7 @@
         },
         {
           "path": "tools/vos/commands.py",
-          "sha256": "407efa4bedc789a915c46b606b9890ee44a169d7c10401fd841f029fad8954c4"
+          "sha256": "e8066e9b7d25a79342c4cc97261706c49347fa568c70ee50d476a71f8b828094"
         },
         {
           "path": "tools/vos/compiler_component.py",
@@ -1631,7 +1631,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "bb286d34fbe122e8806e409d7fdabd335c0566deb33f3f746ecc014f11d2160a"
+        "sha256": "22d69c643799f5fbd54b47861ac9c614e47881b29c8974037f30267da749d2ab"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1734,7 +1734,7 @@
         },
         {
           "path": "tools/vos/composer.py",
-          "sha256": "2cbbc9d6b4b06b70f8a38f416ccdf807b5fcd041b3815d299cf6642e69bb7808"
+          "sha256": "6cf9aa4b101291e7e3d6c293a9e272b7ffbe4b3e1d20020093f98a492a69eab8"
         },
         {
           "path": "proofs/HandlerGraph.v",
@@ -1770,7 +1770,7 @@
         },
         {
           "path": "docs/requirements-register.md",
-          "sha256": "7020b9ed2ecad0b5b40f5395d05375c12cf93c9057885e64b42c4b74582e5ce8"
+          "sha256": "0a5b51e4632a74526591d04340ed8bc8e6e827420930b7a36083651b2672c122"
         },
         {
           "path": "tools/vos/__init__.py",
@@ -1903,7 +1903,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "b3839998839e32bc56fb4f3d22d13671bef76aaf49369d06714c94ca124ebb41"
+        "sha256": "d159ff4faa3ca18ef21aa806a5ddd75ae0deb3e2177a7e7e51132f85d39226c3"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
