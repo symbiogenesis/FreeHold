@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/symbiogenesis/ArenaPlan",
-  "revision": "fc66877ba51655c0770c8db5387e5101c431fd78",
+  "revision": "3b4be87b0eed700544a5bfa32f987f668a368c52",
   "sha256": {
     "LICENSE.md": "2ac0b2fc0b42ffbebd3ccf0b5635479dd3fe20acf095b65c7fd8e4ec14633b97",
     "NOTICE": "23acecbcacc2b40b54805e4c7d50d77a5f88bece79100d0c2ce68ab29f0edd20",
@@ -23,7 +23,7 @@
     "arenaplan/_stacks.py": "6ef657a220ad164e3c7b015c75ff435072f03606eb62fc3671ce959e0629159e",
     "arenaplan/adapters.py": "8822978d346031c7e734f0a2d98063fa517650bf12ddc97ddc383acaeb4bd6cd",
     "arenaplan/certificates.py": "ef9e480c2c2927f1b1be4071dd18ff491d12beca8d69ff82ea5676595987292c",
-    "arenaplan/cli.py": "f91e4e9f13e76b889d993347222180c00eb784879f2589f389aec96d4974fe5a",
+    "arenaplan/cli.py": "29b5b13e926f9dc1dac670e993d9dd2ae93636a95b654f510efe34fe966becb5",
     "arenaplan/contracts.py": "7315532ee63ee7bab4d5995ebc4ac1b246d0e59cbf6075822228d01f92e74a41",
     "arenaplan/core.py": "2db1a5a961a4f1cbf65f6ef34600a8e8ae2708330dde9434fdce16426118b821",
     "arenaplan/holdfast/__init__.py": "1d1268503dfa51e183b8b2f0e6aa7d7cffe7298645266ccd5bc1f570b4468726",
@@ -49,7 +49,7 @@
     "arenaplan/proofs/MemoryPlannerResources.hf": "ab9d8fa846880c923dac6fb291997625c2df9a46eb68396a45d16d4429fbcbd5",
     "arenaplan/proofs/Search.hf": "9e8640bd3d7b2c136194aa67fe790a6ebbc9da0093f260d9ba7e8bac2e9dfb81",
     "arenaplan/py.typed": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "arenaplan/resources.py": "81b56b703c7e9b8dfae77ec1696920423f2d3b517a2b04fda78c7c4726f25bde",
+    "arenaplan/resources.py": "e5dba7c5054e1732976cee455cbf7063eac1c525dd0b6e30011d64b8445a4c7b",
     "arenaplan/reuse.py": "63c19197eaaca13d892d122d3b2af6f2ed257937fe82dd810b9b7fbe306e57af",
     "arenaplan/structure.py": "ead2b1af81721e6f268fe52c098485c1f9d67e65a9f56f356f782243b4b9dcf4",
     "arenaplan/supermalloc.py": "e87f09aba799b8c6a48c14984879d06c04cd3849db95fe60861428d39e3b566b"

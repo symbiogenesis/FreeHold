@@ -20,7 +20,7 @@
     },
     {
       "path": "tools/cheriasm-pin.json",
-      "sha256": "8537e787c7b937f3ab2dd00ea0a3359d6901f0d581628f5d474e73471ed5736f"
+      "sha256": "70f7f1a49837cb82263da08f43cb1cfcb0eaeb713752fe51267e37f29e4397d5"
     },
     {
       "path": "tools/cheriasm/__init__.py",

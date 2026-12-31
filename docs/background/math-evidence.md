@@ -904,9 +904,9 @@ Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected
 
 Selected sources:
 
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/fc66877ba51655c0770c8db5387e5101c431fd78/arenaplan/structure.py); identity `fc66877ba51655c0770c8db5387e5101c431fd78`.
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/fc66877ba51655c0770c8db5387e5101c431fd78/arenaplan/_stacks.py); identity `fc66877ba51655c0770c8db5387e5101c431fd78`.
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/fc66877ba51655c0770c8db5387e5101c431fd78/arenaplan/_intervals.py); identity `fc66877ba51655c0770c8db5387e5101c431fd78`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/structure.py); identity `3b4be87b0eed700544a5bfa32f987f668a368c52`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/_stacks.py); identity `3b4be87b0eed700544a5bfa32f987f668a368c52`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/3b4be87b0eed700544a5bfa32f987f668a368c52/arenaplan/_intervals.py); identity `3b4be87b0eed700544a5bfa32f987f668a368c52`.
 
 Assumptions and exclusions:
 
@@ -1027,7 +1027,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [proofs/ProofSupport.v](../../proofs/ProofSupport.v) | `530d3f148985f32bb42d64efc32db0feac46a3250e467ee4baeaa921fdbc5449` |
 | [tools/pyproject.toml](../../tools/pyproject.toml) | `9e023c132aa3076179c6132a460b8bdfdb61aa1df2ad917e67aa95370c753dce` |
 | [tools/uv.lock](../../tools/uv.lock) | `c83b6f85a03ba9febb0cf69d3c72eaa505df4f3c29d87ee8e5091d65b54c20d2` |
-| [tools/cheriasm-pin.json](../../tools/cheriasm-pin.json) | `8537e787c7b937f3ab2dd00ea0a3359d6901f0d581628f5d474e73471ed5736f` |
+| [tools/cheriasm-pin.json](../../tools/cheriasm-pin.json) | `70f7f1a49837cb82263da08f43cb1cfcb0eaeb713752fe51267e37f29e4397d5` |
 | `tools/cheriasm/__init__.py` | `711be8f0d23065a27d2f029d886b0f7618eafdc5534b4a1906b4642200de52a7` |
 | `tools/cheriasm/__main__.py` | `8a8137d7e142aa4ea2489323dc44604db6eb24de60783d08c8e9f6a96af582d7` |
 | `tools/cheriasm/_encoding.py` | `7d4f1348959daec33b34056834deb6396aadc74a8a5a5519c9618806124cec41` |

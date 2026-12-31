@@ -615,7 +615,7 @@ def _stage0(
     live = {name: receipts.digest(_path(root, name)) for name in q35d.SOURCES}
     _require(_inventory_digest(report["sources_sha256"])
              == "9aad895485d324a7bd493d178901fcd41eab53cfb9654a6c1eb20f90c852ea93"
-             and _inventory_digest(live) == "9581af21fc8748953b7a2b6b392f10495940831a447cb35f9dd6c55f83200312",
+             and _inventory_digest(live) == "4c5c6d22b9693242b4780106ac85f6152d4f34e6532fdcdf049102a080f05dbe",
              "Q35d live reduction inputs differ")
     _require(q35d.render(root, probe).encode() == run.member("Stage0.v.txt"), "Q35d reduction source differs")
     _require(report["production_qualification"] is report["function_contracts_proved"] is False
