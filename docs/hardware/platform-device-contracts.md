@@ -287,8 +287,41 @@ strobes, both directions of UART traffic and all block commands. Vary the
 stop point across the configured progress steps. Verify the reset tear
 against reopened bytes and exercise normal traffic after reset. Require
 compiled controls for lost containment and an incorrect stop indication.
-The slow-clock watchdog receiver, die-wide containment and the installed
-reset sequence remain open.
+
+### Scalar stop delivery to the root of trust
+
+For R1c-ii-i, connect the latched stop in the scalar top to the
+[one windowed watchdog](../spec.md#r-15-240) through two synchronizer
+stages on an independent slow clock. Only the registered stop crosses.
+Keep local containment immediate. At the watchdog, latch a reset request
+for a synchronized stop even if an arm or pet arrives on that edge.
+Only the watchdog domain's reset clears its bite. The [reset sequence](reset-power-sequence-table.md)
+owns die reset and release.
+
+Use the [Sail watchdog](../../model/model/sys/rot.sail#watchdog_pet)
+and its [clock advance](../../model/model/sys/rot.sail#watchdog_advance)
+as the reference. At each slow edge sample one RoT operation against
+the elapsed count or advance by one tick if idle. Arm and successful
+pet start a new interval at zero. Only a nonzero matching challenge
+within the inclusive window succeeds. An unavailable draw leaves no
+challenge. Map a successful all-zero draw to all ones. Bite clears the
+challenge and freezes the count. Use the [scalar composition](../../model/config/verifiedos.json)
+for the two test bounds. They remain placeholders.
+
+Under `rtl soc-top-check`, vary the order of the two clock edges,
+stop the scalar clock and check delivery, persistence across scalar
+reset and clearing under watchdog reset. Exercise both endpoints of
+the window, expiration without a pet, an early pet, replay, unavailable
+entropy and a stopped core with a simultaneous RoT command. Compile
+controls for a skipped synchronizer stage, a lost bite, a stale challenge
+and an incorrect window. Under `rtl scalar-run --memory --traps`, follow
+the late store, nested fault and fence timeout through the same bite.
+
+The benches supply synchronized local resets, RoT commands and entropy
+results directly. The installed MMIO and holder checks, entropy source,
+schedule-derived window, physical clock separation and synchronizer
+qualification, die-wide reset and boot-counted recovery remain open.
+These digital tests establish no fixed crossing time.
 
 ## Mapped revocation and load filter
 
