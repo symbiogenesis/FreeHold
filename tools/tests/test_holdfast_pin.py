@@ -1149,17 +1149,25 @@ def _protected_executable() -> None:
 
 
 def _refuse_stream_changes(route: dict[str, Any], verification: dict[str, Any]) -> None:
-    """A rehashed stream summary must agree with the independently generated frame histories."""
+    """Rehashed summaries must agree with the independently generated packet and copy histories."""
     from vos import holdfast_native_ir
 
     manifest = _ROOT / holdfast_pin.EVIDENCE_REL / route["native_execution"]["path"]
     original = json.loads(read_record(manifest.parent / "verification.json"))
+    fields = ["packet_stream", "history_sha256", "closed_views", "tail_comparisons"]
+    if holdfast_handoff_census.requires_packet_verdict(route["revision"]):
+        fields.extend(("interleaved", "authority", "arena_accesses_sha256", "trace_sha256"))
     with tempfile.TemporaryDirectory() as tmp:
-        for field in ("packet_stream", "history_sha256", "closed_views", "tail_comparisons"):
+        for field in fields:
             altered = deepcopy(original)
             execution = altered["development_execution"]
             if field == "packet_stream":
                 del execution[field]
+            elif field in ("interleaved", "authority"):
+                del execution["copy_service"][field]
+            elif field in ("arena_accesses_sha256", "trace_sha256"):
+                case = "interleaved" if field == "arena_accesses_sha256" else "authority"
+                execution["copy_service"][case][field] = "0" * 64
             elif field == "history_sha256":
                 execution["packet_stream"][field] = "0" * 64
             else:
@@ -1228,6 +1236,16 @@ def _route_selection_and_joined_readiness() -> None:
                                and stream["refused"] > 0 and stream["tail_comparisons"] > 0,
                                "missing view, prefix or refusal checks")
                         _refuse_stream_changes(route, proof)
+                    if holdfast_handoff_census.requires_packet_verdict(pin["revision"]):
+                        ensure({"q25dd_native_call_routes", "q25dd_provider_reuse", "q25dd_interleaved_copy_requests",
+                                "q25dd_copy_span_authority"} <= set(scorecard["ready_locally"]),
+                               "missing call route, reuse or copy checks")
+                        service = executed["copy_service"]
+                        counts = service["interleaved"]["counts"]
+                        ensure(counts["Submit.accepted"] == counts["Take.accepted"] > 2 * 64
+                               and counts["Submit.refused"] > 0 and counts["Take.refused"] > 0
+                               and all(service["authority"]["refusals"][name] > 0 for name in ("Submit", "Take")),
+                               "missing copy reuse or refusal histories")
                     ensure({"q25dd_native_placement_and_work_bounds", "q25ba_translated_sail_trace_digests"}
                            <= set(scorecard["ready_locally"]), "missing allocation or translated Sail comparisons")
                     package = joined["packet_package"]

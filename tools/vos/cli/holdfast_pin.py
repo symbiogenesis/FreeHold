@@ -139,6 +139,11 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
                 scorecard["ready_locally"].append("q25dd_caller_saves_and_reuse")
         if "packet_stream" in native_execution:
             scorecard["ready_locally"].append("q25dd_successive_packets")
+        if holdfast_handoff_census.requires_packet_verdict(route["revision"]):
+            scorecard["ready_locally"].extend((
+                "q25dd_native_call_routes", "q25dd_provider_reuse",
+                "q25dd_interleaved_copy_requests", "q25dd_copy_span_authority",
+            ))
         if "packet_projection_sha256" in native:
             scorecard["ready_locally"].extend(("q25dd_packet_execution_proof", "q25dd_payload_round_trip_proof"))
         if "client_histories" in native_execution:
