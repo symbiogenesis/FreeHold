@@ -1038,6 +1038,29 @@ wiring. Production admission, the full model corpus and the measured installed
 workload remain open. The [two measurement analyzers](../../docs/implementation/contracts/roster-measurement.md#replay-both-measurements-from-the-retained-images)
 use separate timed copy captures with explicit trial limits.
 
+### Refusal of changed physical loads
+
+M7.1a checks the [signed development image](#single-image-scalar-replay)
+at the last comparison before kernel entry. Reconstruct both wrappers
+from the pinned capture and signature record. Require the same comparison
+and handoff instructions in both. Use the traced wrapper with its trusted
+reference ELF. First reproduce the successful boot and its console, event
+and instruction digests on the focused Sail simulator.
+
+For every physical payload load, run a fresh copy with only its last byte
+changed. Include the handler graph, policy, every writable initializer,
+each switcher and all member code. Check the paired physical and reference
+reads through that byte, the mismatching values, the branch to the common
+refusal path and the sole store of the failure word to HTIF. Require exit
+93 before any payload instruction. A trap, timeout, earlier mismatch,
+skipped read, substituted reference, additional store or execution outside
+the comparator fails the test. Bind each observation to its image and
+check the simulator and inputs again before reporting.
+
+This check exercises the installed bytes under development reset authority.
+The separate target run owns signature verification. The measured RoT
+chain, final roster and production root distribution remain open.
+
 ### Exporting the installed copy service
 
 Run `python tools/run.py boot export-roster-copy` on the host to print the
