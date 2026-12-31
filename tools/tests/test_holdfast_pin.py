@@ -1126,6 +1126,33 @@ def _protected_executable() -> None:
             raise AssertionError("protected history accepted missing or different package bytes")
 
 
+def _refuse_stream_changes(route: dict[str, Any], verification: dict[str, Any]) -> None:
+    """A rehashed stream summary must agree with the independently generated frame histories."""
+    from vos import holdfast_native_ir
+
+    manifest = _ROOT / holdfast_pin.EVIDENCE_REL / route["native_execution"]["path"]
+    original = json.loads(read_record(manifest.parent / "verification.json"))
+    with tempfile.TemporaryDirectory() as tmp:
+        for field in ("packet_stream", "history_sha256", "closed_views", "tail_comparisons"):
+            altered = deepcopy(original)
+            execution = altered["development_execution"]
+            if field == "packet_stream":
+                del execution[field]
+            elif field == "history_sha256":
+                execution["packet_stream"][field] = "0" * 64
+            else:
+                execution["packet_stream"][field] -= 1
+            bundle = _write_bundle(Path(tmp), field, {"verification.json": altered})
+            try:
+                holdfast_native_ir.verify_retained_execution(
+                    _ROOT, Path(tmp) / bundle["path"], bundle["sha256"], verification=verification,
+                )
+            except ValueError as error:
+                ensure("execution coverage" in str(error), str(error))
+            else:
+                raise AssertionError(f"accepted a rehashed execution with changed {field}")
+
+
 def _route_selection_and_joined_readiness() -> None:
     pin = holdfast_pin.load_pin(_ROOT)
     route = holdfast_pin.route_replays(_ROOT, pin)
@@ -1178,6 +1205,7 @@ def _route_selection_and_joined_readiness() -> None:
                         ensure(stream["accepted"] == stream["closed_views"] > stream["empty_views"] > 0
                                and stream["refused"] > 0 and stream["tail_comparisons"] > 0,
                                "missing view, prefix or refusal checks")
+                        _refuse_stream_changes(route, proof)
                     ensure({"q25dd_native_placement_and_work_bounds", "q25ba_translated_sail_trace_digests"}
                            <= set(scorecard["ready_locally"]), "missing allocation or translated Sail comparisons")
                     package = joined["packet_package"]
