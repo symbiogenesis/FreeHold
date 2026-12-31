@@ -340,6 +340,37 @@ The staged core still reports CSR latch and load-port combinational
 loop warnings. This comparison supplies simulation evidence only.
 [Scalar stop and watchdog comparison](../implementation/retained-evidence/r1c-watchdog-20261230/manifest.json), SHA256 `8f236ea2537a6e433f7ab3adbf8120d51ff0e7fb721eb94237ee3650cdeec3d5`.
 
+### Watchdog register port
+
+For R1c-ii-j, replace direct commands in the
+[scalar top](../../rtl/vos_scalar_soc_top.sv) with a request and response
+port in the watchdog clock domain. Use the
+[composed roster](../../model/config/verifiedos.json) to identify the
+[sole management hart](../../model/model/sys/rot.sail#rot_is_composed_hart).
+Require that trusted source ID and a separate authorization for the whole
+operation. The scalar AXI port must still refuse every watchdog access.
+Apply the [device route](../../rtl/vos_device_route.sv) to the full
+physical request and use the [checked register layout](../implementation/contracts/device-registers.md#generated-contract-and-verification).
+Accept only ordinary, aligned doublewords. Writes require all strobes and
+a clear tag. Check [loads](../../model/model/sys/platform.sail#watchdog_load)
+and [stores](../../model/model/sys/platform.sail#watchdog_store) separately.
+
+Sample the register value or perform the command once on the slow edge
+that accepts the request. A legal pet store completes even when its value
+or timing causes a bite. Reads, refusals and stalled responses cannot pause
+the counter. Hold the reply until consumed or until watchdog reset, with
+zero data on writes and refusals. Preserve the [stop priority](#scalar-stop-delivery-to-the-root-of-trust)
+and check that a stalled command cannot issue again.
+
+Run `rtl soc-top-check` through the register port. Compare the successful
+transactions with the observed counter, challenge and bite. Exercise
+wrong directions, holes, malformed transfers, missing authority, other
+harts, pending replies, reset and competing stop events. Kill compiled
+changes to the holder check, authority, decode and command acceptance.
+The fixture supplies trusted request metadata, slow clock and draw result.
+Production still needs the management core, fabric identity and capability
+derivation, entropy source, physical crossing and reset sequencer.
+
 ## Mapped revocation and load filter
 
 Use the [mapped port](#mapped-device-port) for the kernel's ordinary
