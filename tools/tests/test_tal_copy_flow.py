@@ -10,6 +10,7 @@ from tests.test_composition_copy import _refused
 from vos import (
     copy_activation,
     copy_replay,
+    copy_service,
     dialect,
     tal_copy_checker,
     tal_copy_cost,
@@ -111,6 +112,89 @@ def _history() -> None:
     ensure(all(cells[grants["ring"].base + i] == (1, 0) for i in (0, 1)), "cursor failed to wrap")
 
 
+def _wrapped_window() -> None:
+    """Compare every possible match position in a maximal non-full window crossing zero."""
+    product = copy_replay._load(TOOLS.parent, {})
+    for placement in ("lower", "upper"):
+        _window_at(product, placement)
+
+
+def _window_at(product: copy_replay._Product, placement: str) -> None:
+    config = product.config
+    machine, entries, bounds = _inputs(product, placement, product.body)
+    cells = machine.cells
+    ring = machine.grants["ring"].base
+    tail = config.span - config.capacity // 2
+
+    def call(name: str, request: int = 0, *, generation: int = config.generation) -> flow.Run:
+        args = {_INIT: {11: generation}, _SUBMIT: {11: generation, 12: request, 13: 0, 15: 1, 16: 1},
+                _TAKE: {12: 1}}[name]
+        bound = bounds[name]
+        return machine.call(name, entries[name], args, bound["instructions"], bound["stack_bytes"])
+
+    ensure(call(_INIT).result == 1, "failed to initialize the window")
+    # A synthetic empty state starts at a high cursor. Every slot
+    # and every subsequent change comes from the compiled calls.
+    cells[ring] = cells[ring + 1] = (1, tail)
+    identities = [0x80000000 + i for i in range(config.capacity)]
+    reads: list[flow.Effect] = []
+    for index, ident in enumerate(identities):
+        cells[machine.grants["payload"].base] = 1, flow.Byte(index)
+        submitted = call(_SUBMIT, ident)
+        slot = ring + 16 + ((tail + index) % config.capacity) * (24 + config.maximum)
+        ensure(submitted.result == 1 and cells[slot + 12] == (4, ident), "wrong producer slot")
+        reads.append(("R", slot + 12, 4, ident))
+    head = (tail + config.capacity) % config.span
+    header: list[flow.Effect] = [("R", ring, 1, head), ("R", ring + 1, 1, tail),
+                                 ("R", ring + 8, 4, config.generation)]
+    full = call(_SUBMIT, 0)
+    ensure(full.result == 0 and full.effects == header, "full queue entered the scan")
+    ensure(call(_TAKE).result == 1 and cells[machine.grants["request"].base] == (4, identities[0]),
+           "failed to remove the old request")
+    header[1] = ("R", ring + 1, 1, (tail + 1) % config.span)
+    stale = call(_SUBMIT, identities[0], generation=config.generation ^ 1)
+    ensure(stale.result == 0 and stale.effects == header, "stale generation entered the scan")
+    for index, ident in enumerate(identities[1:], start=1):
+        duplicate = call(_SUBMIT, ident)
+        ensure(duplicate.result == 0 and duplicate.effects == header + reads[1:index + 1],
+               f"{placement} did not stop at live request {index}")
+    # The consumed slot still contains the old ID. It must be
+    # ignored by the scan and selected for this fresh publication.
+    reused = call(_SUBMIT, identities[0])
+    expected = header + reads[1:]
+    ensure(reused.result == 1 and reused.effects[:len(expected)] == expected
+           and cells[ring] == (1, (head + 1) % config.span)
+           and ("W", *reads[0][1:]) in reused.effects, "consumed ID was not reusable")
+    flow._ordering(_SUBMIT, reused, ring)
+
+
+def _slot_cases() -> None:
+    product = copy_replay._load(TOOLS.parent, {})
+    for placement in ("lower", "upper"):
+        machine, entries, bounds = _inputs(product, placement, product.body)
+        counts = flow.lifecycle(machine, entries, bounds, product.config)
+        population = 2 * (len(copy_service.STATES) + 1) * 2**3
+        ensure(counts == {
+            _SUBMIT: {"accepted": 16, "refused": population - 16},
+            _TAKE: {"accepted": 4, "refused": population - 4},
+        } and not machine.cells, "lost a lifecycle decision or changed the original state")
+
+    # Mutate compiled state transitions and signal output independently
+    # of the static adapter checks. Regenerate instruction bounds each time.
+    base = min(machine.code)
+    for op, before, after, reason in (
+        ("xori", (10, 10, 5), (10, 10, 4), "submit"),
+        ("addiw", (15, 0, 3), (15, 0, 2), "take"),
+        ("sw", (6, 0, 5), (0, 0, 5), "submit"),
+    ):
+        pc, = (pc for pc, word in machine.code.items() if (word.op, word.args) == (op, before)
+               and pc < entries["vos_copy_take"])
+        data = bytearray(product.body)
+        data[pc - base:pc - base + 4] = dialect.encode(op, list(after), pc).to_bytes(4, "little")
+        changed = _inputs(product, "upper", bytes(data))
+        _refused(partial(flow.lifecycle, *changed, product.config), f"wrong vos_copy_{reason} lifecycle")
+
+
 def _payload_limits() -> None:
     """Separate synthetic grants expose the full payload and every operation's exact bound."""
     product = copy_replay._load(TOOLS.parent, {})
@@ -192,5 +276,7 @@ def _controls() -> None:
 def cases() -> list[Case]:
     return [Case("both Sail instruction paths and all external effects", _placement),
             Case("live duplicates, consumption, full ring and cursor wrap", _history),
+            Case("every live duplicate position and stale ID reuse across wrap", _wrapped_window),
+            Case("cursor wrap, lifecycle guards, transitions and signal effects", _slot_cases),
             Case("symbolic transfer at each operation limit", _payload_limits),
             Case("coherently changed code, grants and budgets", _controls)]

@@ -7,9 +7,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 from tests.harness import TOOLS, Case, ensure
-from vos import dialect, image, storage_resident_controls, storage_resident_tree
+from vos import dialect, image, storage_resident_controls, storage_resident_tree, trace
 from vos import storage_resident_join as resident
 from vos import storage_resident_pio as pio
+from vos import storage_resident_publication as publication
 from vos.holdfast_packet_caller import _data_capability
 
 _ROOT = TOOLS.parent
@@ -340,10 +341,93 @@ def _checkpoint_selection() -> None:
     _refuses(seen.finish, "incomplete protected")
 
 
+def _publication_trace() -> None:
+    """Exercise the trace checks before the block-by-block comparison."""
+    base = publication._BASE
+    device = 0x40000000
+    load = dialect.encode("ld", [6, 0, 9], base + 4)
+    store = dialect.encode("sd", [5, 0, 15], base + 12)
+    words = [pio.FENCE, load, pio.FENCE, store]
+    with tempfile.TemporaryDirectory() as directory:
+        log = Path(directory) / "publication.log"
+
+        def observe(code: list[int], access: str = "8 0", end: bool = True) -> list[pio.Effect]:
+            text = b"".join(word.to_bytes(4, "little") for word in code)
+            lines = [f"I {i} {base + 4 * i:016X} {word:08X}" for i, word in enumerate(code)]
+            lines.insert(2, f"R {device:X} {access} 1")
+            if end:
+                lines.append(f"W {publication._REPORT:X} 8 0 1")
+            log.write_text("\n".join(lines), encoding="utf-8")
+            return list(publication._effects(log, text, device, 4096, trace.CommitDigest()))
+
+        ensure(observe(words) == [("R", device, 1), ("W", publication._REPORT, 1)], "wrong device trace")
+        _refuses(lambda: observe([load, *words[1:]]), "leading publication fence")
+        _refuses(lambda: observe([*words[:2], store, store]), "trailing publication fence")
+        _refuses(lambda: observe(words, "4 0"), "width")
+        _refuses(lambda: observe(words, "8 1"), "tag")
+        _refuses(lambda: observe(words, end=False), "incomplete publication")
+
+
+def _publication() -> None:
+    """Check command data, barriers, block attribution and every byte of readback."""
+    device = 0x40000000
+    events: list[pio.Effect] = [("R", device + i * 8, value) for i, value in enumerate((1, 128, 64, 0))]
+    done = [("R", device + 24, 1), ("R", device + 24, 2), ("R", device + 32, 0)]
+    ack = ("W", device + 56, 1)
+    payload = bytes(range(128))
+    events.append(("W", device + 40, 5))
+    for i in range(0, 128, 8):
+        word = int.from_bytes(payload[i:i + 8], "little")
+        events.extend([("R", publication._DATA + i, word), ("W", device + 256 + i, word)])
+    events.extend([("W", device + 48, 2), *done, ack, ("W", device + 48, 3), *done, ack])
+    start = len(events)
+    medium = bytes(640) + payload + bytes(8192 - 768)
+    cuts = [publication.Cut(((5, payload), None), medium, (2, 2), 3)]
+    text, data = publication._controller(device, 4096, cuts)
+    ensure(bool(text) and data == payload, "wrong publication source bytes")
+    for block in range(64):
+        events.extend([("W", device + 40, block), ("W", device + 48, 1), *done])
+        for i in range(0, 128, 8):
+            at = 128 * block + i
+            word = int.from_bytes(medium[at:at + 8], "little")
+            events.extend([("R", device + 256 + i, word), ("W", publication._BACK + at, word)])
+        events.append(ack)
+    events.append(("W", publication._REPORT, 1))
+    ensure(publication.verify(iter(events), device, cuts) == [medium], "wrong readback")
+    for index in (*range(start), start, start + 5, start + 6, -3, -2, -1):
+        changed = events.copy()
+        kind, addr, value = changed[index]
+        changed[index] = (kind, addr, value ^ 1)
+        reason = "storage device" if addr in (device + 24, device + 32) and index > 3 else "publication"
+        _refuses(lambda seq=changed: publication.verify(iter(seq), device, cuts), reason)
+    changed = events.copy()
+    for index in (start + 5, start + 6):
+        kind, addr, value = changed[index]
+        changed[index] = (kind, addr, value ^ 1)
+    _refuses(lambda: publication.verify(iter(changed), device, cuts), "native medium")
+    _refuses(lambda: publication.verify(iter([*events, ack]), device, cuts), "surplus")
+    _refuses(lambda: publication.verify(iter(events[:-1]), device, cuts), "publication effect")
+
+
 def _native_successor() -> None:
     """Challenge the actual two-store export, expected MAC and observed verdict."""
     with tempfile.TemporaryDirectory() as directory:
-        trees, _ = storage_resident_tree.publish(_ROOT, Path(directory))
+        work = Path(directory)
+        trees, _ = storage_resident_tree.publish(_ROOT, work, capture=True)
+        system, user = (work / "system.bin").read_bytes(), (work / "user.bin").read_bytes()
+        cuts = publication.plan((system, user), trees)
+        for cut in cuts:
+            publication.recover(work / "publisher", cut.medium, cut.generations, cut.reservation)
+        _refuses(lambda: publication.plan((user, system), trees), "wrong native publication block")
+        _refuses(lambda: publication.plan((system[:-4097], user), trees), "publication barrier")
+        _refuses(lambda: publication.plan((system, user + b"F"), trees), "surplus")
+        _refuses(lambda: publication.plan((system, user), trees[::-1]), "incomplete native publication")
+        complete = next(cut.medium for cut in cuts if cut.generations == (3, 3))
+        _refuses(lambda: publication.recover(work / "publisher", complete, (3, 3), 4), "recovery")
+        damaged = bytearray(complete)
+        damaged[28 * 128] ^= 1
+        for data in (complete[:-1], complete + b"x", bytes(damaged), cuts[0].medium, cuts[-1].medium):
+            _refuses(lambda raw=data: publication.recover(work / "publisher", raw, (3, 3), 3), "recovery")
     core, rows = resident._rows(_ROOT)
     keys = storage_resident_tree.provision(core, trees, rows)
     _refuses(lambda: storage_resident_tree.provision(core, trees[::-1], rows), "checkpoint")
@@ -507,6 +591,8 @@ def cases() -> list[Case]:
     return [Case("resident_import_linkage", _imports), Case("resident_window_attribution", _windows),
             Case("resident_extent_open", _extent_open),
             Case("resident_device_snapshot", _device),
+            Case("resident_publication_trace", _publication_trace),
+            Case("resident_publication_readback", _publication),
             Case("resident_device_grants", _device_grants),
             Case("resident_checkpoint_selection", _checkpoint_selection),
             Case("resident_replacement_requests", _replacement),

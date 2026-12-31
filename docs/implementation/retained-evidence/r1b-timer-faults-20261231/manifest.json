@@ -1,0 +1,12 @@
+{
+  "files": {
+    "faults.json.gz": {
+      "bytes": 7924079,
+      "encoding": "gzip",
+      "path": "faults.json.gz",
+      "sha256": "7a8b9b2ed006a2ecfb58c1e1c510ced529ae742a731225938538a5e6f27043d6",
+      "stored_bytes": 514381,
+      "stored_sha256": "c1333ae7d2079c3ead744c370043135606122dca01cbf3e9291c92dfc13481de"
+    }
+  }
+}

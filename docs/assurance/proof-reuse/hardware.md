@@ -914,6 +914,35 @@ change must restore the passing case. A stale digest or failed build earns
 no detection credit. These comparisons leave the universal initialization
 and noninterference proofs with their owners.
 
+### Read-only supervisor grants across restart
+
+Q49b-iii tests the supervisor's two read-only grants in the
+[development roster](../../../tools/composer/README.md#single-image-scalar-replay).
+First compare the [signed replay observations](../../../tools/tests/test_roster_grants.py#_image)
+with the manifest and acknowledgment bounds. Require both read-only
+grants at the first entry and after every kernel acknowledgment. Check
+each publication between the preceding trap and the next restore.
+Count the two retirement acknowledgments separately, before and after
+the restart deadline. This checks the recorded grants. A test of store
+refusal requires separate execution.
+
+For that test, start from the retained payload and its installed grant inventory. Enter
+the kernel directly. Change only supervisor instructions after the entry
+guards and in executable padding. Preserve every load address, grant,
+kernel instruction, data initializer and other member. Record the changed
+words and the identity of every unsigned diagnostic image.
+
+For each acknowledgment sequence from the first publication through the
+fresh start, run separate manifest and acknowledgment store controls.
+Require the actual kernel publication, the restored slot and register
+values, and successful reads of both objects through those grants.
+Check the epoch against the retained lifecycle. The attempted store must
+raise the store-permission fault naming its operand at the selected PC.
+Reject a changed byte, missing read, different fault, early termination or
+continued execution in the supervisor. Require the kernel's fault path to
+invalidate the request and report failure. Keep the signed boot verdict
+and the complete stopped-state comparison separate.
+
 ### Authority and effects of the private copy calls
 
 Run `python tools/run.py capability-reachability --copy` to check the

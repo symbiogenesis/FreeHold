@@ -3,7 +3,7 @@
 
 import gzip
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 
 from tests.harness import TOOLS, Case, ensure
@@ -585,34 +585,77 @@ def _counter_replay() -> None:
         raise AssertionError(f"changed counter trial accepted at {old!r}")
 
 
-def _response_replay() -> None:
-    clint = 0x02000000
-    runs = json.loads(gzip.decompress(retained_evidence.read_record(_RESPONSE_REPORT)))["runs"]
-    source = execution._wakeup_source(clint, responses=True)
-    assembler = asm.Assembler(source, "responses.s")
+def _timer_sweep(name: str, report: bytes, clint: int, source: str, faults: tuple[execution.AccessFault, ...] = ()
+                 ) -> Iterator[tuple[int, execution.Program, execution.Capture]]:
+    result = json.loads(gzip.decompress(report))
+    if faults:
+        ensure(result["timer_controls"] == {"drop_pending": "bad timer transition during access fault"},
+               "missing pending-bit control")
+    runs = result["runs"]
+    assembler = asm.Assembler(source, f"{name}.s")
     sections, symbols, entry = assembler.assemble()
     elf = image.elf_bytes(sections, symbols, entry)
-    golden = rtltrace.decode_v2(("\n".join(runs["responses-0"]["frame"]) + "\n").encode("ascii")).records
+    golden = rtltrace.decode_v2(("\n".join(runs[f"{name}-0"]["frame"]) + "\n").encode("ascii")).records
     trace_hash = trace.CommitDigest(golden).hexdigest()
-    program = execution.Program("responses", elf, symbols["tohost"][1], symbols["halt"][1], golden,
-                                device_paths={clint + 0x4000: 6, clint + 0xbff8: 6})
-    stalls = set()
+    program = execution.Program(name, elf, symbols["tohost"][1], symbols["halt"][1], golden,
+                                device_paths={clint + 0x4000: 6, clint + 0xbff8: 6}, faults=faults)
     for phase in range(execution._GRANT_PERIOD):
-        arm = runs[f"responses-{phase}"]
+        arm = runs[f"{name}-{phase}"]
         wire = ("\n".join(arm["frame"]) + "\n").encode("ascii")
         ensure(trace_hash == arm["reference_sha256"] and receipts.digest_bytes(elf) == arm["elf_sha256"] and
                receipts.digest_bytes(wire) == arm["frame_sha256"], "timer workload drift")
-        capture = execution._capture(program, "\n".join(arm["bus"]), wire, False)
+        yield phase, program, execution._capture(program, "\n".join(arm["bus"]), wire, False)
+
+
+def _response_replay() -> None:
+    clint = 0x02000000
+    source = execution._wakeup_source(clint, responses=True)
+    stalls = set()
+    for phase, program, capture in _timer_sweep("responses", retained_evidence.read_record(_RESPONSE_REPORT),
+                                                clint, source):
         delays = execution._check_responses(program, capture, clint, phase)
         stalls.update(reply for reply, _, _ in delays)
         if phase == 0:
-            _timing_controls(capture, lambda changed: execution._check_responses(program, changed, clint, 0))
+            _timing_controls(capture, lambda changed, p=program: execution._check_responses(p, changed, clint, 0))
             try:
                 execution._check_responses(program, capture, clint, 1)
             except ValueError:
                 continue
             raise AssertionError("changed response phase accepted")
     ensure(stalls == set(range(execution._GRANT_PERIOD)), "missing response stalls")
+
+
+def _timer_fault_replay() -> None:
+    clint = 0x02000000
+    source, faults = execution._timer_fault_source(clint, 0x02800000, 4096)
+    ensure([(fault.cause, fault.response) for fault in faults] == [(5, 2), (7, 2), (5, 3), (7, 3), (5, 3)] * 2,
+           "incomplete access fault population")
+    path = TOOLS.parent / "docs/implementation/retained-evidence/r1b-timer-faults-20261231/faults.json.gz"
+    report = retained_evidence.read_record(path)
+    for delay, program, capture in _timer_sweep("timer-faults", report, clint, source, faults):
+        delays = execution._check_timer_faults(program, capture, clint, delay)
+        ensure([reply for reply, _, _, _ in delays] == [delay] * len(faults), "missed error stall length")
+        if delay:
+            continue
+        _timing_controls(capture, lambda changed, p=program: execution._check_timer_faults(p, changed, clint, 0))
+        try:
+            execution._check_timer_faults(program, capture, clint, 1)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("incorrect reply delay accepted")
+        for old, new in ((b" T 0 5\n", b" T 1 7\n"), (b" T 0 7\n", b" T 1 7\n"),
+                         (b" T 1 7\n", b" T 0 7\n"), (b" 1 C 300 0000000000000000", b" 1 C 300 0000000000000080"),
+                         (b"C 343 000000000280001C", b"C 343 0000000002800014")):
+            # Keep reference and frame agreement while violating the independent fault contract.
+            changed = capture.wire.replace(old, new, 1)
+            ensure(changed != capture.wire, f"unexercised fault control {old!r}")
+            altered = replace(program, golden=rtltrace.decode_v2(changed).records)
+            try:
+                execution._check_timer_faults(altered, replace(capture, wire=changed), clint, 0)
+            except ValueError:
+                continue
+            raise AssertionError(f"accepted altered fault precedence or state {old!r}")
 
 
 def _authority_replay() -> None:
@@ -690,6 +733,7 @@ def cases() -> list[Case]:
             Case("ordinary-and-waiting-timer-replay", _wakeup_replay),
             Case("counter-omission-replay", _counter_replay),
             Case("timer-response-phase-replay", _response_replay),
+            Case("timer-fault-delay-replay", _timer_fault_replay),
             Case("machine-trap-capability-replay", _authority_replay),
             Case("late-store-and-nested-fail-stop", _fail_stop),
             Case("device-access-faults", _access_faults),

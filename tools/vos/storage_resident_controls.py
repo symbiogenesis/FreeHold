@@ -20,6 +20,7 @@ from vos import (
     shared_simulator,
     simulator_build,
     storage_resident_pio,
+    storage_resident_publication,
     storage_resident_tree,
     trace,
 )
@@ -180,6 +181,25 @@ def _compare_reuse(cases: list[dict[str, Any]]) -> None:
         raise ValueError("resident sweep difference does not match the delayed holder")
 
 
+def _readback_cases(product: resident.Product, profile: Path,
+                    probes: dict[str, tuple[bytes, tuple[int, int]]]) -> list[tuple[str, resident.Product, tuple[int, int]]]:
+    volume = storage_resident_tree.VOLUME
+    cases: list[tuple[str, resident.Product, tuple[int, int]]] = []
+    for name, (medium, generations) in probes.items():
+        if len(medium) != 2 * volume:
+            raise ValueError("incomplete publication readback")
+        trees = tuple(tree[:-volume] + medium[i * volume:(i + 1) * volume] for i, tree in enumerate(product.trees))
+        variant = replace(product, trees=trees, device=storage_resident_pio.device(profile, trees))
+        expected = (int(generations[0] == 3), int(generations[1] == 3))
+        if name == "published":
+            if variant != product or expected != (1, 1):
+                raise ValueError("final publication differs from the native successor")
+            cases.extend(_recovery_cases(variant, profile))
+        else:
+            cases.append((name, variant, expected))
+    return cases
+
+
 def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
         build_source: Path | None = None, *, traffic: bool = False, reclaim: bool = False,
         authenticated: bool = False, recovery: bool = False) -> dict[str, Any]:
@@ -209,6 +229,8 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
             raise ValueError("authenticated replay requires paired readers")
         paths.extend(storage_resident_tree.inputs(root))
         paths.append(compiler_provenance.q39_lock(root))
+    if recovery:
+        paths.append(root / "tools/vos/storage_resident_publication.py")
 
     def inputs() -> dict[str, str]:
         return {p.relative_to(root).as_posix(): receipts.digest(p) for p in paths}
@@ -225,7 +247,7 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
     trees: tuple[bytes, ...] = ()
     extra: dict[str, Any] = {}
     if authenticated:
-        trees, native = storage_resident_tree.publish(root, work)
+        trees, native = storage_resident_tree.publish(root, work, capture=recovery)
         extra = {"native": native, "tree_sha256": [receipts.digest_bytes(tree) for tree in trees],
                  "retained_q39_lock": True, "target_device_open": False,
                  "bootstrap_device_reads": True, "protected_node_open": True, "protected_extent_open": True}
@@ -234,12 +256,15 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
     if reclaim:
         names = ("delayed", "clean")
     if recovery:
+        publication, probes = storage_resident_publication.run(
+            work, simulator, root / PROFILE, trees, extra["native"]["publisher_sha256"])
+        extra["publication"] = publication
         target = resident._build(root, work / "selection", compiler, lock=lock, base=0x80600000,
                                  successor=None, tohost=None, paired=True, trees=trees, recovery=True)
         # Each worker retains a whole trace until observation completes.
         with ProcessPoolExecutor(max_workers=min(3, os.process_cpu_count() or 1)) as pool:
             pending = []
-            for name, variant, expected in _recovery_cases(target, root / PROFILE):
+            for name, variant, expected in _readback_cases(target, root / PROFILE, probes):
                 directory = work / name
                 directory.mkdir()
                 pending.append(pool.submit(_control, directory, name, variant, simulator, root / PROFILE,
@@ -273,9 +298,10 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
             or receipts.digest(simulator) != sim or receipts.digest(receipt) != build):
         raise ValueError("resident control inputs changed")
     if recovery:
+        clean = next(case for case in cases if case["case"] == "clean")
         if (len({case["elf_sha256"] for case in cases[:-1]}) != 1 or
-                cases[-1]["elf_sha256"] == cases[0]["elf_sha256"] or
-                cases[-1]["device_profile_sha256"] != cases[0]["device_profile_sha256"] or
+                cases[-1]["elf_sha256"] == clean["elf_sha256"] or
+                cases[-1]["device_profile_sha256"] != clean["device_profile_sha256"] or
                 len({case["device_profile_sha256"] for case in cases[:-1]}) != len(cases) - 1):
             raise ValueError("wrong checkpoint control population")
     elif len({case["elf_sha256"] for case in cases}) != len(cases):
@@ -287,7 +313,7 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
     if authenticated:
         scope += " with device reads, protected checkpoint, root and extent opening and target typed lookup"
     if recovery:
-        scope = "protected checkpoint selection on two modeled volumes before any resident publication"
+        scope = "modeled two-volume publication replay, native recovery and protected checkpoint selection"
     return {**extra, "scope": scope, "inputs": bound,
             "compiler": producer[0], "simulator_sha256": sim, "build_receipt_sha256": build,
             "cases": cases, "native_successor_lookup": not authenticated, "production_admission": False}

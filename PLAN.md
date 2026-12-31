@@ -2,6 +2,20 @@
 
 ## Purpose and scope
 
+FreeHold's security work is defensive. We apply published designs such
+as CHERI capabilities and seL4-style isolation to protect the laptop
+owner's code and data. We test how FreeHold enforces those protections.
+For example, a read-only grant must allow a read and refuse a write to
+the same object. A timeout or an unrelated fault cannot establish that
+the permission check worked.
+
+The [crypto core](#4-verified-crypto-core-coq) implements published
+standards with fixed algorithms, parameters and validation rules.
+Integration checks cover correctness and interoperability. Developing
+attacks, assessing mathematical hardness and weakening the specified
+protections are outside this work. We track [open proof obligations](docs/assurance/proof-reuse.md#reuse-priorities-and-gaps)
+and [systems research](#static-memory-research) separately.
+
 The first release targets a general-purpose laptop. M8a accepts the composed
 software and its measurements on the Sail emulator. M8b independently checks
 the same image on scalar RTL. Release also requires software hardening and physical qualification.
@@ -268,12 +282,12 @@ CHERI-CompCert. [Shared lowering routes](#0-the-discipline-two-languages-two-gol
 
 The crypto core provides boot verification, attestation, sealing and storage
 AEAD ([§6](docs/spec.md#6-trusted-computing-base-exhaustive), item 2, and
-[§10](docs/spec.md#10-storage--state)). During bring-up, the algorithms and
-parameter sets are fixed inputs. Check functional correctness and
-interoperability against Gallina references, published test vectors and
-independent implementations. These tests establish agreement on the cases
-run. Assessing the hardness of the underlying mathematical problems is
-outside this integration work.
+[§10](docs/spec.md#10-storage--state)). During bring-up, compare FreeHold's
+outputs and rejection decisions with Gallina references, published test
+vectors and independent implementations. Preserve the parameter sets and
+validation rules in the [reference contract](docs/assurance/pq-reference-contract.md).
+Agreement covers only the cases run. Security proofs remain conditional
+on their [stated assumptions](docs/spec.md#17-residual-risks-the-honest-ceiling).
 
 Production separately requires verified C through CHERI-CompCert, including
 field arithmetic, constant-time and masking proofs for the final artifact,
@@ -1659,6 +1673,7 @@ The standalone [Q25 series](https://github.com/symbiogenesis/HoldFast/blob/76297
   * [Q44-xi](docs/implementation/completion-log.md#q44-xi-recover-mirrored-checkpoints-on-both-purecap-resident-volumes) checks checkpoint choice on both modeled volumes before opening and reading the selected roots.
   * [Q44-xii](docs/implementation/completion-log.md#q44-xii-compare-authenticated-resident-reads-through-physical-reuse) checks both read histories through quarantine and compares physical reuse with a delayed holder.
   * [Q44-xiii](docs/implementation/completion-log.md#q44-xiii-separate-overlapping-resident-reads-across-replacement) checks overlapping reads and grant changes across replacement on both volumes.
+  * [Q44-xiv](docs/implementation/completion-log.md#q44-xiv-replay-publication-and-recover-checkpoints-on-both-volumes) checks native recovery and protected checkpoint selection during replacement and deletion on both modeled volumes.
   * [ ] **Q44-ii · Complete purecap target resident-read and two-instance storage join** · 1.5 h, range 1.1–1.9 · I
     * The [purecap resident clients](components/storage/resident-reads.md#protected-calls-during-purecap-resident-completion) completed both domains through protected imports in the [single-image replay](tools/composer/README.md#single-image-scalar-replay). Neither read window wrote common owner state. The compiled reacquisition control wrote twice in the system window and four times in the user window despite returning the correct bytes. Native successor lookup, public test keys and the post-compilation import adaptation limit this evidence.
     * **Live protected-call checkpoint:** [Live protected storage and crypto-core join](components/storage/README.md#live-protected-storage-and-crypto-core-join) ran Q39 `qual-v2-1` compiled `crypto_core.c` and switcher calls on the shared focused Sail simulator across both `slot 0` and `slot 1` (8 cases: 2 passing at `162,352` retired instructions with `1,552` scrubbed granules zeroed; 6 wrong-slot/length+1/output-substitution refusals at HTIF `91` with `512` granules zeroed and no reply digest). [Live protected storage and crypto-core Sail join](docs/implementation/retained-evidence/m53d-q44-live-protected-join-20261225/manifest.json), SHA256 `59f5ededa3855fc1f6ec2f626a94392a4d17fc0db3e7bda295ad0b35926118e3`.
@@ -1732,6 +1747,7 @@ No assessment completion automatically increases a performance estimate. For an 
   * [ ] **Q49b · Compare reachable capability authority with the composition at stopped states**
     * [Q49b-i](docs/implementation/completion-log.md#q49b-i-reconstruct-visible-authority-and-effects-of-the-private-copy-calls) checks service-visible roots, stack authority and the effects of the retained calls.
     * [ ] **Q49b-ii · Qualify complete stopped captures against the installed composition** · 10 h, range 5–15 · X
+      * For [Q49b-iii](docs/assurance/proof-reuse/hardware.md#read-only-supervisor-grants-across-restart), the [signed trace check](tools/tests/test_roster_grants.py#_image) confirms the two read-only grants at each supervisor entry, including both retirement acknowledgments. The separate simulator test of read access, write refusal and kernel cleanup remains open.
       * Extend the bounded snapshot reader with [reverse range queries](docs/assurance/proof-reuse/hardware.md#who-can-reach-a-range) and compare rights before and after retirement. Test incomplete inventories and independently check both installed stops.
       * Reuse the [call reader](docs/assurance/proof-reuse/hardware.md#authority-and-effects-of-the-private-copy-calls) for observed service effects. Require independent PCC, initial tags, revocation, saved-context and device holdings for the whole-machine comparison below.
       * Run [paired isolation checks](docs/assurance/proof-reuse/hardware.md#installed-authority-and-isolation-probes) on the same FreeHold development image and epochs as M7.1d. For example, the supervisor must read its manifest, and a store through the same grant must trap without changing a byte. Match each deliberate change in the test source to an independent capture of the stopped machine. For any excess permission, reproduce the shortest chain of capability grants and loads that accounts for it.
@@ -2216,6 +2232,7 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
   * [M7.1p](docs/implementation/contracts/production-admission.md#detached-stack-argument-states) extends detached replay to stack aliases and initialized bytes. [M7.1q](docs/implementation/contracts/production-admission.md#length-bounds-in-the-installed-copy-service) checks the compiled operation limits and slot lengths. The checks assume exclusive slot access and disjoint external objects. Production admission remains open.
   * [M7.1r](docs/implementation/completion-log.md#m71r-bind-submission-guards-and-slot-writes-to-the-original-request) follows the original request through the guards and slot writes.
   * [M7.1s](docs/implementation/completion-log.md#m71s-check-the-compiled-staging-loop-and-delivery-operands) checks the staging loop and delivery fields. [M7.1t](docs/implementation/completion-log.md#m71t-bind-delivery-to-the-acquired-tail-and-the-callers-capacity-check) checks the consumed cursor and destination capacity.
+  * [M7.1u](docs/implementation/completion-log.md#m71u-check-the-live-request-window-at-submission) checks which requests the compiled copy service examines before accepting a submission. [M7.1v](docs/implementation/completion-log.md#m71v-check-publication-and-consumption-at-wrap) checks cursor updates and slot transitions at wrap. Both assume serialized access and disjoint grants. Concurrent publication and production admission remain open.
   * [ ] **M7.1a · Compose and boot the roster through the harness**
     * [M7.1a-iii](docs/implementation/completion-log.md#m71a-iii-qualify-the-staged-signed-fixture-handoff) accepts observed-byte transport across the qualified signed fixture chain and the bounded stage refusals.
     * [M7.1a-iv](docs/implementation/completion-log.md#m71a-iv-clear-the-standalone-copy-caller-on-a-terminal-service-fault) accepts standalone terminal cleanup after a synchronous service fault on the retained Sail path.
@@ -2393,8 +2410,9 @@ The RTL track, in parallel from the M0 freeze:
     * [R1b-xiii](docs/implementation/completion-log.md#r1b-xiii-compare-scalar-machine-csr-effects-and-trap-priority-with-sail) checks machine status, timer and identity register effects through retirement and corrects the order of access faults.
     * [R1b-xiv](docs/implementation/completion-log.md#r1b-xiv-execute-conditional-capability-moves-and-masked-register-clears) checks conditional register writes and both halves of the masked clear against Sail.
     * [R1b-xv](docs/implementation/completion-log.md#r1b-xv-check-ordinary-and-temporal-fences-through-scalar-retirement) checks draining and forwarding, the temporal deadline and a latched stop on denied service.
+    * [R1b-xvi](docs/implementation/completion-log.md#r1b-xvi-check-timer-delivery-across-stalled-access-faults) checks that a stalled access fault takes priority and the pending timer interrupts before the next instruction executes.
     * [ ] **R1b-iii · Join scalar execution to ordered memory and verify retirement and prediction** · 6.3 h, range 4.2–8.4 · X · beside the M8a chain
-      * The [timer response checks](docs/hardware/core-port-contract.md#timer-entry-behind-an-outstanding-device-store) cover pending interrupts during successful stalled timer writes and rejection of excluded counter accesses. Faulting transactions and the production schedule remain open.
+      * The [timer response checks](docs/hardware/core-port-contract.md#timer-entry-behind-an-outstanding-device-store) cover successful stalled timer writes and rejection of excluded counter accesses. The [fault checks](docs/hardware/core-port-contract.md#timer-expiry-during-a-faulting-data-access) cover UART and unmapped reads and writes. Measure the remaining outstanding operations with the installed executive and production schedule.
       * The [live scalar bench](docs/hardware/core-port-contract.md#live-scalar-execution) checks reset grants, canonical fetch, ordered stores, capability loads, mapped revocation and committed destinations on bank and forwarding paths. It uses fixed fabric permissions and controlled service delays.
       * **Start** with the [core-port contract](docs/hardware/core-port-contract.md#what-stays-owed-at-the-boundary), staged decoder and ordered bus. Populate the core and Mocha pins. R1d supplies the [dictionary decoder](#dictionary-decoder). The current [Sail fetch](model/model/postlude/fetch.sail) reads canonical words and [step](model/model/postlude/step.sail) advances four bytes. Full curation requires encoded fetch and checked correspondence under R-15-036a, R-15-036b, R-15-036c and R-15-036g.
       * **Owns** the remaining model operations, platform reset grants, platform time, non-timer wakeups and interrupt latency across live operations, remaining CSRs, system fault containment, memory requests through completion and [static prediction](docs/hardware/core-port-contract.md#static-prediction) under encoded fetch for R-15-019. R1c-ii and the fabric own [bus tag transport](docs/hardware/rtl-reparameterization-delta.md#24-the-tag-plane-and-the-bus-user-bits).
@@ -3013,6 +3031,10 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | Q44-xiii | n/a | n/a |
 | R1c-ii-h | n/a | n/a |
 | R1c-ii-i | n/a | n/a |
+| M7.1u | n/a | n/a |
+| M7.1v | n/a | n/a |
+| R1b-xvi | n/a | n/a |
+| Q44-xiv | n/a | n/a |
 
 ## Static-memory research
 

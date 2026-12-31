@@ -12,7 +12,7 @@ from enum import Enum, auto
 from typing import TYPE_CHECKING
 
 from vos import composition_copy_activation as activation
-from vos import copy_envelope, copy_returns, tal_copy_induction
+from vos import copy_envelope, copy_returns, tal_copy_induction, tal_copy_window
 from vos.receipts import digest_bytes
 
 if TYPE_CHECKING:
@@ -426,6 +426,7 @@ def _selector(code: dict[int, Word], start: int, config: Config) -> None:
 @dataclass(frozen=True)
 class _Guard:
     accepted: int
+    operation_edges: tuple[int, int]
     inputs: dict[int, dict[int, _Field]]
     staging_entry: int
     take_comparison: int
@@ -508,7 +509,7 @@ def _length_guard(code: dict[int, Word], proof: Certificate, plan: Plan, config:
         return tested, merge, fail
 
     extent, extent_join, extent_fail = predecessor(call, rejected, 10, 10)
-    operation, op_join, _ = predecessor(extent, extent_fail, 15, 14)
+    operation, op_join, op_fail = predecessor(extent, extent_fail, 15, 14)
     if (tal_copy_induction._body(blocks[operation], code) != (
             ("lw", (10, 16, 2)), ("addi", (13, 10, 0)), ("addiw", (31, 0, len(config.payloads))),
             ("sltu", (14, 13, 31)), ("xori", (14, 14, 1)), ("cjal", (0, op_join)))
@@ -520,7 +521,7 @@ def _length_guard(code: dict[int, Word], proof: Certificate, plan: Plan, config:
     routines = {b.targets[0] for b in proof.blocks if b.kind == "call" and b.targets[0] < stage}
     if not routines:
         raise ValueError("missing staging routine")
-    return _Guard(g.end - 4, {
+    return _Guard(g.end - 4, (operation, op_fail), {
         operation: {16: _Field.OPERATION},
         extent: {32: _Field.LENGTH, 56: _Field.EXTENT},
         call: {16: _Field.OPERATION},
@@ -767,4 +768,6 @@ def check(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config,
 
     reports = {key: verify(key, pc) for key, pc in sorted(entries.items())}
     tal_copy_induction.check_staging(code, proof, plan.loops[1], length_guard.staging_entry)
+    tal_copy_window.check(code, proof, plan.loops[4], batch, config,
+                          length_guard.operation_edges, length_guard.accepted)
     return reports

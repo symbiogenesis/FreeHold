@@ -849,6 +849,7 @@ static int contain_versions(struct vos_resident_owner *owner, struct resident_en
 
 static int export_resident;
 static int export_tree;
+static int export_replacement;
 
 static void print_hex(const uint8_t *bytes, size_t length)
 {
@@ -964,7 +965,17 @@ static int version_check(struct capture *capture, struct resident_environment *e
         ++key.version;
         capture->expect_seal = change == FRESH_SUCCESSOR;
     }
+    if (export_replacement) {
+        REQUIRE(publication_trace == NULL && change == NEW_VERSION && store->committed_generation == 2u);
+        publication_trace = fopen(slot == VOS_CRYPTO_DOMAIN_SYSTEM ? "system.bin" : "user.bin", "wb");
+        REQUIRE(publication_trace != NULL &&
+                fwrite(capture->durable, 1u, VOLUME, publication_trace) == VOLUME);
+    }
     REQUIRE(publish_edit(capture, pio, store, &key, change == DELETE_KEY ? NULL : replacement));
+    if (export_replacement) {
+        REQUIRE(capture->acknowledged == 3u && fclose(publication_trace) == 0);
+        publication_trace = NULL;
+    }
     REQUIRE(!vos_storage_typed_verify_resident_pio(old, &first.identity, payload, sizeof(payload)));
     REQUIRE(!vos_storage_typed_verify_retained_pio(&early, &early.identity, payload, sizeof(payload)));
     early.pinned = 1u;
@@ -1088,15 +1099,73 @@ static int version_check(struct capture *capture, struct resident_environment *e
     REQUIRE(vos_storage_typed_open_pio(pio, &env->medium, store, &env->crypto, slot));
     REQUIRE(!vos_storage_typed_verify_retained_pio(old, &old->identity, payload, sizeof(payload)));
     REQUIRE(!vos_storage_typed_verify_retained_pio(next, &next->identity, replacement, sizeof(replacement)));
+    if (export_replacement) {
+        /* Delete just the newly published key after reset. Keep the
+         * earlier key and its retained snapshot for independent recovery. */
+        publication_trace = fopen(slot == VOS_CRYPTO_DOMAIN_SYSTEM ? "system.bin" : "user.bin", "ab");
+        REQUIRE(publication_trace != NULL);
+        REQUIRE(publish_edit(capture, pio, store, &key, NULL));
+        REQUIRE(capture->acknowledged == 4u &&
+                fwrite(capture->durable, 1u, VOLUME, publication_trace) == VOLUME && fclose(publication_trace) == 0);
+        publication_trace = NULL;
+    }
     return 1;
+}
+
+static struct vos_storage_typed_device_profile version_profile(void)
+{
+    struct vos_storage_typed_device_profile placed = profile;
+    for (uint32_t i = 0u; i < VOS_STORAGE_TYPED_DEVICE_STORES; ++i) {
+        placed.stores[i].redo_frames = 2u;
+        placed.stores[i].extent_bytes = 2u * BLOCK;
+    }
+    return placed;
+}
+
+/* Recover only from the target's readback, without the live publisher,
+ * its work buffers, or a supplied generation. */
+static int recover_replacement(void)
+{
+    const struct vos_storage_typed_device_profile placed = version_profile();
+    const uint32_t slots[] = {VOS_CRYPTO_DOMAIN_SYSTEM, VOS_CRYPTO_DOMAIN_USER};
+    REQUIRE(vos_storage_typed_plan_device(&placed, BLOCK, 64u, layouts));
+    for (uint32_t index = 0u; index < VOS_STORAGE_TYPED_DEVICE_STORES; ++index) {
+        struct capture *capture = &captures[index];
+        const uint64_t domain = placed.stores[index].domain_id;
+        capture->pio.profile = &placed;
+        capture->crypto_slot = slots[index];
+        capture->prefix_crypto = &crypto;
+        capture->index = index;
+        capture->key = (struct vos_storage_typed_key){.domain = domain, .object = 7u, .version = 1u};
+        capture->acknowledged = 2u;
+        capture->newest = 4u;
+        REQUIRE(fread(capture->durable, 1u, VOLUME, stdin) == VOLUME && observe_prefix(capture));
+        struct vos_storage_typed_key next = capture->key;
+        next.version = 2u;
+        uint8_t output[sizeof(payload)];
+        uint8_t untouched[sizeof(output)];
+        memset(untouched, 0xa5, sizeof(untouched));
+        memcpy(output, untouched, sizeof(output));
+        size_t length = 999u;
+        const int found = vos_storage_typed_read_device_extent(
+            &placed, index, &reopened_store, &next, capture->durable, VOLUME, output, sizeof(output), &length);
+        if (capture->last_reopened == 3u) {
+            REQUIRE(found && length == sizeof(replacement) && memcmp(output, replacement, length) == 0);
+        } else {
+            struct vos_storage_extent unused;
+            REQUIRE(vos_storage_typed_lookup(&reopened_store, domain, &next, &unused) == VOS_TREE_MISSING);
+            REQUIRE(!found && length == 999u && memcmp(output, untouched, sizeof(output)) == 0);
+        }
+        printf("%u %u\n", (unsigned)capture->last_reopened,
+               (unsigned)reopened_medium.nonce_record.reserved_generation);
+    }
+    return fgetc(stdin) == EOF && !ferror(stdin) && !ferror(stdout);
 }
 
 static int version_controls(uint32_t index, uint32_t slot, enum edit change)
 {
-    struct vos_storage_typed_device_profile placed = profile;
-    struct vos_storage_typed_device_store_profile *part = &placed.stores[index];
-    part->redo_frames = 2u;
-    part->extent_bytes = 2u * BLOCK;
+    const struct vos_storage_typed_device_profile placed = version_profile();
+    const struct vos_storage_typed_device_store_profile *part = &placed.stores[index];
     REQUIRE(vos_storage_typed_plan_device(&placed, BLOCK, 64u, layouts));
     struct capture *capture = &captures[index];
     memset(capture, 0, sizeof(*capture));
@@ -1950,8 +2019,13 @@ int main(int argc, char **argv)
     if (argc == 2 && strcmp(argv[1], "versions") == 0) {
         return version_campaign() ? 0 : 1;
     }
-    if (argc == 2 && (strcmp(argv[1], "resident-export") == 0 || strcmp(argv[1], "tree-export") == 0)) {
-        export_tree = strcmp(argv[1], "tree-export") == 0;
+    if (argc == 2 && strcmp(argv[1], "replacement-recover") == 0) {
+        return recover_replacement() ? 0 : 1;
+    }
+    if (argc == 2 && (strcmp(argv[1], "resident-export") == 0 || strcmp(argv[1], "tree-export") == 0 ||
+                      strcmp(argv[1], "replacement-export") == 0)) {
+        export_replacement = strcmp(argv[1], "replacement-export") == 0;
+        export_tree = export_replacement || strcmp(argv[1], "tree-export") == 0;
         export_resident = 1;
         return version_controls(0u, VOS_CRYPTO_DOMAIN_SYSTEM, NEW_VERSION) &&
                version_controls(1u, VOS_CRYPTO_DOMAIN_USER, NEW_VERSION) ? 0 : 1;

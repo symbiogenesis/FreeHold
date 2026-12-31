@@ -5,7 +5,8 @@ Public inputs select a single path. Payload bytes are opaque symbols, including
 after storage. Only identity on a byte and the reviewed staging path are allowed.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from itertools import product
 from typing import Any, Final
 
 from vos import composition_copy_activation as activation
@@ -334,6 +335,86 @@ def normal(machine: Machine, entries: dict[str, int], bounds: dict[str, dict[str
     return runs
 
 
+def lifecycle(machine: Machine, entries: dict[str, int], bounds: dict[str, dict[str, int]],
+              config: copy_service.Config) -> dict[str, dict[str, int]]:
+    """Check [generated slot histories](../../docs/implementation/contracts/production-admission.md#publication-and-consumption-at-wrap).
+
+    Each call starts with a fresh synthetic ring under the same grants.
+    Leave unrelated slots uninitialized so even a stray read is a finding.
+    """
+    grants = machine.grants
+    ring = grants["ring"].base
+    source = grants["payload"].base
+    free, writing, submitted, accepted, terminal, reclaimed = (copy_service.STATES.index(name) for name in (
+        "Free", "Writing", "Submitted", "Accepted", "Terminal", "Reclaimed"))
+    states = (*range(len(copy_service.STATES)), 0xffffffff)
+    cursors = config.capacity - 1, config.span - 1
+    counts = {name: {"accepted": 0, "refused": 0} for name in (_SUBMIT, _TAKE)}
+    budget = _MAX_STEPS
+    for name, cursor, state, readers, valid, armed in product(counts, cursors, states, (0, 1), (0, 1), (0, 1)):
+        next_index = (cursor + 1) % config.span
+        head = cursor if name == _SUBMIT else next_index
+        slot = ring + 16 + (cursor % config.capacity) * (24 + config.maximum)
+        request = 0x80000000 + cursor
+        new, old = Byte(0), Byte(1)
+        cells: _Cells = {
+            ring: (1, head), ring + 1: (1, cursor), ring + 4: (4, armed), ring + 8: (4, config.generation),
+            slot: (4, state), slot + 4: (4, readers), slot + 8: (4, valid),
+            slot + 12: (4, request if name == _TAKE else 0), slot + 16: (8, 1),
+            slot + 24: (1, old), source: (1, new),
+        }
+        expected: list[Effect] = [("R", ring, 1, head), ("R", ring + 1, 1, cursor)]
+        if name == _SUBMIT:
+            args = {11: config.generation, 12: request, 13: 0, 15: 1, 16: 1}
+            expected.extend([("R", ring + 8, 4, config.generation), ("R", slot, 4, state)])
+            if state != free:
+                expected.append(("R", slot, 4, state))
+            if state in (free, reclaimed):
+                expected.append(("R", slot + 4, 4, readers))
+            ok = state in (free, reclaimed) and not readers
+            if ok:
+                expected.extend([
+                    ("W", slot, 4, free), ("W", slot + 12, 4, request), ("W", slot + 8, 4, 0),
+                    ("R", slot, 4, free), ("W", slot, 4, writing),
+                    ("R", source, 1, new), ("W", slot + 24, 1, new), ("W", slot + 16, 8, 1),
+                    ("W", slot + 8, 4, 1), ("R", slot, 4, writing), ("W", slot, 4, submitted),
+                    ("W", ring, 1, next_index), ("R", ring + 4, 4, armed), ("W", ring + 4, 4, 0),
+                    ("W", grants["signal"].base, 4, armed),
+                ])
+        else:
+            args = {12: 1}
+            expected.append(("R", slot, 4, state))
+            if state == submitted:
+                expected.append(("R", slot + 8, 4, valid))
+                if valid:
+                    expected.append(("R", slot + 4, 4, readers))
+            ok = state == submitted and bool(valid) and not readers
+            if ok:
+                expected.extend([
+                    ("R", slot + 16, 8, 1), ("R", slot, 4, submitted), ("R", slot + 8, 4, 1),
+                    ("W", slot, 4, accepted), ("W", slot + 4, 4, 1),
+                    ("R", slot + 16, 8, 1), ("R", slot + 16, 8, 1),
+                    ("R", slot + 24, 1, old), ("W", grants["destination"].base, 1, old),
+                    ("R", slot + 16, 8, 1), ("W", grants["length"].base, 8, 1),
+                    ("R", slot + 12, 4, request), ("W", grants["request"].base, 4, request),
+                    ("W", slot + 4, 4, 0), ("R", slot, 4, accepted), ("W", slot, 4, terminal),
+                    ("R", slot, 4, terminal), ("R", slot + 4, 4, 0), ("W", slot, 4, reclaimed),
+                    ("W", ring + 1, 1, next_index),
+                ])
+        limit = bounds[name]
+        run = replace(machine, cells=cells).call(name, entries[name], args, min(budget, limit["instructions"]),
+                                                 limit["stack_bytes"])
+        budget -= len(run.path)
+        if run.result != int(ok) or run.effects != expected:
+            raise ValueError(f"wrong {name} lifecycle effects at {cursor}, {state=}, {readers=}, {valid=}, {armed=}")
+        if ok:
+            _ordering(name, run, ring)
+        elif run.fences != [(0, 3, 3), (2, 3, 3)]:
+            raise ValueError(f"wrong {name} refusal fences")
+        counts[name]["accepted" if ok else "refused"] += 1
+    return counts
+
+
 def installed(record: dict[str, Any], config: copy_service.Config,
               bounds: dict[str, dict[str, int]], code: dict[int, tal_copy_decode.Word]) -> dict[str, Any]:
     """Use the [reconstructed client and switcher](roster_copy.py#inspect) and the local cost verdict."""
@@ -366,4 +447,5 @@ def installed(record: dict[str, Any], config: copy_service.Config,
                          "relative_path_sha256": digest_bytes(b"".join(
                              (pc - base).to_bytes(4, "little") for pc in run.path))}
     return {"scope": "one arbitrary payload byte with the installed public arguments",
-            "calls": results, "all_paths_checked": False}
+            "calls": results, "all_paths_checked": False,
+            "synthetic_slot_cases": lifecycle(machine, entries, bounds, config)}

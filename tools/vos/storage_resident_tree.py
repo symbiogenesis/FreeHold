@@ -88,7 +88,7 @@ def node_request(tree: bytes) -> bytes:
     return checkpoint[-16:] + tree[start:start + BLOCK] + nonce + aad
 
 
-def publish(root: Path, work: Path) -> tuple[tuple[bytes, ...], dict[str, str]]:
+def publish(root: Path, work: Path, *, capture: bool = False) -> tuple[tuple[bytes, ...], dict[str, str]]:
     """Run the native two-volume transaction and match every historical admission byte."""
     cc = shutil.which("cc")
     if cc is None:
@@ -102,7 +102,8 @@ def publish(root: Path, work: Path) -> tuple[tuple[bytes, ...], dict[str, str]]:
     if build.returncode:
         raise ValueError(f"native storage publication build failed: {build.stderr}")
     identity = receipts.digest(binary)
-    result = subprocess.run([binary, "tree-export"], cwd=work, capture_output=True, text=True,
+    command = "replacement-export" if capture else "tree-export"
+    result = subprocess.run([binary, command], cwd=work, capture_output=True, text=True,
                             timeout=30, check=False)
     if result.returncode or receipts.digest(binary) != identity or receipts.digest(Path(cc)) != producer:
         raise ValueError(f"native storage publication failed or changed: {result.stderr}")
