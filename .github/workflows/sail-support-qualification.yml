@@ -137,7 +137,7 @@ jobs:
       - name: Cold package tests, strict sources, frozen readings and recursive checks
         id: build
         run: |
-          uv run --project tools --locked --exact --no-python-downloads python tools/ci/sail_support_route.py build \
+          uv run --project tools --locked --exact --no-dev --no-python-downloads python tools/ci/sail_support_route.py build \
             --side "$GITHUB_WORKSPACE" --root "$RUNNER_TEMP/sail-build"
       - name: Publish only the frozen switch definition for the importer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -180,7 +180,7 @@ jobs:
           path: ${{ runner.temp }}/sail-input
       - name: Independent fresh import, rebuild and exact re-export
         run: |
-          uv run --project tools --locked --exact --no-python-downloads python tools/ci/sail_support_route.py import \
+          uv run --project tools --locked --exact --no-dev --no-python-downloads python tools/ci/sail_support_route.py import \
             --side "$GITHUB_WORKSPACE" --root "$RUNNER_TEMP/sail-import" \
             --snapshot "$RUNNER_TEMP/sail-input/sail-support.lock" \
             --expected-sha256 "$SNAPSHOT_SHA256"
@@ -229,7 +229,7 @@ jobs:
         run: python3 tools/ci/fiat_qualification.py verify "$RUNNER_TEMP/fiat-replay"
       - name: Require both independent cold verdicts and matching artifacts
         run: |
-          uv run --project tools --locked --exact --no-python-downloads python tools/ci/sail_support_route.py join \
+          uv run --project tools --locked --exact --no-dev --no-python-downloads python tools/ci/sail_support_route.py join \
             --side "$GITHUB_WORKSPACE" --root "$RUNNER_TEMP/sail-join" --artifacts "$RUNNER_TEMP/sail-artifacts"
       - name: Retain joined verdict
         if: ${{ always() }}

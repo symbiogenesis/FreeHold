@@ -99,7 +99,7 @@ jobs:
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv-oracle
         run: |
-          uv run --project tools --locked --exact --no-dev --group wasm --no-python-downloads \
+          uv run --project tools --locked --exact --no-dev --no-python-downloads \
             python tools/ci/wasm_oracle_qualification.py --stage join
 
   docker:
