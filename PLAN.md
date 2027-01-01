@@ -794,7 +794,13 @@ For the relocated Stage 0 calls, derive the callee addresses and transfer
 counts from the program under each register assignment. Check the four
 byte calls in the word writer and the nested call routes. Require the native
 IR tests to reject a redirected call, a changed instruction and a wrong
-transfer count. Measure target cycles and physical stack use separately.
+transfer count. Exercise the linked `WriteU32` fragments on the pinned
+Sail simulator under a development caller. Compare every retired word,
+register effect and memory transfer with a separate execution of the
+decoded fragments. Require four ordered little-endian stores, restored
+stack and return capabilities, and clearing of all save slots. Change a
+byte store, a tag and a scrub in `run.py test --only test_holdfast_native_writer`
+and require rejection. Measure target cycles and physical stack use separately.
 
 The [native work check](tools/vos/holdfast_native_work.py#verify_routes)
 reconstructs statement and call transfer bounds before and after optimization.
