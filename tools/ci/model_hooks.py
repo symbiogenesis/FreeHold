@@ -18,8 +18,8 @@ from filelock import Timeout  # noqa: E402 (standalone locked environment)
 
 from vos import pinned_binary, pyversion  # noqa: E402 (standalone locked environment)
 
-OXFMT_VERSION = "0.84.0"
-OXFMT_REVISION = "e1be2edae9940eec6a257c6ba3b77bc958c16376"
+OXFMT_VERSION = "0.85.0"
+OXFMT_REVISION = "986827e17eb0e6e16d42c7a26da177e85f7f8f6c"
 
 
 class Oxfmt(pinned_binary.Asset):
@@ -33,11 +33,11 @@ class Oxfmt(pinned_binary.Asset):
 
 ASSETS = {
     "linux-arm64": Oxfmt("aarch64-unknown-linux-gnu",
-                         "b7d94cac8eaa08a7c2cb5ead923e468f04867355e1eb0fdf428cde39ab8d8143",
-                         "0836fc6d26fb4a556fc609fad1bb4e62dc26acd758cbd663ea3813de4eac8b4d"),
+                         "d51e86354030908abe1a59563574144b269de02f4bee189fea8eb4719b487ec5",
+                         "e89688e50d7f19a12989f738bc510b9c5ac5855a340401779bf8f3503b95ee6e"),
     "linux-x64": Oxfmt("x86_64-unknown-linux-gnu",
-                       "7e80198fcf4a3f93989615cea0d0d3f06987dd71595a676f9c92330571e44ade",
-                       "ded9080807458cf2bc861011a4d881b5d5d3c61acf36d2678193c2a5138062fb"),
+                       "17867dd5314c0a804527665742a52676ab0145cea8f12a30a8cd19c328c6b7cb",
+                       "b8dd10ea4e4c0502d0569ba35c8d05f081e1684ac6a1e14814f8cdb451521392"),
 }
 
 
