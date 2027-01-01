@@ -1451,6 +1451,27 @@ regression when repairing the implementation.
   The last committed subject determines reuse after restoration. The tests
   vary location, source, policy and failures and check which verifiers ran.
 
+### Checking saturation, interruption and recovery
+
+Use `python tools/run.py test --only MODULE` for these bounded host cases.
+The [qualification plan](../PLAN.md#q49) keeps installed evidence separate.
+
+- `test_ring_capacity` fills both [declared rings](../interfaces/ring-reference.json)
+  through wrap. Unread replies retain their slots across cancellation.
+  [Timed copy replay](../docs/implementation/contracts/roster-measurement.md#checking-the-served-visit-for-every-publication)
+  checks the observed service visits and caller reads on both placements.
+- `test_desktop_composition` exercises [paired launches](../docs/implementation/contracts/product-gate.md#launch-order-under-pool-pressure).
+  The local floor must fit in both classes together or leave both unchanged.
+- `test_storage_patrol` interrupts [patrol](../docs/implementation/storage-recovery-policy.md#patrol-across-short-sessions)
+  at persistence boundaries. `python tools/run.py storage-index --json`
+  reports the maximum visits over the generated histories.
+- `test_replay_record_recorder` checks that the [sentinel fixture](vos/health_reports.py)
+  sees a lost report after the producer falls silent. Rechecking current
+  health cannot repair a missing replay record.
+- `test_tal_copy_origins` checks [loop bounds](vos/tal_copy_induction.py#affine)
+  against small-width executions and changed charges. `test_tal_copy_wire`
+  checks the byte range and charge together in detached replay.
+
 ## JSON Schema validation
 
 [The shared validator](vos/schema.py) uses `jsonschema-rs` for eligible
