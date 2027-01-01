@@ -15,6 +15,7 @@ cannot supply an external root.
 import gzip
 import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
@@ -321,6 +322,17 @@ def _copy_payloads() -> None:
                f"a readable identity-only payload mislabeled gzip must keep the header diagnostic: {findings}")
 
 
+def _bounded_submission() -> None:
+    items = range(32)
+    with (patch("os.process_cpu_count", return_value=2),
+          patch.object(ThreadPoolExecutor, "submit", autospec=True, side_effect=ThreadPoolExecutor.submit) as submit):
+        results = retained_evidence._ordered_map(items, str, serial_limit=1)
+        first = next(results)
+        # Two slots per worker, plus the replacement for the first result.
+        ensure(1 < submit.call_count <= 5, f"unbounded or serial submission: {submit.call_count}")
+        ensure([first, *results] == [str(item) for item in items], "consume each result once in order")
+
+
 def _ordered_audit() -> None:
     """Exercise every parallel stage, with defects at both ends of the input."""
     files = _bundle_tree(explicit=True)
@@ -604,6 +616,7 @@ def cases() -> list[Case]:
             Case("gzip-bundle-members-bind-stored-and-decoded-bytes", _gzip_bundle_controls),
             Case("retain-payloads-only-for-manifests-and-possible-gzip-members", _copy_payloads),
             Case("parallel-evidence-audit-preserves-binding-and-finding-order", _ordered_audit),
+            Case("evidence-worker-submission-is-bounded", _bounded_submission),
             Case("bundle-path-resolution-reuses-common-roots", _bundle_path_resolution_work),
             Case("nested-bundles-need-independent-roots", _nested_bundles_need_independent_roots),
             Case("descriptive-labels-keep-target-and-hash-checks", _descriptive_citations),
