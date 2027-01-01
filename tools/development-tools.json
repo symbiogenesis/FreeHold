@@ -1281,7 +1281,7 @@
       "tool": "Oxfmt",
       "subject": "the standalone release",
       "reviewed": [
-        "0.84.0"
+        "0.85.0"
       ],
       "owners": [
         {
@@ -1296,7 +1296,7 @@
       "tool": "Oxfmt",
       "subject": "the reviewed release commit",
       "reviewed": [
-        "e1be2edae9940eec6a257c6ba3b77bc958c16376"
+        "986827e17eb0e6e16d42c7a26da177e85f7f8f6c"
       ],
       "owners": [
         {
@@ -2001,7 +2001,7 @@
       "tool": "rumdl",
       "subject": "the reviewed Markdown table-linter release",
       "reviewed": [
-        "0.4.4"
+        "0.5.0"
       ],
       "owners": [
         {
@@ -2016,7 +2016,7 @@
       "tool": "Lychee",
       "subject": "the reviewed offline link-checker release",
       "reviewed": [
-        "0.24.2"
+        "0.25.0"
       ],
       "owners": [
         {
@@ -2623,7 +2623,7 @@
       "id": "rumdl",
       "tool": "rumdl",
       "license": "`MIT`",
-      "standing": "Pinned Markdown table syntax validation (`MD055` and `MD056`) at `${rumdl_0}`. The release commit `fd5cb6dbca46cf91637c55567dbda6bfcdc20b06` carries [LICENSE](https://github.com/rvben/rumdl/blob/fd5cb6dbca46cf91637c55567dbda6bfcdc20b06/LICENSE), blob `44201427072c79d3676ef3ab0063e7b56ca7376b`, SHA-256 `8b282c0b4d86c2e0d12f38998b0054b6f793afaffa2eba42628aa94a322779b8`, read on 2026-12-24 and crediting Ruben J. Jongejan and Titus Wormer. The adapter verifies archive and executable hashes in the managed tool environment. No source or executable is conveyed here.",
+      "standing": "Pinned Markdown table syntax validation (`MD055` and `MD056`) at `${rumdl_0}`. The release commit `7e40e5dabfc90d937bedcbe71a6958399c35779f` carries [LICENSE](https://github.com/rvben/rumdl/blob/7e40e5dabfc90d937bedcbe71a6958399c35779f/LICENSE), blob `44201427072c79d3676ef3ab0063e7b56ca7376b`, SHA-256 `8b282c0b4d86c2e0d12f38998b0054b6f793afaffa2eba42628aa94a322779b8`, read on 2026-12-31 and crediting Ruben J. Jongejan and Titus Wormer. The adapter verifies archive and executable hashes in the managed tool environment. No source or executable is conveyed here.",
       "reviews": [
         "rumdl"
       ]
@@ -2632,7 +2632,7 @@
       "id": "Lychee",
       "tool": "Lychee",
       "license": "`MIT OR Apache-2.0`",
-      "standing": "Pinned offline local-link and fragment validation at `${lychee_0}`. The release commit `2bba271688c1abb1503097a064e6c3bc1d1b6a9b` carries [LICENSE-MIT](https://github.com/lycheeverse/lychee/blob/2bba271688c1abb1503097a064e6c3bc1d1b6a9b/LICENSE-MIT), SHA-256 `7175e5dd1db3111bbab4e5bafcab2544780452bb6ca8f347b0187446498630d1`, and [LICENSE-APACHE](https://github.com/lycheeverse/lychee/blob/2bba271688c1abb1503097a064e6c3bc1d1b6a9b/LICENSE-APACHE), SHA-256 `992df51ac0d6b07c1d7cb310dbeb60ed72b03a6a937779b273f82bdb6a757f6f`, read on 2026-10-29. The adapter verifies archive and executable hashes in the managed tool environment. No source or executable is conveyed here.",
+      "standing": "Pinned offline local-link and fragment validation at `${lychee_0}`. The release commit `b11605dbfbbf36c665822b03e454b6ddb46b6cf0` carries [LICENSE-MIT](https://github.com/lycheeverse/lychee/blob/b11605dbfbbf36c665822b03e454b6ddb46b6cf0/LICENSE-MIT), SHA-256 `7175e5dd1db3111bbab4e5bafcab2544780452bb6ca8f347b0187446498630d1`, and [LICENSE-APACHE](https://github.com/lycheeverse/lychee/blob/b11605dbfbbf36c665822b03e454b6ddb46b6cf0/LICENSE-APACHE), SHA-256 `992df51ac0d6b07c1d7cb310dbeb60ed72b03a6a937779b273f82bdb6a757f6f`, read on 2026-12-31. The adapter verifies archive and executable hashes in the managed tool environment. No source or executable is conveyed here.",
       "reviews": [
         "lychee"
       ]

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from vos import jsonutil, pinned_binary
 
-VERSION = "0.24.2"
+VERSION = "0.25.0"
 BASE = f"https://github.com/lycheeverse/lychee/releases/download/lychee-v{VERSION}"
 
 
@@ -21,14 +21,14 @@ class Asset(pinned_binary.Asset):
 
 ASSETS: dict[str, Asset] = {
     "windows": Asset("x86_64-pc-windows-msvc",
-                     "32975d1493ee1a975d6bb41e4fb56fe419cb442ded628bb772ba2e614acfacad",
-                     "2d15a3f78ac680103720b0c59667dc6f1da7de35f7e9c95171bdf4b76fb6829b"),
+                     "2fb4987acfcd1c29a94bc094ef778614fc794707a839ceb519a842388e548b6e",
+                     "7df858fb992fc995432e2cf2164867d74da3ec0484cc4104e48f2b239ea958a0"),
     "linux-x64": Asset("x86_64-unknown-linux-gnu",
-                       "1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a",
-                       "87e6e75195df5753f08c53b5c0a13694b8328edd8df009914ae9e29b5000162d"),
+                       "740b9737c542a8fb3f78e1c56542b72963b510c7183c2af15730d6f050d6481f",
+                       "31d7da1cbb7ecfc3485a990b7d9c2a18c386342667997f6c0ea11a37de501ca8"),
     "linux-arm64": Asset("aarch64-unknown-linux-gnu",
-                         "91a7bd65685da41b90ccb9bc867a3d649a7818042dae04ff405e55a25bddee4c",
-                         "7674d743f60997b0f2c6d6dbf4e02b50b311d8fe6c0051b11ad085c3f244e98a"),
+                         "1efac07014185d7e4b14e7f06348648694ecad6b52dcd0fe2478201773d70d8b",
+                         "47710d6b6115bbbf20cb8a2eb1f938f8ed037d0017b39ddf96731165fabf03fd"),
 }
 
 
