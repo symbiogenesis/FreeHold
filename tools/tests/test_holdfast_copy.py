@@ -274,6 +274,21 @@ def _ordered_lowering() -> None:
         _refuse(baseline, "parser input inventory")
 
 
+def _package_frontend() -> None:
+    """Check the package source projection separately from the generated parser."""
+    documents, _, closure = _fixture("fd5e173-20261229")
+    revision = documents["packet-qualification"]["producer_revision"]
+    expected = holdfast_copy.frontend_digest(revision, closure)
+    for name in ("original.lock", "reordered.lock"):
+        ensure(documents[name]["producer"]["frontend_sha256"] == expected, f"wrong frontend for {name}")
+    for path in ("tools/toolchain/elaborate_intrinsics.py", "tools/toolchain/elaborate_statements.py",
+                 "tools/toolchain/cli/holdfast_parser.py", "tools/rocq/paired_sort.v"):
+        ensure(holdfast_copy.frontend_digest(revision, closure | {path: "0" * 64}) != expected,
+               f"frontend omitted {path}")
+    ensure(holdfast_copy.frontend_digest(revision, closure | {"tools/toolchain/parser/parser.mly": "0" * 64}) == expected,
+           "syntax-only parser inputs have their own lock field")
+
+
 def _separate_generators() -> None:
     baseline = _fixture("fd5e173-20261229")
     holdfast_copy.verify_providers(*baseline)
@@ -587,6 +602,7 @@ def cases() -> list[Case]:
         Case("holdfast-copy-import-reads", _import_reads),
         Case("holdfast-copy-ordered-lowering", _ordered_lowering),
         Case("holdfast-copy-native-parser", _native_parser),
+        Case("holdfast-copy-package-frontend", _package_frontend),
         Case("holdfast-copy-separate-generators", _separate_generators),
         Case("holdfast-copy-package-evolution", _evolution),
         Case("holdfast-copy-release-effects", _release_effects),

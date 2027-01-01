@@ -19,6 +19,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--client-build", help="bind the client's own claims to its build-package --linked-proofs report")
     parser.add_argument("--client-bundle", help="compare the linked Gallina files from that build's --output")
     parser.add_argument("--copy-source", help="check copy-service source locations against the supplied .hf file under out/")
+    parser.add_argument("--reviewed-revision", help="compare source identities to this full reviewed HoldFast revision")
     args = parser.parse_args(argv)
     comparison = None
     client = None
@@ -33,13 +34,13 @@ def main(argv: list[str] | None = None) -> int:
                 parser.error("client comparison requires both --client-lock and --client-report")
             client = (args.client_lock, args.client_report)
     elif any(value is not None for value in (args.lock, args.report, args.client_lock, args.client_report,
-                                             args.client_build, args.client_bundle, args.copy_source)):
-        parser.error("only compare accepts locks, reports and a copy source")
+                                             args.client_build, args.client_bundle, args.copy_source, args.reviewed_revision)):
+        parser.error("only compare accepts locks, reports, a copy source and a reviewed revision")
     try:
         report = holdfast_interfaces.run(corpus.find_root(), args.workspace,
                                          check=args.operation != "export", comparison=comparison, client=client,
                                          copy_source=args.copy_source, client_build=args.client_build,
-                                         client_bundle=args.client_bundle)
+                                         client_bundle=args.client_bundle, reviewed_revision=args.reviewed_revision)
     except (OSError, ValueError, RecursionError) as error:
         print(f"FAIL holdfast-interfaces: {error}", file=sys.stderr)
         return 1
