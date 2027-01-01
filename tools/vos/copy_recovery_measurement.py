@@ -109,7 +109,7 @@ def _schedule(observed: dict[str, Any], bound: dict[str, Any], policy: dict[str,
     if (canonical(acks) != canonical(expected_acks)
             or observed["retirement_acknowledgments"][0]["ack_clock_sample"] != retirement
             or restart < backoff
-            or any(not table[i][2] <= sample < table[i + 1][1]
+            or any(not table[i][2] < sample < table[i][2] + work[i + 1] <= table[i + 1][1]
                    for i, sample in ((1, start), (3, retirement), (7, restart)))):
         raise ValueError("scheduled acknowledgment or clock differs")
     return {"period": period, "boundary": boundary, "first_release": table[0][1],
@@ -251,21 +251,27 @@ def _measure(root: Path, report: dict[str, Any], payload: dict[str, Any]) -> dic
             "logical_ticks": clocks, **timeline}
 
 
+def _activity(root: Path, inputs: dict[Path, bytes], helpers: dict[str, str],
+              projections: dict[str, bytes]) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    report, digest = _retained(root, inputs)
+    payload = json.loads(projections["manifest.json"], object_pairs_hook=unique_object)["payload"]
+    result = _measure(root, report, payload)
+    return ({"schema_version": 1, "scope": "retained scheduled scalar recovery observations",
+             "raw_trace_replayed": False, "full_roster": False, "production_admission": False,
+             "milestone_acceptance": "open", "sources_sha256": helpers,
+             "current_projections": {name: digest_bytes(blob) for name, blob in projections.items()},
+             "archive_manifest_sha256": _MANIFEST, "report_sha256": digest, **result}, report, payload)
+
+
 def analyze(root: Path) -> dict[str, Any]:
     root = root.resolve()
     inputs: dict[Path, bytes] = {}
     sources = (*python_dependencies.sources(root, ("tools/vos/cli/ring_measurement.py",)),
                boot_handoff.MAIN_CONFIG, "model/model/core/cap_format.sail")
     helpers = file_digests(root, sources)
-    report, digest = _retained(root, inputs)
     projections = supervisor.checked_manifest(root)
-    payload = json.loads(projections["manifest.json"], object_pairs_hook=unique_object)["payload"]
-    result = _measure(root, report, payload)
+    result, _, _ = _activity(root, inputs, helpers, projections)
     composition_copy._stable(inputs)
     if helpers != file_digests(root, sources) or projections != supervisor.checked_manifest(root):
         raise ValueError("scheduled measurement sources or projections changed during replay")
-    return {"schema_version": 1, "scope": "retained scheduled scalar recovery observations",
-            "raw_trace_replayed": False, "full_roster": False, "production_admission": False,
-            "milestone_acceptance": "open", "sources_sha256": helpers,
-            "current_projections": {name: digest_bytes(blob) for name, blob in projections.items()},
-            "archive_manifest_sha256": _MANIFEST, "report_sha256": digest, **result}
+    return result

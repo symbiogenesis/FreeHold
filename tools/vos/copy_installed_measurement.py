@@ -166,18 +166,23 @@ def _measure(replay: roster_rebuild.Replay, config: copy_service.Config) -> dict
             "compiler_sha256": report["compiler_sha256"], "tables": report["tables"]}
 
 
+def _activity(root: Path, inputs: dict[Path, bytes], helpers: dict[str, str]) -> tuple[dict[str, Any], roster_rebuild.Replay]:
+    replay = roster_rebuild._replay(root, inputs)
+    result = _measure(replay, copy_service.configuration(root))
+    return ({"schema_version": 1, "scope": "retained six-member development activity",
+             "current_execution": False, "full_roster": False, "production_admission": False,
+             "milestone_acceptance": "open", "sources_sha256": helpers,
+             "capture_manifest_sha256": roster_rebuild._CAPTURE_MANIFEST,
+             "target_manifest_sha256": roster_rebuild._TARGET_MANIFEST, **result}, replay)
+
+
 def analyze(root: Path) -> dict[str, Any]:
     root = root.resolve()
     inputs: dict[Path, bytes] = {}
     sources = (*python_dependencies.sources(root, ("tools/vos/cli/ring_measurement.py",)), ring.DECLARATION)
     helpers = file_digests(root, sources)
-    replay = roster_rebuild._replay(root, inputs)
-    result = _measure(replay, copy_service.configuration(root))
+    result, _ = _activity(root, inputs, helpers)
     composition_copy._stable(inputs)
     if helpers != file_digests(root, sources):
         raise ValueError("installed measurement sources changed")
-    return {"schema_version": 1, "scope": "retained six-member development activity",
-            "current_execution": False, "full_roster": False, "production_admission": False,
-            "milestone_acceptance": "open", "sources_sha256": helpers,
-            "capture_manifest_sha256": roster_rebuild._CAPTURE_MANIFEST,
-            "target_manifest_sha256": roster_rebuild._TARGET_MANIFEST, **result}
+    return result

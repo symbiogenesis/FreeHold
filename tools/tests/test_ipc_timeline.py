@@ -54,6 +54,29 @@ def _recovery() -> None:
         result = ipc_timeline.compare(view, json.dumps(baseline).encode())
         ensure(result["first_difference"] == {"request": 2, "event": number + 1, "observed": fresh["events"][number]},
                "missing observation not localized")
+    for key, value in (("ring", "another"), ("session", 0), ("generation", interrupted["generation"]),
+                       ("request_id", 0), ("publication", interrupted["publication"]), ("operation", None)):
+        baseline = deepcopy(view)
+        baseline["requests"][1][key] = value
+        result = ipc_timeline.compare(view, json.dumps(baseline).encode())
+        ensure(result["first_difference"] == {"request": 2, "field": key}, f"missed changed {key}")
+    _malformed(view)
+
+
+def _malformed(view: dict[str, Any]) -> None:
+    baseline = deepcopy(view)
+    baseline["requests"][0]["generation"] = 3
+    fresh = baseline["requests"][1]
+    compare = partial(ipc_timeline.compare, view)
+    for key, value in (("session", False), ("generation", 0), ("request_id", 1 << 32),
+                       ("ring", []), ("publication", -1), ("operation", False),
+                       ("unobserved", None), ("unobserved", [True]), ("events", [])):
+        with patch.dict(fresh, {key: value}):
+            _refused(partial(compare, json.dumps(baseline).encode()), key)
+    with patch.dict(fresh["events"][-1], position=True):
+        _refused(partial(compare, json.dumps(baseline).encode()), "position")
+    baseline["requests"].append(None)
+    _refused(partial(compare, json.dumps(baseline).encode()), "baseline request")
 
 
 def _installed() -> None:
