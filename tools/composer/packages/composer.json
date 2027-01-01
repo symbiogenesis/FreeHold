@@ -12,11 +12,11 @@
     },
     {
       "path": "tools/pyproject.toml",
-      "sha256": "9e023c132aa3076179c6132a460b8bdfdb61aa1df2ad917e67aa95370c753dce"
+      "sha256": "37366f43dc66a12b11dc64ab130e66ccc6779132521ef7e72130a404dd05ebbd"
     },
     {
       "path": "tools/uv.lock",
-      "sha256": "c83b6f85a03ba9febb0cf69d3c72eaa505df4f3c29d87ee8e5091d65b54c20d2"
+      "sha256": "7ae9d3033e518984f834c0adbaf6ab02991e5d65442b64b03ee500b2ff62cf2d"
     },
     {
       "path": "tools/cheriasm-pin.json",
@@ -248,7 +248,7 @@
     },
     {
       "path": "tools/vos/composition_copy_install.py",
-      "sha256": "fd266613cd81c01b19d7a3f39bbf71fca1cfddaa962faaf6b77af7774b4b37ed"
+      "sha256": "fb72867afac2e39a0f27a88fb5ba6192b0800d815c1e97a6487b0977e019dc89"
     },
     {
       "path": "tools/vos/composition_copy_member.py",

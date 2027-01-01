@@ -137,9 +137,7 @@ The following proposals describe possible simplifications beyond the locked whee
 
 ## Published wheel evidence
 
-The [manifest](pyproject.toml) grants 0.68.0 a one-time release cutoff.
-Remove the package override on the next refresh. The three-day cooldown
-continues to apply to other packages.
+All locked 0.68.0 files meet the [three-day release cooldown](README.md#running-them).
 
 Locked, wheel-only CPython 3.15.3 dry runs resolved the default groups on
 Windows and glibc Linux, each on x86-64 and ARM64. All groups resolved on
