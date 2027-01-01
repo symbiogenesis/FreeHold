@@ -172,27 +172,6 @@ new request, reuse a stale result, reset an extra unit or delay a peer.
 Keep [kernel fail-stop](../../spec.md#r-15-073b) outside the service
 recovery claim.
 
-Cross these cuts with [completion saturation](service-authoring.md#completion-capacity-at-saturation)
-and [cancellation](../../spec.md#r-12-097) on each cancellable variant.
-Use the declared decision points and observed commit effect. In
-uninterrupted controls cancel an unstarted submission and repeat at
-each permitted point before commit. Require one `cancelled` result with
-bounded cleanup. At commit and immediately afterwards while still live,
-require `too_late` and normal completion. A retired target and a
-non-cancellable operation each answer `not_live`. A control answer
-never consumes a second data-plane reply.
-
-Interrupt both cleanup and the interval between commit and terminal
-publication. A committed effect survives as an observation even when
-teardown resolves the still-live request. Never infer that the effect
-was undone or may be retried. Check terminal publication before the
-client reads it, including earlier unread replies, against the outcomes
-observed after restart. Reissue the old generation's cancellation while
-the reused ID is live. It cannot cancel fresh work. Require the
-[DMA pilot's](service-authoring.md#typed-dma-reply-pilot) quiescence
-checks where applicable. Reject early reuse, repeat effects and lost
-results even if the final indices agree.
-
 Q49e-ii checks the [scheduled response bound](../../assurance/proof-reuse/systems.md#sys-guarded-refinement-and-scheduled-completion)
 against the same cuts, charging actual visits, cleanup and backoff. Remove
 the only timely visit and require the response premise to fail. The safety
