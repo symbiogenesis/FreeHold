@@ -961,6 +961,17 @@ cursor. Test every missing and added alias, a changed field cursor and
 exchanges that preserve the set of reachable grants. The comparison
 covers both banks through their private stacks at the transfer.
 
+Compare consecutive complete tag censuses across the same installed
+boundaries. From supervisor dispatch to timer entry, only the private
+supervisor stack may change tags. Publication, reloads and clearing the
+last old register must preserve RAM tags and tagged words. Clearing the
+frames must remove precisely their tags. Between the two switcher entries
+only the named storage banks may change the tagged inventory. Reject a
+missing, added or moved spill outside the active regions even when it
+contains another copy of a known grant. These comparisons concern the
+states at the two stops. A transient change between them needs a separate
+observation.
+
 ### Snapshot comparison
 
 The synthetic composition schema selects the comparison. Version 1 checks
