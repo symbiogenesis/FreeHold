@@ -231,6 +231,11 @@ def _live_pin_readiness_passes() -> None:
         if holdfast_handoff_census.requires_packet_verdict(pin["revision"]):
             ensure({"q25ba_physical_stack", "q25ba_protected_verdicts"} <= set(scorecard["ready_locally"]),
                    "missing physical stack or protected verdict checks")
+        if holdfast_handoff_census.requires_packet_storage(pin["revision"]):
+            branches = audits["Q25ap_entry_audit"]["guard_branches"]
+            ensure({"q25ba_guard_branches", "q25ba_packet_storage"} <= set(scorecard["ready_locally"])
+                   and branches["retired"] > branches["branches"] > 0
+                   and branches["theorems"] == 4 + 2 * branches["branches"], "missing protected branch evidence")
         if holdfast_handoff_census.requires_packet_roundtrip(pin["revision"]):
             ensure({"q25ba_caller_roundtrip", "q25ba_external_assembler_inputs"}
                    <= set(scorecard["ready_locally"]), "missing caller or external assembler checks")

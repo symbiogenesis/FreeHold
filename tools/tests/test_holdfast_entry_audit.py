@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Recompute outer identities while corrupting the packet entry observations."""
 
+import gzip
 import hashlib
 import json
 import tempfile
@@ -9,7 +10,13 @@ from pathlib import Path
 from typing import Any
 
 from tests.harness import Case, ensure
-from vos import holdfast_entry_audit, holdfast_pin, holdfast_readiness
+from vos import (
+    holdfast_entry_audit,
+    holdfast_guard_branches,
+    holdfast_handoff_census,
+    holdfast_pin,
+    holdfast_readiness,
+)
 from vos.corpus import find_root
 from vos.retained_evidence import read_record
 
@@ -89,8 +96,55 @@ def _refusals() -> None:
         check(audit, protected, "audit comparison")
 
 
+def _guard_branches() -> None:
+    """Regenerate the caller for each branch and check reports with recomputed digests."""
+    bundle = _EVIDENCE / "holdfast-q25ba-d1c0dda-20261231"
+    audit = json.loads(read_record(bundle / "packet-entry-audit.json"))
+    protected = json.loads(read_record(bundle / "protected-entry-report.json"))
+    summary = json.loads(read_record(bundle / "comparison.json"))["readiness_audits"]["Q25ap_entry_audit"]
+    report = json.loads(read_record(bundle / "protected-history.json"))
+    raw = gzip.decompress(read_record(bundle / "history-truncated.sail.log.gz"))
+    reference = report["cases"]["truncated"]
+    matrix = audit["guard_branches"]
+
+    def check(candidate: dict[str, Any]) -> dict[str, int]:
+        changed = audit | {"guard_branches": candidate}
+        digest = hashlib.sha256(json.dumps(changed).encode()).hexdigest()
+        holdfast_entry_audit.verify(changed, protected, summary | {"sha256": digest}, digest)
+        return holdfast_guard_branches.verify(
+            candidate, reference, raw, report["producers"], holdfast_handoff_census.STORAGE_SOURCES,
+        )
+
+    coverage = check(matrix)
+    ensure(coverage["branches"] == len(matrix["sites"]) == len(matrix["cases"]), "guard branch inventory")
+    for label, alter in (
+        ("missing caller", lambda m: m["cases"].pop("arena_tag")),
+        ("missing branch", lambda m: m["sites"].pop()),
+        ("different branch", lambda m: m["cases"]["result_cursor"].update(word_index=0)),
+        ("different stop", lambda m: m["cases"]["result_length"]["observed"].update(guard_steps_executed=1)),
+        ("metadata read", lambda m: m["cases"]["arena_sealed"]["observed"].update(guard_memory_events=1)),
+        ("raw entry", lambda m: m["cases"]["packet_descriptor_permission"]["observed"].update(raw_reached=True)),
+        ("linked word", lambda m: m["cases"]["arena_tag"]["retirements_by_word"].reverse()),
+        ("wrong effect", lambda m: m["cases"]["destination_descriptor_overlap"].update(trace_digest="0" * 16)),
+        ("authority", lambda m: m["cases"]["result_tag"]["guard_data_authority"]["registers"].pop("c2")),
+        ("changed ELF", lambda m: m["cases"]["result_tag"].update(elf_sha256="1" * 64)),
+        ("changed Sail output", lambda m: m["cases"]["result_tag"]["process"].update(stdout_sha256="1" * 64)),
+        ("proof unit", lambda m: m["unit_sha256"].update({"GuardBranches.v": "0" * 64})),
+        ("wrong theorem", lambda m: m["theorems"].reverse()),
+        ("no proof", lambda m: m.update(rocq_verified=1)),
+    ):
+        changed = deepcopy(matrix)
+        alter(changed)
+        try:
+            check(changed)
+        except ValueError:
+            continue
+        raise AssertionError(f"guard branch reader accepted {label}")
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-entry-audit-guard-stops", _replayed_inventory),
         Case("holdfast-entry-audit-semantic-refusals", _refusals),
+        Case("holdfast-entry-audit-all-guard-branches", _guard_branches),
     ]

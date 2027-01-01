@@ -614,6 +614,16 @@ def _render_pin_region(
                 f"{guard['refusals']} synthetic refusals. The longest path takes {guard['peak_steps']} steps "
                 f"against a bound of {guard['step_bound']}. "
             )
+        if history and holdfast_handoff_census.requires_packet_storage(revision):
+            entry = _load_active_replay_json(evidence_root, pin_doc, "q25ba", "packet-entry-audit.json", cache)
+            matrix = entry["guard_branches"]
+            cases = matrix["cases"]
+            retired = sum(sum(case["retirements_by_word"]) for case in cases.values())
+            histories += (
+                f"The [branch reader](tools/vos/holdfast_guard_branches.py#verify) reconstructs "
+                f"{len(cases)} Sail refusals, covering {retired:,} retirements and "
+                f"{len(matrix['theorems'])} theorem references. Each refusal precedes the first metadata read. "
+            )
         return (
             f"The `{short}` handoff reconstructs the protected component from the checked lowering, "
             f"reassembles all {protected_count} development ELFs and replays their Sail traces. "

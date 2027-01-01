@@ -115,6 +115,18 @@ def _compiler(report: Record, directory: Path | None) -> bytes:
     return b"".join(line for line in lines if not line.startswith(b".globl "))
 
 
+def simulator_process(tools: Record, stem: str, stdout: bytes) -> dict[str, Any]:
+    """Bind the exact simulator invocation, terminal diagnostic and trace streams."""
+    stderr = f"using {stem}.term for terminal output.\n".encode()
+    return {
+        "command": [tools["simulator"]["path"], "--config", tools["configuration"]["path"],
+                    "--trace-commit", "--inst-limit", str(_LIMIT), "--terminal-log", f"{stem}.term", f"{stem}.elf"],
+        "log": f"{stem}.sail.log", "log_sha256": digest_bytes(stdout + stderr), "returncode": 0,
+        "stdout_bytes": len(stdout), "stderr_bytes": len(stderr),
+        "stdout_sha256": digest_bytes(stdout), "stderr_sha256": digest_bytes(stderr),
+    }
+
+
 def _records(report: Record, name: str, case: Record, raw: bytes,
              executable: image.ExecutableImage | None) -> list[str]:
     process = case["process"]
@@ -122,14 +134,7 @@ def _records(report: Record, name: str, case: Record, raw: bytes,
     if type(split) is not int or not 0 < split <= len(raw):
         raise ValueError(f"{name} history simulator stream length differs")
     stem = f"{report['directory']}/{name}"
-    tools = report["producers"]
-    _match(process, {
-        "command": [tools["simulator"]["path"], "--config", tools["configuration"]["path"],
-                    "--trace-commit", "--inst-limit", str(_LIMIT), "--terminal-log", f"{stem}.term", f"{stem}.elf"],
-        "log": f"{stem}.sail.log", "log_sha256": digest_bytes(raw), "returncode": 0,
-        "stdout_bytes": split, "stderr_bytes": len(raw) - split,
-        "stdout_sha256": digest_bytes(raw[:split]), "stderr_sha256": digest_bytes(raw[split:]),
-    }, f"{name} simulator process")
+    _match(process, simulator_process(report["producers"], stem, raw[:split]), f"{name} simulator process")
     _match(raw[split:].decode(), f"using {stem}.term for terminal output.\n", f"{name} simulator stderr")
     lines = raw[:split].decode().splitlines()
     symbols = case["symbols"]
@@ -308,9 +313,13 @@ class _Execution:
         return self._set(rd, 0, value)
 
 
-def _authority(machine: _Execution, call: caller.Invocation) -> dict[str, Any]:
+def guard_authority(machine: _Execution, frame: int, *, missing: int | None = None) -> dict[str, Any]:
     """Count every data root at guard entry, including the stack and its ancestor."""
-    extents = [(role, call.bases[role], call.bases[role] + size) for role, _, size, _ in packet._GUARD_SPECS]
+    extents = []
+    base = frame
+    for role, _, size, _ in packet._GUARD_SPECS:
+        extents.append((role, base, base + size))
+        base += size
     registers = {}
     for reg, (tag, bits) in sorted(machine.registers.items()):
         if not tag or bits >> 59 == caller._DEVELOPMENT_PCC >> 59:
@@ -324,10 +333,11 @@ def _authority(machine: _Execution, call: caller.Invocation) -> dict[str, Any]:
         }
     # The outer return sentry is the only tagged spill. A dormant data alias
     # in this slot or another granule would invalidate the switcher premise.
-    spill = call.bases["arena"] + 304
+    spill = frame + 304
     sentry = caller._DEVELOPMENT_PCC | caller._BACKWARD | holdfast_packet_stack.OUTER_RETURN
+    expected = ["c2", "c4", *(f"c{reg}" for _, reg, _, _ in packet._GUARD_SPECS if reg != missing)]
     if (machine.tags != {spill} or bytes(machine.data[spill + i] for i in range(8)) != sentry.to_bytes(8, "little")
-            or tuple(registers) != ("c2", "c4", "c10", "c11", "c12", "c13")):
+            or list(registers) != expected):
         raise ValueError("unexpected packet guard register or spill authority")
     overlapping = [reg for reg, item in registers.items() if item["overlaps"]]
     return {
@@ -545,13 +555,24 @@ def _guard_replay(entries: Mapping[str, _Entry]) -> dict[str, int]:
     return {"calls": len(entries), "refusals": refusals, "peak_steps": peak, "step_bound": _DISPATCH_BOUND}
 
 
+class Decoder:
+    """Use the same restricted scalar instruction set for histories and predicted refusals."""
+
+    def __init__(self) -> None:
+        self.names = {row: name for name, row in dialect.TABLE.items()}
+        self.rows = packet._scalar_profile_rows_by_opcode()
+
+    def decode(self, word: int) -> _Instruction:
+        row, = (row for row in self.rows[word & 127] if packet._row_matches_word(word, row))
+        return self.names[row], [packet._decode_slot(word, slot) for slot in row.slots]
+
+
 def _replay(records: list[str], call: caller.Invocation | None, *,
             entry: _Entry | None = None,
             visits: list[int] | None = None,
             stack: holdfast_packet_stack.PhysicalStack | None = None) -> tuple[dict[str, int], dict[str, Any]]:
     """Decode the FreeHold dialect afresh and compare each successor and complete effect list."""
-    names = {row: name for name, row in dialect.TABLE.items()}
-    rows = packet._scalar_profile_rows_by_opcode()
+    decoder = Decoder()
     counts: Counter[str] = Counter()
     machine = _Execution()
     authority = {}
@@ -559,12 +580,10 @@ def _replay(records: list[str], call: caller.Invocation | None, *,
         if call is not None and machine.pc == call.guard:
             if authority:
                 raise ValueError("unexpected re-entry into the packet guard")
-            authority = _authority(machine, call)
+            authority = guard_authority(machine, call.bases["arena"])
         _, pc, encoded = record.split()
         word = int(encoded, 16)
-        row, = (row for row in rows[word & 127] if packet._row_matches_word(word, row))
-        op = names[row]
-        args = [packet._decode_slot(word, slot) for slot in row.slots]
+        op, args = decoder.decode(word)
         if stack is not None:
             stack.observe(machine, op, args, effects)
         if entry is not None:
