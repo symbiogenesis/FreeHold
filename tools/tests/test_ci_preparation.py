@@ -120,21 +120,17 @@ def _qualification_groups() -> None:
         "dependency-qualification": {"join": ("dependency_qualification",)},
         "model-snapshot": {"snapshot": ("sail_runtime_model", "model_debugger_comparison")},
         "sail-support-qualification": {job: ("sail_support_route",) for job in ("build", "import", "join")},
-        "wasm-oracle-qualification": {job: ("wasm_oracle_qualification",) for job in ("fresh", "join")},
     }
+    flags = ["--project", "tools", "--locked", "--exact", "--no-dev", "--no-python-downloads", "python"]
     for name, consumers in expected.items():
         source = (TOOLS.parent / f".github/workflows/{name}.yml").read_text(encoding="utf-8")
         jobs = workflows._workflow_jobs(source)
         for job, scripts in consumers.items():
-            flags = ["--project", "tools", "--locked", "--exact", "--no-dev"]
-            if (name, job) == ("wasm-oracle-qualification", "fresh"):
-                flags.extend(["--group", "wasm"])
-            flags.append("--no-python-downloads")
             for script in scripts:
                 command, = (line.partition("uv run ")[2] for step in workflows._step_texts(jobs[job])
                             for line in step.replace("\\\n", " ").splitlines()
                             if f"python tools/ci/{script}.py" in line)
-                ensure(shlex.split(command)[:len(flags) + 1] == [*flags, "python"],
+                ensure(shlex.split(command)[:len(flags)] == flags,
                        f"{name}/{job} must install only the locked groups for {script}: {command}")
 
 

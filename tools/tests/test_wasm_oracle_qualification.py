@@ -3,8 +3,10 @@
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
+import sys
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -220,6 +222,20 @@ def _stage(folder: Path, stage: str, machine: str, export: bytes = b"candidate")
     receipts.write(folder / "stage.json", oracle.stage_record(folder, stage, machine, _REVISION, _RUN, 1))
 
 
+def _standalone_consumers() -> None:
+    """Load the engine comparison and its controls before importing the Wasmtime wheel."""
+    command = (
+        "from runpy import run_path\n"
+        "run_path('run_wasmtime.py')\n"
+        "from vos import wasm_controls\n"
+        "parse = run_path('compare_component.py')['arguments']\n"
+        "parse(['--engines-only', '--trial-wasmtime', '--out', 'fixture'])\n")
+    result = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", command],
+                            cwd=oracle.ORACLE, env=os.environ | {"CHERIASM_OFFLINE": "1"},
+                            capture_output=True, check=False, timeout=30)
+    ensure(result.returncode == 0, f"engine setup required another installed package: {result.stderr!r}")
+
+
 def _join() -> None:
     with TemporaryDirectory() as directory:
         incoming = Path(directory)
@@ -227,8 +243,19 @@ def _join() -> None:
             for stage in oracle.STAGES:
                 _stage(incoming / f"oracle-{stage}-{arch}", stage, machine)
         (incoming / "unrelated").mkdir()
-        ensure(len(oracle.join(incoming, _REVISION, _RUN)) == len(oracle.MACHINES) * len(oracle.STAGES),
-               "missing stage receipts")
+        joined = oracle.join(incoming, _REVISION, _RUN)
+        ensure(len(joined) == len(oracle.MACHINES) * len(oracle.STAGES), "missing stage receipts")
+        command = (
+            "import json, sys\n"
+            "from pathlib import Path\n"
+            "from runpy import run_path\n"
+            "join = run_path(sys.argv[1])['join']\n"
+            "print(json.dumps(join(Path(sys.argv[2]), sys.argv[3], sys.argv[4], run_attempt=1)))\n")
+        result = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", command,
+                                 str(TOOLS / "ci/wasm_oracle_qualification.py"), str(incoming), _REVISION, _RUN],
+                                env=os.environ | {"CHERIASM_OFFLINE": "1"}, capture_output=True, check=False, timeout=30)
+        ensure(result.returncode == 0 and json.loads(result.stdout) == joined,
+               f"isolated receipt replay must produce the same stage digests: {result.stderr!r}")
         _refuse(lambda: oracle.join(incoming, "2" * 40, _RUN), "producer")
         _refuse(lambda: oracle.join(incoming, _REVISION, _RUN + "0"), "revision")
         _refuse(lambda: oracle.join(incoming, _REVISION, _RUN, run_attempt=2), "attempt")
@@ -280,6 +307,23 @@ def _workflow() -> None:
     ensure(oracle.STAGES["replay"] == ("--projected-replay",) and "evidence/*.export" in source
            and "continue-on-error" not in source and 'wasm_oracle_qualification.py --stage "$STAGE"' in source,
            "the replay must run the same checks and retain the input and output locks")
+    runner = "tools/ci/wasm_oracle_qualification.py"
+    for job, expected_args in (
+            ("fresh", ["time", "uv", "run", "--project", "tools", "--locked", "--exact",
+                       "--only-group", "wasm", "--no-python-downloads", "python", runner, "--stage", "$STAGE"]),
+            ("join", ["python", "-I", "-S", "-B", runner, "--stage", "join"])):
+        steps = fields(jobs[job])["steps"]
+        if not isinstance(steps, yamlutil.SequenceNode):
+            raise TypeError(f"missing {job} steps")
+        entries = [fields(step) for step in steps.value]
+        actions = {action.value.partition("@")[0]: step for step in entries
+                   if isinstance(action := step.get("uses"), yamlutil.ScalarNode)}
+        python = fields(actions["actions/setup-python"]["with"])
+        command, = (run.value for step in entries if isinstance(run := step.get("run"), yamlutil.ScalarNode))
+        ensure(python["python-version-file"].value == "tools/pyproject.toml"
+               and ("astral-sh/setup-uv" in actions) == (job == "fresh")
+               and shlex.split(command.replace("\\\n", " ")) == expected_args,
+               f"{job} must use pinned Python and install Wasmtime only for execution")
 
 
 def _vector_evidence() -> None:
@@ -459,6 +503,7 @@ def _target_driver() -> None:
 
 def cases() -> list[Case]:
     return [Case("independent kernel and both scalar engines distinguish failure and refusal", _consumers),
+            Case("engine consumers load without other installed packages", _standalone_consumers),
             Case("bounded consumer overlap requires both successes before timing", _hosted_schedule),
             Case("oracle joins require an exact replay and unchanged assumptions on both hosts", _join),
             Case("both replay imports start beside the candidate builds", _workflow),
