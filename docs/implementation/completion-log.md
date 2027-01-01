@@ -8134,6 +8134,30 @@ measured product comparison remain open. [Local artifact disposition](static-mem
 
 **Change-aware CI selection.** Hosted checks and local fan-out use one classifier for prose, executable Markdown, model, RTL, proof and mixed changes. Focused selection, override and resumption controls and static analysis passed. Full-source Host CI passed at `6ddfd5dc8ab739f6271912f90d32fd7a40862c9d`, and every Guest lane was dispatched for that revision. `ci-scope-20261101-final` recorded the prose-only hosted control. [Host CI](https://github.com/symbiogenesis/FreeHold/actions/runs/41316405666) · [Guest dispatch](https://github.com/symbiogenesis/FreeHold/actions/runs/41317609248) · [Selection contract](../../tools/ci/README.md#change-selection) · [Local handoff contract](../../tools/fanout.md)
 
+### Install dependencies by consumer
+
+**Archived completion**
+
+The [launcher](../../tools/vos/toolenv.py#bootstrap) at `9ab91a0f5` kept Ruff,
+ty and Hypothesis in a separate development environment on Windows and
+Linux ARM64. The model hooks use their own
+locked group. The guest recipe checks at `fbf0c1b6b` reproduced the recipe
+with assembler imports disabled. The Ubuntu bootstrap fixtures at
+`918bb0982` checked the shared prerequisites and refusal of ambiguous
+package status. The [focused simulator](contained-compiler-port-decisions.md#focused-simulator-dependency-for-compiler-replay)
+fixtures at `adc92c0b7` accepted offline preparation without the test
+archive and required it for the full build.
+
+The [Wasmtime controls](../../tools/wasm-oracle/README.md#wasmtime-trial)
+at `784ccdab0` passed on Linux ARM64 against pinned Node with only Wasmtime
+installed in the Python environment. The qualification fixture at
+`b1ad2de0e` joined synthetic receipts using isolated standard-library Python.
+At `ea78ac824` the generated composition reproduced with only binding
+digests changed. These checks cover local selection and fixtures. Hosted
+qualification and native build results remain open.
+
+  * Landed: Tier A.
+
 ### Development dependencies and independent checks
 
 **Archived completion**

@@ -3333,7 +3333,8 @@ archive and require it for the full build. **Join** focused launcher,
 workflow, bootstrap and model controls with Host CI, cold Guest CI and
 the affected qualification jobs. **Execute** reuse the lock, package
 identities and existing receipt checks. Preserve independent oracles and
-the full model sweep.
+the full model sweep. [Local validation](docs/implementation/completion-log.md#install-dependencies-by-consumer)
+passed. Hosted and native build acceptance remains open.
 
 The [ARM64 dependency comparisons](docs/implementation/retained-evidence/dependencies-20261227/arm64/manifest.json),
 SHA256 `35ad8d170060db76fe053c6fe82175511f4d956e7179a965bd6107da81f47620`,
