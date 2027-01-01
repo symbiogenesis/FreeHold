@@ -606,6 +606,19 @@ documents, runs `check`, cleans up staging and lists `paths_to_stage`.
 
 #### Pilot and Clight inputs
 
+For one integration run, prepare HoldFast with `--with-replays --with-clight`
+and `--with-native` in `LANE/evidence` using the previous full packet revision
+as the base. Review the sources, compiler, identities and inventories in
+`bundle.json` and compute its SHA-256. Run `holdfast-pin replay --lane LANE`
+with `--prepared-bundle-sha256 DIGEST` alone among the prepared options.
+The [bundle reader](vos/holdfast_pilot.py#prepared_bundle) checks the index,
+the package frontend keys and digests, and each supplied group against the
+pilot. The replay checks the packet reports and prints `prepared_native_sha256`
+when the native group is present. After publication, use that value with
+the [native replay](#native-ir-checks), `--prepared-native LANE/evidence`
+and `--prepared-pilot LANE/evidence/review`. Each consumer rechecks the bytes
+it uses. The prepared proofs run once.
+
 A fresh Q25ba run prepares HoldFast against the previous full replay revision.
 The [pilot reader](vos/holdfast_pilot.py#verify) checks both source inventories
 and binds the portable handoff, decision proof, clients, slot proof and Rocq

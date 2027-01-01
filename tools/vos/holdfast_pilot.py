@@ -4,7 +4,7 @@
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Final
 
-from vos import copy_q25bb_client
+from vos import copy_q25bb_client, holdfast_copy
 from vos import holdfast_native_ir as ir
 
 if TYPE_CHECKING:
@@ -14,6 +14,7 @@ _FILES: Final = ("handoff/handoff.json", "packet-decision.json", "packet-ir.json
                  "copy-ir.json", "copy-slots.json", "emitted_slots.v")
 _CLIENTS: Final = {"packet-ir.json": "examples/first_slice.hf", "copy-ir.json": "examples/copy_service.hf"}
 _FLAGS: Final = dict.fromkeys(("production_admission", "artifact_accepted", "full_machine_refinement_closed"), False)
+_CLIGHT: Final = ("caller", "clight", "loop", "read", "representation")
 
 
 def _digest(value: object) -> bool:
@@ -43,6 +44,72 @@ def receipt_model(root: Path, receipt: Mapping[str, Any]) -> Path:
             ir._equal(ir._sha(path.read_bytes()), digest, "prepared simulator profile digest")
             return checkout / "model"
     raise ValueError("pilot simulator profile outside the lane and parent checkout")
+
+
+def prepared_bundle(directory: Path, expected: str, *, base: str, target: str) -> dict[str, str]:
+    """Bind the supplemental inventories and lock inputs to the packet pilot before replay."""
+    from vos.retained_evidence import _no_links
+
+    def read(name: str) -> bytes:
+        path = directory / name
+        _no_links(path)
+        ir._require(path.is_file(), f"missing prepared bundle file: {name}")
+        return path.read_bytes()
+
+    raw = read("bundle.json")
+    ir._equal(ir._sha(raw), expected, "prepared bundle digest")
+    bundle = ir._json(raw, "prepared bundle")
+    handoff = read("review/handoff/handoff.json")
+    manifest = ir._json(handoff, "prepared handoff")
+    ir._equal(manifest.get("git_revision"), target, "prepared handoff revision")
+    closure = _inventory(manifest)
+    inputs = holdfast_copy.frontend_inputs(target, closure)
+    review = ir._json(read("review/review.json"), "prepared review")
+    files = ir._obj(review.get("files_sha256"), "prepared review files")
+    ir._equal(files.get("handoff/handoff.json"), ir._sha(handoff), "prepared handoff bytes")
+    packet = ir._obj(manifest.get("packet_replay"), "prepared packet")
+    receipt = packet.get("receipt_sha256")
+    ir._require(_digest(receipt) and receipt == review.get("receipt_sha256"), "prepared packet receipt differs")
+    common = {
+        "schema": 1, "source_closure_sha256": ir._sha(ir._canonical(closure)), "receipt_sha256": receipt,
+        "ccomp_sha256": copy_q25bb_client.Q39_COMPILER_SHA256, "production_admission": False,
+        "full_machine_refinement_closed": False,
+    }
+    replays = ir._sha(read("replays.json"))
+    groups = {
+        "clight": {f"packet-{kind}.json" for kind in _CLIGHT},
+        "native": {*_CLIENTS, "copy_service-frames.v", "first_slice-frames.v", "native-stage0-ir.json",
+                   "native-opt.json", *(f"native-{kind}.json" for kind in ir._projections(target))},
+    }
+    selected = ir._obj(bundle.get("sections"), "prepared sections")
+    ir._require(bool(selected) and selected.keys() <= groups.keys(), "invalid prepared report groups")
+    sections = {}
+    digests = {"replays": replays}
+    for group in selected:
+        members: dict[str, str] = {}
+        for name in sorted(groups[group]):
+            data = read(name)
+            if group == "clight":
+                kind = name.removeprefix("packet-").removesuffix(".json")
+                scope = "holdfast-packet-clight-" + ("additions" if kind == "clight" else kind)
+                report = ir._json(data, name)
+                identity = {**common, "producer_revision": target, "scope": scope}
+                ir._equal({key: report.get(key) for key in identity}, identity, f"prepared {name} identity")
+            members[name] = ir._sha(data)
+        if group == "native":
+            for name in _CLIENTS:
+                ir._equal(members[name], files.get(name), f"prepared {name} pilot export")
+        inventory = target + "\n" + "".join(f"{digest}  {name}\n" for name, digest in members.items())
+        digests[group] = ir._sha(inventory.encode("ascii"))
+        sections[group] = {"files_sha256": members, "inventory_sha256": digests[group]}
+    ir._equal(bundle, {
+        **common, "scope": "holdfast-freehold-replay-bundle", "git_revision": target, "base_revision": base,
+        "manifest_sha256": manifest["manifest_sha256"], "artifact_accepted": False,
+        "prepared_replays_sha256": replays, "sections": sections,
+        "package_frontend": {"inputs_sha256": inputs, "frontend_sha256": ir._sha(ir._canonical(inputs))},
+        "deployed_claims": {name: dict.fromkeys(keys, False) for name, keys in ir._DEPLOYED_CLAIMS.items()},
+    }, "prepared bundle index")
+    return digests
 
 
 def prepared_replays(pilot: Path, expected: str, *, base: str, target: str) -> tuple[str, str]:
@@ -81,7 +148,7 @@ def prepared_clight(directory: Path, expected: str, revision: str) -> dict[str, 
     _no_links(directory)
     reports = {}
     inventory = [revision + "\n"]
-    for kind in ("caller", "clight", "loop", "read", "representation"):
+    for kind in _CLIGHT:
         path = directory / f"packet-{kind}.json"
         _no_links(path)
         ir._require(path.is_file(), f"missing prepared Clight report: {path.name}")
