@@ -18,6 +18,7 @@ from vos import (
     holdfast_packet_entry,
     holdfast_packet_loans,
     holdfast_packet_stack,
+    holdfast_packet_switch,
     image,
     package_artifacts,
     trace,
@@ -570,13 +571,22 @@ class Decoder:
 def _replay(records: list[str], call: caller.Invocation | None, *,
             entry: _Entry | None = None,
             visits: list[int] | None = None,
+            switches: Counter[str] | None = None,
             stack: holdfast_packet_stack.PhysicalStack | None = None) -> tuple[dict[str, int], dict[str, Any]]:
     """Decode the FreeHold dialect afresh and compare each successor and complete effect list."""
     decoder = Decoder()
     counts: Counter[str] = Counter()
     machine = _Execution()
     authority = {}
+    switch = None
+    if switches is not None:
+        if stack is None or call is None:
+            raise ValueError("packet switch requires physical stack checks")
+        switch = holdfast_packet_switch.Switch(decoder, call.stack_base)
     for record, *effects in trace.instruction_groups(records):
+        if switch is not None and switches is not None:
+            switches["instructions"] += switch.interrupt(machine)
+            switches["cuts"] += 1
         if call is not None and machine.pc == call.guard:
             if authority:
                 raise ValueError("unexpected re-entry into the packet guard")
@@ -817,6 +827,7 @@ def _readback(steps: list[caller._Step], error: int, result: int, *, truncated: 
 def _case(name: str, report: Record, call: Record, protected: Record, logs: Mapping[str, bytes],
           layout: dict[str, Any], component: bytes, directory: Path | None,
           accesses: list[memory.Access], linked: execution.Linked | None, *,
+          switches: Counter[str] | None = None,
           entries: dict[str, _Entry] | None = None,
           routines: holdfast_packet_loans.Routines | None = None) -> tuple[str, int, int]:
     case = report["cases"][name]
@@ -840,7 +851,7 @@ def _case(name: str, report: Record, call: Record, protected: Record, logs: Mapp
         raise ValueError(f"{name} linked text crosses the data boundary")
     visits = [0] * words if linked is not None and linked.storage else None
     counts, authority = _replay(records, invocation if linked is not None else None, entry=entry, stack=stack,
-                                visits=visits)
+                                visits=visits, switches=switches)
     observation = {
         "guard_pc": invocation.guard, "resume_pc": invocation.resume,
         "body_pc": None if truncated else raw, "refusal_pc": invocation.refusal if truncated else None,
@@ -929,7 +940,7 @@ def _identity(report: Record, handoff: Record, protected: Record, receipt: Recor
 
 
 def verify(report: Record, handoff: Record, protected: Record, receipt: Record, logs: Mapping[str, bytes], *,
-           core: Record, directory: Path | None = None) -> dict[str, Any]:
+           core: Record, directory: Path | None = None, switch_cuts: bool = False) -> dict[str, Any]:
     """Read every report-bound trace. In a live replay also bind the ELF and generated proof bytes."""
     try:
         _identity(report, handoff, protected, receipt)
@@ -960,11 +971,13 @@ def verify(report: Record, handoff: Record, protected: Record, receipt: Record, 
         if linked is not None and directory is not None and routines is not None:
             linked.check_routines(routines)
         retired = peak = 0
+        switches: Counter[str] | None = Counter() if switch_cuts else None
         for name in ALL_CASES:
             case = report["cases"][name]
             scenario = scenarios["short" if name == "truncated" else name]
             review, count, depth = _case(name, report, scenario, protected, logs, layout, component, directory,
-                                         accesses.get(name, []), linked, entries=entries, routines=routines)
+                                         accesses.get(name, []), linked, entries=entries, routines=routines,
+                                         switches=switches)
             declarations.append(review)
             retired += count
             peak = max(peak, depth)
@@ -975,6 +988,9 @@ def verify(report: Record, handoff: Record, protected: Record, receipt: Record, 
             "cases": len(declarations), "theorems": theorems, "retired": retired, "peak_stack_bytes": peak,
             "rx_sha256": _COMPONENT, "axioms": [], "deployed_claims_closed": False,
         }
+        if switches is not None:
+            _match(switches["cuts"], retired, "switch coverage")
+            result["switch_cuts"] = dict(switches)
         if linked is not None:
             result.update(frame_bound_bytes=execution.FRAME_BOUND, observed_peak_frame_bytes=peak + execution.CALLER_BYTES,
                           indirect_accesses=sum(linked.indirect.values()))

@@ -2889,7 +2889,7 @@ def _require_q25ba_coverage(revision: str, replay: str) -> None:
             raise ReadinessError(f"q25ba: the active pin requires {evidence}")
 
 
-def verify_active_pin(root: Path) -> dict[str, Any]:
+def verify_active_pin(root: Path, *, switch_cuts: bool = False) -> dict[str, Any]:
     """Verify the active pin, cross-bundle toolchain consistency, and remaining primetime gates."""
     pin_errors = holdfast_pin.check_pin(root)
     if pin_errors:
@@ -3150,9 +3150,12 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             try:
                 checked = holdfast_packet_history.verify(
                     history, handoff, protected_report, packet_qualification, logs, core=source_proof,
+                    switch_cuts=switch_cuts,
                 )
             except ValueError as error:
                 raise ReadinessError(f"protected history differs: {error}") from error
+            if switch_cuts:
+                readiness_audits["switch_cuts"] = checked.pop("switch_cuts")
             declared = _as_dict(metadata.get("protected_history"), "q25ba.protected_history")
             if _canonical_json(declared) != _canonical_json(checked):
                 raise ReadinessError("protected history summary differs from the verified replay")
@@ -3291,6 +3294,10 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 
+    if switch_cuts:
+        if readiness_audits is None or "switch_cuts" not in readiness_audits:
+            raise ReadinessError("packet switch requires protected histories")
+        ready_locally.append("q25ba_interpreted_switch_cuts")
     scorecard: dict[str, Any] = {
         "schema": SCHEMA,
         "revision": revision,
