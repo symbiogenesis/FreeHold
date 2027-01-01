@@ -22,7 +22,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, MutableMapping
 from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from functools import partial
 from importlib import import_module
@@ -58,7 +58,14 @@ from vos import (
     vector_bitcount,
 )
 from vos import composition as production
-from vos.commands import COMMANDS, LANE_REFERENCE, help_declarations, lane_reference
+from vos.commands import (
+    BY_NAME,
+    COMMANDS,
+    LANE_REFERENCE,
+    Command,
+    help_declarations,
+    lane_reference,
+)
 from vos.planner import core as memory_planner
 
 _ROOT = TOOLS.parent
@@ -840,6 +847,18 @@ def _subcommand_help_includes_command_name() -> None:
         ensure(expected in output.getvalue(), f"missing {expected!r} in {output.getvalue()!r}")
 
 
+def _dispatch_index_is_fixed() -> None:
+    ensure(tuple(BY_NAME.items()) == tuple((cmd.name, cmd) for cmd in COMMANDS),
+           "dispatch must index every declared name exactly once, in help order")
+    command = COMMANDS[0]
+    try:
+        # Reassign the same value so a regression leaves subsequent cases intact.
+        cast("MutableMapping[str, Command]", BY_NAME)[command.name] = command
+    except TypeError:
+        return
+    raise AssertionError("the dispatch index accepted a write")
+
+
 def _guest_routing_matches_declarations() -> None:
     for command in COMMANDS:
         for sub in sorted(command.host_exceptions):
@@ -888,6 +907,7 @@ def cases() -> list[Case]:
         Case("every-declaration-has-a-run", _every_declaration_has_a_run),
         Case("declared-subcommands-answer", _declared_subcommands_answer_on_this_lane),
         Case("subcommand-help-includes-command-name", _subcommand_help_includes_command_name),
+        Case("dispatch-index-is-fixed", _dispatch_index_is_fixed),
         Case("guest-routing-matches-declarations", _guest_routing_matches_declarations),
         Case("wsl-retry-preserves-arguments", _wsl_retry_preserves_arguments),
         Case("readme-names-every-declaration", _readme_names_every_declaration),
