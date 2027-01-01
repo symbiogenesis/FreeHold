@@ -833,6 +833,12 @@ and negative controls in `run.py test --only test_holdfast_stream`.
 This replay checks the interpreter under its caller assumptions.
 For a loan conflict or a physical address outside memory, check that the
 rejected access leaves exactly the preceding byte effects visible.
+Use the [mixed loan cases](tools/README.md#native-ir-checks)
+to exercise shared and exclusive ranges in the staged copy helper. Allow
+overlapping readers, reject conflicting access before its first effect
+and check restoration of existing loans after success and refusal in
+`run.py test --only test_holdfast_native_ir`. These cases exercise the
+interpreter. General source correspondence remains open.
 The [service checks](tools/vos/holdfast_native_copy.py#service_checks)
 compare live request scans and a staged round trip across cursor wrap,
 including an overwrite of the original source. Establish general

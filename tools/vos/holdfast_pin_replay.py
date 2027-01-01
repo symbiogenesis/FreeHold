@@ -2128,6 +2128,7 @@ def replay_q25ba(
     focused_modules = (
         *_Q25BA_FOCUSED_MODULES,
         f"test_holdfast_{project}",
+        *(["test_holdfast_native_parser"] if holdfast_handoff_census.requires_packet_owner(target_revision) else []),
         *(mod for mod in _Q25BA_OPTIONAL_FOCUSED_MODULES if (source / "tools" / "tests" / f"{mod}.py").is_file()),
     )
     ordered_mods = [
