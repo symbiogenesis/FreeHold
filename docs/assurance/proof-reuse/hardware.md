@@ -920,16 +920,19 @@ empty slots too, including those whose first write comes after the last
 stop. Reject a missing, extra, moved or altered grant even if the union
 of rights is unchanged.
 
-At kernel entry, timer trap entry, after trap save, through the retirement
+At reset, kernel entry, timer trap entry, after trap save, through the retirement
 stops and at storage and copy switcher entry, walk the privileged hart's
 tagged registers and complete sparse RAM scan. Include the trap bank only
 with system-register permission. Keep the interrupted supervisor's
 [separate walk](#supervisor-authority-from-stopped-state). Recognize only
 the installed capability shapes, including the development reset roots
-and return sentries. Do not follow a sealed entry as a memory grant.
+and return sentries. Keep the reset seal and unseal grants confined to
+their type names and report them separately. Reject their reappearance
+among later grants. Do not follow a sealed entry as a memory grant.
 
 For each issued old and fresh range, distinguish an exact holder from
-authority through a wider range, with shortest paths. Test the loaded
+authority through a wider range, with shortest paths for each effective
+permission. Test the loaded
 base against the captured bitmap. Identify surviving broad data grants
 by register and RAM slot. Check that the interrupted PCC and fresh entry
 in their respective frames are reachable through actual load paths while
@@ -990,6 +993,18 @@ stops, including trap save and retirement setup. Confine changes during
 kernel work to the kernel stack, installed slots, effects and the
 supervisor stack and contexts being prepared. Require unchanged effects
 through trap save, retirement setup and transfer to storage.
+
+Run `python tools/run.py capability-reachability --supervisor` and
+inspect the [privileged report](../../../tools/vos/roster_privileged.py#Installation.compare).
+In this replay MTDC leads to the data root through the kernel private
+slot at timer entry. After the save, c31 provides that path. The final
+old register clear removes the last exact old grant available to the
+hart. The wider data root still permits writes across its range. At
+both switcher entries, c1 can load the saved supervisor PC and the
+sealed restore entry. Clearing MEPCC leaves these paths intact. The only
+new tagged words at copy entry are the fields in the storage banks.
+The [changed captures](../../../tools/tests/test_capability_reachability_stops.py#_mutations)
+exercise the installed slots, effects, transitions and resident pointers.
 
 ### Snapshot comparison
 
