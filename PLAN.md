@@ -953,7 +953,8 @@ traces against the active packet replay. The
 matched every protected exit and every guard refusal at each checked
 base through caller resumption and termination. The linked word counts
 also matched, including the unvisited words.
-[Q25ba packet package and translated Sail calls at `4004a2d`](docs/implementation/retained-evidence/holdfast-packet-package-4004a2d-20261231/manifest.json), SHA256 `2cdf6992218558b96a8170ce824dacbddd67cf346ab3fc40001736a69529a955`.
+[Q25ba packet package and translated Sail calls at `4396493`](docs/implementation/retained-evidence/holdfast-packet-package-4396493-20270101/manifest.json), SHA256 `24b00ab0279cb396f8bb96d62eb9eca75cc003bbb55ce95ceb6f94fcf4328d24`.
+[Prior Q25ba packet package and translated Sail calls at `4004a2d`](docs/implementation/retained-evidence/holdfast-packet-package-4004a2d-20261231/manifest.json), SHA256 `2cdf6992218558b96a8170ce824dacbddd67cf346ab3fc40001736a69529a955`.
 [Prior Q25ba-bound packet package and translated Sail calls at `a756d08`](docs/implementation/retained-evidence/holdfast-packet-package-a756d08-20261231/manifest.json), SHA256 `2fc9a38f1681817f1d8090d6f59e2cf0a196d98096bce3dac376c56c6334f1b4`.
 [Prior Q25ba-bound packet package and translated Sail calls at `d1c0dda`](docs/implementation/retained-evidence/holdfast-packet-package-d1c0dda-20261231/manifest.json), SHA256 `0217a93005e677f76b4930b70a5baecdc66c4854d9aa2c2f9d64b90ab417d1fb`.
 [Prior Q25ba-bound packet package and translated Sail calls at `5827a8a`](docs/implementation/retained-evidence/holdfast-packet-package-5827a8a-20261231/manifest.json), SHA256 `b2083ca8cacfcd17d46d7e165221c12451de9011bf964afdfa55982c2a36f176`.
