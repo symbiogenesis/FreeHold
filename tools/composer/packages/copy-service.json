@@ -12,11 +12,11 @@
     },
     {
       "path": "tools/pyproject.toml",
-      "sha256": "37366f43dc66a12b11dc64ab130e66ccc6779132521ef7e72130a404dd05ebbd"
+      "sha256": "19d39f6515391a4aac7fd54a5fc68df8d2fcd196cb0f369888902b839ac5ce79"
     },
     {
       "path": "tools/uv.lock",
-      "sha256": "7ae9d3033e518984f834c0adbaf6ab02991e5d65442b64b03ee500b2ff62cf2d"
+      "sha256": "c943529bf944dd976952618c200b8bf58421896a250751288aa02c6d569002fe"
     },
     {
       "path": "tools/cheriasm-pin.json",
@@ -352,7 +352,7 @@
     },
     {
       "path": "tools/vos/gallina.py",
-      "sha256": "8227709546b091a718262aa7f997aab2bd9404ab354f43a152671a105a1524e1"
+      "sha256": "5634244768b2fc52fb7d67ffb20354938cf985f7c33f3019002a34d46c1a8fd1"
     },
     {
       "path": "tools/vos/holdfast_packet_caller.py",

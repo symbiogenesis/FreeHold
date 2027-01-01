@@ -1026,8 +1026,8 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | --- | --- |
 | [tools/vos/source_bindings.py](../../tools/vos/source_bindings.py) | `d99e545a0f72a5219f9216928e5aebdc194ba123e5392d31c9edc023d0b6d041` |
 | [proofs/ProofSupport.v](../../proofs/ProofSupport.v) | `530d3f148985f32bb42d64efc32db0feac46a3250e467ee4baeaa921fdbc5449` |
-| [tools/pyproject.toml](../../tools/pyproject.toml) | `37366f43dc66a12b11dc64ab130e66ccc6779132521ef7e72130a404dd05ebbd` |
-| [tools/uv.lock](../../tools/uv.lock) | `7ae9d3033e518984f834c0adbaf6ab02991e5d65442b64b03ee500b2ff62cf2d` |
+| [tools/pyproject.toml](../../tools/pyproject.toml) | `19d39f6515391a4aac7fd54a5fc68df8d2fcd196cb0f369888902b839ac5ce79` |
+| [tools/uv.lock](../../tools/uv.lock) | `c943529bf944dd976952618c200b8bf58421896a250751288aa02c6d569002fe` |
 | [tools/cheriasm-pin.json](../../tools/cheriasm-pin.json) | `0e16cf6e022ecab5c58a80bc4c5da3f6c68615215e1009419030d3cd97a17e64` |
 | `tools/cheriasm/__init__.py` | `711be8f0d23065a27d2f029d886b0f7618eafdc5534b4a1906b4642200de52a7` |
 | `tools/cheriasm/__main__.py` | `7a9a492605b61967c8498dc476d73af358b897a40c8f3d25e0e85ce613fcc0ee` |

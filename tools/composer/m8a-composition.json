@@ -20,11 +20,11 @@
         },
         {
           "path": "tools/pyproject.toml",
-          "sha256": "37366f43dc66a12b11dc64ab130e66ccc6779132521ef7e72130a404dd05ebbd"
+          "sha256": "19d39f6515391a4aac7fd54a5fc68df8d2fcd196cb0f369888902b839ac5ce79"
         },
         {
           "path": "tools/uv.lock",
-          "sha256": "7ae9d3033e518984f834c0adbaf6ab02991e5d65442b64b03ee500b2ff62cf2d"
+          "sha256": "c943529bf944dd976952618c200b8bf58421896a250751288aa02c6d569002fe"
         },
         {
           "path": "tools/cheriasm-pin.json",
@@ -201,11 +201,11 @@
         },
         {
           "path": "tools/pyproject.toml",
-          "sha256": "37366f43dc66a12b11dc64ab130e66ccc6779132521ef7e72130a404dd05ebbd"
+          "sha256": "19d39f6515391a4aac7fd54a5fc68df8d2fcd196cb0f369888902b839ac5ce79"
         },
         {
           "path": "tools/uv.lock",
-          "sha256": "7ae9d3033e518984f834c0adbaf6ab02991e5d65442b64b03ee500b2ff62cf2d"
+          "sha256": "c943529bf944dd976952618c200b8bf58421896a250751288aa02c6d569002fe"
         },
         {
           "path": "tools/cheriasm-pin.json",
@@ -602,11 +602,11 @@
         },
         {
           "path": "tools/pyproject.toml",
-          "sha256": "37366f43dc66a12b11dc64ab130e66ccc6779132521ef7e72130a404dd05ebbd"
+          "sha256": "19d39f6515391a4aac7fd54a5fc68df8d2fcd196cb0f369888902b839ac5ce79"
         },
         {
           "path": "tools/uv.lock",
-          "sha256": "7ae9d3033e518984f834c0adbaf6ab02991e5d65442b64b03ee500b2ff62cf2d"
+          "sha256": "c943529bf944dd976952618c200b8bf58421896a250751288aa02c6d569002fe"
         },
         {
           "path": "tools/cheriasm-pin.json",
@@ -942,7 +942,7 @@
         },
         {
           "path": "tools/vos/gallina.py",
-          "sha256": "8227709546b091a718262aa7f997aab2bd9404ab354f43a152671a105a1524e1"
+          "sha256": "5634244768b2fc52fb7d67ffb20354938cf985f7c33f3019002a34d46c1a8fd1"
         },
         {
           "path": "tools/vos/holdfast_packet_caller.py",
@@ -1147,7 +1147,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "0c64d908bbe67803e40fe5c39fc91c34739c28808d79b6edffb87fd01831b364"
+        "sha256": "e34fd6ac81c580f2f096c8bd432b62d8d0d7339153844d2feea3f08389833086"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -1174,11 +1174,11 @@
         },
         {
           "path": "tools/pyproject.toml",
-          "sha256": "37366f43dc66a12b11dc64ab130e66ccc6779132521ef7e72130a404dd05ebbd"
+          "sha256": "19d39f6515391a4aac7fd54a5fc68df8d2fcd196cb0f369888902b839ac5ce79"
         },
         {
           "path": "tools/uv.lock",
-          "sha256": "7ae9d3033e518984f834c0adbaf6ab02991e5d65442b64b03ee500b2ff62cf2d"
+          "sha256": "c943529bf944dd976952618c200b8bf58421896a250751288aa02c6d569002fe"
         },
         {
           "path": "tools/cheriasm-pin.json",
@@ -1410,7 +1410,7 @@
         },
         {
           "path": "tools/vos/composition_copy_install.py",
-          "sha256": "fb72867afac2e39a0f27a88fb5ba6192b0800d815c1e97a6487b0977e019dc89"
+          "sha256": "5c6f2d084b944b01abfecb34cf1e6295ef862e00bb9f9b798f227a575aac2f46"
         },
         {
           "path": "tools/vos/composition_copy_member.py",
@@ -1542,7 +1542,7 @@
         },
         {
           "path": "tools/vos/gallina.py",
-          "sha256": "8227709546b091a718262aa7f997aab2bd9404ab354f43a152671a105a1524e1"
+          "sha256": "5634244768b2fc52fb7d67ffb20354938cf985f7c33f3019002a34d46c1a8fd1"
         },
         {
           "path": "tools/vos/holdfast_packet_caller.py",
@@ -1695,7 +1695,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "249a8f20ac37dc16cf54486aa5f74100cfe9a284d98fa42effe1f632483aa177"
+        "sha256": "66aae31f151500f61233162ae65cb1e33746441a47c3d6c88155d7cf5affa49f"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1722,11 +1722,11 @@
         },
         {
           "path": "tools/pyproject.toml",
-          "sha256": "37366f43dc66a12b11dc64ab130e66ccc6779132521ef7e72130a404dd05ebbd"
+          "sha256": "19d39f6515391a4aac7fd54a5fc68df8d2fcd196cb0f369888902b839ac5ce79"
         },
         {
           "path": "tools/uv.lock",
-          "sha256": "7ae9d3033e518984f834c0adbaf6ab02991e5d65442b64b03ee500b2ff62cf2d"
+          "sha256": "c943529bf944dd976952618c200b8bf58421896a250751288aa02c6d569002fe"
         },
         {
           "path": "tools/cheriasm-pin.json",
@@ -1983,7 +1983,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "59ea92c934bbe81c5dd3bc94a99ab9f03d3ad87145d5de0ca8e1388c02261f13"
+        "sha256": "cf8ca66fc345ba154e55627795739358ff578476df8a7588f56de4b631b991c3"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
