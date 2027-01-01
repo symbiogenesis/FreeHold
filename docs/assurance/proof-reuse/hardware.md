@@ -932,8 +932,8 @@ among later grants. Do not follow a sealed entry as a memory grant.
 
 For each issued old and fresh range, distinguish an exact holder from
 authority through a wider range, with shortest paths for each effective
-permission. Test the loaded
-base against the captured bitmap. Identify surviving broad data grants
+permission. Test the loaded base against the captured bitmap.
+Identify surviving broad data grants
 by register and RAM slot. Check that the interrupted PCC and fresh entry
 in their respective frames are reachable through actual load paths while
 present. Distinguish an unsealed saved PC from a sealed entry and from

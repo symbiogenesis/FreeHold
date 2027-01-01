@@ -15,6 +15,7 @@ from vos import (
     receipts,
     roster_grants,
     roster_holders,
+    roster_privileged,
     roster_rebuild,
     roster_stops,
 )
@@ -28,10 +29,6 @@ if TYPE_CHECKING:
 _CAPTURE: Final = "docs/implementation/retained-evidence/q49b-stops-20261231/stops.json"
 _MANIFEST: Final = "2de1cfbfb45a01302140c8f4dd3508be3663d03c2618dcdb7dbb9e61eba5a666"
 _EMPTY: Final = reach.Capability((0, 0), 0, False, (), "unsealed")
-# Low bit first in [the expanded mask](../../model/model/core/cap_common.sail#perms_expand).
-_RIGHTS: Final = ("global", "read", "write", "load-capability", "store-capability",
-                  "store-local-capability", "load-global", "load-mutable", "execute",
-                  "seal", "unseal", "access-system-registers")
 _ROLES: Final = {"c2": 0xfe, "c10": 3, "c11": 3, "c12": 7, "mepcc": 0x1cb}
 _CURSOR: Final = (1 << 36) - 1
 
@@ -39,9 +36,11 @@ _CURSOR: Final = (1 << 36) - 1
 class Supervisor:
     """Recognize exact issued objects with an in-bounds or one-past cursor."""
 
-    def __init__(self, inventory: dict[str, Any], plane: dict[str, Any], storage_handler: int) -> None:
+    def __init__(self, inventory: dict[str, Any], plane: dict[str, Any], storage_handler: int,
+                 observations: list[dict[str, Any]]) -> None:
         self.storage_handler = storage_handler
         self.region = plane["interval_base"]
+        self.privileged = roster_privileged.Installation(inventory, observations, self.region, storage_handler)
         self.allowed: dict[str, reach.Interval] = {}
         self.catalog: dict[tuple[int, int], reach.Capability] = {}
         for g in inventory["grants"]:
@@ -52,7 +51,7 @@ class Supervisor:
             mask = _ROLES.get(role, 7)
             if g["mask"] != mask or g["sealed"] is not (role == "mepcc"):
                 raise ValueError(f"unexpected {role} permission or seal")
-            rights = tuple(sorted(name for i, name in enumerate(_RIGHTS) if mask & (1 << i)))
+            rights = roster_privileged.permissions(mask)
             bounds = (g["base"], g["base"] + g["bytes"])
             if role in _ROLES:
                 self.allowed[role] = reach.Interval(bounds, rights)
@@ -98,9 +97,7 @@ class Supervisor:
                 child = self.decode(word)
                 cells[address] = child
                 base = child.bounds[0] & -reach.GRANULE
-                index = (base - self.region) // reach.GRANULE
-                revoked[base] = (0 <= index < len(state.bitmap) * 64
-                                 and bool(state.bitmap[index // 64] & (1 << (index % 64))))
+                revoked[base] = roster_privileged.revoked(state, self.region, base)
         reached = reach._walk(roots, reach.Memory(cells, (), revoked))
         observed, excess = reach._authority(reached, tuple(self.allowed.values()), rights=reach.PERMISSIONS)
         if excess:
@@ -142,7 +139,7 @@ def _inputs(root: Path) -> tuple[roster_stops.Schedule, Supervisor, dict[str, An
     vector, = [switch.addr + i for i in range(0, len(switch.data), 4) if switch.data[i:i + 4] == failure]
     handler = roster_grants._packed({"base": switch.addr, "bytes": len(switch.data), "cursor": vector,
                                      "mask": 0x9ca, "sealed": False}, direct=True)
-    policy = Supervisor(inventory, plane, handler)
+    policy = Supervisor(inventory, plane, handler, prior["observations"])
     composition_copy._stable(inputs)
     return schedule, policy, capture, source
 
@@ -204,9 +201,11 @@ def retained(root: Path) -> dict[str, Any]:
         if stop.label in ("dispatch", "interrupt"):
             walks.append(policy.walk(state, stop.label == "interrupt"))
         previous = state if stop.label == "interrupt" else None
-    return {"scope": "supervisor grants at dispatch and timer interruption on the signed development image",
+    contexts = _contexts(schedule, states, policy.storage_handler)
+    holders = roster_holders.compare(schedule, states)
+    return {"scope": "supervisor and privileged authority at stops on the signed development image",
             "complete_authority": False, "current_execution": False, "source": source,
             "image_sha256": capture["boot"]["image_sha256"], "trace_digest": capture["boot"]["trace_digest"],
             "simulator_sha256": capture["simulator_sha256"], "policy": {k: asdict(v) for k, v in policy.allowed.items()},
-            "contexts": _contexts(schedule, states, policy.storage_handler),
-            "holders": roster_holders.compare(schedule, states), "walks": walks}
+            "contexts": contexts, "holders": holders, "walks": walks,
+            "privileged": policy.privileged.compare(schedule, states, holders)}
