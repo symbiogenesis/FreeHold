@@ -166,7 +166,8 @@ def _consumer(issued: _Execution, address: int, payload: bytes) -> _Execution:
         raise ValueError("packet payload bounds or read-only permission differ")
     state.registers[14] = grant
     # Leave a second copy behind to exercise register erasure at close.
-    _readonly(state, "cmove", [31, 14])
+    if _readonly(state, "cmove", [31, 14]) != [caller._write(31, grant[1], tagged=True)]:
+        raise ValueError("packet reader grant copy effects differ")
     if state.registers.get(31) != grant:
         raise ValueError("packet reader did not retain its second copy")
     _deny(state, "lbu", 7, -1)
