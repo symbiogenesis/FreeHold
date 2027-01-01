@@ -168,10 +168,12 @@ def verify_index(root: Path, revision: str, index: object) -> dict[str, int]:
         ("return", b"return true;", b"true"),
     ):
         extent = span(statement)
-        bounds = span(operand, extent[0]) if operand else None
-        row: dict[str, Any] = {"kind": kind, "span": extent, "operand": bounds}
-        if operand and bounds and holdfast_handoff_census.requires_control_expressions(revision):
-            row["expression"] = expression(operand, bounds)
+        row: dict[str, Any] = {"kind": kind, "span": extent, "operand": None}
+        if operand is not None:
+            bounds = span(operand, extent[0])
+            row["operand"] = bounds
+            if holdfast_handoff_census.requires_control_expressions(revision):
+                row["expression"] = expression(operand, bounds)
         controls.append(row)
     for key, expected in (("types", types), ("controls", controls)):
         if json.dumps(index.get(key), sort_keys=True) != json.dumps(expected, sort_keys=True):
