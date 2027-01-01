@@ -29,13 +29,21 @@ def check(publication: int, events: Sequence[tuple[str, int]], *, dispatch: tupl
 
     Missing dispatch means the observer saw no assigned visit in the covered interval.
     A gap in that observer's evidence must instead leave the endpoint unknown.
+    A covered dispatch may still be running at the end of the prefix.
     """
     expected = ("take", "reclaimed", "tail", "client")
     if (type(publication) is not int or publication <= 0 or type(budget) is not int or budget <= 0
             or (divisor is not None and (type(divisor) is not int or divisor <= 0))):
         raise ValueError("invalid request clock or trial limit")
-    if dispatch is not None and not publication < dispatch[0] < dispatch[1]:
+    if through is not None and (type(through) is not int or through < publication):
+        raise ValueError("invalid capture endpoint")
+    if dispatch is not None and (len(dispatch) != 2 or any(type(x) is not int for x in dispatch)
+                                 or not publication < dispatch[0] < dispatch[1]
+                                 or (through is not None and dispatch[0] > through)):
         raise ValueError("invalid visit interval")
+    if any(type(order) is not int or order <= 0 or (through is not None and order > through)
+           for _, order in events):
+        raise ValueError("invalid event order or event past capture")
     edge = None
     previous = publication
     orders: dict[str, int] = {}
@@ -47,8 +55,6 @@ def check(publication: int, events: Sequence[tuple[str, int]], *, dispatch: tupl
             edge = f"{name} outside visit at {order}"
             break
         orders[name] = previous = order
-    if through is not None and previous > through:
-        raise ValueError("request extends past capture")
 
     def elapsed(order: int | None) -> int | None:
         return None if divisor is None or order is None else order // divisor - publication // divisor
@@ -76,12 +82,17 @@ def _placement(world: ring.World, item: dict[str, Any], budget: int, *, wrap: bo
     windows = item["work"]["visits"]
     accounting = item["work"]["accounting"]
     divisor = item["response"]["instructions_per_tick"]
-    through = accounting["end_order_exclusive"] - 1
+    stop = accounting["end_order_exclusive"]
+    if type(divisor) is not int or divisor <= 0 or type(stop) is not int or stop <= 1:
+        raise ValueError("invalid copy clock or capture endpoint")
+    through = stop - 1
+    if not len(plan) == len(windows) == len(queue["activations"]):
+        raise ValueError("copy visit count differs from the scheduled workload")
     rows = []
     previous = 0
     for i, (planned, actual, charged) in enumerate(zip(plan, windows, queue["activations"], strict=True)):
         begin, end = actual["begin_order"], actual["end_order"]
-        if (not previous < begin < end <= through
+        if (type(begin) is not int or type(end) is not int or not previous < begin < end <= through
                 or end // divisor != item["origin_tick"] + charged["tick"]
                 or not planned.count == actual["requests"] == charged["batch_size"] == len(charged["requests"])
                 or planned.offered - planned.offset != charged["queue_high_water"]
@@ -113,6 +124,7 @@ def _placement(world: ring.World, item: dict[str, Any], budget: int, *, wrap: bo
     if not rows or len(rows) != queue["request_count"]:
         raise ValueError("missing copy requests")
     return {"image_sha256": item["elf_sha256"], "trace_sha256": item["trace_sha256"],
+            "raw_trace_sha256": item["raw_trace_sha256"],
             "through_order": through, "instructions_per_tick": divisor,
             "identity": item["ring"]["identity"], "ring": queue["ring_id"], "session": None,
             "visits": len(plan), "idle_visits": sum(not visit.count for visit in plan),
@@ -138,6 +150,8 @@ def analyze(root: Path, report: dict[str, Any]) -> dict[str, Any]:
                 for place in placements.values() for row in place["requests"])
     return {"schema": "ipc-monitor-v1", "scope": report["scope"], "trial": report["trial"],
             "manifest_sha256": report["manifest_sha256"], "declaration_sha256": digest,
+            "archive_revision": report["archive_revision"], "profile_sha256": report["profile_sha256"],
+            "sources_sha256": report["sources_sha256"],
             "milestone_acceptance": "open", "production_admission": False, "full_roster": False,
             "within_trial_limits": report["within_trial_limits"], "placements": placements,
             "passed": clean and report["within_trial_limits"]

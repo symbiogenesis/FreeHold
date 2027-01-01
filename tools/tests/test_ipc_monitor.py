@@ -35,6 +35,10 @@ def _prefixes() -> None:
                 duplicate = events[:i + 1] + events[i:]
                 ensure(check(duplicate).illegal_edge == f"{name} at {order}", "missed duplicate")
             ensure(check((), dispatch=None).visit == "missed", "missed visit")
+            ensure(check((), through=publication + 1).visit == "observed",
+                   "prefix ending at dispatch lost a covered visit")
+            _refused(partial(check, (), through=publication), "visit interval")
+            _refused(partial(check, events, through=deadline - 1), "past capture")
             ensure(check((), dispatch=(deadline + divisor, deadline + 2 * divisor)).response == "late_visit",
                    "charged delayed dispatch as stalled service")
             for unknown in (partial(check, divisor=None), partial(check, through=None)):
@@ -43,6 +47,12 @@ def _prefixes() -> None:
                 ensure(unknown(events).response == "incomplete", "accepted missing clock")
             both = check(events + (("tail", deadline + 1),), dispatch=None)
             ensure(both.visit == "missed" and both.illegal_edge is not None, "schedule failure hid safety failure")
+    probe = partial(ipc_monitor.check, 1, dispatch=(2, 12), through=10, divisor=1, budget=8)
+    _refused(partial(probe, (), through=True), "capture endpoint")
+    _refused(partial(probe, (), dispatch=(2, 2)), "visit interval")
+    _refused(partial(probe, (), dispatch=(2, 12.0)), "visit interval")
+    _refused(partial(probe, (("take", 3.0),)), "event order")
+    _refused(partial(probe, (), divisor=False), "request clock")
 
 
 def _replay() -> None:
@@ -56,11 +66,14 @@ def _replay() -> None:
         result = json.loads(text, object_pairs_hook=unique_object)
         ensure(result["passed"] and not result["production_admission"] and not result["full_roster"]
                and result["milestone_acceptance"] == "open" and "payload" not in text, "monitor overstated scope")
+        for identity in ("archive_revision", "manifest_sha256", "profile_sha256", "sources_sha256"):
+            ensure(result[identity] == report[identity], f"lost replay identity {identity}")
         for name, item in report["placements"].items():
             checked = result["placements"][name]
             windows = item["work"]["visits"]
             rows = checked["requests"]
             ensure(checked["visits"] == len(windows) and checked["idle_visits"] == 2
+                   and checked["raw_trace_sha256"] == item["raw_trace_sha256"]
                    and checked["session"] is None and checked["image_sha256"] == item["elf_sha256"],
                    "missing visits or wrong capture")
             for row, delivery in zip(rows, item["response"]["deliveries"], strict=True):
@@ -68,6 +81,12 @@ def _replay() -> None:
                        and row["publication"] == delivery["publication_order"], "incorrect response interval")
             with patch.dict(windows[0], requests=1):
                 _refused(partial(ipc_monitor.analyze, root, report), "visit 0")
+            ensure(windows[0]["requests"] == 0, "missing idle visit control")
+            with patch.dict(item["work"], visits=windows[1:]):
+                _refused(partial(ipc_monitor.analyze, root, report), "visit count")
+            for invalid in (None, 0, -1, True):
+                with patch.dict(item["response"], instructions_per_tick=invalid):
+                    _refused(partial(ipc_monitor.analyze, root, report), "copy clock")
             with patch.dict(item["work"]["accounting"]["requests"][0], visit=0):
                 _refused(partial(ipc_monitor.analyze, root, report), "assigned visit")
             first = item["response"]["deliveries"][0]
