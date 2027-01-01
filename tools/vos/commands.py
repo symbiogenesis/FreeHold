@@ -228,7 +228,7 @@ COMMANDS: tuple[Command, ...] = (
             lane="guest"),
 )
 
-BY_NAME: dict[str, Command] = {command.name: command for command in COMMANDS}
+BY_NAME: frozendict[str, Command] = frozendict((command.name, command) for command in COMMANDS)
 
 HELP_FLAGS = frozenset({"--help", "-h"})
 LANE_REFERENCE = "tools/generated/command-lanes.md"

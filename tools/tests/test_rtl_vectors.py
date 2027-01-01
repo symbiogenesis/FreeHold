@@ -3,16 +3,45 @@
 
 import argparse
 import re
+import subprocess
+import sys
 import tempfile
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-from tests.harness import Case, ensure, sandbox_tree
+from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from vos import oracle, rtl_vectors
 from vos.cli import rtl
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def _command_imports() -> None:
+    script = """
+import sys
+from vos.cli import rtl
+
+try:
+    rtl.main(["--help"])
+except SystemExit as error:
+    if error.code != 0:
+        raise
+else:
+    raise RuntimeError("RTL help did not exit")
+if "vos.assembly_sources" not in sys.modules:
+    raise RuntimeError("RTL startup skipped assembler verification")
+helpers = {"vos.provenance", "vos.rtl_decode", "vos.rtl_execution", "vos.rtl_width", "vos.shared_simulator"}
+if loaded := helpers.intersection(sys.modules):
+    raise RuntimeError(f"RTL help loaded command dependencies: {loaded}")
+if rtl.main(["provenance"]) != 0:
+    raise RuntimeError("RTL provenance failed on first use")
+if (loaded := helpers.intersection(sys.modules)) != {"vos.provenance"}:
+    raise RuntimeError(f"unexpected RTL provenance dependencies: {loaded}")
+"""
+    done = subprocess.run([sys.executable, "-X", "lazy_imports=normal", "-c", script],
+                          cwd=TOOLS, capture_output=True, text=True, check=False, timeout=60)
+    ensure(done.returncode == 0, f"RTL command import isolation failed: {done.stderr}")
 
 
 def _typed_and_derived_inputs() -> None:
@@ -95,6 +124,7 @@ def _generation_failure_precedes_native_build() -> None:
 
 def cases() -> list[Case]:
     return [
+        Case("RTL help and provenance leave simulation helpers unloaded", _command_imports),
         Case("model argument types and derived input tags survive printing",
              _typed_and_derived_inputs),
         Case("malformed typed printers fail before emitting a harness", _refuses_invalid_printers),
