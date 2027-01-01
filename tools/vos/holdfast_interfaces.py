@@ -158,7 +158,7 @@ def _check_tree(workspace: Path, files: dict[str, bytes]) -> None:
 def run(root: Path, destination: str, *, check: bool,
         comparison: tuple[str, str] | None = None, client: tuple[str, str] | None = None,
         copy_source: str | None = None, client_build: str | None = None,
-        client_bundle: str | None = None) -> dict[str, object]:
+        client_bundle: str | None = None, reviewed_revision: str | None = None) -> dict[str, object]:
     """Validate the local owners, then check or atomically publish one workspace."""
     relative = Path(retained_evidence._portable(destination))
     if relative.parent != Path("out"):
@@ -173,6 +173,8 @@ def run(root: Path, destination: str, *, check: bool,
         raise ValueError("linked bundle requires the client build report")
     if copy_source is not None and comparison is None:
         raise ValueError("copy source comparison requires the standalone lock and report")
+    if reviewed_revision is not None and comparison is None:
+        raise ValueError("reviewed revision requires the standalone lock and report")
     if comparison is not None and not check:
         raise ValueError("comparison requires an existing export")
     if not check and target.exists():
@@ -200,7 +202,8 @@ def run(root: Path, destination: str, *, check: bool,
         if client_bundle is not None and not isinstance(bundle, dict):
             raise ValueError("expected a linked client bundle object")
         result = holdfast_interface_review.compare(files, lock, _decode(lock), _decode(report), client=review,
-                                                   copy_source=source, client_build=build, client_bundle=bundle)
+                                                   copy_source=source, client_build=build, client_bundle=bundle,
+                                                   reviewed_revision=reviewed_revision)
 
     def verify(workspace: Path) -> None:
         _check_tree(workspace, files)

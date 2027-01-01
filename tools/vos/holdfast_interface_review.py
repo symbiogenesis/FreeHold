@@ -3,6 +3,7 @@
 from validated FreeHold bytes. HoldFast owns replay of the reported proofs.
 """
 
+import gzip
 import json
 import re
 import tomllib
@@ -10,7 +11,7 @@ from itertools import accumulate, pairwise
 from pathlib import PurePosixPath
 from typing import Any, Final
 
-from vos import holdfast_frontend
+from vos import corpus, holdfast_copy, holdfast_frontend, holdfast_handoff_census, retained_evidence
 from vos.jsonutil import unique_object
 from vos.receipts import digest_bytes
 
@@ -340,6 +341,50 @@ def _producer(value: object) -> Document:
     return value
 
 
+# The census covers selected source files. Each retained handoff supplies
+# the complete inventory for its package frontend, independently of the
+# current pilot pin. Require the stored identity before decompression.
+_REVIEW_HANDOFFS: Final = {
+    holdfast_handoff_census.SCHEDULE_REVISION: (
+        "holdfast-q25ba-76297bf-20261230", "c85d6d90cd6cdbaceb40c03b6eba0a041a5de1240a3fe8830cdc3eeaa4fb7703"),
+    holdfast_handoff_census.VERDICT_REVISION: (
+        "holdfast-q25ba-5827a8a-20261231", "6fef8474b7473ef991a424e7568c6516c07f7b33ab131e0a6fbffafb9ecc6857"),
+    holdfast_handoff_census.STORAGE_REVISION: (
+        "holdfast-q25ba-d1c0dda-20261231", "671f3a6387f31efc8a3796d47614798af7f75b62cb24ae1c74e4c67ca642d2cd"),
+}
+
+
+def _reviewed_producer(revision: str, producer: Document, report: Document,
+                       client: tuple[bytes, object] | None) -> None:
+    """Check source identities against a revision selected outside the returned reports."""
+    if revision not in _REVIEW_HANDOFFS:
+        raise ValueError("unknown reviewed interface revision")
+    bundle, digest = _REVIEW_HANDOFFS[revision]
+    path = corpus.find_root() / retained_evidence.EVIDENCE / bundle / "verifiedos-handoff.json.gz"
+    raw = retained_evidence.read_record(path)
+    if digest_bytes(raw) != digest:
+        raise ValueError("reviewed source inventory digest differs")
+    handoff = json.loads(gzip.decompress(raw), object_pairs_hook=unique_object)
+    closure = handoff["source_closure"]
+    sources = holdfast_handoff_census.reviewed_sources(revision)
+    if handoff["git_revision"] != revision or any(closure.get(path) != sha for path, sha in sources.items()):
+        raise ValueError("reviewed source inventory differs from census")
+    if producer["frontend_sha256"] != holdfast_copy.frontend_digest(revision, closure):
+        raise ValueError("package frontend differs from reviewed sources")
+    if producer["parser_inputs"] != {name: sources[name] for name in holdfast_frontend.parser_inputs(native=True)}:
+        raise ValueError("parser inputs differ from reviewed sources")
+    if report["reviewer_sha256"] != {name: sources["tools/toolchain/" + name] for name in _REVIEWERS}:
+        raise ValueError("interface reviewers differ from reviewed sources")
+    if report["copy_source_sha256"] != sources["examples/copy_service.hf"]:
+        raise ValueError("copy source differs from reviewed sources")
+    if report["units_sha256"]["copy_service_laws.v"] != sources["tools/rocq/copy_service_laws.v"]:
+        raise ValueError("copy laws differ from reviewed sources")
+    if client is not None:
+        assurance = client[1]
+        if not isinstance(assurance, dict) or assurance.get("engine_sha256") != sources["tools/toolchain/assurance_presets.py"]:
+            raise ValueError("assurance engine differs from reviewed sources")
+
+
 def _lock_mismatch(lock: Document, entry: Document) -> str:
     """Locate a redirected mapping even when several input fields have the same value."""
     packages = lock.get("packages")
@@ -630,7 +675,8 @@ def _client(entry: Document, producer: Document, signatures: Signatures, units: 
 
 def compare(files: dict[str, bytes], raw: bytes, lock: object, report: object, *,
             client: tuple[bytes, object] | None = None, copy_source: bytes | None = None,
-            client_build: object | None = None, client_bundle: object | None = None) -> dict[str, object]:
+            client_build: object | None = None, client_bundle: object | None = None,
+            reviewed_revision: str | None = None) -> dict[str, object]:
     """Compare one external lock and report to a validated standalone package."""
     if not isinstance(lock, dict) or not lock or not isinstance(report, dict) or not report:
         raise ValueError("expected nonempty lock and report objects")
@@ -677,6 +723,9 @@ def compare(files: dict[str, bytes], raw: bytes, lock: object, report: object, *
         if end > start:
             raise ValueError(f"overlapping copy origins for {left} and {right}")
     result: Document = {}
+    if reviewed_revision is not None:
+        _reviewed_producer(reviewed_revision, producer, report, client)
+        result["reviewed_revision"] = reviewed_revision
     if client_bundle is not None and client_build is None:
         raise ValueError("linked bundle requires the client build report")
     if client is not None:

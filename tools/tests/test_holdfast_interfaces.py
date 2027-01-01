@@ -36,6 +36,7 @@ _PREPARED = TOOLS.parent / EVIDENCE / "holdfast-interfaces-b8b4875-20261229"
 _LINKED = TOOLS.parent / EVIDENCE / "holdfast-interfaces-64253b0-20261229"
 _SCHEDULE = TOOLS.parent / EVIDENCE / "holdfast-interfaces-76297bf-20261230"
 _VERDICT = TOOLS.parent / EVIDENCE / "holdfast-interfaces-5827a8a-20261231"
+_STORAGE = TOOLS.parent / EVIDENCE / "holdfast-interfaces-d1c0dda-20261231"
 _BUNDLED = TOOLS.parent / EVIDENCE / "holdfast-interfaces-fd5e173-20261229"
 
 
@@ -464,11 +465,12 @@ def _linked_comparison() -> None:
 def _bundled_comparison() -> None:
     """Reconstruct the linked imports without retaining the producer's Gallina."""
     _compare_bundle(_BUNDLED, _LINKED, "out/interface-review/")
-    _compare_bundle(_SCHEDULE, _BUNDLED, "out/hf762-review/")
-    _compare_bundle(_VERDICT, _SCHEDULE, "out/")
+    _compare_bundle(_SCHEDULE, _BUNDLED, "out/hf762-review/", holdfast_handoff_census.SCHEDULE_REVISION)
+    _compare_bundle(_VERDICT, _SCHEDULE, "out/", holdfast_handoff_census.VERDICT_REVISION)
+    _compare_bundle(_STORAGE, _VERDICT, "out/", holdfast_handoff_census.STORAGE_REVISION)
 
 
-def _compare_bundle(directory: Path, prior: Path, prefix: str) -> None:
+def _compare_bundle(directory: Path, prior: Path, prefix: str, revision: str | None = None) -> None:
     files, raw, lock, report = _retained_inputs(directory)
     if not isinstance(report, dict):
         raise TypeError("missing bundled interface report")
@@ -478,7 +480,11 @@ def _compare_bundle(directory: Path, prior: Path, prefix: str) -> None:
     receipt = json.loads(read_record(directory / "comparison.json"), object_pairs_hook=unique_object)
     entry = lock["packages"]["freehold"]
     compare = holdfast_interface_review.compare
-    result = compare(files, raw, lock, report, client=(review, assurance), client_build=build)
+    result = compare(files, raw, lock, report, client=(review, assurance), client_build=build,
+                     reviewed_revision=revision)
+    if directory in {_SCHEDULE, _VERDICT}:
+        # These receipts predate the explicit choice of a source inventory.
+        ensure(result.pop("reviewed_revision") == revision, "wrong historical source inventory")
     observed = receipt["client"].pop("checked_bundle_sha256")
     ensure(all(receipt[key] == value for key, value in result.items()), "wrong bundled comparison")
     ensure(observed == {"HoldFastPreludeV1.v": report["units_sha256"]["HoldFastPreludeV1.v"],
@@ -492,15 +498,6 @@ def _compare_bundle(directory: Path, prior: Path, prefix: str) -> None:
     ensure(receipt["checked_copy_origins"] == {k: v["copy_span"] for k, v in report["utf8_byte_links"].items()}
            and receipt["inputs_sha256"][prefix + "copy_service.hf"] == report["copy_source_sha256"],
            "wrong bundled copy source")
-    if directory in {_SCHEDULE, _VERDICT}:
-        sources = (holdfast_handoff_census.VERDICT_SOURCES if directory == _VERDICT
-                   else holdfast_handoff_census.SCHEDULE_SOURCES)
-        ensure(report["copy_source_sha256"] == sources["examples/copy_service.hf"],
-               "wrong copy postcondition source")
-        for path, digest in lock["producer"]["parser_inputs"].items():
-            ensure(sources[path] == digest, f"wrong parser input {path}")
-        for name, digest in report["reviewer_sha256"].items():
-            ensure(sources["tools/toolchain/" + name] == digest, f"wrong reviewer {name}")
     previous = _retained_inputs(prior)
     ensure(previous[0] == files and previous[2]["packages"] == lock["packages"]
            and previous[2]["producer"]["frontend_sha256"] != result["frontend_sha256"],
@@ -535,6 +532,47 @@ def _compare_bundle(directory: Path, prior: Path, prefix: str) -> None:
             ensure(f"mapped Gallina differs from the declaration for {module}" in str(error), str(error))
         else:
             raise AssertionError(f"accepted a changed definition in {module}")
+
+
+def _reviewed_sources() -> None:
+    """The original locks and claims agree even for a different reviewed revision."""
+    revision = holdfast_handoff_census.STORAGE_REVISION
+    compare = holdfast_interface_review.compare
+    files, raw, lock, report = _retained_inputs(_STORAGE)
+    if not isinstance(report, dict):
+        raise TypeError("missing reviewed interface report")
+    review = read_record(_STORAGE / "review.lock")
+    claims = json.loads(read_record(_STORAGE / "review-assurance.json"), object_pairs_hook=unique_object)
+    other = "a" * 64
+
+    def refuse(reason: str, *, answer: dict[str, Any] = report, producer: dict[str, Any] = lock["producer"],
+               inventory: str = revision, client: tuple[bytes, object] | None = None) -> None:
+        changed = lock | {"producer": producer}
+        encoded = holdfast_interface_review._encoded(changed) + b"\n"
+        answer = answer | {"lock_sha256": receipts.digest_bytes(encoded)}
+        if client is None:
+            # These standalone reports pass all consistency checks before the source join.
+            compare(files, encoded, changed, answer)
+        try:
+            compare(files, encoded, changed, answer, reviewed_revision=inventory, client=client)
+        except ValueError as error:
+            ensure(reason in str(error), f"wrong reviewed source refusal: {error}")
+        else:
+            raise AssertionError(f"accepted a different {reason}")
+
+    refuse("unknown reviewed", inventory=revision[:7])
+    refuse("unknown reviewed", inventory="a" * 40)
+    refuse("package frontend", inventory=holdfast_handoff_census.VERDICT_REVISION, client=(review, claims))
+    refuse("copy source", answer=report | {"copy_source_sha256": other})
+    refuse("copy laws", answer=report | {"units_sha256": report["units_sha256"] | {"copy_service_laws.v": other}})
+    refuse("assurance engine", client=(review, claims | {"engine_sha256": other}))
+    for name in report["reviewer_sha256"]:
+        refuse("interface reviewers", answer=report | {"reviewer_sha256": report["reviewer_sha256"] | {name: other}})
+    producer = lock["producer"]
+    for name in producer["parser_inputs"]:
+        refuse("parser inputs", producer=producer | {"parser_inputs": producer["parser_inputs"] | {name: other}})
+    with patch.object(holdfast_interface_review.retained_evidence, "read_record", return_value=raw):
+        refuse("inventory digest")
 
 
 def _bundle_files() -> None:
@@ -912,6 +950,7 @@ def cases() -> list[Case]:
             Case("review-client-prepared-comparison", _prepared_comparison),
             Case("review-client-linked-build", _linked_comparison),
             Case("review-client-bundled-comparison", _bundled_comparison),
+            Case("reviewed-interface-sources", _reviewed_sources),
             Case("review-client-bundle-files", _bundle_files),
             Case("review-client-linked-inputs", _linked_build_inputs),
             Case("copy-source-origins", _copy_comparison),
