@@ -768,6 +768,12 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         handoff_required = holdfast_handoff_census.requires_packet_handoff
         schedule_required = holdfast_handoff_census.requires_packet_schedule
         verdict_required = holdfast_handoff_census.requires_packet_verdict
+        storage_required = holdfast_handoff_census.requires_packet_storage
+        if orig_rev == holdfast_handoff_census.VERDICT_REVISION:
+            _expect_readiness_error(
+                "active pin requires packet storage",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused verdict without packet storage",
+            )
         if orig_rev == holdfast_handoff_census.SCHEDULE_REVISION:
             _expect_readiness_error(
                 "active pin requires protected packet verdicts",
@@ -853,7 +859,8 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
             return lambda rev: check(orig_rev if rev == active_rev else rev)
 
         requirements = (
-            verdict_required, schedule_required, handoff_required, roundtrip_required, sentry_required, execution_required,
+            storage_required, verdict_required, schedule_required, handoff_required, roundtrip_required, sentry_required,
+            execution_required,
             instance_required, success_required, coverage_required, rejection_required, header_required,
             decision_required, loop_required, read_required, representation_required, clight_required,
             reconstruction_required, file_required,

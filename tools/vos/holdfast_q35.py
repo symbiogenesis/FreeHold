@@ -82,6 +82,7 @@ _ROUNDTRIP_DRIVER: Final = "431fb88b7aa595afbc553fd92f2567d4f328407e6f819b8c7fc2
 _HANDOFF_DRIVER: Final = "3eb3b59704d1ab0deb4f931e03c4f379e3ef4656a99d68ba069be11df9d3d8fc"
 # The schedule run used 19baf7a36, before sibling discovery and stricter copy receipt decoding.
 _SCHEDULE_DRIVER: Final = "6ed54ccf8d57525cafc1ad0eecc75dea200ca3501a1688cd09f6b9303f6928b1"
+_VERDICT_DRIVER: Final = "5ba30a06950cc985e68d6ab87e38758cb056391778a7932e4cfb58720e5a1e23"
 _OPT_IN_DRIVER: Final = "ac225a9f90cb1a4dcc2e994c347736b9530cc1422eb834615dc86067af3433d0"
 _ISOLATED_DRIVER: Final = "58cc97e6c53543f4b27c13fdbc5c5e329610218c9fbe6a40c8206e25fe7b3e30"
 # The BF16 handoff used the indexed readers and the driver preserved at 1aba64d8b.
@@ -231,6 +232,7 @@ def _caller(root: Path, evidence: Path, report: Mapping[str, Any]) -> dict[str, 
         holdfast_handoff_census.ROUNDTRIP_REVISION: (_ROUNDTRIP_DRIVER, _Q45_READERS, "caller round trip"),
         holdfast_handoff_census.HANDOFF_REVISION: (_HANDOFF_DRIVER, _Q45_READERS, "callback"),
         holdfast_handoff_census.SCHEDULE_REVISION: (_SCHEDULE_DRIVER, _Q45_READERS, "schedule"),
+        holdfast_handoff_census.VERDICT_REVISION: (_VERDICT_DRIVER, _Q45_READERS, "verdict"),
     }.get(report["holdfast"]["revision"])
     if retained_reading is not None:
         driver, inventory, label = retained_reading
