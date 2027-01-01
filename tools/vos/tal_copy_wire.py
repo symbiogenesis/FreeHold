@@ -13,6 +13,7 @@ from vos import (
     copy_notification,
     copy_service,
     ring,
+    tal_copy_batch,
     tal_copy_flow,
     tal_copy_origins,
     tal_copy_schedule,
@@ -34,7 +35,7 @@ _MAGIC: Final = b"FH-COPY\x03"
 _KINDS: Final = ("next", "branch", "jump", "call", "return", "guard")
 _ARITY: Final = (1, 2, 1, 2, 0, 0)
 _DECODER: Final = "canonical-rv64-copy-v1"
-_PROFILE: Final = "copy-frames-instructions-and-payload-v13"
+_PROFILE: Final = "copy-frames-instructions-and-payload-v14"
 _DEVICE = ("interfaces/device-registers.json", "interfaces/device-registers.schema.json",
            "model/config/verifiedos.json")
 
@@ -102,7 +103,7 @@ def _inputs(root: Path, record: dict[str, Any]) -> tuple[Installation, copy_serv
                                  "tools/vos/tal_copy_induction.py", "tools/vos/tal_copy_stack.py",
                                  "tools/vos/tal_copy_window.py", "tools/vos/tal_copy_schedule.py",
                                  "tools/vos/copy_service.py", "tools/vos/copy_notification.py",
-                                 "tools/vos/device_registers.py",
+                                 "tools/vos/device_registers.py", "tools/vos/tal_copy_batch.py",
                                  "tools/vos/composition_copy_activation.py", "tools/vos/copy_activation.py"))
     home = Installation(
         text, service["address"], tuple(sorted(entries.items())), tuple(cost.premises(config).items()), stacks[0],
@@ -332,6 +333,7 @@ def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str,
     trial = tal_copy_schedule.Trial(machine, dict(home.entries), result["entry_bounds"], config)
     result["synthetic_sc_schedules"] = tal_copy_schedule.schedules(trial)
     result["synthetic_partial_windows"] = tal_copy_schedule.partial_windows(trial)
+    result["synthetic_batch_schedules"] = tal_copy_batch.compare(trial, interrupt_file)
     result["synthetic_restart_cuts"], result["synthetic_take_cuts"] = tal_copy_schedule.restarts(trial)
     if source is None:
         result["certificate_hex"] = raw.hex()
