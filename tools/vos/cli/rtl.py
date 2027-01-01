@@ -38,13 +38,10 @@ from pathlib import Path
 from typing import cast
 
 from vos import (
-    asm,
-    assembly_sources,
     cli,
     config,
     device_registers,
     device_regs,
-    dialect,
     env,
     receipts,
     rtl_vectors,
@@ -55,7 +52,10 @@ from vos import (
 from vos.corpus import find_root
 from vos.jsonutil import unique_object
 lazy from vos import (
+    asm,
+    assembly_sources,
     block_authority,
+    dialect,
     provenance,
     rtl_decode,
     rtl_execution,
