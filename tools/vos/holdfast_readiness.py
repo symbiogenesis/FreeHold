@@ -3180,6 +3180,21 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             if _canonical_json(declared) != _canonical_json(checked):
                 raise ReadinessError("protected history summary differs from the verified replay")
             readiness_audits["protected_history"] = checked
+            if holdfast_handoff_census.requires_packet_storage(q25ba_rev):
+                from vos import holdfast_guard_branches
+
+                name = "packet-entry-audit.json"
+                raw = read_packet_member(name)
+                audit = _json_object(Path(name), raw, metadata["Q25ap_entry_audit"]["sha256"])
+                matrix = _as_dict(audit.get("guard_branches"), "Q25ap guard branches")
+                try:
+                    coverage = holdfast_guard_branches.verify(
+                        matrix, history["cases"]["truncated"], logs["truncated"],
+                        history["producers"], handoff["source_closure"],
+                    )
+                except (ValueError, TypeError, KeyError, IndexError, AttributeError) as error:
+                    raise ReadinessError(f"Q25ap guard branch coverage differs: {error}") from error
+                readiness_audits["Q25ap_entry_audit"]["guard_branches"] = coverage
         if holdfast_handoff_census.requires_operation_coverage(q25ba_rev):
             clients = verify_development_clients(
                 root, q25ba_rev, read_packet_member("stage-lowering.json"), read_packet_member("development-clients.json"),
