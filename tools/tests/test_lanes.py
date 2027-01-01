@@ -22,7 +22,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable, MutableMapping
+from collections.abc import Callable
 from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from functools import partial
 from importlib import import_module
@@ -30,7 +30,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 from itertools import product
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
@@ -58,15 +58,13 @@ from vos import (
     vector_bitcount,
 )
 from vos import composition as production
-from vos.commands import (
-    BY_NAME,
-    COMMANDS,
-    LANE_REFERENCE,
-    Command,
-    help_declarations,
-    lane_reference,
-)
+from vos.commands import BY_NAME, COMMANDS, LANE_REFERENCE, help_declarations, lane_reference
 from vos.planner import core as memory_planner
+
+if TYPE_CHECKING:
+    from collections.abc import MutableMapping
+
+    from vos.commands import Command
 
 _ROOT = TOOLS.parent
 _README = TOOLS / "README.md"
