@@ -972,6 +972,14 @@ contains another copy of a known grant. These comparisons concern the
 states at the two stops. A transient change between them needs a separate
 observation.
 
+Check the exact tagged general registers at the kernel's retirement
+stops against the [installed retirement sequence](../../../tools/vos/scalar_wiring.py#_Wiring.restart).
+Include the saved stack and link, lifecycle and array cursors, the
+bitmap grant and its replacement after the restore clear. The compiler
+temporaries at this call site are specific to the retained image.
+Require every other general register to have a clear tag. Test tag
+insertion, tag loss and altered cursors at each stop.
+
 ### Snapshot comparison
 
 The synthetic composition schema selects the comparison. Version 1 checks
