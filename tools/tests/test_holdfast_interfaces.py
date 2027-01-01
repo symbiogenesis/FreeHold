@@ -38,6 +38,7 @@ _SCHEDULE = TOOLS.parent / EVIDENCE / "holdfast-interfaces-76297bf-20261230"
 _VERDICT = TOOLS.parent / EVIDENCE / "holdfast-interfaces-5827a8a-20261231"
 _STORAGE = TOOLS.parent / EVIDENCE / "holdfast-interfaces-d1c0dda-20261231"
 _OWNER = TOOLS.parent / EVIDENCE / "holdfast-interfaces-a756d08-20261231"
+_INSPECTION = TOOLS.parent / EVIDENCE / "holdfast-interfaces-4004a2d-20261231"
 _BUNDLED = TOOLS.parent / EVIDENCE / "holdfast-interfaces-fd5e173-20261229"
 
 
@@ -470,6 +471,7 @@ def _bundled_comparison() -> None:
     _compare_bundle(_VERDICT, _SCHEDULE, "out/", holdfast_handoff_census.VERDICT_REVISION)
     _compare_bundle(_STORAGE, _VERDICT, "out/", holdfast_handoff_census.STORAGE_REVISION)
     _compare_bundle(_OWNER, _STORAGE, "out/", holdfast_handoff_census.OWNER_REVISION)
+    _compare_bundle(_INSPECTION, _OWNER, "out/", holdfast_handoff_census.INSPECTION_REVISION)
 
 
 def _compare_bundle(directory: Path, prior: Path, prefix: str, revision: str | None = None) -> None:
@@ -538,13 +540,19 @@ def _compare_bundle(directory: Path, prior: Path, prefix: str, revision: str | N
 
 def _reviewed_sources() -> None:
     """The original locks and claims agree even for a different reviewed revision."""
-    revision = holdfast_handoff_census.OWNER_REVISION
+    _check_reviewed_sources(_OWNER, holdfast_handoff_census.OWNER_REVISION,
+                            _STORAGE, holdfast_handoff_census.STORAGE_REVISION)
+    _check_reviewed_sources(_INSPECTION, holdfast_handoff_census.INSPECTION_REVISION,
+                            _OWNER, holdfast_handoff_census.OWNER_REVISION)
+
+
+def _check_reviewed_sources(directory: Path, revision: str, previous: Path, previous_revision: str) -> None:
     compare = holdfast_interface_review.compare
-    files, raw, lock, report = _retained_inputs(_OWNER)
+    files, raw, lock, report = _retained_inputs(directory)
     if not isinstance(report, dict):
         raise TypeError("missing reviewed interface report")
-    review = read_record(_OWNER / "review.lock")
-    claims = json.loads(read_record(_OWNER / "review-assurance.json"), object_pairs_hook=unique_object)
+    review = read_record(directory / "review.lock")
+    claims = json.loads(read_record(directory / "review-assurance.json"), object_pairs_hook=unique_object)
     other = "a" * 64
 
     def refuse(reason: str, *, answer: dict[str, Any] = report, producer: dict[str, Any] = lock["producer"],
@@ -564,15 +572,18 @@ def _reviewed_sources() -> None:
 
     refuse("unknown reviewed", inventory=revision[:7])
     refuse("unknown reviewed", inventory="a" * 40)
-    refuse("package frontend", inventory=holdfast_handoff_census.STORAGE_REVISION, client=(review, claims))
+    refuse("package frontend", inventory=previous_revision, client=(review, claims))
     refuse("copy source", answer=report | {"copy_source_sha256": other})
     refuse("copy laws", answer=report | {"units_sha256": report["units_sha256"] | {"copy_service_laws.v": other}})
     refuse("assurance engine", client=(review, claims | {"engine_sha256": other}))
     for name in report["reviewer_sha256"]:
         refuse("interface reviewers", answer=report | {"reviewer_sha256": report["reviewer_sha256"] | {name: other}})
     producer = lock["producer"]
-    prior = _retained_inputs(_STORAGE)[2]["producer"]
-    ensure(prior["parser_inputs"] == producer["parser_inputs"], "expected unchanged parser inputs")
+    prior = _retained_inputs(previous)[2]["producer"]
+    if directory == _INSPECTION:
+        refuse("parser inputs", producer=producer | {"parser_inputs": prior["parser_inputs"]})
+    else:
+        ensure(prior["parser_inputs"] == producer["parser_inputs"], "expected unchanged parser inputs")
     refuse("package frontend", producer=producer | {"frontend_sha256": prior["frontend_sha256"]})
     for name in producer["parser_inputs"]:
         refuse("parser inputs", producer=producer | {"parser_inputs": producer["parser_inputs"] | {name: other}})

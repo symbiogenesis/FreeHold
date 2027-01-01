@@ -1,0 +1,64 @@
+{
+  "files": {
+    "comparison.json": {
+      "bytes": 4747,
+      "encoding": "identity",
+      "path": "comparison.json",
+      "sha256": "c56449b17d17f05f3f62d72992c97da3f29c85c76ecf9f946db9b039ca75c67e"
+    },
+    "freehold/v1/device-registers.json": {
+      "bytes": 43194,
+      "encoding": "identity",
+      "path": "freehold/v1/device-registers.json",
+      "sha256": "32a09b40ff22d17f991064487f6cfb619a724cc968f3a9035675f2449290438c"
+    },
+    "freehold/v1/holdfast-package.toml": {
+      "bytes": 513,
+      "encoding": "identity",
+      "path": "freehold/v1/holdfast-package.toml",
+      "sha256": "da6b2cebf5a13a7a8cd0edd3069a6c1a7168be15e2a3e4cc6fe7c9dc482345cb"
+    },
+    "freehold/v1/holdfast-packet-call.json": {
+      "bytes": 1000,
+      "encoding": "identity",
+      "path": "freehold/v1/holdfast-packet-call.json",
+      "sha256": "75de0e4f2531e678deca358708e4e086984c332f37082b444369d1f864c382b0"
+    },
+    "freehold/v1/ring-reference.json": {
+      "bytes": 11136,
+      "encoding": "identity",
+      "path": "freehold/v1/ring-reference.json",
+      "sha256": "96e0d8fc6993846ba43ea85d497132bf4852181a3a48800ba3a94d8c95cd74f0"
+    },
+    "interfaces-report.json": {
+      "bytes": 3340,
+      "encoding": "identity",
+      "path": "interfaces-report.json",
+      "sha256": "ac3a5d0cfc5434e037dd602e1f96cf6fc442f8d5e8e66c5084fb4377d6a385e7"
+    },
+    "interfaces.lock": {
+      "bytes": 6337,
+      "encoding": "identity",
+      "path": "interfaces.lock",
+      "sha256": "b81883f8a1d235fc38a6c695307a439fb58a28e1cd642ae9affe1665bcb9916c"
+    },
+    "review-assurance.json": {
+      "bytes": 44910,
+      "encoding": "identity",
+      "path": "review-assurance.json",
+      "sha256": "63ca01f4931c364d02e6140deb29be11ca469915186fa773b409cb0f55cfcb0e"
+    },
+    "review-build.json": {
+      "bytes": 2034,
+      "encoding": "identity",
+      "path": "review-build.json",
+      "sha256": "d1046985a360c831feb1b1d5300cd8c654ebd538e3abcc4e5ea31ae6a504161b"
+    },
+    "review.lock": {
+      "bytes": 6742,
+      "encoding": "identity",
+      "path": "review.lock",
+      "sha256": "27aea85f57f3499ab9b0114bc22340152d4cae1bbd55f0eec84f4fcdb2ce7b5f"
+    }
+  }
+}

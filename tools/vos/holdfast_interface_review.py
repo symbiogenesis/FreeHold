@@ -353,6 +353,8 @@ _REVIEW_HANDOFFS: Final = {
         "holdfast-q25ba-d1c0dda-20261231", "671f3a6387f31efc8a3796d47614798af7f75b62cb24ae1c74e4c67ca642d2cd"),
     holdfast_handoff_census.OWNER_REVISION: (
         "holdfast-q25ba-a756d08-20261231", "186440dd69b294877dffa1e47b4cc647e5049b5b504f361751b3badfe9cff5db"),
+    holdfast_handoff_census.INSPECTION_REVISION: (
+        "holdfast-q25ba-4004a2d-20261231", "7984c8a9ec0d4bcfd99dc6db1628d8ad9467877d3cf9bb817b787e2f6da12ad9"),
 }
 
 
