@@ -1070,6 +1070,33 @@ OWNER_SOURCES: Final = {
 }
 
 
+INSPECTION_REVISION: Final = "4004a2db1b62cf91a9bc4ffb67f2a288636a03b5"
+
+# Separate parser inspection dependencies and the command environment registry.
+INSPECTION_SOURCES: Final = {
+    **OWNER_SOURCES,
+    "tools/pyproject.toml": "e44592dfcd8a2be49db0ca91a95620ada9576200a216118a11705fdb2abaf34f",
+    "tools/run.py": "e212133dc5490cfe4cf21049716726a518fc8b8681370c006c6f57e491539be2",
+    "tools/toolchain/__init__.py": "d038a4c8c8a9ce3bcd2a3e98ad0fa4cd5ff1b4cb7a8a639389a440e0aa1e960a",
+    "tools/toolchain/_isolated_worker.py": "9600aca0bd111cef9f432ac044a4b94718fab3d3a264759460f9a3aa4ada5608",
+    "tools/toolchain/cli/holdfast_parser.py": "79131be486d1562fecc95cf69dd5ce83835059ec4dca32aa0360b11df85cf1a0",
+    "tools/toolchain/commands.py": "6364ce8d2d0d7cba0c0bf7acd1d40a1b427835b64ac21a823164d755ab6d4994",
+    "tools/toolchain/elaborate.py": "7e5edeb4a74e42ab807f4c0f69703c5a2f53778f44fddd5ea102ed903485636c",
+    "tools/toolchain/graded_lowerer.py": "6e6654b52bf4b4446e912ca0dc6e53267ba7baaf541bb5588686e5bfecdcbce8",
+    "tools/toolchain/graded_source.py": "75979e476873ab4ec2ff3d4bff69d416b0262715103f91535182f30171493087",
+    "tools/toolchain/hashing.py": "34f079f24f19bf886535b488285ffb6a16dc6bd0ad4738b2869726c53ab56f62",
+    "tools/toolchain/loans.py": "63ce5423e6a2642eef8a754836e950c2ab94019f195a340c02396ee87cb28f7a",
+    "tools/toolchain/lsp_workspace.py": "3252a11b265f60316f25cd7eefc0ea2025d36e1fb8851ba4eed8c642101b593b",
+    "tools/toolchain/meta_descriptors.py": "1e8f33ddf82ecc1859a7c7950b72ff1e9661a674304df0f81bfc0ceb90787bca",
+    "tools/toolchain/model_check.py": "f07e7930be06b39e50882072015050704d3c1b077f23e12fe7a34914bfd0a991",
+    "tools/toolchain/parser.py": "a89c06d4170fa6e93ac80d3042bfd8a5fcfde05106c1b8190fee1bf746e60b36",
+    "tools/toolchain/proof_harness.py": "407edf4e6b617b40ba577e59e3c8851676db77243e4a34ebb9488bc61d55983e",
+    "tools/toolchain/source.py": "cf50f5271303dc1ef3e17eeb51ec38ff0318f69668d314f03ccb19a2542a747e",
+    "tools/toolchain/toolenv.py": "285469fb60c0603b4989c345d13030d7212a544e37288d19d264e8d28b10d097",
+    "tools/uv.lock": "f4661e8a7c5c8e8fdf2311d54a3061869d314e6bb2c9eb1e0ce829950b6b65ce",
+}
+
+
 def reviewed_sources(revision: str) -> Mapping[str, str]:
     """Use the latest reviewed inventory unless a historical replay names its own."""
     return {
@@ -1096,7 +1123,8 @@ def reviewed_sources(revision: str) -> Mapping[str, str]:
         SCHEDULE_REVISION: SCHEDULE_SOURCES,
         VERDICT_REVISION: VERDICT_SOURCES,
         STORAGE_REVISION: STORAGE_SOURCES,
-    }.get(revision, OWNER_SOURCES)
+        OWNER_REVISION: OWNER_SOURCES,
+    }.get(revision, INSPECTION_SOURCES)
 
 
 def requires_clight(revision: str) -> bool:
