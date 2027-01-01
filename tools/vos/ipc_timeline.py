@@ -12,6 +12,8 @@ from vos.receipts import digest, digest_bytes
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from vos.jsonc import Json
+
 
 class Event(TypedDict):
     position: int
@@ -165,9 +167,10 @@ def timed(report: dict[str, Any], placement: str) -> dict[str, Any]:
             "operation_source": "charged timed calls", "position_unit": "instruction order", "requests": requests}
 
 
-def _baseline_requests(value: Any) -> list[Request]:
+def _baseline_requests(value: Json) -> list[dict[str, Json]]:
     """Validate all saved rows, even when an earlier observation differs."""
     rows = ring_measurement._array(value, "baseline requests", nonempty=True)
+    checked = []
     for item in rows:
         row = ring_measurement._object(item, set(Request.__required_keys__), "baseline request")
         ring_measurement._name(row["ring"], "ring")
@@ -188,7 +191,8 @@ def _baseline_requests(value: Any) -> list[Request]:
             ring_measurement._name(sample["event"], "event")
         for field in ring_measurement._array(row["unobserved"], "unobserved"):
             ring_measurement._name(field, "unobserved field")
-    return cast(list[Request], rows)
+        checked.append(row)
+    return checked
 
 
 def compare(view: dict[str, Any], baseline: bytes) -> dict[str, Any]:
@@ -223,7 +227,8 @@ def compare(view: dict[str, Any], baseline: bytes) -> dict[str, Any]:
             if row.get(key) != value:
                 result["first_difference"] = {"request": index, "field": key}
                 return result
-        for number, (before, after) in enumerate(zip_longest(row["events"], right["events"]), start=1):
+        events = cast(list[Json], row["events"])
+        for number, (before, after) in enumerate(zip_longest(events, right["events"]), start=1):
             if before != after:
                 result["first_difference"] = {"request": index, "event": number, "observed": after}
                 return result
