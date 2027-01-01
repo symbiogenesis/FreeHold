@@ -668,8 +668,9 @@ both volumes to check that the result is independent of copy order.
 Retain the [damaged-copy controls](#selection-between-durable-checkpoint-copies)
 on the completed replacement. The target replays commands and selects
 checkpoints. It also [reads the replacement from the journal](#protected-reads-from-committed-redo).
-The [cold repair replay](#repairing-a-committed-replacement) exercises
-the native writer. The installed writer, Fresh seals and full target
+The [cold repair replay](#repairing-a-committed-replacement) supplies
+independent reference commands for the [purecap writer](#target-repair-after-protected-reads).
+The installed writer, Fresh seals and full target
 reopen remain with the [target storage transaction](README.md#typed-device-persistence-entry).
 
 The [controller replay](../../tools/vos/storage_resident_publication.py#run)
@@ -714,8 +715,8 @@ changes the manifest commitment and recomputes the checkpoint MAC with
 the public fixture key. The primary and mirror must still authenticate.
 The affected check must refuse before opening a leaf or writing a reply.
 All controls use the same compiled reader. The protected clients recover
-the requested bytes in memory and leave the device untouched. The
-separate controller below replays writes from cold native recovery.
+the requested bytes in memory. Only the switcher can issue device
+commands after they both return.
 
 The Sail replay read 28 blocks per case. Both clients delivered the
 expected 39 bytes in the intact run. All three changed media returned
@@ -768,7 +769,7 @@ home leaves can serve both keys on their own.
 Inspect `publication.repair` in the report for the readback digests and
 remaining writes after each interruption. `native_repair_replayed` covers
 the [native writer and controller](../../docs/implementation/contracts/resident-object-reads.md#completing-interrupted-replacement-on-the-modeled-device).
-`durable_redo_repair` stays false for the read-only purecap clients.
+The original replay left `durable_redo_repair` false.
 The modeled device retains writes in memory. This test restarts from
 captured bytes and leaves persistent host-image restart, the installed
 writer, general tree recovery and service reactivation open.
@@ -789,6 +790,51 @@ The simulator SHA-256 was
 The build receipt SHA-256 was
 `50d029affdcc01aca181f965d04b4424d0eec0045432180e96652f846d80e78d`.
 [Isolated protected reads and replay of cold repair on both volumes](../../docs/implementation/retained-evidence/q44-isolation-20261231/manifest.json), SHA256 `69546d07f0bd2d6d11f4de24d2780288b49204a53a750c7c9458fd9511ce2472`.
+
+### Target repair after protected reads
+
+The [checkpoint command](#selection-between-durable-checkpoint-copies)
+runs the [protected repair](../../docs/implementation/contracts/resident-object-reads.md#repairing-from-the-protected-reader-on-sail)
+in the same image as the two redo clients. Each returns its delivered
+length through the checked return link. The [switcher](../../tools/vos/storage_resident_join.py#_kernel)
+records these results in its private frame. Its [writer](../../tools/vos/storage_resident_pio.py#repair)
+skips a volume on zero, accepts only a complete replacement and holds the
+only grant to the block device.
+
+The writer takes the home leaf from the authenticated frame. It preserves
+the adjoining bytes in the last sector using the previous device readback.
+After installing the whole leaf, it sets the reuse flag in the checked
+journal header. It copies the changed primary checkpoint sectors to the
+mirror and flushes. The image contains neither the reference commands
+nor the expected repair data.
+
+Inspect `redo_cases[].target_repair` for the commands and full-device
+readback digests. The [comparison](../../tools/vos/storage_resident_publication.py#target_repair)
+uses the native writer's independently recovered prefixes and keeps
+any refused volume at its exact input bytes. `durable_redo_repair`
+covers the write-through [modeled block device](../../interfaces/block-device-contract.md)
+at this single-leaf geometry. The serialized switcher still uses
+development grants, public test keys and a supplied generation.
+The installed writer, independent Fresh seal, persistent host-image
+restart and general tree recovery remain open.
+
+The [native controls](../../tools/tests/test_storage_resident_join.py#_native_repair_sources)
+at `d3a3d71ef` checked both candidate leaf copies after every repair
+command. Before journal release, an intact frame recovered a changed
+home leaf. A changed frame stopped reopen even when the home leaf was
+already complete. After release, the home leaf alone decided these
+cases. Both versions and reservations survived all 16 successful
+reopens. The other 16 trials refused at store reopen before reporting
+the affected volume.
+
+At `df1d8bf5e`, Q39 `qual-v2-1` and the focused Sail build of the
+model at `bbe0483c7` passed 16 selection and six redo cases. In the
+intact case, both clients returned 39 bytes. All 14 writes and both
+flushes matched the native reference at every readback. A cold native
+reopen recovered both versions on both volumes. The changed system
+frame MAC and changed user extent each left just the peer's seven
+writes and flush. The three paired refusals issued no repair commands.
+[Purecap replacement repair and refusal on the modeled block device](../../docs/implementation/retained-evidence/q44-target-repair-20261231/manifest.json), SHA256 `904d50f03f206766522a93a59c9cc0d9287637996691a0bf27faae3c703c4fec`.
 
 ### Physical sweep of both resident service allocations
 
