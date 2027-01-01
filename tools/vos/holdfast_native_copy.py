@@ -32,6 +32,9 @@ _CALLER: Final = _STAGING.base + _STAGING.length
 _VIEW: Final = _STRIDE + 1
 _SRC: Final = execution.Span(_CALLER + 1, _VIEW, False)
 _DST: Final = execution.Span(_SRC.base + _VIEW + 1, _VIEW, True)
+# CanTake reads the state byte and the four-byte length. Take reads
+# the length again before testing the destination descriptor's bound.
+_TAKE_LENGTH_READS: Final = 1 + 4 + 4
 
 
 @dataclass(frozen=True)
@@ -297,6 +300,40 @@ def _check_memory(label: str, machine: execution.Machine, arena: bytearray, even
         raise ValueError(f"{label} ordered arena accesses differ")
 
 
+def _descriptors(call: _Call, events: list[ByteEvent]) -> list[tuple[execution.Span, str]]:
+    """Predict the serialized caller's guard prefix, including short-circuit exits."""
+    if call.name == "InitGeneration":
+        return []
+    fields = ("CanRead", "CanWrite", "Length")
+    reads = [(_META, field) for field in fields]
+    if call.name == "Submit":
+        reads.extend((_STAGING, field) for field in fields)
+        reads.append((_SRC, "CanRead"))
+        if call.length <= min(_STRIDE, call.extent):
+            reads.append((_SRC, "Length"))
+    else:
+        staging = replace(_STAGING, writable=False)
+        reads.extend(((staging, "CanRead"), (staging, "Length"), (_DST, "CanRead"), (_DST, "CanWrite")))
+        if len(events) >= _TAKE_LENGTH_READS:
+            reads.append((_DST, "Length"))
+    return reads
+
+
+def _check_order(
+    label: str, machine: execution.Machine, reads: list[tuple[execution.Span, str]],
+    writes: list[str], destination: execution.Span | None,
+) -> None:
+    """Interleave guards and publication with the already checked arena accesses."""
+    expected: list[tuple[int, execution.Span | None, str]] = [
+        (_TAKE_LENGTH_READS if span == destination and field == "Length" else 0, span, field)
+        for span, field in reads
+    ]
+    # Each successful call stores each scalar once, after every byte transfer.
+    expected.extend((len(machine.events), None, field) for field in writes)
+    if machine.field_events != expected:
+        raise ValueError(f"{label} descriptor reads or scalar stores out of order")
+
+
 class _Trial:
     def __init__(self, functions: Mapping[str, Node], cursor: int = 0) -> None:
         self.functions = functions
@@ -341,9 +378,10 @@ class _Trial:
         if result is not call.accepted or any(type(ref.value) is not int or ref.value != value
                                               for ref, value in zip(outputs, expected, strict=True)):
             raise ValueError(f"{label} verdict or scalar output differs")
-        if ring != expected_ring or machine.field_writes != fields:
-            raise ValueError(f"{label} ring or output stores differ")
+        if ring != expected_ring:
+            raise ValueError(f"{label} ring differs")
         _check_memory(label, machine, expected_arena, events)
+        _check_order(label, machine, _descriptors(call, events), fields, _DST if call.name == "Take" else None)
         self.ring, self.arena = ring, machine.arena
         return machine.events
 
@@ -434,10 +472,10 @@ def _authority(functions: Mapping[str, Node] | None) -> dict[str, object]:
                 args = (1, 8, 1, caller, 3, 3, first) if submit else (caller, 3, first, second)
                 result = machine.call(name, ring, meta, stage, *args)
                 label = f"Stage 0 {name} {case}"
-                if (result is not False or ring != initial or (first.value, second.value) != (92, 91)
-                        or machine.field_writes or machine.descriptor_reads != fields):
-                    raise ValueError(f"{label} guard verdict, descriptor reads or outputs differ")
+                if result is not False or ring != initial or (first.value, second.value) != (92, 91):
+                    raise ValueError(f"{label} guard verdict or outputs differ")
                 _check_memory(label, machine, arena, events)
+                _check_order(label, machine, fields, [], None if submit else caller)
             row = (name, case, *map(astuple, (meta, stage, caller)), [(astuple(s), f) for s, f in fields], events)
             trace.update((json.dumps(row, separators=(",", ":")) + "\n").encode())
             counts[name] += 1

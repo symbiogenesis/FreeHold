@@ -9,7 +9,7 @@ from unittest.mock import patch
 from tests.harness import Case, ensure
 from tests.retained import HOLDFAST_FIXTURES
 from vos import holdfast_native_copy as copy
-from vos.holdfast_native_execution import Machine, Ref
+from vos.holdfast_native_execution import Machine, Ref, Span
 from vos.jsonutil import unique_object
 from vos.retained_evidence import read_record
 
@@ -216,7 +216,10 @@ def _stale_refill() -> None:
 
     def return_old(machine: Machine, _name: str, ring: dict[str, int], _meta: object, _staging: object,
                    _dst: object, _capacity: int, length: Ref, request: Ref) -> bool:
-        machine.field_writes, machine.events = copy._effects(stale, ring, machine.arena)
+        fields, machine.events = copy._effects(stale, ring, machine.arena)
+        machine.field_events.extend((9 if span == copy._DST and field == "Length" else 0, span, field)
+                                    for span, field in copy._descriptors(stale, machine.events))
+        machine.field_events.extend((len(machine.events), None, field) for field in fields)
         length.value, request.value = len(call.payload), call.request
         return True
 
@@ -250,7 +253,7 @@ def _authority() -> None:
         else:
             raise AssertionError("accepted a refusal without examining the staging descriptor")
     def store_on_refusal(machine: Machine, *args: object) -> bool:
-        machine.descriptor_reads = next(copy._denials(True))[-1]
+        machine.field_events.extend((0, span, field) for span, field in next(copy._denials(True))[-1])
         machine.events.append(("W", 0, machine.arena[0]))
         return False
 
@@ -261,6 +264,100 @@ def _authority() -> None:
             ensure("ordered arena accesses" in str(error), str(error))
         else:
             raise AssertionError("accepted a refusal with an idempotent store")
+
+
+def _read(machine: Machine, span: Span, *fields: str) -> None:
+    for field in fields:
+        machine._expr({"op": "read_field", "target": {"op": "var", "name": "s"}, "field": field}, {"s": span})
+
+
+def _publication(submit: bool, lead: int) -> None:
+    """Move only the cursor store, keeping the output stores and every byte access fixed."""
+    trial = copy._Trial({}, cursor=255)
+    first = next(copy._controls())
+    call = first
+    if not submit:
+        trial.predict(first)
+        call = copy._Call("Take", "reclaim", True, request=first.request, payload=first.source)
+
+    def replay(machine: Machine, _name: str, ring: dict[str, int], *args: object) -> bool:
+        _, events = copy._effects(call, ring.copy(), machine.arena.copy())
+        frame: dict[str, object] = {"ring": ring, "signal": args[-1], "outLength": args[-2], "outRequestId": args[-1]}
+
+        def store(place: str, value: int) -> None:
+            machine._statement({"op": "place_write", "operator": "=", "place": place,
+                                "value": {"op": "const_nat", "literal": value}}, frame)
+
+        _read(machine, copy._META, "CanRead", "CanWrite", "Length")
+        if submit:
+            _read(machine, copy._STAGING, "CanRead", "CanWrite", "Length")
+            _read(machine, copy._SRC, "CanRead", "Length")
+        else:
+            _read(machine, replace(copy._STAGING, writable=False), "CanRead", "Length")
+            _read(machine, copy._DST, "CanRead", "CanWrite")
+        cursor = "ring.Produced" if submit else "ring.Consumed"
+        for index, (op, offset, byte) in enumerate(events):
+            if not submit and index == 9:
+                _read(machine, copy._DST, "Length")
+            if index == len(events) - lead:
+                store(cursor, 0)
+            if op == "W":
+                machine._store(offset, byte)
+            else:
+                machine._load(offset)
+        if not lead:
+            store(cursor, 0)
+        if submit:
+            store("signal", 0)
+        else:
+            store("outLength", 1)
+            store("outRequestId", first.request)
+        ensure(machine.events == events, "cursor move changed byte order")
+        return True
+
+    with patch.object(Machine, "call", replay):
+        try:
+            trial.run(call)
+        except ValueError as error:
+            ensure(lead != 0 and "scalar stores out of order" in str(error), str(error))
+        else:
+            ensure(not lead, "accepted an early cursor store")
+
+
+def _cursor_order() -> None:
+    for submit in (True, False):
+        # Move the store ahead of the last metadata byte, or ahead of both
+        # the payload store and the fourteen metadata writes.
+        for lead in (0, 1, 15):
+            _publication(submit, lead)
+
+
+def _short_order() -> None:
+    """Read the short destination's length at different points in the metadata prefix."""
+    denial = next(case for case in copy._denials(False) if case[0] == "short")
+    fields = denial[-1]
+
+    def replay(machine: Machine, *args: object) -> bool:
+        for span, field in fields[:-1]:
+            _read(machine, span, field)
+        for offset in (12, 8, 9, 10, 11, 8, 9, 10, 11):
+            if len(machine.events) == progress:
+                _read(machine, *fields[-1])
+            machine._load(offset)
+        if len(machine.events) == progress:
+            _read(machine, *fields[-1])
+        ensure(machine.descriptor_reads == fields, "changed the descriptor read sequence")
+        return False
+
+    with (patch.object(copy, "_denials", side_effect=lambda submit: [] if submit else [denial]),
+          patch.object(Machine, "call", replay)):
+        for progress in (9, 8, 5, 0):
+            try:
+                copy._authority({})
+            except ValueError as error:
+                ensure(progress != 9 and "out of order" in str(error), str(error))
+            else:
+                ensure(progress == 9, "accepted a premature destination length check")
 
 
 def cases() -> list[Case]:
@@ -274,4 +371,6 @@ def cases() -> list[Case]:
         Case("holdfast-native-copy-interleaved-refills", _interleaved),
         Case("holdfast-native-copy-stale-refill", _stale_refill),
         Case("holdfast-native-copy-staging-and-caller-authority", _authority),
+        Case("holdfast-native-copy-cursor-publication-order", _cursor_order),
+        Case("holdfast-native-copy-short-destination-order", _short_order),
     ]

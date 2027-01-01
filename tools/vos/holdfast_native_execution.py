@@ -103,8 +103,9 @@ class Machine:
         self.origin = _uint(origin, 36)
         self.loans: tuple[Span, ...] = ()
         self.events: list[ByteEvent] = []
-        self.descriptor_reads: list[tuple[Span, str]] = []
-        self.field_writes: list[str] = []
+        # Each field access follows exactly this many arena events. Descriptor
+        # reads carry their span, scalar stores name the caller's place.
+        self.field_events: list[tuple[int, Span | None, str]] = []
         # A full live-ID scan visits up to 64 slots and decodes each occupied ID.
         self.remaining = 32768
 
@@ -118,6 +119,14 @@ class Machine:
         if end > len(self.arena) or span.base < 0 or span.length < 0:
             raise ValueError("Stage 0 span leaves the arena")
         return slice(span.base, end)
+
+    @property
+    def descriptor_reads(self) -> list[tuple[Span, str]]:
+        return [(span, field) for _, span, field in self.field_events if span is not None]
+
+    @property
+    def field_writes(self) -> list[str]:
+        return [field for _, span, field in self.field_events if span is None]
 
     @property
     def reads(self) -> set[int]:
@@ -264,10 +273,10 @@ class Machine:
             value = self._expr(node["value"], frame)
             if place in ("ring.Generation", "ring.Produced", "ring.Consumed") and isinstance(ring := frame["ring"], dict):
                 ring[place.removeprefix("ring.")] = _uint(value, 32)
-                self.field_writes.append(place)
+                self.field_events.append((len(self.events), None, place))
             elif place in _OUTPUT_TYPES and isinstance(cell := frame[place], Ref):
                 cell.value = _uint(value, _WIDTHS[_OUTPUT_TYPES[place]])
-                self.field_writes.append(place)
+                self.field_events.append((len(self.events), None, place))
             elif place == "found" and place in frame:
                 frame[place] = _boolean(value)
             elif place == "acc" and place in frame:
@@ -312,7 +321,7 @@ class Machine:
             if isinstance(target, Mapping):
                 return _uint(target[node["field"]], 32)
             span = _span(target)
-            self.descriptor_reads.append((span, node["field"]))
+            self.field_events.append((len(self.events), span, node["field"]))
             if node["field"] == "Length":
                 return span.length
             if node["field"] == "CanRead":
