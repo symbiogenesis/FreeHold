@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Host tests for [vos/memplan.py](../vos/memplan.py) and [vos/cli/placement.py](../vos/cli/placement.py) against [proofs/MemoryPlan.v](../../proofs/MemoryPlan.v)."""
 
+from collections.abc import MutableMapping
 from contextlib import redirect_stdout
 from dataclasses import replace
 from io import StringIO
+from itertools import product
+from typing import cast
 from unittest.mock import patch
 
 from tests.harness import Case, ensure, sandbox_tree
@@ -426,6 +429,22 @@ def _admission_cli_status_matches_verdict() -> None:
                f"{name}: admission diagnostic lost its exact refusal: {output.getvalue()}")
 
 
+def _candidate_plans_share_fixed_source_facts() -> None:
+    source = memplan.parse(_TOY)
+    plan = memplan.plan_of(source, memplan.STANDING)
+    moved = memplan.with_bases(plan, {1: 32})
+    ensure(source.placed_by_name is plan.placed_by_name is moved.placed_by_name,
+           "candidate plans should share the parsed class assignments")
+    for facts in (source.placed_by_name, source.nat_lists, source.bool_lists,
+                  source.kind_lists, source.literals, source.fields, source.plans):
+        key = next(iter(facts))
+        try:
+            cast(MutableMapping[str, object], facts)[key] = None
+        except TypeError:
+            continue
+        raise AssertionError(f"the parsed fact for {key} was mutable")
+
+
 def _the_enumerator_is_complete_over_the_toy() -> None:
     plan = memplan.plan_of(memplan.parse(_TOY), "demo_plan")
     found = memplan.enumerate_island(plan, 0)
@@ -450,6 +469,27 @@ def _the_enumerator_is_complete_over_the_toy() -> None:
     capped = memplan.enumerate_island(plan, 0, max_leaves=2)
     ensure(capped.truncated and capped.leaves == 2,
            f"a capped walk says it was cut short: {capped}")
+
+
+def _pruned_counts_match_unpruned_grids() -> None:
+    toy = memplan.plan_of(memplan.parse(_TOY), memplan.STANDING)
+    # A conflict in the first pair discards a whole suffix of the grid,
+    # including zero completions when the last region cannot fit.
+    for lengths in ((16, 32, 16), (16, 32, 16, 32), (16, 32, 80)):
+        n = len(lengths)
+        plan = replace(toy, region_count=n, lengths=lengths, length_granules=lengths,
+                       live_ends=(10,) * n, placed=tuple(range(n)))
+        regions, _, _, domains = memplan.candidate_grid(plan, 0)
+        leaves = pruned = 0
+        for bases in product(*domains):
+            candidate = memplan.with_bases(plan, dict(zip(regions, bases, strict=True)))
+            if memplan.colouring_ok(candidate):
+                leaves += 1
+            else:
+                pruned += 1
+        found = memplan.enumerate_island(plan, 0)
+        ensure((found.leaves, found.pruned, found.grid) == (leaves, pruned, leaves + pruned),
+               f"pruning lost or duplicated a grid point for lengths {lengths}: {found}")
 
 
 def _the_score_reads_what_a_base_can_move() -> None:
@@ -528,8 +568,10 @@ def cases() -> list[Case]:
         Case("the-port-agrees-with-the-proof-file-on-every-plan",
              _the_port_agrees_with_the_proof_file_on_every_plan),
         Case("admission-cli-status-matches-verdict", _admission_cli_status_matches_verdict),
+        Case("candidate-plans-share-fixed-source-facts", _candidate_plans_share_fixed_source_facts),
         Case("the-enumerator-is-complete-over-the-toy",
              _the_enumerator_is_complete_over_the_toy),
+        Case("pruned-counts-match-unpruned-grids", _pruned_counts_match_unpruned_grids),
         Case("the-score-reads-what-a-base-can-move", _the_score_reads_what_a_base_can_move),
         Case("the-export-is-the-tracked-artifact", _the_export_is_the_tracked_artifact),
         Case("check-reports-first-differing-byte-line", _check_reports_the_first_differing_byte_line),

@@ -18,6 +18,8 @@ import re
 from bisect import bisect_left
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from itertools import accumulate
+from operator import mul
 from pathlib import Path
 from typing import Any
 
@@ -47,7 +49,7 @@ LITERAL_FIELDS = ("region_count", "first_fetch", "fixed_first_class", "first_bud
 # The fields the demo plan does *not* carry and the item's export list names. Each is
 # declared absent by name rather than invented, and which artifact owes it is stated
 # beside it so that a reader knows where the field would come from.
-ABSENT: dict[str, str] = {
+ABSENT: frozendict[str, str] = frozendict({
     "owner": "no Plan field names the compartment or line item a region belongs to; "
              "R-08-045's charge is read over `placed` as a list of region indices",
     "bank": "no Plan field names a bank; R-15-228a makes the bank/macro/tier-to-island "
@@ -58,20 +60,20 @@ ABSENT: dict[str, str] = {
     "slot_bound": "the timing limit of the frame slot a region's code runs in is "
                   "CyclicExecutive.v's `Frame`, read by `slot_indices_held` against a "
                   "frame's slot count and carried by the plan only as `slot_of`",
-}
+})
 
 # Which Gallina definition each check ports, and the register entry each decides for.
 # Names, so that the export cites and restates nothing; the sites are the `.v`'s own.
-CONSTRAINTS: tuple[tuple[str, str], ...] = (
-    ("containment_ok", "R-08-012c"),
-    ("colouring_ok", "R-08-014"),
-    ("slot_bases_quantized", "R-15-007k"),
-    ("slot_lengths_quantized", "R-15-007k"),
-    ("plan_ok", "R-08-045"),
-    ("places_ok", "R-15-247s"),
-    ("slot_indices_held", "R-15-247j"),
-    ("pool_fits", "R-14-010"),
-)
+CONSTRAINTS: frozendict[str, str] = frozendict({
+    "containment_ok": "R-08-012c",
+    "colouring_ok": "R-08-014",
+    "slot_bases_quantized": "R-15-007k",
+    "slot_lengths_quantized": "R-15-007k",
+    "plan_ok": "R-08-045",
+    "places_ok": "R-15-247s",
+    "slot_indices_held": "R-15-247j",
+    "pool_fits": "R-14-010",
+})
 
 
 class PlanError(ValueError):
@@ -225,20 +227,20 @@ class Source:
 
     md5: str
     kinds: tuple[str, ...]
-    placed_by_name: dict[str, str | None]
+    placed_by_name: frozendict[str, str | None]
     criterion: tuple[str, str]
-    nat_lists: dict[str, tuple[int, ...]]
-    bool_lists: dict[str, tuple[bool, ...]]
-    kind_lists: dict[str, tuple[str, ...]]
+    nat_lists: frozendict[str, tuple[int, ...]]
+    bool_lists: frozendict[str, tuple[bool, ...]]
+    kind_lists: frozendict[str, tuple[str, ...]]
     # the typed lists whose body is no `cons` chain, left unread and named
     unread: tuple[str, ...]
-    literals: dict[str, int]
+    literals: frozendict[str, int]
     # `Plan` field -> the list-backed reading: (kind, list or parameter name, default)
-    fields: dict[str, tuple[str, str, str]]
+    fields: frozendict[str, tuple[str, str, str]]
     params: tuple[str, ...]
     second: str
     class_field: str
-    plans: dict[str, tuple[tuple[PlanArgument, ...], int]]
+    plans: frozendict[str, tuple[tuple[PlanArgument, ...], int]]
 
 
 def read(root: Path) -> Source:
@@ -421,11 +423,12 @@ def parse(text: str, md5: str = "") -> Source:
     if STANDING not in plans:
         raise PlanError(f"{SOURCE} no longer builds `{STANDING}` from build_plan")
 
-    return Source(md5=md5, kinds=kinds, placed_by_name=placement,
+    return Source(md5=md5, kinds=kinds, placed_by_name=frozendict(placement),
                   criterion=(criterion.group(1), criterion.group(2)),
-                  nat_lists=nat_lists, bool_lists=bool_lists, kind_lists=kind_lists,
-                  unread=tuple(unread), literals=literals, fields=fields,
-                  params=params, second=second, class_field=class_field, plans=plans)
+                  nat_lists=frozendict(nat_lists), bool_lists=frozendict(bool_lists),
+                  kind_lists=frozendict(kind_lists), unread=tuple(unread),
+                  literals=frozendict(literals), fields=frozendict(fields),
+                  params=params, second=second, class_field=class_field, plans=frozendict(plans))
 
 
 # ---------------------------------------------------------------------------------
@@ -467,7 +470,7 @@ class Plan:
     origin_regions: tuple[int, ...]
     fixed_first_class: int
     first_budget: int
-    placed_by_name: dict[str, str | None] = field(default_factory=dict, compare=False)
+    placed_by_name: frozendict[str, str | None] = field(default_factory=frozendict, compare=False)
     criterion: tuple[str, str] = (FIRST, SECOND)
     kind_default: str = "ModelWeights"
 
@@ -582,7 +585,7 @@ def plan_of(src: Source, name: str) -> Plan:
         origin_regions=tuple(_field(src, "origin_regions", args, "nat")),
         fixed_first_class=src.literals["fixed_first_class"],
         first_budget=src.literals["first_budget"],
-        placed_by_name=dict(src.placed_by_name),
+        placed_by_name=src.placed_by_name,
         criterion=src.criterion,
         kind_default=kind_default,
     )
@@ -978,7 +981,9 @@ def enumerate_island(plan: Plan, island: int,
     regions, quantum, steps, positions = candidate_grid(plan, island)
     lo, hi = plan.island_base(island), plan.island_base(island) + plan.island_span(island)
     counts = tuple(len(domain) for domain in positions)
-    grid = math.prod(counts) if regions else 0
+    # A prefix of length d has completions[d] assignments of the remaining bases.
+    completions = tuple(accumulate(reversed(counts), mul, initial=1))[::-1]
+    grid = completions[0] if regions else 0
     granule_grid = math.prod(
         len(_positions(lo, hi, plan.length_of(r), granule_of(plan, r)))
         for r in regions) if regions else 0
@@ -993,9 +998,6 @@ def enumerate_island(plan: Plan, island: int,
     truncated = False
     best: Candidate | None = None
     chosen: list[int] = [0] * depth_count
-
-    def below(depth: int) -> int:
-        return math.prod(counts[depth:]) if depth < depth_count else 1
 
     def walk(depth: int) -> None:
         nonlocal leaves, pruned, feasible, truncated, best
@@ -1026,7 +1028,7 @@ def enumerate_island(plan: Plan, island: int,
                         ok = False
                         break
             if not ok:
-                pruned += below(depth + 1)
+                pruned += completions[depth + 1]
                 continue
             chosen[depth] = base
             walk(depth + 1)
@@ -1111,7 +1113,7 @@ def export(src: Source) -> dict[str, Any]:
         },
         "variants": variants,
         "absent": dict(ABSENT),
-        "constraints": [{"check": check, "entry": entry} for check, entry in CONSTRAINTS],
+        "constraints": [{"check": check, "entry": entry} for check, entry in CONSTRAINTS.items()],
     }
 
 
