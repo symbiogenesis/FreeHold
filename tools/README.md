@@ -694,14 +694,19 @@ a fixed package and ELF. After a successful active check retain the staged
 When composing the active packet package, pass `--active-q25ba`,
 `--protected-dir <original-run>`, `--compose-dir out/<package>`,
 `--encoding-table <holdfast-checkout>/tools/generated/dialect-table.json`,
-`--history-dir <all-exits-run>` and `--simulator <sail_riscv_sim>`
-in the guest. Use the original run directories from the reviewed handoff
-and history report. The [placement check](vos/holdfast_packet_placement.py#projection)
-runs every exit at the primary and translated bases. The defaults keep
+`--history-dir <all-exits-run>`, `--guard-dir <guard-branches-run>` and
+`--simulator <sail_riscv_sim>` in the guest. On Windows, invoke
+`wsl -u root -e python3 tools/run.py holdfast-pin packet-package` for
+guest paths. Use the original run directories from the protected entry,
+history and entry audit reports. For older pins without the branch matrix,
+omit `--guard-dir`. The [placement check](vos/holdfast_packet_placement.py#projection)
+runs every exit and guard probe at the primary and translated bases. The defaults keep
 the checked code clear of the fixture caller and its data. Each normalized
 trace must match the original through exit after translating code addresses
-and the entry derivation. The receipt keeps the digests. Offline readiness
-reconstructs them from the original logs without executing the simulator.
+and the entry derivation, including a sealed argument pointing at the guard.
+Offline readiness reconstructs the trace and per-word count digests from
+the original logs and [predicted guard calls](vos/holdfast_guard_branches.py#verified_cases).
+It does not invoke the simulator.
 The [encoding comparison](vos/holdfast_packet_encoding.py#projection)
 checks each linked word, including unexecuted branches, against the two
 projects' tables. It checks the instruction, operand layout, resolved
@@ -789,7 +794,16 @@ statement and call transfer bounds for both clients before and after
 optimization. It evaluates both register assignments. The
 [package check](vos/holdfast_native_opt.py#_package_reuse) distinguishes a
 caller that copied a provider body from one that calls through the link.
-These are IR quantities. Earlier receipts predate the allocation checks.
+These bounds describe IR work. Earlier receipts predate the allocation checks.
+The [relocation check](vos/holdfast_native_link.py#verify) reassembles
+calls, control frames and the linked word writer from the checked routes.
+Pass `--writer-simulator <sail_riscv_sim>` to `holdfast-pin native-ir` to
+compare the writer's actual instructions and effects with the
+[development caller](vos/holdfast_native_writer.py#compare). It uses the
+simulator and profile identities in the packet histories. The output
+includes one trace digest per input. The [writer controls](tests/test_holdfast_native_writer.py#_writer)
+compare the predictions with the original Sail digests offline.
+
 Fresh qualifications request `--frames-output` for each schema 2 client.
 The [native reader](vos/holdfast_native_ir.py#verify_active) checks the
 canonical annotated and erased bytes embedded in the frame proofs against
@@ -1021,6 +1035,15 @@ reflexivity proofs. The arithmetic support and slot proof must match the
 reviewed bytes. The live comparison checked the four interface laws and
 the linked client's claims against a fresh export.
 [HoldFast interface witness and boundary review at `5827a8a`](../docs/implementation/retained-evidence/holdfast-interfaces-5827a8a-20261231/manifest.json), SHA256 `692997ddd3a3c4358aad08a4cef916950f20a4fdd1470ee0a969c9753906862d`.
+
+For each join, append `--reviewed-revision <full-holdfast-commit>` to
+the linked comparison. The [producer check](vos/holdfast_interface_review.py#_reviewed_producer)
+uses the selected handoff to check the parser, assurance engine, reviewers
+and copy laws. It [recomputes the frontend identity](vos/holdfast_copy.py#frontend_digest)
+from the same sources. Without the option the comparison checks agreement
+within the supplied records. The fresh export matched the prepared client
+and copy source under the selected producer.
+[HoldFast interface and producer comparison at `d1c0dda`](../docs/implementation/retained-evidence/holdfast-interfaces-d1c0dda-20261231/manifest.json), SHA256 `5ef509332beaed3bb70d1d3de0c4c9000026ed3ab0a074b3c85f7d1af57a9098`.
 
 The [linked comparison](tests/test_holdfast_interfaces.py#_linked_comparison)
 checks the proofs of `Slot` and `Boundaries` and the definitions of

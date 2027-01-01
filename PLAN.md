@@ -802,6 +802,14 @@ stack and return capabilities, and clearing of all save slots. Change a
 byte store, a tag and a scrub in `run.py test --only test_holdfast_native_writer`
 and require rejection. Measure target cycles and physical stack use separately.
 
+The [relocation reader](tools/vos/holdfast_native_link.py#verify) rebuilds
+the linked calls in operand evaluation order. It reconciles each caller's
+targets with the checked frames. The [word writer](tools/vos/holdfast_native_writer.py#compare)
+matched Sail for zero, a mixed-byte word and all ones. This caller supplies
+the stack and destination capabilities and retains the data root for exit.
+[HoldFast native IR, frame and relocation review at `d1c0dda`](docs/implementation/retained-evidence/holdfast-native-ir-d1c0dda-20261231/manifest.json), SHA256 `5cb25e18786f133c0c8aa26aade63961db87156c2f9af038073aeea22d14723a`.
+[HoldFast native development execution at `d1c0dda`](docs/implementation/retained-evidence/holdfast-native-execution-d1c0dda-20261231/manifest.json), SHA256 `a8b386826c8d4c3f6871e2fbf020e7bb1e647dee93a365bf20cebbb804f68a83`.
+
 The [native work check](tools/vos/holdfast_native_work.py#verify_routes)
 reconstructs statement and call transfer bounds before and after optimization.
 The [resource reader](tools/vos/holdfast_native_resources.py#verify) checks
@@ -899,9 +907,11 @@ reaches the raw wrapper. The [receipt verifier](tools/vos/composition_packet_rec
 checked the recipe, CAS objects, executable bytes and protected entry
 traces against the active packet replay. The
 [placement replay](tools/vos/holdfast_packet_placement.py#projection)
-matched every protected exit at every checked base through caller
-resumption and termination.
-[Q25ba-bound packet package and translated Sail calls at `5827a8a`](docs/implementation/retained-evidence/holdfast-packet-package-5827a8a-20261231/manifest.json), SHA256 `b2083ca8cacfcd17d46d7e165221c12451de9011bf964afdfa55982c2a36f176`.
+matched every protected exit and every guard refusal at each checked
+base through caller resumption and termination. The linked word counts
+also matched, including the unvisited words.
+[Q25ba packet package and translated Sail calls at `d1c0dda`](docs/implementation/retained-evidence/holdfast-packet-package-d1c0dda-20261231/manifest.json), SHA256 `0217a93005e677f76b4930b70a5baecdc66c4854d9aa2c2f9d64b90ab417d1fb`.
+[Prior Q25ba-bound packet package and translated Sail calls at `5827a8a`](docs/implementation/retained-evidence/holdfast-packet-package-5827a8a-20261231/manifest.json), SHA256 `b2083ca8cacfcd17d46d7e165221c12451de9011bf964afdfa55982c2a36f176`.
 [Prior Q25ba-bound packet package and translated Sail calls at `76297bf`](docs/implementation/retained-evidence/holdfast-packet-package-76297bf-20261230/manifest.json), SHA256 `f7e72c4ae3560f4efe5a9585955d2396518cd150ba5d21ca98e1fd94a0e0ec8c`.
 [Prior Q25ba-bound packet package and translated Sail calls at `fd5e173`](docs/implementation/retained-evidence/holdfast-packet-package-fd5e173-20261229/manifest.json), SHA256 `d86d2473647e552f09b002a17416fbabcd79a19a46ee8aa87085a728d11a6f97`.
 [Q25ba-bound packet package at `64253b0`](docs/implementation/retained-evidence/holdfast-packet-package-64253b0-20261229/manifest.json), SHA256 `6dfb9bed7195d11a7c9bbc27edc7c7d1d0b45bdf877e3895dcfb134b1698e648`.
@@ -1014,7 +1024,11 @@ the caller's roots, executable words, stack transfers and retirements to
 the proof inputs. The [guard replay](tools/vos/holdfast_packet_history.py#_guard_replay)
 joins the observed instructions by entry offset. It replays the Sail
 calls and separately perturbs the incoming capabilities to exercise
-every refusal branch. Those probes use the local interpreter.
+every refusal branch in the local interpreter. The
+[branch comparison](tools/vos/holdfast_guard_branches.py#verified_cases)
+also derives a caller for each refusal site and checks its predicted
+Sail output, complete instruction counts and proof subjects against the
+entry audit. The package replay runs those callers with the relocated guard.
 The [sentry checks](tools/vos/holdfast_packet_execution.py#_sentry_subjects)
 require the entry, callback and restored descriptor theorems to name
 that same linked image. The guard step bound excludes callback and
