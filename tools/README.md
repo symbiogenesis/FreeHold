@@ -1066,6 +1066,12 @@ report carries the recomputed lock digest. The linked client and copy
 locations matched the fresh export at the reviewed revision.
 [HoldFast interface and linked client comparison at `a756d08`](../docs/implementation/retained-evidence/holdfast-interfaces-a756d08-20261231/manifest.json), SHA256 `e1f70abea8933284ccb4701c02b6595f7be8627abb8dace5722de8f66c0fa165`.
 
+The [inspection environment comparison](tests/test_holdfast_interfaces.py#_check_reviewed_sources)
+checks the parser inputs and package frontend independently. Substituting
+either identity from the previous lock fails even after recomputing the
+lock digest. The linked client and copy source matched the fresh export.
+[HoldFast interface and parser input comparison at `4004a2d`](../docs/implementation/retained-evidence/holdfast-interfaces-4004a2d-20261231/manifest.json), SHA256 `cc597efeb15e88c805cefc2e4439a02ad0d80f48d2b121b7d93a328bc7b52b6e`.
+
 The [linked comparison](tests/test_holdfast_interfaces.py#_linked_comparison)
 checks the proofs of `Slot` and `Boundaries` and the definitions of
 `ReadsStatus` and `ContainsPermission` against the linked unit. The live
