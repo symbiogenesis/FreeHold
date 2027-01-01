@@ -3325,7 +3325,9 @@ input selection. **Check** that runtime commands omit development wheels,
 development commands keep their pinned tools, and concurrent or nested
 launches cannot remove a sibling's tools. Run model preparation with its
 own group alone. Keep Wasmtime for execution and omit it when joining
-receipts. Compare Ubuntu prerequisite lists and reject missing or ambiguous
+receipts. Verify that guest recipe discovery and model formatting need
+no assembler checkout, and that assembly still checks the complete pin.
+Compare Ubuntu prerequisite lists and reject missing or ambiguous
 installations. Exercise offline simulator preparation without the test
 archive and require it for the full build. **Join** focused launcher,
 workflow, bootstrap and model controls with Host CI, cold Guest CI and
