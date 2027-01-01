@@ -899,6 +899,13 @@ exclusive access to the low 256 bytes of the fixture stack. Unobserved
 registers use zero only during the interruption. The JSON scorecard
 counts these instructions separately from the recorded Sail retirements.
 The installed trap path and its cycle cost remain open.
+In the guest, add `--switch-simulator <sail_riscv_sim>` for the
+[straight-line comparison](vos/holdfast_switch_sail.py#compare).
+The privileged caller banks the window in MTDC, overwrites the cleared
+registers and reads back all slots after the scrub. Alternating tag
+masks exercise both transfer forms in each slot. A third case saves a
+backward sentry. The [host controls](tests/test_holdfast_switch_sail.py#_traces)
+compare the complete predicted traces to the recorded Sail digests.
 
 The [copy provider reader](vos/holdfast_copy.py#verify_providers) also
 checks the package locks, imported calls and release effects against the
