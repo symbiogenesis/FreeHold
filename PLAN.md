@@ -808,8 +808,10 @@ the linked calls in operand evaluation order. It reconciles each caller's
 targets with the checked frames. The [word writer](tools/vos/holdfast_native_writer.py#compare)
 matched Sail for zero, a mixed-byte word and all ones. This caller supplies
 the stack and destination capabilities and retains the data root for exit.
-[HoldFast native IR, frame and relocation review at `a756d08`](docs/implementation/retained-evidence/holdfast-native-ir-a756d08-20261231/manifest.json), SHA256 `135e7a1f0d700d630b694dcc0c1ca85af5b386f11a06fc0ddc80615417c9ef37`.
-[HoldFast native development execution at `a756d08`](docs/implementation/retained-evidence/holdfast-native-execution-a756d08-20261231/manifest.json), SHA256 `cae20c9da9d238181d54b8037c54b54dad0cc99e1f74953b4c7a27b6a143efc6`.
+[HoldFast native IR, frame and relocation review at `4004a2d`](docs/implementation/retained-evidence/holdfast-native-ir-4004a2d-20261231/manifest.json), SHA256 `62594288e6049eedab9a7b7e298061df966288bc38f68513094d57381c92843b`.
+[HoldFast native development execution at `4004a2d`](docs/implementation/retained-evidence/holdfast-native-execution-4004a2d-20261231/manifest.json), SHA256 `88644ff8731cc19872529964c31b0e4d4ea77816a7ccd6c3a43efded33b09c12`.
+[Prior HoldFast native IR, frame and relocation review at `a756d08`](docs/implementation/retained-evidence/holdfast-native-ir-a756d08-20261231/manifest.json), SHA256 `135e7a1f0d700d630b694dcc0c1ca85af5b386f11a06fc0ddc80615417c9ef37`.
+[Prior HoldFast native development execution at `a756d08`](docs/implementation/retained-evidence/holdfast-native-execution-a756d08-20261231/manifest.json), SHA256 `cae20c9da9d238181d54b8037c54b54dad0cc99e1f74953b4c7a27b6a143efc6`.
 [Prior HoldFast native IR, frame and relocation review at `d1c0dda`](docs/implementation/retained-evidence/holdfast-native-ir-d1c0dda-20261231/manifest.json), SHA256 `5cb25e18786f133c0c8aa26aade63961db87156c2f9af038073aeea22d14723a`.
 [Prior HoldFast native development execution at `d1c0dda`](docs/implementation/retained-evidence/holdfast-native-execution-d1c0dda-20261231/manifest.json), SHA256 `a8b386826c8d4c3f6871e2fbf020e7bb1e647dee93a365bf20cebbb804f68a83`.
 
@@ -925,7 +927,8 @@ traces against the active packet replay. The
 matched every protected exit and every guard refusal at each checked
 base through caller resumption and termination. The linked word counts
 also matched, including the unvisited words.
-[Q25ba packet package and translated Sail calls at `a756d08`](docs/implementation/retained-evidence/holdfast-packet-package-a756d08-20261231/manifest.json), SHA256 `2fc9a38f1681817f1d8090d6f59e2cf0a196d98096bce3dac376c56c6334f1b4`.
+[Q25ba packet package and translated Sail calls at `4004a2d`](docs/implementation/retained-evidence/holdfast-packet-package-4004a2d-20261231/manifest.json), SHA256 `2cdf6992218558b96a8170ce824dacbddd67cf346ab3fc40001736a69529a955`.
+[Prior Q25ba-bound packet package and translated Sail calls at `a756d08`](docs/implementation/retained-evidence/holdfast-packet-package-a756d08-20261231/manifest.json), SHA256 `2fc9a38f1681817f1d8090d6f59e2cf0a196d98096bce3dac376c56c6334f1b4`.
 [Prior Q25ba-bound packet package and translated Sail calls at `d1c0dda`](docs/implementation/retained-evidence/holdfast-packet-package-d1c0dda-20261231/manifest.json), SHA256 `0217a93005e677f76b4930b70a5baecdc66c4854d9aa2c2f9d64b90ab417d1fb`.
 [Prior Q25ba-bound packet package and translated Sail calls at `5827a8a`](docs/implementation/retained-evidence/holdfast-packet-package-5827a8a-20261231/manifest.json), SHA256 `b2083ca8cacfcd17d46d7e165221c12451de9011bf964afdfa55982c2a36f176`.
 [Prior Q25ba-bound packet package and translated Sail calls at `76297bf`](docs/implementation/retained-evidence/holdfast-packet-package-76297bf-20261230/manifest.json), SHA256 `f7e72c4ae3560f4efe5a9585955d2396518cd150ba5d21ca98e1fd94a0e0ec8c`.
