@@ -6,7 +6,7 @@ requires-python = "==3.15.3"
 dependencies = ["filelock==4.7.0", "jsonschema", "jsonschema-rs==0.68.0", "markdown-it-py==4.4.0", "referencing==0.37.0", "ruamel.yaml==0.19.1"]
 
 [dependency-groups]
-dev = ["ty==1.5.0", "ruff==0.17.8", "hypothesis==6.178.0"]
+dev = ["ty==1.5.0", "ruff==0.17.8", "hypothesis==6.179.0"]
 model = ["prek==0.6.2", "clang-format==23.1.8", "typos==1.53.0", "filelock==4.7.0"]
 wasm = ["wasmtime==51.0.0; sys_platform == 'linux' and (platform_machine == 'aarch64' or platform_machine == 'x86_64')"]
 workflows = ["pyflakes==4.1.0", "zizmor==1.33.1"]
