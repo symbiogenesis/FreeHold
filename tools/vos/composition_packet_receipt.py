@@ -227,7 +227,7 @@ def _encoding_comparison(
 
 def _placements(
     directory: Path, manifest: Mapping[str, Any], receipt: Mapping[str, Any], config: Path, *,
-    history_dir: Path | None = None, rx: bytes | None = None, simulator: Path | None = None,
+    history_dir: Path | None = None, guard_dir: Path | None = None, rx: bytes | None = None, simulator: Path | None = None,
 ) -> dict[str, object]:
     read = holdfast_pin_replay._bundle_member_bytes
     report = _object(json.loads(read(directory, manifest, "protected-history.json"),
@@ -236,14 +236,20 @@ def _placements(
     _equal(report["component_assembly_sha256"], receipt["component_assembly_sha256"], "history assembly")
     logs = {name: read(directory, manifest, f"history-{name}.sail.log.gz")
             for name in holdfast_packet_history.ALL_CASES}
+    matrix = None
+    if holdfast_handoff_census.requires_packet_storage(report["producer_revision"]):
+        audit = _object(json.loads(read(directory, manifest, "packet-entry-audit.json"),
+                                   object_pairs_hook=unique_object), "entry audit")
+        matrix = _object(audit.get("guard_branches"), "guard branches")
     return holdfast_packet_placement.projection(
         report, logs, _bases(receipt), receipt["rx_bytes"], config, directory=history_dir, rx=rx, simulator=simulator,
+        matrix=matrix, guard_dir=guard_dir,
     )
 
 
 def verify_active(
     root: Path, receipt_path: Path, protected_directory: Path, *, encoding_table: Path | None = None,
-    history_dir: Path | None = None, simulator: Path | None = None,
+    history_dir: Path | None = None, guard_dir: Path | None = None, simulator: Path | None = None,
 ) -> dict[str, object]:
     """Check an existing composed package against the active pin and local protected replay bytes."""
     pin_revision, revision, active_report, recorded_replay, q25ba_dir, q25ba_manifest = _active_inputs(root)
@@ -257,6 +263,8 @@ def verify_active(
         raise composition_packet.PacketPackageError("active packet verification requires --encoding-table")
     if holdfast_handoff_census.requires_packet_handoff(revision) and (history_dir is None or simulator is None):
         raise composition_packet.PacketPackageError("active packet verification requires --history-dir and --simulator")
+    if holdfast_handoff_census.requires_packet_storage(revision) != (guard_dir is not None):
+        raise composition_packet.PacketPackageError("--guard-dir must accompany exactly the guard branch replays")
     bases = _bases(receipt)
     layout = (root / composition_packet.CALL_LAYOUT_REL).read_bytes()
     replay = holdfast_packet_entry.replay(protected_directory / "report.json", digest, revision, call_layout=layout)
@@ -295,7 +303,7 @@ def verify_active(
     if history_dir is not None or simulator is not None:
         result["translated_sail"] = _placements(
             q25ba_dir, q25ba_manifest, receipt, configuration_path,
-            history_dir=history_dir, rx=assembled["rx"], simulator=simulator,
+            history_dir=history_dir, guard_dir=guard_dir, rx=assembled["rx"], simulator=simulator,
         )
     result["receipt_sha256"] = package_artifacts.digest(raw)
     if configuration_path.read_bytes() != configuration:

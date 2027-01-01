@@ -215,6 +215,8 @@ def _active_q25ba_report(root: Path) -> tuple[str, str, str]:
 def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
     if (args.history_dir is None) != (args.simulator is None):
         raise ValueError("use --history-dir and --simulator together")
+    if args.guard_dir is not None and args.history_dir is None:
+        raise ValueError("--guard-dir requires --history-dir and --simulator")
     if args.history_dir is not None and not (args.active_q25ba and args.compose_dir and args.encoding_table):
         raise ValueError("translated runs require --active-q25ba, --compose-dir and --encoding-table")
     if args.encoding_table is not None and not (args.active_q25ba and args.compose_dir):
@@ -242,6 +244,9 @@ def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
         if (args.compose_dir and not args.history_dir
                 and holdfast_handoff_census.requires_packet_handoff(producer_revision)):
             raise ValueError("active packet composition requires --history-dir and --simulator")
+        if (args.compose_dir
+                and holdfast_handoff_census.requires_packet_storage(producer_revision) != (args.guard_dir is not None)):
+            raise ValueError("--guard-dir must accompany exactly the guard branch replays")
         if not args.compose_dir:
             holdfast_packet_entry.replay(report_path, expected_sha, producer_revision, call_layout=call_layout_bytes)
         expected_revision = producer_revision
@@ -339,7 +344,7 @@ def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
                 pending.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
                 verified = composition_packet_receipt.verify_active(
                     root, pending, protected_dir, encoding_table=args.encoding_table,
-                    history_dir=args.history_dir, simulator=args.simulator,
+                    history_dir=args.history_dir, guard_dir=args.guard_dir, simulator=args.simulator,
                 )
             with atomic_path(directory / "verification.json") as pending:
                 pending.write_text(json.dumps(verified, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
@@ -609,6 +614,7 @@ def main(argv: list[str] | None = None) -> int:
         help="require the exact protected report, ELFs and traces verified by the active Q25ba replay",
     )
     p_pkg.add_argument("--history-dir", type=Path, help="original all-exit protected ELF directory")
+    p_pkg.add_argument("--guard-dir", type=Path, help="original ELF directory for every conditional guard refusal")
     p_pkg.add_argument("--simulator", type=Path, help="qualified Sail simulator for translated executions")
     p_pkg.add_argument("--base", help="primary FirstClass base address (default 0x80100000 with --history-dir)")
     p_pkg.add_argument("--check-base", action="append", help="translated FirstClass placement base (repeatable)")
