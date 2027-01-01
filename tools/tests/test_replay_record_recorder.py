@@ -10,6 +10,7 @@ from typing import cast
 from tests.harness import Case, ensure
 from vos.health_reports import SATURATED, HealthReports, Sample
 from vos.replay_record import (
+    U64_MAX,
     Binding,
     Event,
     FixtureCursor,
@@ -339,6 +340,30 @@ def _health_capture() -> None:
     _dead(recorder)
 
 
+def _health_refusals() -> None:
+    recorder = _recorder()
+    reports = HealthReports(recorder, _PHYSICAL)
+    ensure(reports.offer(b"\xffa"), "correct width must reach endpoint validation")
+    _refused(partial(reports.take, _POINT))
+    ensure(reports.take(_POINT) is None and reports.sample() == Sample(0, 1),
+           "rejected report escaped validation or disappeared silently")
+    _dead(recorder)
+
+    reports = HealthReports(_recorder(), _PHYSICAL)
+    reports._generation = U64_MAX - 1
+    reports.restart()
+    last = reports.sample()
+    if last is None or not reports.acknowledge(last, verified=True):
+        raise AssertionError("last generation could not establish a baseline")
+    ensure(reports.reserve_terminal(b"\x00t") and reports.offer(b"\x00a"), "fill both slots")
+    _refused(reports.restart)
+    exhausted = reports.sample()
+    ensure(exhausted is not None and exhausted == Sample(U64_MAX, SATURATED)
+           and not reports.acknowledge(exhausted, verified=True), "generation wrapped or cleared")
+    ensure(reports.take(_POINT) is None and reports.take_terminal() == b"\x00t",
+           "exhaustion retained a stale report or discarded terminal evidence")
+
+
 def _silent_health_loss() -> None:
     # Vary loss phase relative to a fixed periodic visit. The producer stops
     # before the sentinel runs. The sole queued item predates both losses.
@@ -438,6 +463,7 @@ def cases() -> list[Case]:
         _independent_finish_refuses_missing_or_wrong_binding,
         _external_profiles_are_snapshotted_and_checked,
         _health_capture,
+        _health_refusals,
         _silent_health_loss,
         _health_ack_races,
         _health_restart_cuts,
