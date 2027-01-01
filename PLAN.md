@@ -3551,6 +3551,22 @@ missing source transport and machine-law inputs in its own cell.
 
 ### Repeated validation work
 
+- **Native C test fixtures.** Start with the [C17 harness](tools/tests/host_c.py)
+  and its component tests. Share replacement tables, compiler lookup and
+  sanitizer probes where the policies agree. Compare each generated test copy,
+  label, order and expected diagnostic with its predecessor. Preserve minimum
+  counts, unique anchor checks, compiler preferences, flags and platform guards.
+  Run the focused harness and component tests. Native runs must still compile
+  each changed copy and detect the intended regression.
+- **Workflow presets.** Share policy fields only in the [default catalog](tools/vos/workflow_presets.py#default_preset_catalog).
+  Compare every field and the order of the [recipes](docs/implementation/workflow-profiles.md#preset-recipes)
+  with the predecessor and run the [preset tests](tools/tests/test_workflow_presets.py).
+- **HoldFast replay requirements.** In the [readiness reader](tools/vos/holdfast_readiness.py)
+  and [reuse check](tools/vos/holdfast_pin_replay.py#_q25ba_reuse_check), group
+  repeated revision comparisons in order. Preserve each caller's requirements,
+  first refusal and fallback to fresh replay. Compare revision pairs against
+  the previous checks and run the focused readiness and pin tests.
+
 Five native C mutation suites share the support-object builder and mutation
 execution loop. RVFI carry selects witnesses before constructing the sampled
 mutations, and the width and device checks share the Verilator execution path.
