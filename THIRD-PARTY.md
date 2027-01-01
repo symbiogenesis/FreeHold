@@ -1442,11 +1442,18 @@ with an opam-verified archive SHA-256 of
 These packages are inputs to the hosted test switch. Their source and outputs
 stay in the build environment.
 
-The [default opam repository COPYING](https://github.com/ocaml/opam-repository/blob/da01f8fcf288d1fb5e87ecc68850f0c4b113f901/COPYING)
+The [default opam repository COPYING](https://github.com/ocaml/opam-repository/blob/1fe9e288c5c3fbd89a8905c750758d4cdda6ac06/COPYING)
 and [Rocq released repository LICENSE](https://github.com/rocq-prover/opam/blob/39ff49be3a18fbb4e1b482004f793b3d7c026a0d/released/LICENSE)
-read at the 2026-12-24 revisions retain the CC0-1.0 and MIT terms respectively.
+reviewed on 2026-12-31 retain the CC0-1.0 and MIT terms respectively.
 Both instruments match the previously selected files byte for byte. The
 reviewed archives supply metadata to private Guest CI switches.
+
+The [CertiRocq trial](tools/opam/README.md#rocq-dependency-refresh) selects
+[Elpi 4.1.4](https://github.com/LPCIC/elpi/releases/tag/v4.1.4), archive SHA-256
+`c9083b98e5d22cd3f467547b27cb4f7e1ac7a338ac6286ebca2bb2b5b0772bff`.
+On 2026-12-31 the archive matched its opam checksum. Its LGPL-2.1-or-later
+`LICENSE` and the file-specific notices below match 4.1.3. It stays in the
+private build environment.
 
 The 2026-12-24 review verified these release archives against their opam
 checksums for the private toolchain builds. No source or binary is redistributed.

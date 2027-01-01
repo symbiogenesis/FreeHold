@@ -42,7 +42,7 @@ ORACLE_CANDIDATE_OCAML_VERSIONS = (ORACLE_REFRESH_OCAML, ORACLE_OCAML_VERSION, "
 # Release targets for the [private trial](../opam/README.md#rocq-dependency-refresh).
 ORACLE_REFRESH_PACKAGES = (
     "cmdliner.2.1.2", "csexp.1.6.0", "ocaml-version.4.1.6",
-    "elpi.4.1.3", "rocq-elpi.3.8.0", "rocq-hierarchy-builder.1.10.4",
+    "elpi.4.1.4", "rocq-elpi.3.8.0", "rocq-hierarchy-builder.1.10.4",
 )
 
 
