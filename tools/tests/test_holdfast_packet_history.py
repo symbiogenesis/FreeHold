@@ -3,6 +3,7 @@
 
 import gzip
 import json
+from collections import Counter
 from collections.abc import Callable
 from copy import copy, deepcopy
 from dataclasses import replace
@@ -25,6 +26,7 @@ from vos import holdfast_packet_history as history
 from vos import holdfast_packet_loans as loans
 from vos.corpus import find_root
 from vos.holdfast_packet_stack import PhysicalStack
+from vos.holdfast_packet_switch import Switch
 from vos.jsonutil import unique_object
 from vos.receipts import digest_bytes
 from vos.retained_evidence import read_record
@@ -659,6 +661,49 @@ def _physical_stack() -> None:
     reject("sd", [5, 0, 31], lambda s: s.data.pop(asm.DATA_BASE + 7), "verdict publication")
 
 
+def _switch_cuts() -> None:
+    """Keep the recorded effects fixed while perturbing individual switch operations."""
+    report, _, _, _, logs, _ = _fixture()
+    layout = json.loads((find_root() / composition_packet.CALL_LAYOUT_REL).read_bytes())
+    for name in ("full", "truncated"):
+        row = report["cases"][name]
+        records = history._records(report, name, row, logs[name], None)
+        call = caller.invocation(records, name, row["symbols"], row["result_address"], layout)
+        switches: Counter[str] = Counter()
+        stack = PhysicalStack(call, truncated=name == "truncated")
+        counts, _ = history._replay(records, call, stack=stack, switches=switches)
+        steps = sum(counts.values())
+        ensure(steps > 0 and switches == {"cuts": steps, "instructions": 123 * steps}, "switch coverage")
+
+    base = 0x10000
+    switch = Switch(history.Decoder(), base)
+    original = history._Execution.step
+
+    def reject(trigger: str, operands: list[int], change: Callable[[history._Execution], object], reason: str) -> None:
+        def altered(machine: history._Execution, op: str, args: list[int]) -> list[str]:
+            effects = original(machine, op, args)
+            if op == trigger and args == operands:
+                change(machine)
+            return effects
+
+        with patch.object(history._Execution, "step", altered):
+            try:
+                switch.interrupt(history._Execution())
+            except ValueError as error:
+                ensure(reason in str(error), f"unexpected switch failure: {error}")
+            else:
+                raise AssertionError(f"switch accepted changed {reason}")
+
+    reject("sc", [1, 8, 31], lambda m: m.tags.remove(base + 8), "saved bytes or tag")
+    reject("lui", [31, 0], lambda m: m.registers.update({31: (1, switch.window)}), "register exposed")
+    reject("lc", [1, 8, 31], lambda m: m.registers.update({1: (0, m.registers[1][1])}), "restored register")
+    reject("sd", [0, 248, 31], lambda m: m.tags.add(base + 248), "scrub")
+    reject("sd", [0, 0, 31], lambda m: m.data.update({base + 512: 1}), "suspended memory")
+    reject("sd", [0, 8, 31], lambda m: setattr(m, "pc", m.pc + 4), "instruction count")
+    meta = switch.window // caller._ADDRESS_LIMIT
+    reject("sc", [1, 8, 31], lambda m: m.bounds.update({meta: (base, base + 248)}), "outside authority")
+
+
 def _roundtrip() -> None:
     """Change the machine at a boundary while keeping the expected caller stores and report unchanged."""
     report, _, _, receipt, logs, _ = _fixture()
@@ -809,6 +854,7 @@ def cases() -> list[Case]:
         Case("linked packet counts, guard disclosure, packed entry and ownership on every exit", _storage),
         Case("packet schedules bind the guard, caller stores and uninterrupted Sail retirements", _schedule),
         Case("packet frame reservations, suspended return authority and final host verdict", _physical_stack),
+        Case("packet switch saves, register clearing, clobber, reload and window scrub", _switch_cuts),
         Case("packet sentry and guard refusal edges from the observed caller grants", _sentry),
         Case("packet setup writes, first validator state and complete result at return", _roundtrip),
         Case("packet reader and owner proof words from the checked call layout", _loan_words),

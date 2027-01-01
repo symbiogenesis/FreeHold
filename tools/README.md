@@ -890,6 +890,16 @@ and verification of ELF and CAS bytes require the original inputs.
 Offline `holdfast-pin readiness` reconstructs these expectations from the
 local source and pool model and checks the retained reports and transcript
 digests. Compiling the C and replaying the proofs require the guest.
+Add `--switch-cuts` to run the [packet switch](vos/holdfast_packet_switch.py#Switch)
+before every protected trace instruction in that same pass. The local
+interpreter saves each register according to its tag, clears the bank,
+reloads it after a simulated clobber and erases the private window.
+It assumes trap banking of the PC and c31, accurate tag selection and
+exclusive access to the low 256 bytes of the fixture stack. Unobserved
+registers use zero only during the interruption. The JSON scorecard
+counts these instructions separately from the recorded Sail retirements.
+The installed trap path and its cycle cost remain open.
+
 The [copy provider reader](vos/holdfast_copy.py#verify_providers) also
 checks the package locks, imported calls and release effects against the
 pilot producer. Keep the installed call path and the held-out comparison

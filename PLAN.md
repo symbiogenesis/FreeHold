@@ -1103,6 +1103,15 @@ and reject an alternative abort or uncharged loop. Measure switcher
 cycles separately. For Q25aq require the installed cursor and live stack
 ranges and check every suspended caller's saved link bytes, tag and
 capability across switches.
+As a development check, interrupt the local packet interpreter before every
+retirement in the protected histories, including the final host store.
+Exercise HoldFast's [register blocks](https://github.com/symbiogenesis/HoldFast/blob/4396493280e7a85b9b16ce11cc636bf7fb37e1dd/tools/rocq/packet_registers.v)
+and [window scrub](https://github.com/symbiogenesis/HoldFast/blob/4396493280e7a85b9b16ce11cc636bf7fb37e1dd/tools/rocq/packet_scrub.v)
+under explicit trap banking, tag selection and private storage premises.
+Require exact saves, no exposed registers, restoration after clobbering,
+intact live frames and zero bytes and tags in every slot. Refuse a lost
+tag, a skipped clear, a shortened window or a changed continuation even
+if the exit status agrees. Account for these instructions separately.
 The [callback order checks](tools/vos/holdfast_packet_execution.py#_handoff_subjects)
 bind each transcript to the refusal or validator proof. The
 [reader and owner probes](tools/vos/holdfast_packet_loans.py#exercise)

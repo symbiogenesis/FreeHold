@@ -78,7 +78,7 @@ def _check_protected_code(history_rx: object, package_rx: object) -> None:
 
 
 def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
-    scorecard = holdfast_readiness.verify_active_pin(root)
+    scorecard = holdfast_readiness.verify_active_pin(root, switch_cuts=args.switch_cuts)
     pin = holdfast_pin.load_pin(root)
     # Early retained handoffs predate the native Q35 report schema.
     if scorecard["revision"] not in holdfast_readiness._PRE_LENGTH_REVISIONS:
@@ -616,6 +616,8 @@ def main(argv: list[str] | None = None) -> int:
         help="independently verify cross-bundle toolchain consistency and open primetime gates",
     )
     p_readiness.add_argument("--json", action="store_true", help="emit JSON readiness scorecard")
+    p_readiness.add_argument("--switch-cuts", action="store_true",
+                             help="interrupt the local interpreter before every protected packet retirement")
     p_readiness.add_argument(
         "--portable-bundle",
         help="also verify an exported HoldFast portable handoff bundle directory offline",
