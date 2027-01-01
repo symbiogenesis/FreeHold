@@ -909,6 +909,38 @@ and cleared MEPCC before entering copy. The switchers receive the
 development data root. Their own cleared transfer slots give no basis
 for assuming an empty supervisor context.
 
+### Reachability at privileged stops
+
+Q49b-ix uses the same [stopped scalar image](#stopped-scalar-authority-on-the-signed-development-image)
+and the [installed slots and handoffs](../../../tools/composer/README.md#exporting-the-complete-development-roster).
+At every stop compare the physical tags and words at all bounded grant
+slots and the four privileged transfer slots with the preceding installed
+stores and clears. A stop precedes its numbered instruction. Check the
+empty slots too, including those whose first write comes after the last
+stop. Reject a missing, extra, moved or altered grant even if the union
+of rights is unchanged.
+
+At kernel entry, timer trap entry, after trap save, through the retirement
+stops and at storage and copy switcher entry, walk the privileged hart's
+tagged registers and complete sparse RAM scan. Include the trap bank only
+with system-register permission. Keep the interrupted supervisor's
+[separate walk](#supervisor-authority-from-stopped-state). Recognize only
+the installed capability shapes, including the development reset roots
+and return sentries. Do not follow a sealed entry as a memory grant.
+
+For each issued old and fresh range, distinguish an exact holder from
+authority through a wider range, with shortest paths. Test the loaded
+base against the captured bitmap. Identify surviving broad data grants
+by register and RAM slot. Check that the interrupted PCC and fresh entry
+in their respective frames are reachable through actual load paths while
+present. Distinguish an unsealed saved PC from a sealed entry and from
+MEPCC. Reject a missing intermediate root, changed seal, undeclared
+spill, altered bitmap or unrecognized word in a changed test capture.
+Record accessible continuations separately from any decision to resume
+one. The development switchers have different authority from their clients.
+The result excludes device holdings, untagged RAM bytes, unobserved
+instructions and production handoff or reuse decisions.
+
 ### Snapshot comparison
 
 The synthetic composition schema selects the comparison. Version 1 checks
