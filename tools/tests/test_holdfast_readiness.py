@@ -32,6 +32,7 @@ from vos.retained_evidence import read_record
 INDEPENDENT_CASES = True
 ROOT = find_root()
 PRE_LENGTH_REVISION = "6b58087420739a35ba504bf8bf3f9f0f121c8961"
+PRE_RETURNED_VIEW_REVISION = "4ded1d72e021a409b0da8fc14dc2601a43bd906c"
 
 
 def _expect_readiness_error(pattern: str, fn: Callable[[], object], label: str) -> None:
@@ -754,186 +755,80 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         holdfast_pin.write_pin(root, pin)
         holdfast_pin.sync_documents(root, pin)
 
-        historical_returns = holdfast_readiness._PRE_RETURN_SYNTAX_REVISIONS
-        historical_helpers = holdfast_readiness._PRE_HELPER_SYNTAX_REVISIONS
-        historical_bodies = holdfast_readiness._PRE_BODY_SYNTAX_REVISIONS
-        historical_contracts = holdfast_readiness._PRE_CONTRACT_REVISIONS
-        # A synthetic later pin cannot carry a pre-return proof. Before
-        # exercising generic reuse, also check that this exact stale replay
-        # refuses. A synthetic same-coverage historical revision is needed
-        # only when the real fixture predates the return parser.
-        if orig_rev in historical_returns:
-            _expect_readiness_error(
-                "active pin requires a replay with the authored return proof",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale return proof",
-            )
-            historical_returns = historical_returns | {active_rev}
-        with patch.object(holdfast_readiness, "_PRE_RETURN_SYNTAX_REVISIONS", historical_returns):
-            if orig_rev in historical_helpers:
-                _expect_readiness_error(
-                    "active pin requires a replay with the authored helper proof",
-                    lambda: holdfast_readiness.verify_active_pin(root), "reused stale helper proof",
-                )
-                historical_helpers = historical_helpers | {active_rev}
-        with (
-            patch.object(holdfast_readiness, "_PRE_RETURN_SYNTAX_REVISIONS", historical_returns),
-            patch.object(holdfast_readiness, "_PRE_HELPER_SYNTAX_REVISIONS", historical_helpers),
+        # Exercise the first missing requirement even when the active fixture is current.
+        census = holdfast_handoff_census
+        for previous, missing in (
+            (PRE_LENGTH_REVISION, "a replay with checked packet write coverage"),
+            (PRE_RETURNED_VIEW_REVISION, "a replay with checked packet returned-view coverage"),
+            (holdfast_readiness._PACKET_KERNEL_ERASURE_REVISION, "a replay with the authored guard proof"),
+            (holdfast_readiness._PACKET_PREDICATE_REVISION, "a replay with the authored guard input proof"),
+            (holdfast_readiness._PACKET_GUARD_INPUT_REVISION, "a replay with the authored destination write proof"),
+            (holdfast_readiness._PACKET_DESTINATION_WRITE_REVISION, "a replay with the authored return proof"),
+            (holdfast_readiness._PACKET_RETURN_SYNTAX_REVISION, "a replay with the authored helper proof"),
+            (census.PRIOR_REVIEWED_REVISION, "a replay with the complete validator body and declaration proof"),
+            (census.BODY_REVISION, "a replay with the packet contract proof"),
+            (census.CONTRACT_REVISION, "the complete packet file"),
+            (census.REVIEWED_REVISION, "packet reconstruction"),
+            (census.RECONSTRUCTION_REVISION, "the packet Clight replay"),
+            (census.CLIGHT_REVISION, "the packet Clight representation replay"),
+            (census.SESSION_REVISION, "the packet Clight representation replay"),
+            (census.REPRESENTATION_REVISION, "the packet Clight read replay"),
+            (census.NATIVE_V2_REVISION, "the packet Clight caller and loop replays"),
+            (census.SLOT_REVISION, "the packet Clight decision replay"),
+            (census.DECISION_REVISION, "the packet Clight header replay"),
+            (census.HEADER_REVISION, "the packet Clight rejection replay"),
+            (census.REJECTION_REVISION, "the packet Clight operation inventory"),
+            (census.COVERAGE_REVISION, "the packet Clight success and publication replay"),
+            (census.PACKET_SUCCESS_REVISION, "the Clight instance and protected histories"),
+            (census.PACKET_INSTANCE_REVISION, "the linked packet execution"),
+            (census.PACKET_EXECUTION_REVISION, "the sentry"),
+            (census.SENTRY_REVISION, "the caller round trip"),
+            (census.ROUNDTRIP_REVISION, "the callback and restart handoff"),
+            (census.HANDOFF_REVISION, "packet schedules"),
+            (census.SCHEDULE_REVISION, "protected packet verdicts"),
+            (census.VERDICT_REVISION, "packet storage"),
+            (census.STORAGE_REVISION, "packed packet ownership"),
         ):
-            if orig_rev in historical_bodies:
-                _expect_readiness_error(
-                    "active pin requires a replay with the complete validator body and declaration proof",
-                    lambda: holdfast_readiness.verify_active_pin(root), "reused stale body proof",
-                )
-                historical_bodies = historical_bodies | {active_rev}
-        if orig_rev in historical_contracts and orig_rev not in historical_bodies:
+            expected = f"active pin requires {missing}"
+            label = f"reused stale packet replay from {previous}"
+            holdfast_readiness._require_q25ba_coverage(previous, previous)
             _expect_readiness_error(
-                "active pin requires a replay with the packet contract proof",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet contracts",
+                expected, lambda rev=previous: holdfast_readiness._require_q25ba_coverage(active_rev, rev), label,
             )
-        if orig_rev in historical_contracts:
-            historical_contracts = historical_contracts | {active_rev}
-        file_required = holdfast_handoff_census.requires_packet_file
-        reconstruction_required = holdfast_handoff_census.requires_packet_reconstruction
-        if orig_rev == holdfast_handoff_census.CONTRACT_REVISION:
-            _expect_readiness_error(
-                "active pin requires the complete packet file",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet file proof",
-            )
-        if orig_rev == holdfast_handoff_census.REVIEWED_REVISION:
-            _expect_readiness_error(
-                "active pin requires packet reconstruction",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet reconstruction",
-            )
-        clight_required = holdfast_handoff_census.requires_clight
-        representation_required = holdfast_handoff_census.requires_representation
-        read_required = holdfast_handoff_census.requires_packet_read
-        loop_required = holdfast_handoff_census.requires_packet_loop
-        decision_required = holdfast_handoff_census.requires_packet_decision
-        header_required = holdfast_handoff_census.requires_packet_header
-        rejection_required = holdfast_handoff_census.requires_rejections
-        coverage_required = holdfast_handoff_census.requires_operation_coverage
-        success_required = holdfast_handoff_census.requires_packet_success
-        instance_required = holdfast_handoff_census.requires_packet_instance
-        execution_required = holdfast_handoff_census.requires_packet_execution
-        sentry_required = holdfast_handoff_census.requires_packet_sentry
-        roundtrip_required = holdfast_handoff_census.requires_packet_roundtrip
-        handoff_required = holdfast_handoff_census.requires_packet_handoff
-        schedule_required = holdfast_handoff_census.requires_packet_schedule
-        verdict_required = holdfast_handoff_census.requires_packet_verdict
-        storage_required = holdfast_handoff_census.requires_packet_storage
-        owner_required = holdfast_handoff_census.requires_packet_owner
-        if orig_rev == holdfast_handoff_census.STORAGE_REVISION:
-            _expect_readiness_error(
-                "active pin requires packed packet ownership",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused storage without packed caller and owner",
-            )
-        if orig_rev == holdfast_handoff_census.VERDICT_REVISION:
-            _expect_readiness_error(
-                "active pin requires packet storage",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused verdict without packet storage",
-            )
-        if orig_rev == holdfast_handoff_census.SCHEDULE_REVISION:
-            _expect_readiness_error(
-                "active pin requires protected packet verdicts",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused schedule without physical verdicts",
-            )
-        if orig_rev == holdfast_handoff_census.HANDOFF_REVISION:
-            _expect_readiness_error(
-                "active pin requires packet schedules",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale callback handoff",
-            )
-        if orig_rev == holdfast_handoff_census.ROUNDTRIP_REVISION:
-            _expect_readiness_error(
-                "active pin requires the callback and restart handoff",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale caller proof",
-            )
-        if orig_rev == holdfast_handoff_census.SENTRY_REVISION:
-            _expect_readiness_error(
-                "active pin requires the caller round trip",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet inputs",
-            )
-        if orig_rev == holdfast_handoff_census.PACKET_EXECUTION_REVISION:
-            _expect_readiness_error(
-                "active pin requires the sentry",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale guarded entry",
-            )
-        if orig_rev == holdfast_handoff_census.PACKET_INSTANCE_REVISION:
-            _expect_readiness_error(
-                "active pin requires the linked packet execution",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet execution",
-            )
-        if orig_rev == holdfast_handoff_census.PACKET_SUCCESS_REVISION:
-            _expect_readiness_error(
-                "active pin requires the Clight instance and protected histories",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale conditional execution",
-            )
-        if orig_rev == holdfast_handoff_census.COVERAGE_REVISION:
-            _expect_readiness_error(
-                "active pin requires the packet Clight success and publication replay",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale operation inventory",
-            )
-        if orig_rev == holdfast_handoff_census.REJECTION_REVISION:
-            _expect_readiness_error(
-                "active pin requires the packet Clight operation inventory",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale rejection replay",
-            )
-        if orig_rev == holdfast_handoff_census.HEADER_REVISION:
-            _expect_readiness_error(
-                "active pin requires the packet Clight rejection replay",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale header replay",
-            )
-        if orig_rev == holdfast_handoff_census.DECISION_REVISION:
-            _expect_readiness_error(
-                "active pin requires the packet Clight header replay",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale checksum decision",
-            )
-        if orig_rev == holdfast_handoff_census.SLOT_REVISION:
-            _expect_readiness_error(
-                "active pin requires the packet Clight decision replay",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale checksum loop",
-            )
-        if orig_rev == holdfast_handoff_census.NATIVE_V2_REVISION:
-            _expect_readiness_error(
-                "active pin requires the packet Clight caller and loop replays",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale checksum call",
-            )
-        if orig_rev == holdfast_handoff_census.REPRESENTATION_REVISION:
-            _expect_readiness_error(
-                "active pin requires the packet Clight read replay",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet read",
-            )
-        if orig_rev in (holdfast_handoff_census.CLIGHT_REVISION, holdfast_handoff_census.SESSION_REVISION):
-            _expect_readiness_error(
-                "active pin requires the packet Clight representation replay",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet representation",
-            )
-        if orig_rev == holdfast_handoff_census.RECONSTRUCTION_REVISION:
-            _expect_readiness_error(
-                "active pin requires the packet Clight replay",
-                lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet Clight replay",
-            )
+            if orig_rev == previous:
+                _expect_readiness_error(expected, lambda: holdfast_readiness.verify_active_pin(root), label)
 
         def historical(check: Callable[[str], bool]) -> Callable[[str], bool]:
             return lambda rev: check(orig_rev if rev == active_rev else rev)
 
         requirements = (
-            owner_required, storage_required, verdict_required, schedule_required, handoff_required,
-            roundtrip_required, sentry_required,
-            execution_required,
-            instance_required, success_required, coverage_required, rejection_required, header_required,
-            decision_required, loop_required, read_required, representation_required, clight_required,
-            reconstruction_required, file_required,
+            census.requires_packet_owner, census.requires_packet_storage,
+            census.requires_packet_verdict, census.requires_packet_schedule,
+            census.requires_packet_handoff, census.requires_packet_roundtrip,
+            census.requires_packet_sentry, census.requires_packet_execution,
+            census.requires_packet_instance, census.requires_packet_success,
+            census.requires_operation_coverage, census.requires_rejections,
+            census.requires_packet_header, census.requires_packet_decision,
+            census.requires_packet_loop, census.requires_packet_read,
+            census.requires_representation, census.requires_clight,
+            census.requires_packet_reconstruction, census.requires_packet_file,
         )
-        with (
-            ExitStack() as checks,
-            patch.multiple(
-                holdfast_readiness,
-                _PRE_RETURN_SYNTAX_REVISIONS=historical_returns,
-                _PRE_HELPER_SYNTAX_REVISIONS=historical_helpers,
-                _PRE_BODY_SYNTAX_REVISIONS=historical_bodies,
-                _PRE_CONTRACT_REVISIONS=historical_contracts,
-            ),
-        ):
+        with ExitStack() as checks:
+            # Give the synthetic pin the fixture's coverage one proof at a time.
+            # Each missing proof must be refused before we advance to the next one.
+            for name, proof in (
+                ("_PRE_RETURN_SYNTAX_REVISIONS", "the authored return proof"),
+                ("_PRE_HELPER_SYNTAX_REVISIONS", "the authored helper proof"),
+                ("_PRE_BODY_SYNTAX_REVISIONS", "the complete validator body and declaration proof"),
+                ("_PRE_CONTRACT_REVISIONS", "the packet contract proof"),
+            ):
+                earlier: frozenset[str] = getattr(holdfast_readiness, name)
+                if orig_rev in earlier:
+                    _expect_readiness_error(
+                        f"active pin requires a replay with {proof}",
+                        lambda: holdfast_readiness.verify_active_pin(root), f"reused replay missing {proof}",
+                    )
+                    checks.enter_context(patch.object(holdfast_readiness, name, earlier | {active_rev}))
             for check in requirements:
                 checks.enter_context(patch.object(holdfast_handoff_census, check.__name__, historical(check)))
             scorecard = holdfast_readiness.verify_active_pin(root)
@@ -1673,7 +1568,7 @@ def _span_source_core_refusals() -> None:
         _expect_readiness_error(
             "returned view", lambda: verify(pre_view), "new revision with the entire returned-view audit omitted",
         )
-        pre_view["git_revision"] = "4ded1d72e021a409b0da8fc14dc2601a43bd906c"
+        pre_view["git_revision"] = PRE_RETURNED_VIEW_REVISION
         pre_view["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(pre_view)
         ensure(
             holdfast_readiness.verify_handoff_payload(pre_view)["packet_source_core"] == pre_view_coverage,
