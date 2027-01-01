@@ -40,26 +40,28 @@ from typing import cast
 from vos import (
     asm,
     assembly_sources,
-    block_authority,
     cli,
     config,
     device_registers,
     device_regs,
     dialect,
     env,
-    provenance,
     receipts,
-    rtl_decode,
-    rtl_execution,
     rtl_vectors,
-    rtl_width,
     sailbundle,
     sailrig,
-    shared_simulator,
     socmap,
 )
 from vos.corpus import find_root
 from vos.jsonutil import unique_object
+lazy from vos import (
+    block_authority,
+    provenance,
+    rtl_decode,
+    rtl_execution,
+    rtl_width,
+    shared_simulator,
+)
 
 # Pinned Verilator release built into a versioned project prefix.
 VERILATOR_PIN = "5.054"
