@@ -724,6 +724,10 @@ assurance engine and reviewers to that same revision. Refuse a substituted
 producer even when the returned reports agree with one another. Preserve
 the earlier reviews against their original inventories. The previous bytecode
 locks fail even when the exported declarations agree.
+Check the loan solver input in the new frontend against the package locks
+and a fresh interface export. A substituted solver must fail the new review
+even when the parser is unchanged. Keep earlier locks on their original
+input lists. Exercise both sides in the copy and interface tests.
 HoldFast owns proof replay and source navigation. Keep this development
 check separate from both frozen trials, the pin and installed-image evidence.
 
@@ -733,6 +737,14 @@ Use [HoldFast Q25ba](https://github.com/symbiogenesis/HoldFast/blob/4004a2db1b62
 The [pin](tools/holdfast-pin.json) identifies the retained replays.
 `run.py holdfast-pin readiness` checks their agreement and reports missing
 producers. Both clients still need installed-image evidence.
+
+For a combined producer bundle, bind the packet review, Clight and native
+inventories to one source revision, compiler and receipt. Rebuild the
+package frontend input map from the handoff and compare literal keys
+and digests. Use the prepared groups in the integration lane. Require
+`run.py test --only test_holdfast_pilot` to reject a swapped report,
+missing frontend input or changed deployment claim even after rehashing.
+Keep the individual replay paths for producers without the combined index.
 
 The [packet input check](tools/vos/holdfast_q25ba.py#validate_packet_inputs)
 matches the assembler pin in HoldFast's Git inventory to the exact
@@ -802,6 +814,11 @@ decoded fragments. Require four ordered little-endian stores, restored
 stack and return capabilities, and clearing of all save slots. Change a
 byte store, a tag and a scrub in `run.py test --only test_holdfast_native_writer`
 and require rejection. Measure target cycles and physical stack use separately.
+Run the relocated two-level call on the same simulator. Check the call
+and return PCs, stack depth, restored registers and clearing of scalar
+and capability slots against the decoded words. Refuse a redirected link,
+lost tag or missed cleanup in the native writer tests. Keep the development
+caller and its exit outside the linked instruction comparison.
 
 The [relocation reader](tools/vos/holdfast_native_link.py#verify) rebuilds
 the linked calls in operand evaluation order. It reconciles each caller's
@@ -852,6 +869,12 @@ checks partial drains, refills and request identifier reuse while unrelated
 slots remain live. The [refusal checks](tools/vos/holdfast_native_copy.py#_authority)
 compare ordered accesses for denied rights, aliasing and short spans.
 The native copy tests reject a stale payload and a store on refusal.
+In the same interpreter, check when descriptor reads and scalar writes
+occur relative to the byte transfers. On success require staging before
+publication and delivery before reclamation. On refusal check the exact
+prefix and caller outputs. Require `run.py test --only test_holdfast_native_copy`
+to reject early publication or reclamation even if the separate sequences
+of bytes and field values are unchanged.
 Keep the held-out service trial independent of this development caller.
 Q25dh needs the checked IR interpretation and qualified Q35p/Q35b inputs
 before proving native selection and linkage. Keep the direct backend and
