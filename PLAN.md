@@ -543,7 +543,7 @@ that enter the totals only when priced.
 | Measure | Value |
 | --- | --- |
 | Total estimate midpoint h | 4,864.2 |
-| Total estimate range h | 3,375.7–6,352.8 |
+| Total estimate range h | 3,375.7–6,352.7 |
 | Completed scope h | 1,519.2 |
 | Complete by estimate % | 31.2 |
 | Remaining h | 3,345 |
@@ -1946,7 +1946,7 @@ No assessment completion automatically increases a performance estimate. For an 
     * **Reuse** the [SEC-ic3-sim and Certifaiger witness interface](docs/assurance/proof-reuse/hardware.md#sequential-equivalence-witnesses) on the selected commit. The [LRAT comparison](docs/implementation/upstream-prs.md#upstream-59) determines which proof inputs need separate capture. Replay initial states, transition closure and output agreement independently. Reject an unsupported reset or omitted constraint before comparison. Changing the recipient must defeat the witness. Extraction, cell correspondence and kernel checking remain local obligations.
     * **Start:** [digital equivalence at tapeout](docs/spec.md#r-18-013a), Q50a's reviewed manifest, Q50d's selected commit and reset boundary, and a frozen library and routed block. **Owns:** first independently extracted digital netlist and replayable certificate for a stateful authority commit across RTL, synthesized gates and routed layout. **Check:** accept the correct block, detect a changed recipient or reset behavior and refuse an unmodeled cell or mismatched extraction. **Join:** all reachable production logic, characterized cells and physical assumptions, layout identity and separate fabrication qualification. Price full-chip extraction and proof engineering against the selected flow before dispatch.
 
-**Q subtotal:** 3,099.3 h · 64% · 636.1 h complete · open range 1,384.8–3,541.7 h.
+**Q subtotal:** 3,099.3 h · 64% · 636.1 h complete · open range 1,384.8–3,541.6 h.
 
 ### M0 · Hardware reference
 
