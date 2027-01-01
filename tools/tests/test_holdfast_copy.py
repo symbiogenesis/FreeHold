@@ -287,6 +287,17 @@ def _package_frontend() -> None:
                f"frontend omitted {path}")
     ensure(holdfast_copy.frontend_digest(revision, closure | {"tools/toolchain/parser/parser.mly": "0" * 64}) == expected,
            "syntax-only parser inputs have their own lock field")
+    key = "toolchain/loan_saturation.py"
+    census = holdfast_handoff_census
+    closure = closure | {"tools/" + key: census.BUNDLE_SOURCES["tools/" + key]}
+    substituted = closure | {"tools/" + key: "0" * 64}
+    prior = holdfast_copy.frontend_inputs(census.INSPECTION_REVISION, closure)
+    for rev in (census.OWNER_REVISION, census.INSPECTION_REVISION, census.BUNDLE_REVISION, "1" * 40):
+        inputs = holdfast_copy.frontend_inputs(rev, closure)
+        current = rev not in (census.OWNER_REVISION, census.INSPECTION_REVISION)
+        ensure(inputs == (prior | {key: closure["tools/" + key]} if current else prior), "wrong solver input set")
+        ensure((holdfast_copy.frontend_digest(rev, closure) != holdfast_copy.frontend_digest(rev, substituted)) == current,
+               "wrong loan solver fingerprint boundary")
 
 
 def _separate_generators() -> None:

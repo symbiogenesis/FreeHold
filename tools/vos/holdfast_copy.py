@@ -144,8 +144,8 @@ def native_results() -> Document:
                   "observation_counts": dict.fromkeys(NATIVE_OBSERVATIONS, 1)} for opt in ("-O0", "-O2")}
 
 
-def frontend_digest(revision: str, closure: Mapping[str, Any]) -> str:
-    """Rebuild the package frontend fingerprint for the copy and interface locks."""
+def frontend_inputs(revision: str, closure: Mapping[str, Any]) -> dict[str, str]:
+    """Rebuild the exact input map for the copy and interface locks."""
     frontend = _FRONTEND
     if holdfast_handoff_census.handoff_project(revision) == "freehold":
         frontend += ("toolchain/elaborate_ranges.py",)
@@ -157,6 +157,8 @@ def frontend_digest(revision: str, closure: Mapping[str, Any]) -> str:
             frontend += ("toolchain/content_mapping.py", "toolchain/freehold_inputs.py")
         if holdfast_handoff_census.requires_operation_coverage(revision):
             frontend += ("toolchain/import_reads.py",)
+        if holdfast_handoff_census.uses_loan_saturation(revision):
+            frontend += ("toolchain/loan_saturation.py",)
     ordered_lowering = holdfast_handoff_census.requires_packet_success(revision)
     if ordered_lowering:
         frontend += ("toolchain/elaborate_pairs.py", "toolchain/paired_network.v")
@@ -164,7 +166,12 @@ def frontend_digest(revision: str, closure: Mapping[str, Any]) -> str:
     if ordered_lowering:
         # Keep the lock producer's literal fingerprint key and use the committed path in the handoff.
         sources["toolchain/../rocq/paired_sort.v"] = _digest(closure["tools/rocq/paired_sort.v"], "paired sort")
-    return _sha(_encoded(sources))
+    return sources
+
+
+def frontend_digest(revision: str, closure: Mapping[str, Any]) -> str:
+    """Hash the input map with the producer's literal keys."""
+    return _sha(_encoded(frontend_inputs(revision, closure)))
 
 
 def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> Document:
