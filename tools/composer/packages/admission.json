@@ -276,7 +276,7 @@
       "id": "admission-boundary",
       "source": {
         "path": "tools/admission/README.md",
-        "sha256": "5fbccaaa6f2037b3fb6674f4d8196119785a5b93fe2c97179d96bd699af6723d"
+        "sha256": "ebbfc07a1bba5b6c4c0fad2d9c3880a316524eaa22933825c523eab3f05e88b4"
       }
     },
     {

@@ -131,7 +131,7 @@
       "id": "resident-reads-boundary",
       "source": {
         "path": "components/storage/resident-reads.md",
-        "sha256": "7e4810d0999b10790bfc0db881c083e9e966fe9bbf98de0af95a9b6dd6f65890"
+        "sha256": "179dbc1b71fa54aa7d2d0f9e90c33f9ea76227ad1d85c77371a238852941752d"
       }
     },
     {

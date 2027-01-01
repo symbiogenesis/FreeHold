@@ -516,11 +516,11 @@
     },
     {
       "path": "tools/vos/storage_resident_join.py",
-      "sha256": "37dcd276d4c287d132239b03520e85aef524305da2dcb7f0fd7868ae449be87d"
+      "sha256": "266c118e463e5f6220cd00d011b9912a8cf324be309c35f8b385cac8a0f25eb5"
     },
     {
       "path": "tools/vos/storage_resident_pio.py",
-      "sha256": "6a08814bc499c587c3a2cb9cbc50a09d50f55966e3f3e5515566c03ef16d49f1"
+      "sha256": "5b581fd2c61614da625dc27f381b7b5918994b4fd92a67921d8a7f7915e16923"
     },
     {
       "path": "tools/vos/storage_resident_tree.py",
