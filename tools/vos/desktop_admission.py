@@ -186,6 +186,26 @@ def launch_member(state: PoolState, member_id: int) -> LadderResult:
     return LadderResult(LadderOutcome.GRANTED, replace(state, members=updated))
 
 
+def launch_floors(
+    first: PoolState, second: PoolState, member_id: int
+) -> tuple[LadderOutcome, PoolState, PoolState]:
+    """Reserve both classes of one domain as a single [launch](../../docs/implementation/contracts/product-gate.md#launch-order-under-pool-pressure).
+
+    Both snapshots are local to the principal. Even an idle peer's free
+    capacity is outside this operation's inputs. Publish neither tentative
+    allocation unless both succeed.
+    """
+    left = launch_member(first, member_id)
+    right = launch_member(second, member_id)
+    if {(m.id, m.live, m.hibernated) for m in first.members} != {
+        (m.id, m.live, m.hibernated) for m in second.members
+    }:
+        raise DesktopAdmissionError("inconsistent memory-class rosters")
+    if left.outcome != LadderOutcome.GRANTED or right.outcome != LadderOutcome.GRANTED:
+        return LadderOutcome.REFUSE_LAUNCH, first, second
+    return LadderOutcome.GRANTED, left.state, right.state
+
+
 def alloc_chunk(state: PoolState, member_id: int, req_bytes: int) -> LadderResult:
     """Allocate `req_bytes` from free pool capacity, or return `CapacityExhausted` refusal."""
     validate_pool_state(state)

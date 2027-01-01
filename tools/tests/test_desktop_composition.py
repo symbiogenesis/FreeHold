@@ -5,9 +5,11 @@ from collections.abc import Callable
 from dataclasses import replace
 from fractions import Fraction
 from functools import partial
+from itertools import product
 from pathlib import Path
 
 from tests.harness import Case, ensure
+from vos import desktop_admission as pools
 from vos import desktop_composition as desktop
 
 
@@ -415,6 +417,89 @@ def independent_profiles_can_install_the_same_application() -> None:
     )
 
 
+def _local_pool(capacity: int, peer_capacity: int, *, live: bool) -> pools.PoolState:
+    # Give each principal one member at the same local ID. The launch floor
+    # of the interactive app consumes its entire class.
+    member = pools.PoolMember(0, 1 if live else capacity, 0, 0, live, False,
+                              False, False, True, True, 0)
+    return pools.PoolState(capacity, 0, None, 0, peer_capacity, (member,))
+
+
+def _press_build(pool: pools.PoolState, pressure: str) -> pools.PoolState:
+    if pressure == "idle":
+        return pool
+    filled = pools.alloc_chunk(pool, 0, pool.free_bytes)
+    ensure(filled.outcome == pools.LadderOutcome.GRANTED, "build lost its reservation")
+    full = filled.state
+    if pressure == "quarantine":
+        member, = full.members
+        dirty = replace(full, members=(replace(member, sheddable_bytes=member.extra_bytes),))
+        full = pools.shed_owner_local(dirty).state
+        ensure(full.quarantined_bytes == pool.free_bytes, "build quarantine lost")
+    for _ in range(2):
+        refused_chunk = pools.alloc_chunk(full, 0, 1)
+        ensure(refused_chunk.outcome == pools.LadderOutcome.REFUSE_REQUEST
+               and refused_chunk.state == full, "full build borrowed storage")
+    return full
+
+
+def launch_under_peer_pressure() -> None:
+    """Run [both launch orders](../../docs/implementation/contracts/product-gate.md#launch-order-under-pool-pressure)
+    on two disjoint envelopes from the placement reference.
+    """
+    sample = fixture()
+    build = replace(sample.domains[0], members=("part0",))
+    interactive = sample.domains[2]
+    pair = desktop.Composition((sample.applications[0], sample.applications[-1]),
+                               (build, interactive), (sample.edges[-1],))
+    desktop.admit(pair)
+    # Lending a dormant extent to the build must already fail at composition.
+    for loan in (replace(build, first_pool=interactive.first_pool),
+                 replace(build, second_pool=replace(build.second_pool, base=interactive.second_pool.base))):
+        refused(partial(desktop.admit, with_domain(pair, 0, loan)), "pools shared across domains")
+    a, b = build.first_pool.payload_bytes, build.second_pool.payload_bytes
+    x, y = interactive.first_pool.payload_bytes, interactive.second_pool.payload_bytes
+    build_first, build_second = _local_pool(a, x, live=True), _local_pool(b, y, live=True)
+    first, second = _local_pool(x, a, live=False), _local_pool(y, b, live=False)
+    for fast, bulk in product(("idle", "full", "quarantine"), repeat=2):
+        for q1, q2 in product((0, 1), repeat=2):
+            left = replace(first, quarantined_bytes=q1)
+            right = replace(second, quarantined_bytes=q2)
+            # The caller can observe its entire allocation history. Only
+            # the peer's reserved extent is an input to that history.
+            early = pools.launch_floors(left, right, 0)
+            busy = _press_build(build_first, fast), _press_build(build_second, bulk)
+            late = pools.launch_floors(
+                replace(left, other_domain_bytes=busy[0].committed_bytes + busy[0].free_bytes),
+                replace(right, other_domain_bytes=busy[1].committed_bytes + busy[1].free_bytes), 0,
+            )
+            ensure(early == late, "peer pressure changed interactive launch")
+            outcome, first_after, second_after = late
+            if q1 or q2:
+                ensure(late == (pools.LadderOutcome.REFUSE_LAUNCH, left, right),
+                       "partial launch or premature reuse")
+                outcome, first_after, second_after = pools.launch_floors(
+                    pools.complete_reuse_barrier(left), pools.complete_reuse_barrier(right), 0,
+                )
+            ensure(outcome == pools.LadderOutcome.GRANTED and first_after.used_bytes == x
+                   and second_after.used_bytes == y, "exact floors unavailable after sweep")
+            ensure(pools.launch_floors(first_after, second_after, 0) ==
+                   (pools.LadderOutcome.REFUSE_LAUNCH, first_after, second_after),
+                   "live activation launched twice")
+            retired = pools.hibernate_lru(first_after).state, pools.hibernate_lru(second_after).state
+            ensure(pools.launch_floors(*retired, 0) == (pools.LadderOutcome.REFUSE_LAUNCH, *retired),
+                   "restore bypassed quarantine")
+            restored = pools.launch_floors(pools.complete_reuse_barrier(retired[0]),
+                                           pools.complete_reuse_barrier(retired[1]), 0)
+            ensure(restored == (outcome, first_after, second_after), "restore changed floors")
+    try:
+        pools.launch_floors(first, build_second, 0)
+    except pools.DesktopAdmissionError as exc:
+        ensure("rosters" in str(exc), "wrong mixed-class refusal")
+    else:
+        raise AssertionError("inconsistent activation across memory classes")
+
+
 def cases() -> list[Case]:
     return [
         Case(fn.__name__, fn)
@@ -428,5 +513,6 @@ def cases() -> list[Case]:
             malformed_and_cross_profile_compositions_are_refused,
             owner_policy_is_derived_and_fails_closed,
             independent_profiles_can_install_the_same_application,
+            launch_under_peer_pressure,
         )
     ]
