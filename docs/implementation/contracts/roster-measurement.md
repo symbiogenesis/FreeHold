@@ -837,6 +837,18 @@ measured work. For the two start boundaries, and separately the two idle
 boundaries, compare the measured distance from sample to publication.
 These checks use this execution's single-step clock and call paths.
 
+Run the [comparison](../../../tools/vos/lifecycle_timeline.py#analyze)
+with `python tools/run.py ring-measurement --replay-lifecycle`. Add
+`--json` for the instruction positions, logical ticks, common grant
+sites and input identities. The [timer account](../../../tools/vos/lifecycle_timeline.py#_boundaries)
+counts both the [interrupt record](boot-roster.md#6-the-run-the-event-log-and-the-digests)
+and the next entry. It derives the publication tick by counting back
+from that entry. The [scheduled clock check](../../../tools/vos/copy_recovery_measurement.py#_schedule)
+places each sample inside the measured work following the supervisor
+deadline. The [controls](../../../tools/tests/test_lifecycle_timeline.py)
+change each installed request, acknowledgment and preceding snapshot
+word, and check the two observers against one another.
+
 Reject incomplete observations, altered clocks, grants, sequence or
 epoch, changed batch order, stale snapshots and mismatched policy or
 sources before emitting either view. Keep supervisor sequences and

@@ -58,6 +58,27 @@ def _show_timeline(view: dict[str, Any], args: argparse.Namespace) -> int:
     return int(args.compare is not None and view["comparison"]["first_difference"] is not None)
 
 
+def _lifecycle(argv: list[str]) -> int:
+    from vos import lifecycle_timeline
+
+    parser = argparse.ArgumentParser(
+        suggest_on_error=True, prog="run.py ring-measurement --replay-lifecycle",
+        description="Compare scheduled recovery with the installed supervisor and show both request timelines.",
+    )
+    parser.add_argument("--json", action="store_true", help="include source identities, timing and publication positions")
+    args = parser.parse_args(argv)
+    try:
+        report = lifecycle_timeline.analyze(corpus.find_root())
+        print(json.dumps(report, indent=2) if args.json else lifecycle_timeline.render(report))
+    except (OSError, TypeError, ValueError, RecursionError, KeyError, IndexError) as error:
+        if args.json:
+            print(json.dumps({"verdict": "malformed", "reason": str(error), "milestone_acceptance": "open"}))
+        else:
+            print(f"FAIL lifecycle measurement: {_display(str(error))}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def _replay_activity(argv: list[str], *, installed: bool) -> int:
     from vos import copy_installed_measurement, copy_recovery_measurement, ipc_timeline
 
@@ -166,6 +187,8 @@ def _replay_copy(argv: list[str]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args_list = sys.argv[1:] if argv is None else argv
+    if args_list[:1] == ["--replay-lifecycle"]:
+        return _lifecycle(args_list[1:])
     if args_list[:1] == ["--replay-copy"]:
         return _replay_copy(args_list[1:])
     if args_list and args_list[0] in ("--replay-recovery", "--replay-installed"):
@@ -175,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         suggest_on_error=True, prog="run.py ring-measurement", description=__doc__,
         epilog="See --project-scalar, --replay-copy, --replay-recovery or --replay-installed with --help. "
-               "All three replays support --timeline and --compare.",
+               "All three replays support --timeline and --compare. Use --replay-lifecycle to compare supervisors.",
     )
     parser.add_argument("capture", type=Path, help="ring capture JSON under roster-measurement")
     parser.add_argument("--expected-identity", type=Path, required=True,
