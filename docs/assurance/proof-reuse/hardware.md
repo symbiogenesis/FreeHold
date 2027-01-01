@@ -980,6 +980,17 @@ temporaries at this call site are specific to the retained image.
 Require every other general register to have a clear tag. Test tag
 insertion, tag loss and altered cursors at each stop.
 
+Compare every stop's [kernel effects](../../../kernel/include/vos_effects.h)
+with the [installed bindings](../../../components/supervisor/test/context_join.c).
+Require the unit's owned bytes, bitmap and clock grants beside the
+[issued roots](../../implementation/contracts/roster-holders.md#expected-holders)
+from the first dispatch onward, with no other tagged fields. Reject
+missing, misplaced and exchanged fields. Check every adjacent pair of
+stops, including trap save and retirement setup. Confine changes during
+kernel work to the kernel stack, installed slots, effects and the
+supervisor stack and contexts being prepared. Require unchanged effects
+through trap save, retirement setup and transfer to storage.
+
 ### Snapshot comparison
 
 The synthetic composition schema selects the comparison. Version 1 checks
