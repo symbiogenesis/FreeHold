@@ -234,7 +234,7 @@ def _live_pin_readiness_passes() -> None:
         if holdfast_handoff_census.requires_packet_owner(pin["revision"]):
             ensure({"q25ba_packed_packet_ownership", "indexed_staging_source_ranges"}
                    <= set(scorecard["ready_locally"]), "missing packed packet ownership or staging source ranges")
-            _staging_index()
+            _staging_index(pin)
             ensure(audits["development_clients"]["staging"]["surface"] == {"bindings": 2, "controls": 5},
                    "staging source ranges do not cover both loops and all controls")
         if holdfast_handoff_census.requires_packet_storage(pin["revision"]):
@@ -327,14 +327,18 @@ def _development_client_bindings() -> None:
         _expect_readiness_error("staging source", lambda: verify(clients, root=Path(temp)), "changed staging source")
 
 
-def _staging_index() -> None:
-    bundle = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-a756d08-20261231"
+def _staging_index(pin: dict[str, Any]) -> None:
+    evidence = ROOT / holdfast_pin.EVIDENCE_REL
+    active = (evidence / pin["replays"]["q25ba"]["path"]).parent
+    bundle, revision = holdfast_readiness._resolve_artifact_bundle(
+        evidence, active, json.loads(read_record(active / "comparison.json")), "q25ba", pin["revision"],
+    )
     clients = json.loads(read_record(bundle / "development-clients.json"))
     receipt = read_record(bundle / "stage-lowering.json")
 
     def verify(record: dict[str, Any]) -> dict[str, Any]:
         return holdfast_readiness.verify_development_clients(
-            ROOT, holdfast_handoff_census.OWNER_REVISION, receipt, json.dumps(record).encode(),
+            ROOT, revision, receipt, json.dumps(record).encode(),
         )
 
     ensure(verify(clients)["staging"]["surface"] == {"bindings": 2, "controls": 5}, "native staging index")
