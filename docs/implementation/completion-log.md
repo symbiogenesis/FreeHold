@@ -8387,13 +8387,14 @@ The local batch `trim-0101-f07816b` compared the following changes with
 
 - `f61789e90` and `ab65fd891` share [C17 test preparation](../../tools/tests/host_c.py).
   All 105 generated copies across seven suites matched the previous generator
-  in source bytes, order, labels and expected diagnostics. Missing and repeated anchors
-  still fail. The backup, trusted screen and transactor suites keep their
+  in source bytes, order, labels and expected diagnostics. Missing and repeated
+  anchors still fail. The backup, trusted screen and transactor suites keep their
   compiler preferences and link-only probes. The harness and ten component
   suites passed 32 Windows cases and 42 WSL cases. In WSL all 135 changed
   copies compiled and the component tests detected every regression.
-- `0b6c21ed5` preserves every field and the order of the six [workflow presets](../../tools/vos/workflow_presets.py#default_preset_catalog),
-  including the deferred browser. All nine catalog and policy cases passed.
+- At `783380e9a` all six [workflow presets](../../tools/vos/workflow_presets.py#default_preset_catalog)
+  match the original fields and order, including the deferred browser.
+  All nine catalog and policy cases passed.
 - `d6c43d21d` preserves the [first missing replay requirement](../../tools/vos/holdfast_readiness.py#_require_q25ba_coverage)
   across 2,401 ordered revision pairs, including all 29 refusal messages.
   The [Q35 check](../../tools/vos/holdfast_q35.py#_caller) rejected an edit
