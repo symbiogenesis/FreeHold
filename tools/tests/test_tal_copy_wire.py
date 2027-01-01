@@ -12,6 +12,7 @@ from tests.test_composition_copy import _refused
 from tests.test_tal_copy_certificate import _BASE, _assemble
 from tests.test_tal_copy_schedule import coverage, partial_coverage, restart_coverage
 from vos import (
+    copy_notification,
     copy_service,
     dialect,
     encoding_sites,
@@ -95,7 +96,11 @@ def _signed() -> None:
            "entry prefix omitted")
     flow = result["payload_flow"]
     coverage(result["synthetic_sc_schedules"])
-    partial_coverage(result["synthetic_partial_windows"], copy_service.configuration(root).capacity)
+    config = copy_service.configuration(root)
+    partial_coverage(result["synthetic_partial_windows"], config.capacity)
+    device = copy_notification.layout(root)
+    ensure(result["adapter_limits"] == {"batch": config.batch, "generation": config.generation,
+                                         "interrupt_identities": device[2]}, "unbound adapter limits")
     restart_coverage(result["synthetic_restart_cuts"], result["synthetic_take_cuts"])
     origins = result["argument_origins"]
     aliases = result["stack_aliases"]
@@ -132,6 +137,8 @@ def _signed() -> None:
     with tempfile.TemporaryDirectory(prefix="copy-wire-") as work:
         saved = Path(work) / "proof"
         saved.write_bytes(raw)
+        with patch.object(copy_notification, "layout", return_value=(device[0] + 8, *device[1:])):
+            _refused(partial(wire.replay, root, record, saved), "installation binding")
         with (patch.object(tal_copy_checker, "produce", side_effect=AssertionError),
               patch.object(tal_copy_cost, "propose", side_effect=AssertionError),
               patch.object(tal_copy_origins, "_join", side_effect=AssertionError),

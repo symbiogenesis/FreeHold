@@ -768,6 +768,6 @@ def check(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config,
 
     reports = {key: verify(key, pc) for key, pc in sorted(entries.items())}
     tal_copy_induction.check_staging(code, proof, plan.loops[1], length_guard.staging_entry)
-    tal_copy_window.check(code, proof, plan.loops[4], batch, config,
+    tal_copy_window.check(code, proof, plan.loops[3], plan.loops[4], batch, config,
                           length_guard.operation_edges, length_guard.accepted)
     return reports

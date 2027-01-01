@@ -11,6 +11,7 @@ from tests.test_composition_copy import _refused
 from vos import (
     copy_activation,
     copy_envelope,
+    copy_notification,
     copy_replay,
     dialect,
     encoding_sites,
@@ -18,6 +19,7 @@ from vos import (
     tal_copy_cost,
     tal_copy_decode,
     tal_copy_origins,
+    tal_copy_window,
 )
 
 
@@ -28,6 +30,7 @@ class _Trial:
         self.entries: dict[str, int] = layout["public_abi_addresses"]
         self.body = product.body
         self.config = product.config
+        self.identities = copy_notification.layout(TOOLS.parent)[2]
         self.words = tal_copy_decode.extent(self.body, self.base)
 
     def site(self, op: str, args: tuple[int, ...], *, after: str | None = None) -> int:
@@ -47,7 +50,9 @@ class _Trial:
         with patch.object(encoding_sites, "inspect_text", side_effect=AssertionError), patch.object(dialect, "TABLE", {}):
             costs = tal_copy_cost.check(body, self.base, self.entries, proof, plan, visits,
                                         copy_activation.STACK_BYTES, require_aliases=True)
-            return tal_copy_origins.check(costs.code, proof, plan, self.config)
+            result = tal_copy_origins.check(costs.code, proof, plan, self.config)
+            tal_copy_window.interrupts(costs.code, proof, self.identities)
+            return result
 
 
 def _coverage() -> None:
@@ -81,6 +86,35 @@ def _adapters() -> None:
         (notify, "ld", [11, 0, 10], "send field"),
         (notify, "sd", [10, 0, 10], "external store"),
         (notify + 16, "cmove", [10, 10], "invalid public return"),
+    ):
+        _refused(partial(trial.check, (pc, op, args)), reason)
+
+
+def _decisions() -> None:
+    trial = _Trial(copy_replay._load(TOOLS.parent, {}), "upper")
+    batch = trial.entries["vos_copy_submit_batch"]
+    init = trial.entries["vos_copy_init"]
+    arm = trial.entries["vos_copy_prepare_sleep"]
+    notify = trial.entries["vos_copy_notify"]
+    poll = trial.entries["vos_copy_poll"]
+    for pc, op, args, reason in (
+        (init, "addiw", [11, 0, 0], "default generation"),
+        (init + 4, "bne", list(trial.words[init + 4].args), "zero-generation refusal"),
+        (init + 32, "sw", [11, 4, 10], "cursor reset"),
+        (batch, "addiw", [5, 0, trial.config.batch + 1], "batch limit"),
+        (batch + 108, "sw", [0, 0, 5], "batch outcomes"),
+        (batch + 128, "sw", [10, 0, 5], "batch outcomes"),
+        (batch + 168, "addiw", [10, 0, 0], "batch outcomes"),
+        (batch + 184, "addiw", [10, 0, 1], "batch outcomes"),
+        (arm, "addiw", [5, 0, 0], "wrong arm"),
+        (arm + 12, "fence", [3, 1], "wrong arm"),
+        (arm + 28, "sub", [10, 5, 5], "empty recheck"),
+        (notify + 4, "addiw", [5, 0, trial.identities - 1], "identity guard"),
+        (notify + 12, "addiw", [5, 0, 2], "notification decision"),
+        (notify + 24, "fence", [3, 3], "notification decision"),
+        (notify + 28, "sd", [12, 0, 10], "notification decision"),
+        (poll + 24, "srl", [5, 5, 0], "pending read"),
+        (poll + 36, "addiw", [10, 0, 0], "pending read"),
     ):
         _refused(partial(trial.check, (pc, op, args)), reason)
 
@@ -341,5 +375,6 @@ def cases() -> list[Case]:
             Case("acquired take cursor and caller capacity guard", _take_guard),
             Case("helper limits, submit guards, staged lengths and every slot writer", _lengths),
             Case("rebound batch, device and return operands", _adapters),
+            Case("rebound initialization, batch decisions, arm and interrupt effects", _decisions),
             Case("changed private signal origin and overlapping writes", _spills),
             Case("rebound staging, payload and slot selection", _staging)]

@@ -22,6 +22,9 @@ if TYPE_CHECKING:
 _RETURN = (("lc", (1, 8, 2)), ("lc", (2, 0, 2)), ("cjalr", (0, 1, 0)))
 _FRAME = (("cmove", (30, 2)), ("cincoffsetimm", (2, 2, -16)), ("sc", (30, 0, 2)), ("sc", (1, 8, 2)))
 _FENCE = ("fence", (3, 3))
+_RET = ("cjalr", (0, 1, 0))
+_RESTORE = (("lc", (1, 0, 2)), ("lc", (2, 8, 2)), _RET)
+_IO = ("fence", (15, 15))
 
 
 def _call(block: Block) -> int:
@@ -71,15 +74,87 @@ def _view(code: dict[int, Word], blocks: dict[int, Block], valid: int, count: in
         raise ValueError("invalid copy view guard")
 
 
-def _adapter(code: dict[int, Word], blocks: dict[int, Block], entry: int, batch: Loop) -> int:
-    """A nested call must use the same adapter and a fresh per-item signal cell."""
-    item = blocks[blocks[batch.header].end]
+def _batch(code: dict[int, Word], blocks: dict[int, Block], entries: dict[str, int],
+           batch: Loop, config: Config) -> None:
+    """Tie the counted loop to the declared bound and both independent output arrays."""
+    gate, frame, head, item, latch, done, refuse = _group(blocks, entries["vos_copy_submit_batch"], 7)
+    if (head.start != batch.header or latch.start != batch.latch
+            or _body(gate, code) != (("addiw", (5, 0, config.batch)), ("bltu", (5, 12, refuse.start)))
+            or _body(frame, code) != (
+                ("cmove", (5, 2)), ("cincoffsetimm", (2, 2, -96)), ("sc", (1, 0, 2)), ("sc", (5, 8, 2)),
+                ("sc", (10, 16, 2)), ("sc", (11, 24, 2)), ("sd", (12, 32, 2)), ("sc", (13, 40, 2)),
+                ("sc", (14, 48, 2)), ("sd", (0, 56, 2)))
+            or _body(head, code) != (
+                ("ld", (5, 56, 2)), ("ld", (6, 32, 2)), ("beq", (5, 6, done.start)))):
+        raise ValueError("wrong batch limit, frame or count")
+    entry = entries["vos_copy_submit"]
     if _body(item, code) != (
             ("lc", (5, 24, 2)), ("lwu", (11, 0, 5)), ("lwu", (12, 4, 5)), ("lwu", (13, 8, 5)),
             ("lc", (14, 16, 5)), ("ld", (15, 24, 5)), ("ld", (16, 32, 5)), ("sw", (0, 64, 2)),
             ("cincoffsetimm", (17, 2, 64)), ("lc", (10, 16, 2)), ("cjal", (1, entry))):
         raise ValueError("wrong batch submission or request fields")
+    if (_body(latch, code) != (
+            ("lc", (5, 40, 2)), ("sw", (10, 0, 5)), ("cincoffsetimm", (5, 5, 4)), ("sc", (5, 40, 2)),
+            ("lc", (5, 48, 2)), ("lwu", (6, 64, 2)), ("sw", (6, 0, 5)),
+            ("cincoffsetimm", (5, 5, 4)), ("sc", (5, 48, 2)),
+            ("lc", (5, 24, 2)), ("cincoffsetimm", (5, 5, 40)), ("sc", (5, 24, 2)),
+            ("ld", (5, 56, 2)), ("addi", (5, 5, 1)), ("sd", (5, 56, 2)), ("cjal", (0, head.start)))
+            or _body(done, code) != (("addiw", (10, 0, 1)), *_RESTORE)
+            or _body(refuse, code) != (("addiw", (10, 0, 0)), _RET)):
+        raise ValueError("wrong batch outcomes, iteration or exit")
 
+
+def _activation(code: dict[int, Word], blocks: dict[int, Block], entries: dict[str, int],
+                config: Config, init: Loop) -> None:
+    default, test, clear, done, refuse = _group(blocks, entries["vos_copy_init"], 5)
+    if (test.start != entries["vos_copy_init_generation"]
+            or _body(default, code) != (("addiw", (11, 0, config.generation)),)
+            or _body(test, code) != (("beq", (11, 0, refuse.start)),)
+            or _body(refuse, code) != (("addiw", (10, 0, 0)), _RET)):
+        raise ValueError("wrong default generation or zero-generation refusal")
+    reset = blocks[_call(clear)]
+    if (_body(clear, code) != (
+            ("cmove", (5, 2)), ("cincoffsetimm", (2, 2, -16)), ("sc", (1, 0, 2)), ("sc", (5, 8, 2)),
+            _FENCE, ("sb", (0, 0, 10)), ("sb", (0, 1, 10)), ("sw", (0, 4, 10)), _FENCE,
+            ("cjal", (1, reset.start)))
+            or reset.end != init.header or _body(reset, code) != (
+                *_FRAME, ("cmove", (15, 10)), ("addi", (13, 0, 8)), ("cincoffset", (13, 15, 13)),
+                ("addi", (12, 11, 0)), ("sw", (12, 0, 13)), ("addiw", (5, 0, 0)))
+            or _body(done, code) != (("addiw", (10, 0, 1)), *_RESTORE)):
+        raise ValueError("wrong cursor reset or generation store")
+    if _body(blocks[entries["vos_copy_prepare_sleep"]], code) != (
+            ("addiw", (5, 0, 1)), _FENCE, ("sw", (5, 4, 10)), _FENCE,
+            ("lbu", (5, 0, 10)), ("lbu", (6, 1, 10)), _FENCE,
+            ("sub", (10, 5, 6)), ("sltiu", (10, 10, 1)), _RET):
+        raise ValueError("wrong arm or empty recheck")
+
+
+def interrupts(code: dict[int, Word], proof: Certificate, identities: int) -> None:
+    """Check every [interrupt-file guard and effect](../../components/copy-service/README.md#notification-device-adapter)."""
+    blocks = {b.start: b for b in proof.blocks}
+    entries = dict(proof.entries)
+    if not 1 < identities <= 64:
+        raise ValueError("unsupported copy interrupt-file width")
+    for name, count in (("vos_copy_notify", 7), ("vos_copy_poll", 4)):
+        zero, limit, *body, refuse = _group(blocks, entries[name], count)
+        if (_body(zero, code) != (("beq", (11, 0, refuse.start)),)
+                or _body(limit, code) != (("addiw", (5, 0, identities)), ("bgeu", (11, 5, refuse.start)))):
+            raise ValueError(f"wrong {name} interrupt identity guard")
+        if name == "vos_copy_notify":
+            signal, quiet, send, done = body
+            if (_body(signal, code) != (("addiw", (5, 0, 1)), ("bltu", (5, 12, refuse.start)))
+                    or _body(quiet, code) != (("beq", (12, 0, done.start)),)
+                    or _body(send, code) != (_IO, ("sd", (11, 0, 10)), _IO)
+                    or _body(done, code) != (("addiw", (10, 0, 1)), _RET)
+                    or _body(refuse, code) != (("addiw", (10, 0, 0)), _RET)):
+                raise ValueError("wrong copy notification decision or store")
+        elif (_body(body[0], code) != (
+                _IO, ("ld", (5, 0, 10)), _IO, ("srl", (5, 5, 11)), ("andi", (10, 5, 1)), _RET)
+                or _body(refuse, code) != (("addiw", (10, 0, -1)), _RET)):
+            raise ValueError("wrong copy pending read or bit selection")
+
+
+def _adapter(code: dict[int, Word], blocks: dict[int, Block], entry: int) -> int:
     snapshot, guard, publish, restore = _group(blocks, entry, 4)
     target = _call(snapshot)
     if _body(snapshot, code) != (
@@ -95,7 +170,7 @@ def _adapter(code: dict[int, Word], blocks: dict[int, Block], entry: int, batch:
                 ("lc", (5, 16, 2)), ("lwu", (6, 72, 2)), _FENCE, ("sb", (6, 0, 5)), _FENCE,
                 ("cincoffsetimm", (5, 5, 4)), ("amoswap.w.aqrl", (6, 0, 5)), _FENCE,
                 ("lc", (5, 24, 2)), ("sw", (6, 0, 5)))
-            or _body(restore, code) != (("lc", (1, 0, 2)), ("lc", (2, 8, 2)), ("cjalr", (0, 1, 0)))):
+            or _body(restore, code) != _RESTORE):
         raise ValueError("wrong submit refusal or publication adapter")
     return target
 
@@ -155,7 +230,7 @@ def _take_adapter(code: dict[int, Word], blocks: dict[int, Block], entry: int) -
             or _body(guard, code) != (("beq", (10, 0, restore.start)),)
             or _body(consume, code) != (
                 ("lc", (5, 16, 2)), ("lwu", (6, 28, 2)), _FENCE, ("sb", (6, 1, 5)), _FENCE)
-            or _body(restore, code) != (("lc", (1, 0, 2)), ("lc", (2, 8, 2)), ("cjalr", (0, 1, 0)))):
+            or _body(restore, code) != _RESTORE):
         raise ValueError("wrong take snapshot, refusal or consumption adapter")
     return target
 
@@ -227,12 +302,14 @@ def _stride(index: int, temp: int, config: Config) -> _Pattern:
             ("lui", (temp, high)), ("addi", (temp, temp, low - 2048)), ("mul", (index, index, temp)))
 
 
-def check(code: dict[int, Word], proof: Certificate, scan: Loop, batch: Loop, config: Config,
+def check(code: dict[int, Word], proof: Certificate, init: Loop, scan: Loop, batch: Loop, config: Config,
           operation: tuple[int, int], length_branch: int) -> None:
     blocks = {b.start: b for b in proof.blocks}
     entries = dict(proof.entries)
     submit = entries["vos_copy_submit"]
-    snapshot = _adapter(code, blocks, submit, batch)
+    _activation(code, blocks, entries, config, init)
+    _batch(code, blocks, entries, batch, config)
+    snapshot = _adapter(code, blocks, submit)
     head, test, compare, duplicate, latch, producer = _group(blocks, scan.header, 6)
     count = _call(head)
     valid = _guards(code, blocks, snapshot, count, config, operation)
