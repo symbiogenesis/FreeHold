@@ -1397,6 +1397,11 @@ def _packet_package_binds_active_q25ba_report() -> None:
             extract.assert_called_once()
             simulator = root / "simulator"
             composed.extend(["--history-dir", str(protected), "--simulator", str(simulator)])
+            ensure(holdfast_pin_cli.main(composed) == 1 and "--guard-dir" in stderr.getvalue(),
+                   "missing guard branch ELFs must stop composition")
+            extract.assert_called_once()
+            guard = root / "guard-branches"
+            composed.extend(["--guard-dir", str(guard)])
             with (
                 patch.object(holdfast_pin_cli.composition_packet, "compose_and_verify_fixed_package",
                              side_effect=[{"rx_bytes": 4}, {"rx_bytes": 8}]),
@@ -1411,6 +1416,7 @@ def _packet_package_binds_active_q25ba_report() -> None:
                        "independent check used different source or protected directory")
                 ensure(verify.call_args.kwargs["encoding_table"] == table, "lost the producer's encoding table")
                 ensure(verify.call_args.kwargs["simulator"] == simulator
+                       and verify.call_args.kwargs["guard_dir"] == guard
                        and verify.call_args.kwargs["history_dir"] == protected, "lost translated execution inputs")
                 replay.assert_called_once()
                 previous = package.read_bytes()

@@ -21,8 +21,11 @@ from tests.test_composition_packet import (
     _write_protected_dir,
 )
 from vos import (
+    asm,
     composition_packet,
     composition_packet_receipt,
+    holdfast_guard_branches,
+    holdfast_handoff_census,
     holdfast_packet_history,
     holdfast_packet_placement,
     holdfast_pin,
@@ -58,7 +61,7 @@ def _package() -> Generator[tuple[Path, dict[str, Any], dict[str, Any], dict[str
         }
         (protected / "report.json").write_bytes(package_artifacts.canonical(report))
         args = argparse.Namespace(protected_dir="protected", configuration="model/config/verifiedos.json",
-                                  encoding_table=None, history_dir=None, simulator=None,
+                                  encoding_table=None, history_dir=None, guard_dir=None, simulator=None,
                                   expected_revision=REVISION, active_q25ba=False, base="0x80000000",
                                   check_base=["0x80100000", "0x80400000"], compose_dir="out/package", json=True)
         out = io.StringIO()
@@ -193,6 +196,11 @@ def _retained_metadata() -> None:
         observations = {"scope": "synthetic-replay-fixture"}
         projection = {"cases": {}, "distinct_offsets": 0}
         result["retired_component"] = projection
+        traces = {hex(base): package_artifacts.digest(str(base).encode()) for base in receipt["checked_code_bases"]}
+        placements: dict[str, object] = {"guard_branches": {"arena_tag": {
+            "traces_sha256": traces, "retirements_by_word_sha256": "3" * 64,
+        }}}
+        result["translated_sail"] = placements
         result.update({"receipt_sha256": package_artifacts.digest(raw), "protected_entry_replay": observations})
         recipe = (root / receipt["composed_image"]["recipe"]).read_bytes()
 
@@ -200,7 +208,7 @@ def _retained_metadata() -> None:
             return composition_packet_receipt._compare_retained_metadata(
                 receipt, raw, verification, recipe_bytes, inputs["call_layout"],
                 root / "model/config/verifiedos.json", inputs["configuration"],
-                REVISION, REVISION, inputs["report_bytes"], observations, "a" * 64, projection)
+                REVISION, REVISION, inputs["report_bytes"], observations, "a" * 64, projection, placements=placements)
 
         verified = compare(result)
         ensure(verified["exact_elf_cas_replayed"] is False, "metadata-only validator claimed byte replay")
@@ -218,6 +226,16 @@ def _retained_metadata() -> None:
         _expect_packet_error("retained verification differs", lambda: compare(changed), "changed RX projection")
         _expect_packet_error("retained recipe differs", lambda: compare(result, recipe + b"\n"),
                              "changed recipe bytes")
+        for label in ("dropped placement", "stale trace", "changed visits"):
+            altered: dict[str, Any] = copy.deepcopy(result)
+            branch = altered["translated_sail"]["guard_branches"]["arena_tag"]
+            if label == "dropped placement":
+                branch["traces_sha256"].pop(next(iter(traces)))
+            elif label == "stale trace":
+                branch["traces_sha256"][next(iter(traces))] = "0" * 64
+            else:
+                branch["retirements_by_word_sha256"] = "4" * 64
+            _expect_packet_error("retained verification differs", lambda a=altered: compare(a), label)
 
 
 def _retained_trace_observations() -> None:
@@ -354,6 +372,74 @@ def _translated_histories() -> None:
     _expect_packet_error("inventory", project, "missing guard refusal")
 
 
+def _translated_guards() -> None:
+    """Relocate the original caller and every refusal, including both derivations of sealed arguments."""
+    bundle = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-d1c0dda-20261231"
+    manifest = json.loads((bundle / "manifest.json").read_bytes())
+    report = holdfast_pin_replay._bundle_member_json(bundle, manifest, "protected-history.json")
+    matrix = holdfast_pin_replay._bundle_member_json(bundle, manifest, "packet-entry-audit.json")["guard_branches"]
+    logs = {name: holdfast_pin_replay._bundle_member_bytes(bundle, manifest, f"history-{name}.sail.log.gz")
+            for name in holdfast_packet_history.ALL_CASES}
+    reference = report["cases"]["truncated"]
+    size = 4 * reference["scalar_words"] - (reference["guard_pc"] - asm.TEXT_BASE)
+    bases = [0x80100000, 0x80200000, 0x80500000]
+    receipt = {"rx_bytes": size, "checked_code_bases": bases, "producer_revision": report["producer_revision"],
+               "component_assembly_sha256": report["component_assembly_sha256"]}
+    selected = composition_packet_receipt._placements(bundle, manifest, receipt, CONFIG_PATH)
+    for key, cases in (("cases", report["cases"]), ("guard_branches", matrix["cases"])):
+        projected = cast(dict[str, Any], selected[key])
+        ensure(set(projected) == set(cases), f"incomplete {key} placements")
+        for name, row in projected.items():
+            counts = cases[name]["retirements_by_word"]
+            ensure(row["retirements_by_word_sha256"] == package_artifacts.digest(holdfast_packet_history._canonical(counts))
+                   and row["original_elf_sha256"] == cases[name]["elf_sha256"], f"wrong word counts or ELF for {name}")
+            ensure(set(row["traces_sha256"]) == {hex(base) for base in bases}
+                   and len(set(row["traces_sha256"].values())) == len(bases), f"incomplete traces for {name}")
+    hp = holdfast_packet_placement
+    _expect_packet_error("guard branch inventory", lambda: hp.projection(report, logs, bases, size, CONFIG_PATH),
+                         "missing guard coverage")
+    counts = report["cases"]["full"]["retirements_by_word"]
+    counts[0] -= 1
+    counts[-1] += 1
+    _expect_packet_error("full visits", lambda: hp.projection(report, logs, bases, size, CONFIG_PATH, matrix=matrix),
+                         "shifted retirement with unchanged total")
+    predictions = holdfast_guard_branches.verified_cases(
+        matrix, reference, logs["truncated"], report["producers"], holdfast_handoff_census.STORAGE_SOURCES,
+    )
+    for name, (register, reason, stdout) in predictions.items():
+        if reason != "sealed":
+            continue
+        case = matrix["cases"][name]["observed"]
+        source = trace.normalize_commit(stdout.decode().splitlines())
+        guard = case["guard_pc"]
+        base = bases[0]
+        relocated = hp._translate(source, case, size, base, sealed=register)
+        for reg in (register, 14):
+            original = f"X {reg} 1 {hp._FORWARD | guard:016X}"
+            new = f"X {reg} 1 {hp._FORWARD | base:016X}"
+            ensure(relocated.count(new) == 1 and original not in relocated, f"{name} stale c{reg} sentry")
+            changed = relocated.copy()
+            changed[changed.index(new)] = original
+            _placement_refusal(changed, relocated)
+        # Populate the retired words of a synthetic image and verify both instruction pairs in the new ELF.
+        text = bytearray(guard - asm.TEXT_BASE + size)
+        for row in source:
+            if row.startswith("I "):
+                _, pc, word = row.split()
+                offset = int(pc, 16) - asm.TEXT_BASE
+                text[offset:offset + 4] = int(word, 16).to_bytes(4, "little")
+        elf = image.elf_bytes([
+            image.FixedSection(".text", asm.TEXT_BASE, bytes(text), executable=True),
+            image.FixedSection(".data", asm.DATA_BASE, bytes(8), writable=True),
+        ], {"_start": (".text", asm.TEXT_BASE), "tohost": (".data", asm.DATA_BASE)}, asm.TEXT_BASE)
+        placed = hp._placed(elf, case, bytes(text[-size:]), base, sealed=register)
+        executable = image.read_fixed_loads(placed).executable_image()
+        for row in relocated:
+            if row.startswith("I "):
+                _, pc, word = row.split()
+                ensure(executable.word(int(pc, 16)) == int(word, 16), f"{name} stale translated word at {pc}")
+
+
 def _placement_refusal(altered: list[str], expected: list[str]) -> None:
     try:
         holdfast_packet_placement._match_records(altered, expected)
@@ -375,4 +461,5 @@ def cases() -> list[Case]:
         Case("composition-packet-receipt-retained-trace-observations", _retained_trace_observations),
         Case("composition-packet-receipt-translated-component-words", _translated_component_words),
         Case("composition-packet-receipt-all-exit-placements", _translated_histories),
+        Case("composition-packet-receipt-guard-placements", _translated_guards),
     ]
