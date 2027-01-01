@@ -18,7 +18,7 @@ import sys
 import tempfile
 import unicodedata
 import zlib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -204,6 +204,16 @@ def _check_member(blob: bytes | None, copy_id: _Identity, entry: dict[str, objec
         return 0, str(error)
 
 
+def _ordered_map[T, R](items: Sequence[T], work: Callable[[T], R], *, serial_limit: int) -> Iterator[R]:
+    """Keep one batch of work ahead of the active workers, preserving diagnostic order."""
+    if len(items) <= serial_limit:
+        yield from map(work, items)
+        return
+    workers = min(8, os.process_cpu_count() or 1, len(items))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        yield from pool.map(work, items, buffersize=2 * workers)
+
+
 def _bundles(evidence: Path, names: set[str], data: dict[str, bytes], copies: dict[str, _Identity],
              roots: set[str]) -> tuple[list[str], set[str], int]:
     """Only independently linked, SHA-bound manifests confer member citation.
@@ -242,14 +252,7 @@ def _bundles(evidence: Path, names: set[str], data: dict[str, bytes], copies: di
                 findings.append(f"{owner}: member {key!r} names no indexed readable copy: {member}")
                 continue
             checks.append((owner, key, member, data.get(member), copies[member], entry))
-    if len(checks) > 1:
-        workers = min(8, os.process_cpu_count() or 1, len(checks))
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            results = list(pool.map(
-                lambda task: _check_member(task[3], task[4], task[5]), checks,
-            ))
-    else:
-        results = [_check_member(task[3], task[4], task[5]) for task in checks]
+    results = _ordered_map(checks, lambda task: _check_member(task[3], task[4], task[5]), serial_limit=1)
     for (owner, key, member, _blob, _copy_id, _entry), (checked, err) in zip(
         checks, results, strict=True,
     ):
@@ -411,14 +414,8 @@ def findings(root: Path) -> tuple[list[str], int]:
             findings.append(f"{rel}: retained copy cannot be read ({error})")
         else:
             readable.append(rel)
-    if len(readable) > 8:
-        workers = min(8, os.process_cpu_count() or 1, len(readable))
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            read_results = list(pool.map(
-                lambda rel: _read_copy(root / prefix / stored_paths[rel], rel), readable,
-            ))
-    else:
-        read_results = [_read_copy(root / prefix / stored_paths[rel], rel) for rel in readable]
+    read_results = _ordered_map(readable, lambda rel: _read_copy(root / prefix / stored_paths[rel], rel),
+                                serial_limit=8)
     for rel, (blob, identity, local_findings) in zip(readable, read_results, strict=True):
         if identity is not None:
             copies[rel] = identity
@@ -440,20 +437,11 @@ def findings(root: Path) -> tuple[list[str], int]:
     roots: set[str] = set()
     scan_names = [name for name in tracked if not name.startswith(prefix)
                   and name.endswith((".md", ".json", ".json" + ARCHIVE_SUFFIX))]
-    if len(scan_names) > 32:
-        workers = min(8, os.process_cpu_count() or 1, len(scan_names))
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            scan_results = list(pool.map(
-                lambda name: _scan_tracked_file(
-                    root, name, evidence, prefix, by_cited, top_groups, copies, stored_paths,
-                ),
-                scan_names,
-            ))
-    else:
-        scan_results = [
-            _scan_tracked_file(root, name, evidence, prefix, by_cited, top_groups, copies, stored_paths)
-            for name in scan_names
-        ]
+    scan_results = _ordered_map(
+        scan_names,
+        lambda name: _scan_tracked_file(root, name, evidence, prefix, by_cited, top_groups, copies, stored_paths),
+        serial_limit=32,
+    )
     for local_findings, local_seen, local_roots, local_compared in scan_results:
         findings.extend(local_findings)
         seen.update(local_seen)

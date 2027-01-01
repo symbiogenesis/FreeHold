@@ -15,6 +15,7 @@ cannot supply an external root.
 import gzip
 import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
@@ -321,6 +322,47 @@ def _copy_payloads() -> None:
                f"a readable identity-only payload mislabeled gzip must keep the header diagnostic: {findings}")
 
 
+def _bounded_submission() -> None:
+    items = range(32)
+    with (patch("os.process_cpu_count", return_value=2),
+          patch.object(ThreadPoolExecutor, "submit", autospec=True, side_effect=ThreadPoolExecutor.submit) as submit):
+        results = retained_evidence._ordered_map(items, str, serial_limit=1)
+        first = next(results)
+        # Two slots per worker, plus the replacement for the first result.
+        ensure(1 < submit.call_count <= 5, f"unbounded or serial submission: {submit.call_count}")
+        ensure([first, *results] == [str(item) for item in items], "consume each result once in order")
+
+
+def _ordered_audit() -> None:
+    """Exercise every parallel stage, with defects at both ends of the input."""
+    files = _bundle_tree(explicit=True)
+    owner = "q39/bundle/manifest.json"
+    manifest = json.loads(files[f"{EVIDENCE}/{owner}"])
+    names = [f"part-{i:02}.json" for i in range(33)]
+    content = b"{}"
+    sha = hashlib.sha256(content).hexdigest()
+    for name in names:
+        member = f"q39/bundle/{name}"
+        files[f"{EVIDENCE}/{member}"] = content
+        files[f"ref-{name}"] = json.dumps({"path": member, "sha256": sha}).encode()
+        manifest["files"][name] = {"bytes": len(content), "sha256": sha}
+    files = _replace_manifest(files, manifest)
+    with sandbox_tree(dict.fromkeys(files, "placeholder")) as root:
+        findings, compared = _write_tree(root, files)
+        total = 3 + 2 * len(names)  # Original root and member, then two bindings per added copy.
+        ensure(not findings and compared == total, f"all bindings must be checked: {findings}, {compared}")
+        damaged = names[0], names[-1]
+        for name in damaged:
+            (root / EVIDENCE / "q39/bundle" / name).write_bytes(b"{")
+        findings, compared = _findings(root)
+        expected = ([f"q39/bundle/{name}: not valid JSON" for name in damaged]
+                    + [f"ref-{name}: binds q39/bundle/{name} to {sha}" for name in damaged]
+                    + [f"{owner}: member {name!r} is invalid (content hash or size" for name in damaged])
+        ensure(compared == total - len(damaged) and len(findings) == len(expected)
+               and all(message.startswith(prefix) for message, prefix in zip(findings, expected, strict=True)),
+               f"report each copy, citation and member in input order: {findings}, {compared}")
+
+
 def _bundle_path_resolution_work() -> None:
     base = _bundle_tree(explicit=True)
     owner = f"{EVIDENCE}/q39/bundle/manifest.json"
@@ -573,6 +615,8 @@ def cases() -> list[Case]:
             Case("rooted-bundle-members-bind-their-bytes", _bundle_controls),
             Case("gzip-bundle-members-bind-stored-and-decoded-bytes", _gzip_bundle_controls),
             Case("retain-payloads-only-for-manifests-and-possible-gzip-members", _copy_payloads),
+            Case("parallel-evidence-audit-preserves-binding-and-finding-order", _ordered_audit),
+            Case("evidence-worker-submission-is-bounded", _bounded_submission),
             Case("bundle-path-resolution-reuses-common-roots", _bundle_path_resolution_work),
             Case("nested-bundles-need-independent-roots", _nested_bundles_need_independent_roots),
             Case("descriptive-labels-keep-target-and-hash-checks", _descriptive_citations),
