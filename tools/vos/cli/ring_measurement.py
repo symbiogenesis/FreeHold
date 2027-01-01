@@ -123,7 +123,7 @@ def _replay_activity(argv: list[str], *, installed: bool) -> int:
 
 
 def _replay_copy(argv: list[str]) -> int:
-    from vos import ipc_timeline
+    from vos import ipc_monitor, ipc_timeline
     from vos import roster_measurements_runner as runner
 
     parser = argparse.ArgumentParser(
@@ -135,14 +135,32 @@ def _replay_copy(argv: list[str]) -> int:
     parser.add_argument("--response-budget-ticks", type=int,
                         help="optional trial limit from head publication through the client's last output read")
     parser.add_argument("--json", action="store_true", help="include identities and complete analyzer reports")
-    parser.add_argument("--timeline", choices=("lower", "upper"), help="show requests for one passing placement")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--timeline", choices=("lower", "upper"), help="show requests for one passing placement")
+    output.add_argument("--monitor", action="store_true", help="check both placements against --response-budget-ticks")
     parser.add_argument("--compare", type=Path, metavar="BASELINE", help="compare against saved --timeline JSON")
     args = parser.parse_args(argv)
     if args.compare is not None and not args.timeline:
         parser.error("--compare requires --timeline")
+    if args.monitor and args.response_budget_ticks is None:
+        parser.error("--monitor requires --response-budget-ticks")
     try:
         trial = runner.Trial(args.sweep_budget_ticks, args.quarantine_bytes, args.response_budget_ticks)
-        report = runner.analyze_retained_captures(corpus.find_root(), trial)
+        root = corpus.find_root()
+        report = runner.analyze_retained_captures(root, trial)
+        if args.monitor:
+            result = ipc_monitor.analyze(root, report)
+            if args.json:
+                print(json.dumps(result, indent=2))
+            else:
+                print(f"{'ok' if result['passed'] else 'FAIL'} standalone copy monitor, roster acceptance open")
+                for name, placement in result["placements"].items():
+                    print(f"  {name}: {placement['visits']} visits, {placement['idle_visits']} idle, "
+                          f"trial limits met: {placement['within_trial_limits']}")
+                    for row in placement["requests"]:
+                        print(f"    publication {row['publication']} visit {row['assigned_visit']} {row['visit']}, "
+                              f"{row['client_ticks']} ticks, {row['illegal_edge'] or row['response']}")
+            return int(not result["passed"])
         if args.timeline and report["within_trial_limits"]:
             return _show_timeline(ipc_timeline.timed(report, args.timeline), args)
         rendered = json.dumps(report, indent=2)

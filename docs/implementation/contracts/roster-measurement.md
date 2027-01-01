@@ -587,6 +587,35 @@ after recheck with no further arrivals needed after the last publication.
 The other arm interleavings, credit cases, installed schedule and declared
 progress bound remain open.
 
+#### Checking the served visit for every publication
+
+```console
+python tools/run.py ring-measurement --replay-copy --monitor --sweep-budget-ticks 518 --quarantine-bytes 8 --response-budget-ticks 77880 --json
+```
+
+The [host monitor](../../../tools/vos/ipc_monitor.py#analyze) checks both
+retained placements after replay. It expands the [caller's workload](../../../tools/vos/copy_measurement.py#schedule)
+from the bound ring declaration, including idle visits. It matches
+measured visit windows, queue depth, batch size and charged work, then
+follows each publication through take entry, slot reclamation, tail
+publication and the caller's last read. Request numbers repeat within
+one generation. Use the publication position and placement to distinguish
+them. The session remains unobserved.
+
+The trial limit is inclusive and required for this mode. A late read
+fails the trial even when the tail store is timely. The monitor preserves
+failures from either placement and produces no request verdicts on malformed
+input. These measurements cover the standalone caller. Its tail store
+does not observe a separate completion ring.
+
+The [short histories](../../../tools/tests/test_ipc_monitor.py#_prefixes)
+exercise the [per-request checks](../../assurance/proof-reuse/systems.md#checking-each-scheduled-request)
+independently. Report an illegal edge even with a missed visit. A silent
+trace needs continuous coverage past the last permissible tick to
+distinguish a missing visit from stalled service or a missing client read.
+An unknown clock or gap leaves timing unresolved. The installed schedule,
+operation deadlines and recovery intervals still need their own evidence.
+
 #### Retired work within each visit
 
 The [replay](../../../tools/vos/roster_measurements_runner.py#analyze_retained_captures)
