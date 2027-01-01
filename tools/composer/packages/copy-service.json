@@ -220,7 +220,7 @@
     },
     {
       "path": "tools/vos/commands.py",
-      "sha256": "e8066e9b7d25a79342c4cc97261706c49347fa568c70ee50d476a71f8b828094"
+      "sha256": "48f5a126bbe34d5f5424172bb938dcf3c4445cc7aacead4c3da8b6f822f7ba6a"
     },
     {
       "path": "tools/vos/compiler_component.py",
@@ -392,7 +392,7 @@
     },
     {
       "path": "tools/vos/memplan.py",
-      "sha256": "7ab2f7785a86d1a254503d8783b4267fcad88643e2f6c38feb303515ca1f93e9"
+      "sha256": "8bec756323d0e68f110499bdfd636d870b7be79e63f6f540bc499031aef534d9"
     },
     {
       "path": "tools/vos/model_build_receipt.py",
@@ -456,7 +456,7 @@
     },
     {
       "path": "tools/vos/retained_evidence.py",
-      "sha256": "0525204bd99fff9b665ca5d2b2ba502a1e0598aa2328413e101e14536770a876"
+      "sha256": "7f527adaab5990d66f144c373688050a5e85f23a3c5557f3b6803b472f6ce813"
     },
     {
       "path": "tools/vos/ring.py",
