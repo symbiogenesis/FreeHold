@@ -909,6 +909,103 @@ and cleared MEPCC before entering copy. The switchers receive the
 development data root. Their own cleared transfer slots give no basis
 for assuming an empty supervisor context.
 
+### Reachability at privileged stops
+
+Q49b-ix uses the same [stopped scalar image](#stopped-scalar-authority-on-the-signed-development-image)
+and the [installed slots and handoffs](../../../tools/composer/README.md#exporting-the-complete-development-roster).
+At every stop compare the physical tags and words at all bounded grant
+slots and the four privileged transfer slots with the preceding installed
+stores and clears. A stop precedes its numbered instruction. Check the
+empty slots too, including those whose first write comes after the last
+stop. Reject a missing, extra, moved or altered grant even if the union
+of rights is unchanged.
+
+At reset, kernel entry, timer trap entry, after trap save, through the retirement
+stops and at storage and copy switcher entry, walk the privileged hart's
+tagged registers and complete sparse RAM scan. Include the trap bank only
+with system-register permission. Keep the interrupted supervisor's
+[separate walk](#supervisor-authority-from-stopped-state). Recognize only
+the installed capability shapes, including the development reset roots
+and return sentries. Keep the reset seal and unseal grants confined to
+their type names and report them separately. Reject their reappearance
+among later grants. Do not follow a sealed entry as a memory grant.
+
+For each issued old and fresh range, distinguish an exact holder from
+authority through a wider range, with shortest paths for each effective
+permission. Test the loaded base against the captured bitmap.
+Identify surviving broad data grants
+by register and RAM slot. Check that the interrupted PCC and fresh entry
+in their respective frames are reachable through actual load paths while
+present. Distinguish an unsealed saved PC from a sealed entry and from
+MEPCC. Reject a missing intermediate root, changed seal, undeclared
+spill, altered bitmap or unrecognized word in a changed test capture.
+Record accessible continuations separately from any decision to resume
+one. The development switchers have different authority from their clients.
+The result excludes device holdings, untagged RAM bytes, unobserved
+instructions and production handoff or reuse decisions.
+
+At the copy switcher stop, also inspect the
+[two installed storage banks](../../../tools/composer/README.md#exporting-the-resident-storage-and-crypto-members).
+For each bank, start a separate walk at a surviving, loadable reference
+to its service state. Require access to that bank's service, store,
+medium and read-only input through the observed tags. Reject a reference
+to the other bank or to switcher or stack storage, even when it duplicates
+rights the privileged switcher already has. Check every observed bank
+tag and report shortest paths relative to the service reference. This
+conditional walk describes the remaining data structure after the call.
+It supplies no active client register observation.
+
+Compare those tags individually against the
+[resident client's assignments](../../../components/storage/test/resident_pio_target.c)
+and the target layout of the [typed store](../../../components/storage/include/vos_storage_publish.h),
+[PIO binding and two receipts](../../../components/storage/include/vos_storage_typed_pio.h).
+Require each pointer in the expected field with the exact grant and
+cursor. Test every missing and added alias, a changed field cursor and
+exchanges that preserve the set of reachable grants. The comparison
+covers both banks through their private stacks at the transfer.
+
+Compare consecutive complete tag censuses across the same installed
+boundaries. From supervisor dispatch to timer entry, only the private
+supervisor stack may change tags. Publication, reloads and clearing the
+last old register must preserve RAM tags and tagged words. Clearing the
+frames must remove precisely their tags. Between the two switcher entries
+only the named storage banks may change the tagged inventory. Reject a
+missing, added or moved spill outside the active regions even when it
+contains another copy of a known grant. These comparisons concern the
+states at the two stops. A transient change between them needs a separate
+observation.
+
+Check the exact tagged general registers at the kernel's retirement
+stops against the [installed retirement sequence](../../../tools/vos/scalar_wiring.py#_Wiring.restart).
+Include the saved stack and link, lifecycle and array cursors, the
+bitmap grant and its replacement after the restore clear. The compiler
+temporaries at this call site are specific to the retained image.
+Require every other general register to have a clear tag. Test tag
+insertion, tag loss and altered cursors at each stop.
+
+Compare every stop's [kernel effects](../../../kernel/include/vos_effects.h)
+with the [installed bindings](../../../components/supervisor/test/context_join.c).
+Require the unit's owned bytes, bitmap and clock grants beside the
+[issued roots](../../implementation/contracts/roster-holders.md#expected-holders)
+from the first dispatch onward, with no other tagged fields. Reject
+missing, misplaced and exchanged fields. Check every adjacent pair of
+stops, including trap save and retirement setup. Confine changes during
+kernel work to the kernel stack, installed slots, effects and the
+supervisor stack and contexts being prepared. Require unchanged effects
+through trap save, retirement setup and transfer to storage.
+
+Run `python tools/run.py capability-reachability --supervisor` and
+inspect the [privileged report](../../../tools/vos/roster_privileged.py#Installation.compare).
+In this replay MTDC leads to the data root through the kernel private
+slot at timer entry. After the save, c31 provides that path. The final
+old register clear removes the last exact old grant available to the
+hart. The wider data root still permits writes across its range. At
+both switcher entries, c1 can load the saved supervisor PC and the
+sealed restore entry. Clearing MEPCC leaves these paths intact. The only
+new tagged words at copy entry are the fields in the storage banks.
+The [changed captures](../../../tools/tests/test_capability_reachability_stops.py#_mutations)
+exercise the installed slots, effects, transitions and resident pointers.
+
 ### Snapshot comparison
 
 The synthetic composition schema selects the comparison. Version 1 checks
