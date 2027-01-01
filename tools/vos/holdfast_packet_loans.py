@@ -2,7 +2,6 @@
 """Exercise the protected caller's reader and owner on the actual memory at return."""
 
 from collections.abc import Mapping
-from copy import copy
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -70,6 +69,26 @@ class Routines:
         return encoded
 
 
+def _install(source: _Execution, registers: dict[int, tuple[int, int]]) -> _Execution:
+    """Enter a routine with only its arguments and a private copy of the last memory state."""
+    state = type(source)()
+    state.registers = registers
+    state.bounds = source.bounds.copy()
+    state.data = source.data.copy()
+    state.tags = source.tags.copy()
+    return state
+
+
+def _readonly(state: _Execution, op: str, args: list[int]) -> list[str]:
+    """Check every prefix, including the surviving state of a refused instruction."""
+    data, tags = state.data.copy(), state.tags.copy()
+    try:
+        return state.step(op, args)
+    finally:
+        if state.data != data or state.tags != tags:
+            raise ValueError(f"packet loan {op} changed bytes or tags")
+
+
 def _inspect(state: _Execution, code: Code, bound: int, root: int, offsets: list[tuple[int, int]]) -> None:
     """Require the exact ordered metadata reads, including any that would not change the grant."""
     accesses = []
@@ -80,7 +99,7 @@ def _inspect(state: _Execution, code: Code, bound: int, root: int, offsets: list
         if state.pc % 4 or not asm.TEXT_BASE <= state.pc < end:
             raise ValueError("packet loan routine escaped its code")
         op, args = code[(state.pc - asm.TEXT_BASE) // 4]
-        for event in state.step(op, args):
+        for event in _readonly(state, op, args):
             kind, *fields = event.split()
             if kind == "X":
                 continue
@@ -93,81 +112,112 @@ def _inspect(state: _Execution, code: Code, bound: int, root: int, offsets: list
         raise ValueError("packet loan metadata reads differ")
 
 
-def _deny(state: _Execution, op: str, reg: int, offset: int) -> None:
+def _deny(state: _Execution, op: str, reg: int, offset: int, base: int = 14) -> None:
+    pc, registers = state.pc, state.registers.copy()
     try:
-        state.step(op, [reg, offset, 14])
+        _readonly(state, op, [reg, offset, base])
+    except KeyError as error:
+        # A locked owner never receives a c14 word in its isolated writer bank.
+        if base in registers or error.args != (base,) or op != "sb":
+            raise
     except ValueError as error:
         if "outside authority" not in str(error):
             raise
     else:
         raise ValueError("packet loan allowed a forbidden transfer")
+    if state.registers != registers:
+        raise ValueError("refused packet transfer changed the register bank")
+    # The interpreter advances before checking the transfer. Nothing retired.
+    state.pc = pc
 
 
-def _consumer(state: _Execution, address: int, payload: bytes) -> None:
+def _lookup(issued: _Execution, address: int, payload: bytes) -> None:
+    """Run the packed two-word lookup with an independent grant and index at each offset."""
+    advance, load = ("cincoffset", [8, 14, 9]), ("lbu", [7, 0, 8])
+    if (dialect.encode(*advance, asm.TEXT_BASE), dialect.encode(*load, asm.TEXT_BASE + 4)) != (0x2297045B, 0x44383):
+        raise ValueError("packet lookup words differ")
+    grant = issued.registers[14]
+    for index in range(len(payload) + 1):
+        probe = _install(issued, {14: grant, 9: (0, index)})
+        effects = _readonly(probe, *advance)
+        pointer = grant[1] + index
+        if (effects != [caller._write(8, pointer, tagged=True)] or probe.registers.get(8) != (1, pointer)
+                or probe.pc != asm.TEXT_BASE + 4):
+            raise ValueError("packet lookup cursor differs")
+        if index == len(payload):
+            _deny(probe, "lbu", 7, 0, 8)
+            continue
+        byte = payload[index]
+        effects = _readonly(probe, *load)
+        if (effects != [f"R {address + index:016X} 1 0 {byte:02X}", caller._write(7, byte)]
+                or probe.registers.get(7) != (0, byte) or probe.pc != asm.TEXT_BASE + 8):
+            raise ValueError("packet lookup observed the wrong payload")
+
+
+def _consumer(issued: _Execution, address: int, payload: bytes) -> _Execution:
     """A consumer gets one grant, independently of the trusted result and stack roots."""
-    state.registers = {r: value for r, value in state.registers.items() if r == 14}
-    state.registers[9] = (0, 0xA5)
+    state = _install(issued, {0: (0, 0), 9: (0, 0xA5)})
     if not payload:
-        if 14 in state.registers:
+        if 14 in issued.registers:
             raise ValueError("empty or rejected packet supplied a data grant")
-        return
-    grant = state.registers.get(14)
+        return state
+    grant = issued.registers.get(14)
     if grant != (1, caller._data_capability(address, len(payload), 1)):
         raise ValueError("packet payload bounds or read-only permission differ")
+    state.registers[14] = grant
     # Leave a second copy behind to exercise register erasure at close.
-    state.step("cmove", [31, 14])
+    _readonly(state, "cmove", [31, 14])
+    if state.registers.get(31) != grant:
+        raise ValueError("packet reader did not retain its second copy")
     _deny(state, "lbu", 7, -1)
     _deny(state, "lbu", 7, len(payload))
     for offset, byte in enumerate(payload):
-        effects = state.step("lbu", [7, offset, 14])
-        if effects != [f"R {address + offset:016X} 1 0 {byte:02X}", caller._write(7, byte)]:
+        effects = _readonly(state, "lbu", [7, offset, 14])
+        if (effects != [f"R {address + offset:016X} 1 0 {byte:02X}", caller._write(7, byte)]
+                or state.registers.get(7) != (0, byte)):
             raise ValueError("packet reader observed the wrong payload")
         _deny(state, "sb", 9, offset)
+    return state
 
 
-def _close(state: _Execution) -> tuple[int, int]:
+def _close(state: _Execution) -> None:
     """Erase the entire reader bank, including capability copies outside the public register."""
+    state.pc = asm.TEXT_BASE
     state.registers[0] = (0, 0)
     for register in range(1, 32):
-        if state.step("addi", [register, 0, 0]) != [caller._write(register, 0)]:
+        if _readonly(state, "addi", [register, 0, 0]) != [caller._write(register, 0)]:
             raise ValueError("packet reader close effects differ")
     if state.registers != dict.fromkeys(range(32), (0, 0)):
         raise ValueError("packet reader retained authority after close")
-    return state.registers[15]
+    if state.pc != asm.TEXT_BASE + 31 * 4:
+        raise ValueError("packet reader wipe did not retire all instructions")
 
 
-def _write(state: _Execution, destination: int, size: int, index: int) -> None:
+def _write(selected: _Execution, destination: int, size: int, index: int) -> None:
     address = destination + index
-    grant = state.registers.get(14)
+    grant = selected.registers.get(14)
     if grant is None or grant != (1, caller._data_capability(destination, size, 2) + index):
         raise ValueError("restored packet destination or write permission differs")
-    # On an isolated copy, a store must clear only the touched granule's tag.
-    # Seed that tag explicitly since these development calls store scalar bytes.
-    state.tags.add(address & ~7)
-    value = state.data[address] ^ 255
-    state.registers = {14: grant, 9: (0, value)}
+    value = selected.data[address] ^ 255
+    state = _install(selected, {0: (0, 0), 14: grant, 9: (0, value)})
     _deny(state, "sb", 9, -1 - index)
     _deny(state, "sb", 9, size - index)
     expected = state.data | {address: value}
     remaining = state.tags - {address & ~7}
-    effects = state.step("sb", [9, 0, 14])
-    if (effects != [f"W {address:016X} 1 0 {value:02X}"]
-            or state.data != expected or state.tags != remaining):
-        raise ValueError("restored packet store changed other bytes or tags")
+    # Exercise the actual marks and an independent copy with a tagged destination.
+    tagged = _install(state, state.registers.copy())
+    tagged.tags.add(address & ~7)
+    for writer in (state, tagged):
+        effects = writer.step("sb", [9, 0, 14])
+        if (effects != [f"W {address:016X} 1 0 {value:02X}"]
+                or writer.data != expected or writer.tags != remaining):
+            raise ValueError("restored packet store changed other bytes or tags")
 
 
 def exercise(routines: Routines, returned: _Execution, call: caller.Invocation, expected: Record) -> None:
     """Replay the two proof routines without modifying the interrupted caller's continuation."""
-    def trusted(descriptor: int) -> _Execution:
-        state = type(returned)()
-        state.registers = {0: (0, 0), 10: call.registers[10], descriptor: call.registers[descriptor]}
-        state.bounds = returned.bounds.copy()
-        state.data = returned.data.copy()
-        state.tags = returned.tags.copy()
-        return state
-
     success = expected["error"] == 0
-    result = trusted(11)
+    result = _install(returned, {0: (0, 0), 10: call.registers[10], 11: call.registers[11]})
     reads = [(0, 4)]
     if success:
         reads.extend([(4, 4), (16, 8), (24, 8), (8, 8), (32, 8), (40, 4), (44, 4), (48, 4)])
@@ -179,28 +229,35 @@ def exercise(routines: Routines, returned: _Execution, call: caller.Invocation, 
     source = bytes.fromhex(expected["input"])
     payload = source[4:4 + source[1]] if success else b""
 
-    def owner(latch: tuple[int, int]) -> None:
+    def owner(latch: _Execution) -> None:
+        flag = latch.registers[15]
         for index in range(size):
-            selected = trusted(12)
-            selected.registers.update({9: (0, index), 15: latch})
-            accesses = [] if latch[1] else [(0, 8), (16, 8)]
+            selected = _install(latch, {
+                0: (0, 0), 9: (0, index), 10: call.registers[10], 12: call.registers[12], 15: flag,
+            })
+            accesses = [] if flag[1] else [(0, 8), (16, 8)]
             _inspect(selected, routines.owner, 8, call.bases["destination_descriptor"], accesses)
-            if latch[1]:
+            if flag[1]:
                 if 14 in selected.registers:
                     raise ValueError("packet owner recovered authority during a live loan")
+                writer = _install(selected, {0: (0, 0), 9: (0, 0xA5)})
+                _deny(writer, "sb", 9, 0)
             else:
                 _write(selected, destination, size, index)
 
     # Replay the two-reader schedule checked by the [session projection](holdfast_packet_execution.py#_session).
     # The actual latch must deny restoration even after the first close, including on empty success.
-    latch = result.registers[15]
     if success:
-        first = copy(result)
-        _consumer(first, destination + 4, payload)
+        first = _consumer(result, destination + 4, payload)
+        if payload:
+            _lookup(result, destination + 4, payload)
+        owner(result)
         _close(first)
-        owner(latch)
-        _consumer(result, destination + 4, payload)
-        latch = _close(result)
+        owner(result)
+        last = _consumer(result, destination + 4, payload)
+        _close(last)
+        owner(last)
     elif 14 in result.registers:
         raise ValueError("rejected packet supplied a data grant")
-    owner(latch)
+    else:
+        owner(result)
