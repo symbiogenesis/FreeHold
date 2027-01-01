@@ -1931,10 +1931,8 @@ To refresh resolution within the declared constraints and the
 cooldown binds the dependency groups' exact `==` pins too: a pin to a release
 uploaded within the cooldown does not resolve, and uv reports the requirement
 unsatisfiable because the release was published after the cutoff. Wait until a
-new release has aged past the cooldown. Remove the
-[one-time schema wheel cutoff](jsonschema-rs.md#published-wheel-evidence)
-on the next dependency refresh. Do not add or extend `exclude-newer-package`
-entries for future upgrades.
+new release has aged past the cooldown. Do not add `exclude-newer-package`
+entries for upgrades.
 Normal commands synchronize each checkout on its next
 invocation, so no manual reinstall window exists across worktrees or OSes.
 

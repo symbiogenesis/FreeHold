@@ -18,5 +18,3 @@ python-downloads = "never"
 no-build = true
 # The release cooldown; tools/README.md gives the policy.
 exclude-newer = "3 days"
-# One-time exception for the reviewed 0.68.0 files. Remove on the next refresh.
-exclude-newer-package = { jsonschema-rs = "2026-12-27T22:38:00Z" }
