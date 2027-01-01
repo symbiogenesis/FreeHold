@@ -76,7 +76,7 @@ def _admit(args: argparse.Namespace) -> int:
     refused = memplan.refused_by(plan)
     print(f"{plan.name}: {plan.region_count} regions over "
           f"{len(plan.island_ids())} island(s)")
-    for check, entry in memplan.CONSTRAINTS:
+    for check, entry in memplan.CONSTRAINTS.items():
         if check == "slot_indices_held":
             verdict = "n/a here, the frame's slot count being CyclicExecutive.v's"
         elif check == "pool_fits":

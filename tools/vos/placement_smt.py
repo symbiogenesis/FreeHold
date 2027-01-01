@@ -28,7 +28,7 @@ class Table:
     regions: tuple[int, ...]
     grid: int
     bases: tuple[tuple[int, ...], ...]
-    admitted: dict[str, tuple[int, ...]]
+    admitted: frozendict[str, tuple[int, ...]]
 
     @property
     def complete(self) -> bool:
@@ -66,11 +66,11 @@ def build_table(plan: memplan.Plan, island: int, limit: int) -> Table:
             if admitted:
                 accepted[name].append(i)
     return Table(island, regions, grid, bases,
-                 {name: tuple(indices) for name, indices in accepted.items()})
+                 frozendict((name, tuple(indices)) for name, indices in accepted.items()))
 
 
 def _label(name: str) -> str:
-    return f"{dict(memplan.CONSTRAINTS)[name]}.{name}"
+    return f"{memplan.CONSTRAINTS[name]}.{name}"
 
 
 def emit(table: Table, timeout: float) -> str:
