@@ -351,6 +351,8 @@ _REVIEW_HANDOFFS: Final = {
         "holdfast-q25ba-5827a8a-20261231", "6fef8474b7473ef991a424e7568c6516c07f7b33ab131e0a6fbffafb9ecc6857"),
     holdfast_handoff_census.STORAGE_REVISION: (
         "holdfast-q25ba-d1c0dda-20261231", "671f3a6387f31efc8a3796d47614798af7f75b62cb24ae1c74e4c67ca642d2cd"),
+    holdfast_handoff_census.OWNER_REVISION: (
+        "holdfast-q25ba-a756d08-20261231", "186440dd69b294877dffa1e47b4cc647e5049b5b504f361751b3badfe9cff5db"),
 }
 
 
