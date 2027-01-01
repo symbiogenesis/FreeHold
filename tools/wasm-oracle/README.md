@@ -14,7 +14,7 @@ opam snapshot. The native oracle uses Wasmtime by default. Node remains the
 independent comparison engine and runs the standalone Docker smoke test.
 
 * **Compiler**: CertiRocq **0.9.1 for Rocq 9.1** (`rocq-certirocq.0.9.1+9.1` from the `rocq-released` opam repository, MIT). The released package includes both the merged CertiCoq-Wasm backend (`theories/CodegenWasm`, mechanized against WasmCert-Coq, CPP 2025) and released `rocq-metarocq-erasure-plugin` / `rocq-metarocq-safechecker-plugin` (`>= 1.5.1`), with the erasure inlining toggle already placed in `unsafe_passes`, so no git pin or compatibility patch is needed.
-* **Prover**: Rocq 9.1.1. CertiRocq requires `rocq-core {>= "9.1" & < "9.2~"}`, and its `coq-wasm` dependency also requires Coq below 9.2. The [proof gate](../vos/cli/proofs.py) independently uses Rocq 9.3.0.
+* **Prover**: Rocq 9.1.1. CertiRocq requires `rocq-core {>= "9.1" & < "9.2~"}`, and its `coq-wasm` dependency also requires Coq below 9.2. The [proof gate](../vos/cli/proofs.py) has its own [Rocq switch](../opam/README.md#rocq-dependency-refresh).
 * **OCaml**: 4.14.4 with ocamlfind 1.9.8. CertiRocq's unmodified native `certirocqc` bootstrap fails with OCaml 5.4.1 because its runtime's `Hd_val` macro collides with the inline function introduced in OCaml 5.2. OCaml 4.14.4 defines `Hd_val` as the same macro, token for token. The [package snapshot guide](../opam/README.md) records this boundary and the independent 5.4.1 switches. The container imports the same snapshot in a private opam root.
 * [The native runner](run_wasmtime.py) checks the installed Python binding and native library against the reviewed Linux x64 and arm64 wheels in the locked [`wasm` group](../pyproject.toml). It bounds execution, memory and stack use and requires import-free compiler output.
 * [The Node helper](node.sh) verifies the official archive checksum and installs **Node.js 26.15.1** in a versioned toolchain directory. Its runners use `WebAssembly.instantiate`.
@@ -73,7 +73,7 @@ $ work="$lane_root/wasm-oracle"
 $ mkdir -p "$work"
 $ cp tools/wasm-oracle/demo.v "$work/"
 $ (cd "$work" && rocq c demo.v)
-$ uv run --project tools --locked --no-dev --group wasm python3 tools/wasm-oracle/run_wasmtime.py \
+$ uv run --project tools --locked --exact --only-group wasm python3 tools/wasm-oracle/run_wasmtime.py \
     "$work/demo.oracle_demo.wasm"
 true
 ```
@@ -128,7 +128,7 @@ for source in staged.sources:
 subprocess.run(["rocq", "c", "ipc_oracle.v"], cwd=work, check=True)
 staged.validate(repo)
 PY
-uv run --project tools --locked --no-dev --group wasm python3 tools/wasm-oracle/run_wasmtime.py \
+uv run --project tools --locked --exact --only-group wasm python3 tools/wasm-oracle/run_wasmtime.py \
     "$work/ipc_oracle.ipc_oracle.wasm"
 ```
 
@@ -148,7 +148,7 @@ and exit with status 1.
 ```console
 $ export UV_PROJECT_ENVIRONMENT="$lane_root/wasm/venv"
 $ export PYTHONPYCACHEPREFIX="$lane_root/pycache"
-$ uv run --project tools --locked --no-dev --group wasm python3 tools/wasm-oracle/compare_component.py \
+$ uv run --project tools --locked --exact --only-group wasm python3 tools/wasm-oracle/compare_component.py \
     --compiler /native/contained/ccomp \
     --compiler-config /native/compcert.ini \
     --model-snapshot "$lane_root/model-snapshot" \
@@ -192,7 +192,7 @@ ordinary tooling environment.
 ```sh
 export UV_PROJECT_ENVIRONMENT="$lane_root/wasm/venv"
 export PYTHONPYCACHEPREFIX="$lane_root/pycache"
-uv run --project tools --locked --no-dev --group wasm python3 tools/wasm-oracle/run_wasmtime.py --controls
+uv run --project tools --locked --exact --only-group wasm python3 tools/wasm-oracle/run_wasmtime.py --controls
 ```
 
 The [native demo](#build-and-run) prints `true` with status 0 or `false` with status 1.
@@ -212,7 +212,7 @@ and use the [component inputs](#the-purecap-counterpart-ipc_oraclec-m12f)
 with a new native output directory.
 
 ```sh
-uv run --project tools --locked --no-dev --group wasm python3 tools/wasm-oracle/compare_component.py \
+uv run --project tools --locked --exact --only-group wasm python3 tools/wasm-oracle/compare_component.py \
     --trial-wasmtime --compiler /native/contained/ccomp \
     --compiler-config /native/compcert.ini \
     --model-snapshot "$lane_root/model-snapshot" --out "$lane_root/wasm/dual-engine"
@@ -292,7 +292,10 @@ which engine runs first. The job discards a warmup, validates every answer
 and records samples and medians in `timings.json`. A timing applies only to
 the measured command and machine.
 
-The [join](../ci/wasm_oracle_qualification.py#join) requires identical consumer
+The execution jobs install only the locked `wasm` group for the oracle.
+The qualified stage runs the application host tests in the launcher's
+separate development environment. The [join](../ci/wasm_oracle_qualification.py#join)
+reads the receipts with the pinned Python standard library. It requires identical consumer
 sources, statements, assumptions and kernel axioms across both architectures
 and every stage in one workflow attempt. Rerun all jobs together to refresh
 the evidence. The join decodes the Node and Wasmtime observations against the
@@ -329,7 +332,7 @@ that produced them.
 ```sh
 export UV_PROJECT_ENVIRONMENT="$lane_root/wasm/venv"
 export PYTHONPYCACHEPREFIX="$lane_root/pycache"
-uv run --project tools --locked --no-dev --group wasm python3 tools/ci/wasm_oracle_qualification.py \
+uv run --project tools --locked --exact --only-group wasm python3 tools/ci/wasm_oracle_qualification.py \
     --stage target --incoming "$lane_root/incoming" \
     --compiler /native/contained/ccomp --compiler-config /native/compcert.ini \
     --model-snapshot "$lane_root/model-snapshot" --out "$lane_root/wasm-target"
