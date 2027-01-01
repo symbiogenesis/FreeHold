@@ -108,7 +108,7 @@ def _caller() -> list[str]:
 
 
 def _execution(*, sentry: bool, roundtrip: bool, handoff: bool, schedule: bool, verdict: bool,
-               storage: bool) -> list[str]:
+               storage: bool, owner: bool) -> list[str]:
     refs = [
         *_laws("PacketSteps", "sound compose"),
         *_laws("PacketExecution", "evaluated object_byte evidence to_memory no_metadata"),
@@ -119,6 +119,14 @@ def _execution(*, sentry: bool, roundtrip: bool, handoff: bool, schedule: bool, 
             *_laws("PacketCapabilityBits", "roundtrip unique exact_encoding reload boundary_cases"),
             *_laws("PacketStorage", "decodes save other_granule instruction"),
             *_laws("PacketStorageReplay", "instruction agreement prefix completed certify"),
+        ))
+    if owner:
+        refs.extend((
+            *_laws("PacketStorageCall", "lift contents marks exact_word words startup enter before_metadata "
+                                       "refusal register"),
+            *_laws("PacketStorageReader", "prefix wipe confinement start_reader grant_word seeking agreement "
+                                         "payload readback issue"),
+            *_laws("PacketStorageOwner", "restored selected commit deny release ownership handoff through"),
         ))
     if sentry:
         refs.extend(_laws("PacketGuardExecution", "instruction sequence reject program_legal bounded guard trace raw_inputs"))
@@ -216,6 +224,10 @@ def _execution(*, sentry: bool, roundtrip: bool, handoff: bool, schedule: bool, 
         refs.extend(_per_case("ExecutedPacket", name, "execution independent"))
         if storage:
             refs.extend(_per_case("ExecutedPacket", name, "observations storage"))
+    if owner:
+        refs.append("StoredPacket.entry_truncated")
+        for name in _NAMES[:-1]:
+            refs.extend(_per_case("StoredPacket", name, "entry returned"))
     return refs
 
 
@@ -355,6 +367,37 @@ def _storage_subjects(key: str, visits: list[int]) -> tuple[str, ...]:
     )
 
 
+def _owner_source() -> bytes:
+    """Bind the packed entry and return to each replayed image. Guard refusal has no return proof."""
+    preamble = (
+        "From Stdlib Require Import Lists.List.\n"
+        "Require Import packet_storage_call packet_storage_owner ExecutedPacket.\n"
+        "Require LinkedPacket ReviewedPacket CallerPacket PacketAuthoredBinding.\n"
+        "Import PacketAuthoredBinding.PacketAuthoredBinding.\n"
+        "Theorem entry_truncated : PacketStorageCall.denied LinkedPacket.image_truncated\n"
+        "  transcript_truncated CallerPacket.truncated_args CallerPacket.truncated_stores.\n"
+        "Proof. exact (PacketStorageCall.refusal _ _ _ _ boundary_truncated). Qed.\n"
+    )
+    declarations = [preamble]
+    for key in _NAMES[:-1]:
+        image = f"LinkedPacket.image_{key}"
+        call = f"ReviewedPacket.call_{key}"
+        stores = f"ReviewedPacket.stores_{key}"
+        switch = f"CallerPacket.switch_{key}"
+        declarations.append(
+            f"Theorem entry_{key} : PacketStorageCall.ready {image}\n"
+            f"  {call} {stores}.\n"
+            f"Proof. exact (PacketStorageCall.before_metadata _ _ _ _ boundary_{key}\n"
+            f"  {switch}). Qed.\n"
+            f"Theorem returned_{key} : PacketStorageOwner.complete reader (tl owner) erased_run\n"
+            f"  {image} transcript_{key} {call}\n"
+            f"  {stores} ReviewedPacket.trace_{key}.\n"
+            f"Proof. exact (PacketStorageOwner.through _ _ _ _ _ _ _ _ _ _ checked_sentry_{key}\n"
+            f"  startup_{key} {switch} execution_{key} access_{key} footprint_{key}). Qed.\n"
+        )
+    return "".join(declarations).encode("ascii")
+
+
 def _histories(*, schedule: bool) -> list[str]:
     refs = [
         *_laws("PacketHistory", "publication_agrees replay_sound check_sound observed_sound"),
@@ -488,12 +531,15 @@ class Linked:
     schedule: bool = False
     verdict: bool = False
     storage: bool = False
+    owner: bool = False
     words: dict[str, int] = field(default_factory=dict, init=False)
     indirect: dict[str, int] = field(default_factory=dict, init=False)
     units: dict[str, bytes] = field(default_factory=dict, init=False)
 
     @property
     def generated(self) -> dict[str, str]:
+        if self.owner:
+            return {**_STORAGE_GENERATED, "StoredPacket.v": digest_bytes(_owner_source())}
         if self.storage:
             return _STORAGE_GENERATED
         if self.verdict:
@@ -507,6 +553,8 @@ class Linked:
         return _SENTRY_GENERATED if self.sentry else _GENERATED
 
     def __post_init__(self) -> None:
+        if self.owner and not self.storage:
+            raise ValueError("packet ownership requires the packed storage replay")
         if self.storage and not self.verdict:
             raise ValueError("packet storage requires the protected verdict")
         if self.verdict and not self.schedule:
@@ -601,8 +649,10 @@ class Linked:
             units += ("progress", "transport", "control", "resumed_control", "physical_stack", "verdict")
         if self.storage:
             units += ("observation", "capability_bits", "storage", "storage_replay")
+        if self.owner:
+            units += ("storage_call", "storage_reader", "storage_owner")
         execution = _execution(sentry=self.sentry, roundtrip=self.roundtrip, handoff=self.handoff,
-                               schedule=self.schedule, verdict=self.verdict, storage=self.storage)
+                               schedule=self.schedule, verdict=self.verdict, storage=self.storage, owner=self.owner)
         return {
             "axioms": [], "rocq_verified": True,
             "theorems": [*_histories(schedule=self.schedule), *flow, *_caller(), *execution],

@@ -465,6 +465,52 @@ def _storage() -> None:
             ensure("projection inventory" in str(error), f"unexpected storage inventory failure: {error}")
         else:
             raise AssertionError(f"accepted missing storage law {law}")
+    _packed_owner(linked, declarations, core, proof)
+
+
+def _packed_owner(linked: execution.Linked, declarations: list[str], core: Data, prior: Data) -> None:
+    """Keep the same ten histories and require the packed handoff for every validator exit."""
+    ensure(not holdfast_handoff_census.requires_packet_owner(holdfast_handoff_census.STORAGE_REVISION),
+           "initial storage replay was made to require later ownership proofs")
+    linked.owner = holdfast_handoff_census.requires_packet_owner("f" * 40)
+    ensure(linked.owner, "new packet replay omitted the packed ownership proofs")
+    # Distinct fixture digests let the test redirect each unit without depending on a live checkout.
+    paths = [f"tools/rocq/packet_storage_{unit}.v" for unit in ("call", "reader", "owner")]
+    sources = {**holdfast_handoff_census.STORAGE_SOURCES, **{path: digest_bytes(path.encode()) for path in paths}}
+    proof = linked.proof(sources, core["rocq"]["unit_sha256"], history._review_source(declarations, linked=True))
+    ensure(digest_bytes(history._canonical(proof["theorems"])) ==
+           "4f60bf6477a8ce15788c054043aa5cc668a973b1fda02416776f48821438c75e",
+           "packed ownership proof inventory differs from the reviewed producer")
+    source = execution._owner_source()
+    ensure(proof["unit_sha256"]["StoredPacket.v"] == digest_bytes(source) ==
+           "e1cff6df26b3ea0dd33d617ffeb3819b2d2f1568f62a0574bec52c442a56e7a5",
+           "stored entry and return subjects differ from the reviewed producer")
+
+    def reject(changed: Data, label: str) -> None:
+        try:
+            history._proof({"rocq": changed}, sources, core, declarations, None, linked)
+        except ValueError as error:
+            ensure("projection inventory" in str(error), f"unexpected packed proof failure: {error}")
+        else:
+            raise AssertionError(f"accepted changed packed packet proof {label}")
+
+    reject(prior, "missing ownership evidence")
+    for law in sorted(set(proof["theorems"]).difference(prior["theorems"])):
+        changed = proof["theorems"].copy()
+        changed.remove(law)
+        reject(proof | {"theorems": changed}, law)
+    reject(proof | {"theorems": [*proof["theorems"], "StoredPacket.returned_truncated"]}, "guard return")
+    units = proof["unit_sha256"]
+    for path in paths:
+        name = path.rsplit("/", 1)[1]
+        ensure(units[name] == sources[path], f"packed proof unit differs: {name}")
+        reject(proof | {"unit_sha256": units | {name: units["packet_storage.v"]}}, name)
+    for field in ("boundary_truncated", "truncated_stores", "image_empty", "call_full", "switch_short",
+                  "stores_overlap", "transcript_bad_magic", "trace_checksum", "checked_sentry_oversized",
+                  "startup_partial", "execution_full", "access_empty", "footprint_bad_flags_and_oversized"):
+        altered = source.replace(field.encode(), b"other", 1)
+        ensure(altered != source, f"missing packed proof binding {field}")
+        reject(proof | {"unit_sha256": units | {"StoredPacket.v": digest_bytes(altered)}}, field)
 
 
 def _schedule() -> None:
@@ -759,7 +805,7 @@ def cases() -> list[Case]:
         Case("protected history rehashed spills, payload access, publication and caller readback", _effects),
         Case("protected history rehashed root, arithmetic, capability and control effects", _execution),
         Case("linked packet guard authority, stack, execution and successive reader proofs", _linked),
-        Case("linked packet word counts, guard disclosure and storage replay on every exit", _storage),
+        Case("linked packet counts, guard disclosure, packed entry and ownership on every exit", _storage),
         Case("packet schedules bind the guard, caller stores and uninterrupted Sail retirements", _schedule),
         Case("packet frame reservations, suspended return authority and final host verdict", _physical_stack),
         Case("packet sentry and guard refusal edges from the observed caller grants", _sentry),

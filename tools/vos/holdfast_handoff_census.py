@@ -1164,6 +1164,11 @@ def requires_packet_storage(revision: str) -> bool:
     return requires_packet_verdict(revision) and revision != VERDICT_REVISION
 
 
+def requires_packet_owner(revision: str) -> bool:
+    """Require the packed call, reader and owner proofs after the initial storage replay."""
+    return requires_packet_storage(revision) and revision != STORAGE_REVISION
+
+
 def uses_mapped_frontend(revision: str) -> bool:
     """The first package frontend with mappings also names the disjointness diagnostic."""
     return requires_packet_decision(revision) and revision != DECISION_REVISION

@@ -951,9 +951,10 @@ def verify(report: Record, handoff: Record, protected: Record, receipt: Record, 
         schedule = holdfast_handoff_census.requires_packet_schedule(handoff["git_revision"])
         verdict = holdfast_handoff_census.requires_packet_verdict(handoff["git_revision"])
         storage = holdfast_handoff_census.requires_packet_storage(handoff["git_revision"])
+        owner = holdfast_handoff_census.requires_packet_owner(handoff["git_revision"])
         entries: dict[str, _Entry] | None = {} if sentry else None
         linked = (execution.Linked(directory, calls, sentry=sentry, roundtrip=roundtrip, handoff=through_close,
-                                   schedule=schedule, verdict=verdict, storage=storage)
+                                   schedule=schedule, verdict=verdict, storage=storage, owner=owner)
                   if holdfast_handoff_census.requires_packet_execution(handoff["git_revision"]) else None)
         routines = holdfast_packet_loans.Routines.from_layout(layout) if through_close else None
         if linked is not None and directory is not None and routines is not None:
