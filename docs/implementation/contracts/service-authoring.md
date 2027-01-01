@@ -272,6 +272,15 @@ then reuse the returned space. In separate test copies, release space at
 terminal publication, omit a refusal or overwrite an unread reply.
 Require each change to fail at its first inconsistent prefix.
 
+Run `python tools/run.py test --only test_ring_capacity` for the
+[paired-slot reference](../../../tools/vos/ring_capacity.py#CompletionWindow).
+The [generated histories](../../../tools/tests/test_ring_capacity.py)
+exercise the declared operations, partial batches and cancellation points
+across index wrap. They distinguish an unread terminal result from a live
+request resolved by teardown. Validation, quiescence and the identity of
+each publication are explicit fixture inputs. The installed service still
+has to establish these from actual effects.
+
 The [copy core](../../../components/copy-service/README.md#executable-boundary)
 checks the request side. Its tail store alone supplies no completion-ring
 evidence. Join the generated client, parser, server and completion adapter
