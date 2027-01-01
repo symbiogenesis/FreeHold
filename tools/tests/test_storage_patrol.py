@@ -52,8 +52,10 @@ def _durability() -> None:
         current = medium.mapping[0]
         ensure((current != old) == (cut != "rewrite") and (current in observed) == (cut == "verified"),
                "durable copy, mapping switch and successful readback are distinct")
+        observed.clear()
         after = sp.visit(medium, before, observed, None)
-        ensure(after is not None and after.checked[0] == sp.Page(len(sp.COPIES), 1),
+        ensure(after is not None and after.checked[0] == sp.Page(len(sp.COPIES), 1)
+               and after.checked[0] in observed,
                "recheck must complete exactly one durable mapping change")
     for corrupt in (True, False):
         medium = sp.Medium()
@@ -70,7 +72,28 @@ def _durability() -> None:
         raise AssertionError("published a corrupt replacement or stale mapping")
 
 
+def _stale_readback() -> None:
+    read = sp.Medium.read
+    cached: set[sp.Page] = set()
+
+    def skip_recheck(medium: sp.Medium, slot: int, observed: set[sp.Page]) -> bool:
+        if medium.mapping[slot] in cached:
+            return True
+        healthy = read(medium, slot, observed)
+        cached.update(observed)
+        return healthy
+
+    with patch.object(sp.Medium, "read", skip_recheck):
+        try:
+            sp.trial(1, "verified", 0)
+        except AssertionError as error:
+            ensure("fresh read" in str(error), "expected rejection of stale repair credit")
+            return
+    raise AssertionError("read before an interrupted checkpoint earned credit on wake")
+
+
 def cases() -> list[Case]:
     return [Case("short-session-deadline", _deadline),
             Case("checkpoint-binding", _checkpoint_binding),
-            Case("interrupted-repair", _durability)]
+            Case("interrupted-repair", _durability),
+            Case("recheck-after-interrupted-verification", _stale_readback)]

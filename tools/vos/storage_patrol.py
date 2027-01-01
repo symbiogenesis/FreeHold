@@ -102,14 +102,17 @@ def trial(cut_session: int, cut: str, hot_writes: int) -> int:
     count = len(medium.mapping)
     expected = Checkpoint(1, 1, 0, (None,) * count)
     saved = None
-    observed: set[Page] = set()
     # One lost visit and at most one extra visit for the hot copy behind the
     # cursor. All hot writes end before the first pass can reach the tail.
     bound = count + 1 + int(hot_writes > 0)
     for session in range(1, bound + 1):
         progress = recover(medium.mapping, saved, expected)
+        observed: set[Page] = set()
         candidate = visit(medium, progress, observed, cut if session == cut_session else None)
         if candidate is not None:
+            for page, prior, credit in zip(medium.mapping, progress.checked, candidate.checked, strict=True):
+                if credit is not None and (credit != page or (credit != prior and page not in observed)):
+                    raise AssertionError("checkpoint lacks a fresh read of a newly credited allocation")
             saved = candidate
             expected = replace(candidate)
         if session <= hot_writes:
@@ -119,8 +122,8 @@ def trial(cut_session: int, cut: str, hot_writes: int) -> int:
         for slot, (page, checked) in enumerate(zip(medium.mapping, reopened.checked, strict=True)):
             if medium.data[page.address] != COPIES[slot]:
                 raise AssertionError("lost a live copy across reopen")
-            if checked is not None and (checked != page or page not in observed):
-                raise AssertionError("checkpoint credits an unobserved allocation")
+            if checked is not None and (checked != page or checked != expected.checked[slot]):
+                raise AssertionError("wake credited a retired or uncommitted allocation")
         if None not in reopened.checked:
             return session
     raise AssertionError("patrol exceeded the visit bound")
