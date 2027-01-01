@@ -42,11 +42,14 @@ class HealthReports:
             self._recorder.abort()
             self._recorder = None
 
+    def _lose_report(self) -> None:
+        self._losses = min(SATURATED, self._losses + 1)
+        self._gap()
+
     def offer(self, report: bytes) -> bool:
         invalid = type(report) is not bytes or len(report) != 2
         if invalid or self._queued is not None:
-            self._losses = min(SATURATED, self._losses + 1)
-            self._gap()
+            self._lose_report()
             if invalid:
                 raise RecordError("invalid fixture report width")
             return False
@@ -55,14 +58,14 @@ class HealthReports:
 
     def take(self, point: Point) -> bytes | None:
         """Record consumption while the capture is live. Drain even after a gap."""
-        if self._queued is not None and self._recorder is not None:
-            try:
-                self._recorder.record(point=point, interface=self._interface,
-                                      produce=lambda: self._queued)
-            except RecordError:
-                self._gap()
-                raise
         report, self._queued = self._queued, None
+        if report is not None and self._recorder is not None:
+            try:
+                self._recorder.record(point=point, interface=self._interface, produce=lambda: report)
+            except BaseException:
+                # A failed endpoint check must not turn into a later unchecked delivery.
+                self._lose_report()
+                raise
         return report
 
     def reserve_terminal(self, record: bytes) -> bool:
@@ -100,9 +103,9 @@ class HealthReports:
         """Either participant restarting invalidates the old sample and baseline."""
         self._gap()
         self._pending = self._ack = None
+        self._queued = None
         if self._generation == U64_MAX:
             self._losses = SATURATED
             raise RecordError("health generation exhausted")
         self._generation += 1
         self._losses = 0
-        self._queued = None
