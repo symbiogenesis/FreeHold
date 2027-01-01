@@ -113,6 +113,27 @@ def _workflow_dependencies() -> None:
            "both actionlint paths propagate findings from the locked Pyflakes")
 
 
+def _qualification_groups() -> None:
+    expected: dict[str, dict[str, tuple[str, ...]]] = {
+        "boot-chain-target": {"plan": ("boot_target_plan",)},
+        "boot-crypto-target": {"plan": ("boot_target_plan",)},
+        "dependency-qualification": {"join": ("dependency_qualification",)},
+        "model-snapshot": {"snapshot": ("sail_runtime_model", "model_debugger_comparison")},
+        "sail-support-qualification": {job: ("sail_support_route",) for job in ("build", "import", "join")},
+    }
+    flags = ["--project", "tools", "--locked", "--exact", "--no-dev", "--no-python-downloads", "python"]
+    for name, consumers in expected.items():
+        source = (TOOLS.parent / f".github/workflows/{name}.yml").read_text(encoding="utf-8")
+        jobs = workflows._workflow_jobs(source)
+        for job, scripts in consumers.items():
+            for script in scripts:
+                command, = (line.partition("uv run ")[2] for step in workflows._step_texts(jobs[job])
+                            for line in step.replace("\\\n", " ").splitlines()
+                            if f"python tools/ci/{script}.py" in line)
+                ensure(shlex.split(command)[:len(flags)] == flags,
+                       f"{name}/{job} must install only the locked groups for {script}: {command}")
+
+
 def _model_spelling_is_advisory() -> None:
     hook = (TOOLS.parent / "model/.pre-commit-config.yaml").read_text(encoding="utf-8")
     spelling = hook.split("      - id: typos\n", 1)[1]
@@ -297,6 +318,7 @@ def cases() -> list[Case]:
             Case("plan-checks-revision-before-checkout", _plan_revision_guard),
             Case("older-pinned-revision-needs-no-new-helper", _older_revision_without_new_helper),
             Case("workflow-readiness-and-cache-wiring", _workflow_dependencies),
+            Case("qualification-dependencies-by-consumer", _qualification_groups),
             Case("model-spelling-is-advisory", _model_spelling_is_advisory),
             Case("verified-archive-reuses-without-network", _archive_reuse, lane="guest"),
             Case("archive-corruption-and-interruption", _archive_corruption_and_interruption,

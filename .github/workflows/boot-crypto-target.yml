@@ -104,7 +104,7 @@ jobs:
         # This helper belongs to the dispatching commit; older requested revisions
         # need only the stream verifier they already own, not this new helper.
         run: |
-          uv run --project tools --locked --exact --no-python-downloads \
+          uv run --project tools --locked --exact --no-dev --no-python-downloads \
             python tools/ci/boot_target_plan.py boot-crypto \
             --timeout "$CASE_TIMEOUT" --github-output "$GITHUB_OUTPUT"
 

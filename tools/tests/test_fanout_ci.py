@@ -1119,6 +1119,11 @@ def _workflow_performance_suites() -> None:
     contents = (ROOT / ".github/workflows" / _PERFORMANCE).read_text(encoding="utf-8")
     choices = contents.split("        options: [", 1)[1].split("]", 1)[0].split(", ")
     compare = _workflow_jobs(contents)["compare"]
+    invocations = [line.strip() for line in compare.splitlines() if line.strip().startswith("uv run ")]
+    ensure("\n  UV_PROJECT_ENVIRONMENT: out/venv-linux-dev\n" in contents and bool(invocations)
+           and all(line.startswith("uv run --project tools --locked --exact --no-python-downloads python ")
+                   for line in invocations),
+           "comparisons and proof controls must use the locked development environment")
     scopes = json.loads(compare.split("fromJSON('", 1)[1].split("')[inputs.suite]", 1)[0])
     standard = ["checker", "runner", "schema", "proof-identity"]
     ensure(set(choices) == set(scopes) and scopes == {

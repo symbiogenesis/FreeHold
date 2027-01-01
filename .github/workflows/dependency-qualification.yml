@@ -182,7 +182,7 @@ jobs:
           SAIL_SUPPORT_OPAM_CANDIDATE: "true"
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv-join
         run: |
-          uv run --project tools --locked --exact --no-python-downloads python tools/ci/dependency_qualification.py
+          uv run --project tools --locked --exact --no-dev --no-python-downloads python tools/ci/dependency_qualification.py
       - name: Retain the handoff for the private target run
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

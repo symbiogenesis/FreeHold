@@ -311,7 +311,7 @@ jobs:
           CCACHE_DISABLE: "1"
           VOS_SAIL_CACHE_DIR: ""
           VOS_MODEL_OFFLINE: "1"
-        run: uv run --project tools --locked --exact --no-python-downloads python tools/ci/sail_runtime_model.py
+        run: uv run --project tools --locked --exact --no-dev --no-python-downloads python tools/ci/sail_runtime_model.py
       - name: Preserve the isolated bulk comparison and full-suite diagnostics
         if: ${{ always() && inputs.compare_bulk_dump && steps.bulk.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -333,7 +333,7 @@ jobs:
           VOS_SAIL_CACHE_DIR: ""
           VOS_MODEL_OFFLINE: "1"
         run: |
-          uv run --project tools --locked --exact --no-python-downloads python tools/ci/model_debugger_comparison.py
+          uv run --project tools --locked --exact --no-dev --no-python-downloads python tools/ci/model_debugger_comparison.py
       - name: Preserve focused build receipts and comparison diagnostics
         if: ${{ always() && inputs.compare_no_gdb && steps.debugger.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
