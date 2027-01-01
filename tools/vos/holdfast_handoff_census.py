@@ -1041,6 +1041,35 @@ STORAGE_SOURCES: Final = {
 }
 
 
+OWNER_REVISION: Final = "a756d08a58d04b60e839158827aafd24e3a46233"
+
+# Packed descriptor access, consumer cleanup, mixed loans and the native surface index.
+OWNER_SOURCES: Final = {
+    **STORAGE_SOURCES,
+    "tools/rocq/append_ledger.v": "bbf5ea5c87ef319a5742be588ef432c052b844806d2fe944695c1dca2c35b9c5",
+    "tools/rocq/packet_storage_call.v": "29ab270c23022f3db0e7626eba876ebefc2c5c742c67ed6361f723de6abeb801",
+    "tools/rocq/packet_storage_owner.v": "b1763118d7bf80b2626dc06eea1f76689964eca9e58c0903fb9321522c623344",
+    "tools/rocq/packet_storage_reader.v": "5d3a98b56b5cfdde187d35e438858f6b121d8df78758176c3093eebc61d705d0",
+    "tools/rocq/session_relay.v": "5e48669d61811e2f959e6a802c418cd9ddddcad9d91891d59d74557d43d10028",
+    "tools/rocq/source_machine_observation_review.v": "e103e07a3c81c20db2380e2ddf55dfa866982acf3be5c26fc631dbe30eec7089",
+    "tools/rocq/source_safety_protected.v": "247faa39ca30dbb731ed33e21ea9580d07a634178f4b4e563c73b0000d7b8715",
+    "tools/rocq/source_safety_range_call.v": "aef844e2a0e53ee10666e71ba344eeea1d81e3d75102ed2706f6acdc6ca429d3",
+    "tools/rocq/source_safety_ranges.v": "fe20429c3abab04feae0b1353087fefcdf62e65c854dcea02501f70439a1cf52",
+    "tools/rocq/source_safety_ranges_review.v": "6d48397656220dd05de7ba49c27e9e80667b2a924f703027542a38a0babdd778",
+    "tools/toolchain/cli/holdfast_parser.py": "bb3cd55fecf6f4d394c8e1d5d0ee453c0771d2accf80a0d3dad2c656d304bbb5",
+    "tools/toolchain/model_check.py": "fcb63ef4d24b6d920de8326c4d2cadfda412226c9e9c0209b478049070e5c9a0",
+    "tools/toolchain/model_replay.py": "74bdc4ad55f200c9423415c1e2f6f8579b7768a46894094df3159fe18da9ad5e",
+    "tools/toolchain/native_parser.py": "f5bfa55604b1a8b4cedf4d359186a634d6e02f589ba0b237695b8d6145715336",
+    "tools/toolchain/packet_execution.py": "939d1255b1f5ad37bd86cc612c2f448972ac1875691acaeadf6b0ff830140c63",
+    "tools/toolchain/packet_protected.py": "9b4d9391be052e5faade966169a389da1b3913cbc08e6151a4d2e697fc22c3a0",
+    "tools/toolchain/parser/Declarations.hf": "edc418be064c912a46175544bf8a070cd1dfae32fb6c6ba5feda90f6247d56d1",
+    "tools/toolchain/parser/Pure.hf": "635cec5aeaff3c3d040aa34c9f5f1162fcd0aa7059915de44492998ad18d55ad",
+    "tools/toolchain/parser/Types.hf": "a2b6224002e992e0084f82939a441b9e4444361bd13908db1c8704e071585128",
+    "tools/toolchain/session_relay.py": "e12ce948117de257dfb5e5e0d1fbd79f51367d55b3622a2baa3a2bdbe80474e1",
+    "tools/toolchain/source_theory.py": "d7dd365d98f4a4961a067883e1e17556a66c8568dd59240623fa66435b51d1f5",
+}
+
+
 def reviewed_sources(revision: str) -> Mapping[str, str]:
     """Use the latest reviewed inventory unless a historical replay names its own."""
     return {
@@ -1066,7 +1095,8 @@ def reviewed_sources(revision: str) -> Mapping[str, str]:
         HANDOFF_REVISION: HANDOFF_SOURCES,
         SCHEDULE_REVISION: SCHEDULE_SOURCES,
         VERDICT_REVISION: VERDICT_SOURCES,
-    }.get(revision, STORAGE_SOURCES)
+        STORAGE_REVISION: STORAGE_SOURCES,
+    }.get(revision, OWNER_SOURCES)
 
 
 def requires_clight(revision: str) -> bool:
