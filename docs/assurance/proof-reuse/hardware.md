@@ -941,6 +941,17 @@ one. The development switchers have different authority from their clients.
 The result excludes device holdings, untagged RAM bytes, unobserved
 instructions and production handoff or reuse decisions.
 
+At the copy switcher stop, also inspect the
+[two installed storage banks](../../../tools/composer/README.md#exporting-the-resident-storage-and-crypto-members).
+For each bank, start a separate walk at a surviving, loadable reference
+to its service state. Require access to that bank's service, store,
+medium and read-only input through the observed tags. Reject a reference
+to the other bank or to switcher or stack storage, even when it duplicates
+rights the privileged switcher already has. Check every observed bank
+tag and report shortest paths relative to the service reference. This
+conditional walk describes the remaining data structure after the call.
+It supplies no active client register observation.
+
 ### Snapshot comparison
 
 The synthetic composition schema selects the comparison. Version 1 checks
