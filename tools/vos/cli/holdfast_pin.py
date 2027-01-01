@@ -376,8 +376,12 @@ def _cmd_native_ir(root: Path, args: argparse.Namespace) -> int:
 
         work = args.ir_dir or Path(str(staged["native_work"]))
         optimizer = holdfast_native_ir._json((work / "native-opt.json").read_bytes(), "optimizer")
-        links = optimizer["translation_validation"]["probes"]["copy_service"]["pipeline"]["relocations"]
-        staged["writer_traces_sha256"] = holdfast_native_writer.compare(root, args.writer_simulator, links["write_u32"])
+        probes = optimizer["translation_validation"]["probes"]
+        writer = probes["copy_service"]["pipeline"]["relocations"]["write_u32"]
+        nested = probes["first_slice"]["pipeline"]["relocations"]["nested_text"]
+        staged["writer_traces_sha256"], staged["nested_trace_sha256"] = holdfast_native_writer.compare(
+            root, args.writer_simulator, writer, nested,
+        )
     print(json.dumps(staged, indent=2, sort_keys=True))
     return 0
 

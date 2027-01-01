@@ -1,32 +1,42 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Exercise the four relocated LowByte calls under a bounded development caller."""
+"""Exercise the relocated word writer and nested call under bounded development callers."""
 
 from pathlib import Path
 from typing import Any, Final
 
 from vos import asm, holdfast_native_link, holdfast_packet_placement, holdfast_pin, image, receipts
+from vos import holdfast_packet_caller as caller
 from vos import holdfast_packet_history as history
 from vos.holdfast_native_link import _word
 
 _OUTPUT: Final = asm.DATA_BASE + 128
 _STACK: Final = asm.DATA_BASE + 1024
 _VALUES: Final = (0, 0x0180FF7E, 0xFFFFFFFF)
+_NESTED_ENTRY: Final = asm.TEXT_BASE + 0x10000
+_NESTED_PATH: Final = (*range(5), *range(12, 17), *range(23, 28), *range(17, 23), *range(5, 11))
 
 
-def _caller(entry: int, value: int) -> tuple[list[int], int]:
-    """Allocate separate save, overflow and output ranges. Keep the data root for HTIF."""
+def _grants(frame: int, length: int, permissions: int) -> list[int]:
+    """Keep the data root for HTIF and derive a bounded stack and a separate pointer."""
     base = asm.DATA_BASE
-    if base % 4096 or base >> 32 or not 0 <= value < 1 << 32:
-        raise ValueError("invalid writer data layout or input")
-    words = [
+    if base % 4096 or base >> 32:
+        raise ValueError("invalid caller data layout")
+    return [
         _word("lui", 5, base >> 13), _word("slli", 5, 5, 1),
         _word("csetaddr", 3, 1, 5),
         _word("cincoffsetimm", 2, 3, _STACK - base), _word("addi", 5, 0, 512), _word("csetbounds", 2, 2, 5),
         _word("lui", 5, 1), _word("addi", 5, 5, -2), _word("candperm", 2, 2, 5),
-        _word("cincoffsetimm", 6, 2, 400), _word("cincoffsetimm", 8, 3, _OUTPUT - base),
-        _word("candperm", 8, 8, 5), _word("addi", 5, 0, 16), _word("csetbounds", 8, 8, 5), _word("addi", 5, 0, 6),
-        _word("candperm", 8, 8, 5), _word("addi", 9, 0, 3), _word("addi", 10, 0, 0),
+        _word("cincoffsetimm", 6, 2, frame), _word("cincoffsetimm", 8, 3, _OUTPUT - base),
+        _word("candperm", 8, 8, 5), _word("addi", 5, 0, length), _word("csetbounds", 8, 8, 5),
+        _word("addi", 5, 0, permissions), _word("candperm", 8, 8, 5),
     ]
+
+
+def _caller(entry: int, value: int) -> tuple[list[int], int]:
+    """Allocate separate save, overflow and output ranges for the word writer."""
+    if not 0 <= value < 1 << 32:
+        raise ValueError("invalid writer input")
+    words = [*_grants(400, 16, 6), _word("addi", 9, 0, 3), _word("addi", 10, 0, 0)]
     for byte in value.to_bytes(4, "big"):
         words.extend((_word("slli", 10, 10, 8), _word("addi", 10, 10, byte)))
     words.extend(_word("addi", reg, 0, reg) for reg in range(11, 32))
@@ -97,7 +107,64 @@ def _elf(code: dict[int, int], first: int, count: int) -> bytes:
     ], {"_start": (".text", asm.TEXT_BASE), "tohost": (".data", asm.DATA_BASE)}, asm.TEXT_BASE)
 
 
-def compare(root: Path, simulator: Path, parts: list[dict[str, Any]]) -> dict[str, str]:
+def _predict_nested(words: list[int]) -> tuple[bytes, list[str], str]:
+    """Run the two-level call up to its stop PC. Only the fragment contributes to its digest."""
+    entry = _NESTED_ENTRY
+    setup = [
+        *_grants(0, 8, 2), _word("cincoffsetimm", 2, 2, 16), _word("cincoffsetimm", 8, 8, 2),
+        _word("addi", 9, 0, 7), _word("addi", 4, 0, 1),
+    ]
+    setup.append(_word("cjal", 0, entry, pc=asm.TEXT_BASE + 4 * len(setup)))
+    code = {asm.TEXT_BASE + 4 * i: word for i, word in enumerate(setup)}
+    code.update({entry + 4 * i: word for i, word in enumerate(words)})
+    # StageDispatch stops before word 11. Use that otherwise unexecuted NOP for the host exit.
+    if len(words) != 28 or words[11] != _word("addi", 0, 0, 0):
+        raise ValueError("unexpected nested stop word or extent")
+    stop = entry + 44
+    code[stop] = _word("sd", 4, 0, 3)
+    machine = history._Execution()
+    decoder = history.Decoder()
+    records = []
+
+    def retire(pc: int) -> None:
+        if machine.pc != pc:
+            raise ValueError(f"nested call path differs at {pc:#x}")
+        word = code[pc]
+        effects = machine.step(*decoder.decode(word))
+        records.extend((f"I {pc:016X} {word:08X}", *effects))
+
+    for i in range(len(setup)):
+        retire(asm.TEXT_BASE + 4 * i)
+    start = len(records)
+    regs = machine.registers
+    stack = caller._data_capability(_STACK, 512, caller._STACK)
+    pointer = (1, caller._data_capability(_OUTPUT, 8, 1) + 2)
+    if regs[8] != pointer or regs[9] != (0, 7):
+        raise ValueError("nested caller arguments differ")
+    for index in _NESTED_PATH:
+        if index in (12, 23, 27, 22):
+            resume = entry + (68 if index in (23, 27) else 20)
+            if regs[1] != (1, caller._DEVELOPMENT_PCC | caller._BACKWARD | resume):
+                raise ValueError("nested call link or return tag differs")
+        # The leaf starts above the parent's saves and its two control capabilities.
+        sp = 64 if index in (16, 17) or index >= 23 else 16
+        frame = 48 if 15 <= index <= 18 or index >= 23 else 0
+        if regs[2] != (1, stack + sp) or regs[6] != (1, stack + frame):
+            raise ValueError("nested stack depth or frame cursor differs")
+        retire(entry + 4 * index)
+    if regs[2] != (1, stack + 16) or regs[6] != (1, stack) or regs[8] != pointer or regs[9] != pointer:
+        raise ValueError("nested register restoration or returned pointer differs")
+    cleared = {_STACK + 16 + slot + i: 0 for slot in (0, 16, 32, 40, 48) for i in range(8)}
+    if machine.tags or machine.data != cleared:
+        raise ValueError("nested save slots uncleared or unexpected memory effect")
+    digest = receipts.digest_bytes("\n".join(records[start:]).encode("ascii"))
+    retire(stop)
+    return _elf(code, entry, len(setup)), records, digest
+
+
+def compare(
+    root: Path, simulator: Path, parts: list[dict[str, Any]], nested: list[int],
+) -> tuple[dict[str, str], str]:
     """Check actual Sail retirements against each predicted call using the packet tool identities."""
     pin = holdfast_pin.load_pin(root)
     producers = holdfast_pin._load_active_replay_json(
@@ -114,10 +181,13 @@ def compare(root: Path, simulator: Path, parts: list[dict[str, Any]]) -> dict[st
     check_tools()
     expected = holdfast_native_link._image("copy_service", {"WriteU32": ["LowByte"] * 4})
     history._match(parts, expected["write_u32"], "linked writer instructions")
+    history._match(nested, holdfast_native_link._nested(), "nested instructions")
     results = {}
     for value in _VALUES:
         elf, records = _predict(parts, value)
         holdfast_packet_placement._execute(elf, simulator, config, records)
         results[f"{value:08x}"] = receipts.digest_bytes("\n".join(records).encode("ascii"))
+    elf, records, digest = _predict_nested(nested)
+    holdfast_packet_placement._execute(elf, simulator, config, records)
     check_tools()
-    return results
+    return results, digest

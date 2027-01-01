@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Compare linked writer execution with original Sail effects and changed writer copies."""
+"""Compare the writer and nested call with original Sail effects and changed copies."""
 
 from copy import deepcopy
 
@@ -11,6 +11,7 @@ _SAIL = {
     0x0180FF7E: "cddc2c37c948b35724fefff8e22a3cfd91fd4737bcea7923ffc646062c6c1c43",
     0xFFFFFFFF: "ecadd61f945028be820548bdbf0db2e1a9f7c354c7526a4da176f44eb64f3760",
 }
+_NESTED_SAIL = "65fe1d4ace92784a2a8b70b8349bda72400031bcff1ebab40ae0c4f221e6b622"
 
 
 def _writer() -> None:
@@ -46,5 +47,44 @@ def _changes() -> None:
         raise AssertionError(f"writer accepted a missing operation for {reason}")
 
 
+def _nested() -> None:
+    words = holdfast_native_link._nested()
+    _, records, digest = holdfast_native_writer._predict_nested(words)
+    ensure(digest == _NESTED_SAIL, "nested call effects differ from Sail")
+    # Lose the tag on just the saved return link, keeping its bits and every other effect.
+    link = next(line.split()[-1] for line in records if line.startswith("X 1 1 "))
+    changed = records.copy()
+    save = next(i for i, line in enumerate(records) if line.startswith("W ") and line.endswith(f" 8 1 {link}"))
+    changed[save] = records[save].replace(" 8 1 ", " 8 0 ")
+    try:
+        holdfast_packet_placement._match_records(changed, records)
+    except ValueError:
+        return
+    raise AssertionError("nested call accepted a lost return tag")
+
+
+def _nested_changes() -> None:
+    words = holdfast_native_link._nested()
+    nop = holdfast_native_link._word("addi", 0, 0, 0)
+    for index, replacement, reason in (
+        (16, holdfast_native_link._word("cjal", 1, 24), "path"),
+        (19, holdfast_native_link._word("lc", 1, 40, 2), "link"),
+        (17, holdfast_native_link._word("cincoffsetimm", 2, 2, -32), "stack depth"),
+        (18, nop, "frame cursor"),
+        (25, holdfast_native_link._word("ld", 9, 0, 2), "returned pointer"),
+        (6, nop, "restoration"),
+        *((i, nop, "uncleared") for i in (8, 9, 20, 21, 26)),
+    ):
+        changed = words.copy()
+        changed[index] = replacement
+        try:
+            holdfast_native_writer._predict_nested(changed)
+        except ValueError as error:
+            ensure(reason in str(error), str(error))
+            continue
+        raise AssertionError(f"nested call accepted changed word {index} for {reason}")
+
+
 def cases() -> list[Case]:
-    return [Case("writer-sail-effects", _writer), Case("writer-stores-and-scrubs", _changes)]
+    return [Case("writer-sail-effects", _writer), Case("writer-stores-and-scrubs", _changes),
+            Case("nested-sail-effects", _nested), Case("nested-links-and-scrubs", _nested_changes)]
