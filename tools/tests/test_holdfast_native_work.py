@@ -98,6 +98,49 @@ def _service_routes() -> None:
     _refuse_routes(terms, rows, budgets, client="copy_service")
 
 
+def _linked_routes() -> None:
+    terms, visits = _fixture()
+    rows = {name: _row((1, 1)) for name in service.FRAME_FUNCTIONS}
+    rows["DecodeSlotState"] = _row((40, 25))
+    rows["SlotIndex"] = _row((7, 7))
+    rows["Submit"] = _row((30, 20), (844, 628), (520, 352))
+    for row in rows.values():
+        row.update(call_count_bound=0, peak_private_bytes=[32, 16],
+                   linked_calls={"depth_bound": 0, "private_byte_bound": [32, 16], "word_bound": [0, 0]})
+    # The four iterations reuse a single frame. The inlined SlotIndex no longer branches.
+    submitted = rows["Submit"]
+    submitted.update(call_count_bound=4, linked_calls={
+        "depth_bound": 1, "private_byte_bound": [48, 32], "word_bound": [564, 396],
+    })
+
+    def check() -> None:
+        work.verify_routes(terms, rows, {"0": visits}, client="copy_service", linked=True)
+
+    check()
+    for field, wrong in (
+        ("depth_bound", 4), ("depth_bound", True), ("word_bound", [564, 352]),
+        ("word_bound", [564.0, 396]), ("private_byte_bound", [96, 80]),
+    ):
+        linked = submitted["linked_calls"]
+        good, linked[field] = linked[field], wrong
+        try:
+            check()
+        except ValueError as error:
+            ensure("linked" in str(error), str(error))
+        else:
+            raise AssertionError(f"accepted a substituted linked {field}")
+        linked[field] = good
+    # No amount of internally consistent repricing can change the actual loop count.
+    submitted.update(call_count_bound=8)
+    submitted["linked_calls"]["word_bound"] = [608, 440]
+    try:
+        check()
+    except ValueError as error:
+        ensure("linked call count" in str(error), str(error))
+    else:
+        raise AssertionError("accepted an inlined call as a transfer")
+
+
 def _packet_routes() -> None:
     terms = {
         "ComputePacketChecksum": registers.parse("IRFrame [SlotInt] (IRLoop 4 (EConst 1) (IRRead 1 0 (EConst 0)))"),
@@ -136,4 +179,5 @@ def cases() -> list[Case]:
         Case("holdfast-native-work-branch-elimination", _masks),
         Case("holdfast-native-work-scan-transfers", _service_routes),
         Case("holdfast-native-work-packet-capacities", _packet_routes),
+        Case("holdfast-native-work-linked-iteration-costs", _linked_routes),
     ]
