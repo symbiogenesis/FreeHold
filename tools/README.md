@@ -1086,6 +1086,14 @@ either identity from the previous lock fails even after recomputing the
 lock digest. The linked client and copy source matched the fresh export.
 [HoldFast interface and parser input comparison at `4004a2d`](../docs/implementation/retained-evidence/holdfast-interfaces-4004a2d-20261231/manifest.json), SHA256 `cc597efeb15e88c805cefc2e4439a02ad0d80f48d2b121b7d93a328bc7b52b6e`.
 
+The fresh export and linked client matched the package frontend with
+the loan solver included. The [producer check](vos/holdfast_interface_review.py#_reviewed_producer)
+also matches the parser, runtime, build tools and Python to the packet
+receipt. Menhir may use a different build root. The [interface controls](tests/test_holdfast_interfaces.py#_check_reviewed_sources)
+reject an omitted solver, the previous solver and substituted tool digests
+even when the standalone report matches the changed lock.
+[HoldFast interface and loan solver comparison at `4396493`](../docs/implementation/retained-evidence/holdfast-interfaces-4396493-20270101/manifest.json), SHA256 `98e253fe4ad4a76093e1deda3ee11326146459c1b5577e850f7cfa38881719e1`.
+
 The [linked comparison](tests/test_holdfast_interfaces.py#_linked_comparison)
 checks the proofs of `Slot` and `Boundaries` and the definitions of
 `ReadsStatus` and `ContainsPermission` against the linked unit. The live
