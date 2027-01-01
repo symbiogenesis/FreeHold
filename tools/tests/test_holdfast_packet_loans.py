@@ -95,6 +95,11 @@ def _mutations() -> None:
                 state.tags.clear()
             if site == "copy read" and op == "cmove" and args == [31, 14]:
                 effects.append(f"R {base + 64:016X} 1 0 {state.data[base + 64]:02X}")
+            if site == "wipe progress" and op == "addi" and args[1:] == [0, 0]:
+                if args[0] == 30:
+                    state.pc += 4
+                elif args[0] == 31:
+                    state.pc -= 4
             if site == "wipe" and op == "addi" and args == [31, 0, 0]:
                 state.data[base + 64] ^= 1
             if site == "owner" and op == "ld" and args == [6, 16, 12]:
@@ -116,6 +121,7 @@ def _mutations() -> None:
     reject("past", "forbidden transfer")
     reject("refused register", "register bank")
     reject("locked", "forbidden transfer")
+    reject("wipe progress", "instruction progress")
     reject("copy read", "grant copy effects")
     for site in ("metadata", "consumer", "refused tag", "wipe", "owner", "store"):
         reject(site, "bytes or tags")

@@ -757,6 +757,7 @@ def _loan_controls(machine: history._Execution, call: caller.Invocation, expecte
 
     def stale_register(state: history._Execution, op: str, args: list[int]) -> list[str]:
         if op == "addi" and args == [31, 0, 0]:
+            state.pc += 4
             return [caller._write(31, 0)]
         return original(state, op, args)
 
