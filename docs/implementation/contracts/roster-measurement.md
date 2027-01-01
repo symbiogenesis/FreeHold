@@ -795,6 +795,45 @@ Exit 0 means a match, 1 a difference and 2 malformed input. The saved display
 serves only as a comparison target. Both modes recheck the retained evidence.
 [Timeline controls](../../../tools/tests/test_ipc_timeline.py)
 
+Validate every saved request and event before reporting a difference,
+including entries after the first disagreement. Refuse invalid identifier
+types, invalid positions and malformed lists. Preserve a well-formed
+change of generation, a reordered event or a different request count
+as a difference.
+
+#### Comparing supervisor decisions across images
+
+M7.1b-ii-g checks the [scheduled recovery](#scheduled-recovery-measurement)
+and [signed development activity](#installed-development-activity)
+from their retained images or reports in one host invocation. Run both
+measurement checks and keep the two [request views](#inspecting-a-request-offline)
+separate. Bind the shared [context layout](../../../tools/vos/supervisor_context.py#layout),
+supervisor and kernel lifecycle sources, ring declaration, policy and
+read-only reservation. Compare the actual installed policy bytes with
+the checked projection. Preserve the distinct image and capture identities.
+
+Check initial start, retirement and restart against the
+[context contract](supervisor-context.md#closed-operations-and-validation).
+For each sequence compare every retained request and acknowledgment
+header field shared by the two observers. Report each initial epoch
+and compare increments without truncating the full epochs. Check clocks
+against each image's own schedule and compare backoff delays relative
+to the retirement acknowledgment. In the installed image check the
+entire ordered start batches, grants and padding, the initial snapshot,
+the retirement refresh and its use before restart. Count no new request
+for an idle refresh. Check that each publication ends the supervisor
+reaction before the timer trap. Only the installed record retains the
+complete batch words and publication positions for all three requests.
+
+Reject incomplete observations, altered clocks, grants, sequence or
+epoch, changed batch order, stale snapshots and mismatched policy or
+sources before emitting either view. Keep supervisor sequences and
+kernel epochs separate from ring generations. The scheduled client
+observes request number reuse and delayed reply refusal. The installed
+copy runs after the lifecycle and storage stages. It supplies no client
+recovery or unrelated peer measurements. Neither replay supplies a
+new execution or a full-roster verdict.
+
 #### Following timed requests through slot reuse
 
 M7.3k projects the [shared replay](#replay-both-measurements-from-the-retained-images)
