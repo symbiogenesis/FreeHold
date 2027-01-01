@@ -121,12 +121,14 @@ prepared tree contains no symbolic links.
 | jsoncons | 1.10.0 | Daniel Parker | `SHA3_256` | `BSL-1.0` | `model/dependencies/jsoncons/LICENSE` |
 
 CLI11 uses the immutable source at
-[`f2012bb91b6352abc0e1c1167f46237c45e51b53`](https://github.com/CLIUtils/CLI11/tree/f2012bb91b6352abc0e1c1167f46237c45e51b53),
+[`21141b5ec4c3b57555b84dbd7cd982f6053f5d45`](https://github.com/CLIUtils/CLI11/tree/21141b5ec4c3b57555b84dbd7cd982f6053f5d45),
 carrying [PR 1472's unsigned conversion refusal](https://github.com/CLIUtils/CLI11/pull/1472)
-after release 2.7.2. Its own `LICENSE`, read on 2026-12-24, is byte-identical to
+after release 2.7.2. Its own `LICENSE`, read on 2026-12-31, is byte-identical to
 the retained BSD-3-Clause text, SHA-256
 `cfc76368aef8f51868fa1cda6bcfa26e583406a4cf8e48e725e7624df24d8855`.
-The focused native regression confirms the current commit retains that refusal.
+The [emulator parser test](model/test/unit_tests/cli_unsigned_parser.cmake)
+confirmed that this revision rejects negative binary and octal payloads and
+accepts zero, positive values and the unsigned maximum.
 The source archive is fetched with the SHA-256 owned by
 [its build declaration](model/dependencies/CLI11/CMakeLists.txt); no upstream
 implementation is tracked here. The emulator uses the upstream multi-header
