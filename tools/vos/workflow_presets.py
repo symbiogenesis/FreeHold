@@ -11,7 +11,6 @@ reclamation-economics comparator (`FrozenResident` vs `SemanticHibernation` vs
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
-from functools import partial
 
 
 class WorkflowPresetError(ValueError):
@@ -729,8 +728,8 @@ def simulate_toggle_burst(
 
 def default_preset_catalog() -> tuple[RecipeSpec, ...]:
     """Return the six product preset recipes matching `WorkflowPresets.default_catalog`."""
-    preset = partial(
-        RecipeSpec,
+    everyday = RecipeSpec(
+        recipe=PresetRecipe.EVERYDAY,
         enabled=True,
         unavailable_reason=None,
         port_available=True,
@@ -740,20 +739,19 @@ def default_preset_catalog() -> tuple[RecipeSpec, ...]:
         borrows_composition_for_floor=False,
         laptop_floor_ok=True,
         standing=StandingServices(),
+        companions=("launcher", "notes"),
         continuing_services=("audio", "radio", "display", "storage", "revocation", "consent"),
         implicit_authority=False,
+        strategy=ReclamationStrategy.SEMANTIC_HIBERNATION,
+        useful_state_bytes=64,
+        ledger=ByteLedger(48, 64, 16, 16, 8, store_checkpoint=32, store_scratch=16, reusable_proved=True, overlap_credit=32),
+        ram_budget=160,
+        store_budget=64,
     )
     return (
-        preset(
-            recipe=PresetRecipe.EVERYDAY,
-            companions=("launcher", "notes"),
-            strategy=ReclamationStrategy.SEMANTIC_HIBERNATION,
-            useful_state_bytes=64,
-            ledger=ByteLedger(48, 64, 16, 16, 8, store_checkpoint=32, store_scratch=16, reusable_proved=True, overlap_credit=32),
-            ram_budget=160,
-            store_budget=64,
-        ),
-        preset(
+        everyday,
+        replace(
+            everyday,
             recipe=PresetRecipe.WRITING,
             companions=("spellcheck", "messaging"),
             strategy=ReclamationStrategy.SEMANTIC_HIBERNATION,
@@ -762,7 +760,8 @@ def default_preset_catalog() -> tuple[RecipeSpec, ...]:
             ram_budget=192,
             store_budget=80,
         ),
-        preset(
+        replace(
+            everyday,
             recipe=PresetRecipe.BROWSING,
             enabled=False,
             unavailable_reason="browser deferred under R-18-004 until Q29 port qualification",
@@ -775,7 +774,8 @@ def default_preset_catalog() -> tuple[RecipeSpec, ...]:
             ram_budget=256,
             store_budget=64,
         ),
-        preset(
+        replace(
+            everyday,
             recipe=PresetRecipe.IMAGE_EDITING,
             companions=("export_task",),
             strategy=ReclamationStrategy.SEMANTIC_HIBERNATION,
@@ -784,7 +784,8 @@ def default_preset_catalog() -> tuple[RecipeSpec, ...]:
             ram_budget=224,
             store_budget=96,
         ),
-        preset(
+        replace(
+            everyday,
             recipe=PresetRecipe.MESSAGING,
             companions=("receive_notification",),
             strategy=ReclamationStrategy.FIXED_POOL_REUSE,
@@ -793,7 +794,8 @@ def default_preset_catalog() -> tuple[RecipeSpec, ...]:
             ram_budget=128,
             store_budget=32,
         ),
-        preset(
+        replace(
+            everyday,
             recipe=PresetRecipe.DEVELOPMENT,
             companions=("editor", "compiler", "prover"),
             strategy=ReclamationStrategy.FIXED_POOL_REUSE,

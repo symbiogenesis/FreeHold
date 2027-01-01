@@ -816,13 +816,16 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         with ExitStack() as checks:
             # Give the synthetic pin the fixture's coverage one proof at a time.
             # Each missing proof must be refused before we advance to the next one.
-            for name, proof in (
-                ("_PRE_RETURN_SYNTAX_REVISIONS", "the authored return proof"),
-                ("_PRE_HELPER_SYNTAX_REVISIONS", "the authored helper proof"),
-                ("_PRE_BODY_SYNTAX_REVISIONS", "the complete validator body and declaration proof"),
-                ("_PRE_CONTRACT_REVISIONS", "the packet contract proof"),
+            for name, earlier, proof in (
+                ("_PRE_RETURN_SYNTAX_REVISIONS", holdfast_readiness._PRE_RETURN_SYNTAX_REVISIONS,
+                 "the authored return proof"),
+                ("_PRE_HELPER_SYNTAX_REVISIONS", holdfast_readiness._PRE_HELPER_SYNTAX_REVISIONS,
+                 "the authored helper proof"),
+                ("_PRE_BODY_SYNTAX_REVISIONS", holdfast_readiness._PRE_BODY_SYNTAX_REVISIONS,
+                 "the complete validator body and declaration proof"),
+                ("_PRE_CONTRACT_REVISIONS", holdfast_readiness._PRE_CONTRACT_REVISIONS,
+                 "the packet contract proof"),
             ):
-                earlier: frozenset[str] = getattr(holdfast_readiness, name)
                 if orig_rev in earlier:
                     _expect_readiness_error(
                         f"active pin requires a replay with {proof}",
