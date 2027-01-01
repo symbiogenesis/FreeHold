@@ -11,7 +11,7 @@ import stat
 import subprocess
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from tests import host_c
 from tests.harness import Case, ensure, sandbox_tree
@@ -104,6 +104,20 @@ def _replacement_mutants() -> None:
             raise AssertionError(f"accepted a missing or ambiguous anchor in {source!r}")
 
 
+def _sanitizer_compiler_preference() -> None:
+    scratch = Path("scratch")
+    with (
+        patch("shutil.which", side_effect=[None, "cc", "gcc"]) as lookup,
+        patch.object(host_c, "supports_flags", side_effect=[False, True]) as probe,
+    ):
+        compiler, flags = host_c.select_sanitizer_compiler(scratch, ("clang", "cc", "gcc"))
+    ensure(lookup.call_args_list == [call("clang"), call("cc"), call("gcc")] and compiler == "gcc",
+           "compiler selection must skip missing and rejected choices in the caller's order")
+    ensure("-pedantic" not in flags and probe.call_args_list == [
+        call(name, flags, scratch, name="probe", run=False) for name in ("cc", "gcc")
+    ], "the fallback probe must link with the returned flags without running the binary")
+
+
 def _sanitized_controls_reuse_support_objects() -> None:
     builds: list[list[str]] = []
     runs: list[str] = []
@@ -155,5 +169,6 @@ def cases() -> list[Case]:
              _administrative_directory_is_what_init_writes),
         Case("ensure-raises", _ensure_raises),
         Case("replacement-mutants", _replacement_mutants),
+        Case("sanitizer-compiler-preference", _sanitizer_compiler_preference),
         Case("sanitized-controls-reuse-support-objects", _sanitized_controls_reuse_support_objects),
     ]

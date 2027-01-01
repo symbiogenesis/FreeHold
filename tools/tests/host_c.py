@@ -12,10 +12,10 @@ from pathlib import Path
 from tests.harness import TOOLS, ensure
 from vos import toolenv
 
-_C17_FLAGS = (
-    "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wstrict-prototypes", "-pedantic",
-)
-SANITIZER_FLAGS = (*_C17_FLAGS, "-fsanitize=address,undefined", "-fno-omit-frame-pointer")
+C17_BASE_FLAGS = ("-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wstrict-prototypes")
+_C17_FLAGS = (*C17_BASE_FLAGS, "-pedantic")
+_SANITIZERS = ("-fsanitize=address,undefined", "-fno-omit-frame-pointer")
+SANITIZER_FLAGS = (*_C17_FLAGS, *_SANITIZERS)
 
 
 def _run(argv: list[str], timeout: int = 60) -> subprocess.CompletedProcess[str]:
@@ -30,6 +30,16 @@ def supports_flags(compiler: str, flags: Sequence[str], scratch: Path, *,
     source.write_text("int main(void) { return 0; }\n", encoding="utf-8", newline="\n")
     built = _run([compiler, *flags, str(source), "-o", str(binary)], timeout=30)
     return built.returncode == 0 and (not run or _run([str(binary)], timeout=30).returncode == 0)
+
+
+def select_sanitizer_compiler(scratch: Path, preference: Sequence[str]) -> tuple[str, list[str]]:
+    """Choose the first compiler that can link the suite's sanitizer probe."""
+    flags = [*C17_BASE_FLAGS, *_SANITIZERS]
+    for name in preference:
+        compiler = shutil.which(name)
+        if compiler is not None and supports_flags(compiler, flags, scratch, name="probe", run=False):
+            return compiler, flags
+    raise AssertionError("no C17 compiler with ASan/UBSan runtime available in Linux guest")
 
 
 @contextmanager
