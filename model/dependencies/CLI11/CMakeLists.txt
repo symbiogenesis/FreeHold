@@ -5,8 +5,8 @@ option(DOWNLOAD_CLI11 "Download CLI11" ON)
 
 FetchContent_Declare(cli11
   # PR 1472: reject negative unsigned payloads after binary/octal prefixes.
-  URL "https://codeload.github.com/CLIUtils/CLI11/tar.gz/f2012bb91b6352abc0e1c1167f46237c45e51b53"
-  URL_HASH SHA256=3cae98180623edd9e335aaae52f520f104820e1f29602d9d7d67b2318916eef9
+  URL "https://codeload.github.com/CLIUtils/CLI11/tar.gz/21141b5ec4c3b57555b84dbd7cd982f6053f5d45"
+  URL_HASH SHA256=058dff1ba234d26c902281d4b5123116be8f542d2a76880e5fa73e14567523cd
 )
 
 if(DOWNLOAD_CLI11)

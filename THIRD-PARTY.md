@@ -121,12 +121,14 @@ prepared tree contains no symbolic links.
 | jsoncons | 1.10.0 | Daniel Parker | `SHA3_256` | `BSL-1.0` | `model/dependencies/jsoncons/LICENSE` |
 
 CLI11 uses the immutable source at
-[`f2012bb91b6352abc0e1c1167f46237c45e51b53`](https://github.com/CLIUtils/CLI11/tree/f2012bb91b6352abc0e1c1167f46237c45e51b53),
+[`21141b5ec4c3b57555b84dbd7cd982f6053f5d45`](https://github.com/CLIUtils/CLI11/tree/21141b5ec4c3b57555b84dbd7cd982f6053f5d45),
 carrying [PR 1472's unsigned conversion refusal](https://github.com/CLIUtils/CLI11/pull/1472)
-after release 2.7.2. Its own `LICENSE`, read on 2026-12-24, is byte-identical to
+after release 2.7.2. Its own `LICENSE`, read on 2026-12-31, is byte-identical to
 the retained BSD-3-Clause text, SHA-256
 `cfc76368aef8f51868fa1cda6bcfa26e583406a4cf8e48e725e7624df24d8855`.
-The focused native regression confirms the current commit retains that refusal.
+The [emulator parser test](model/test/unit_tests/cli_unsigned_parser.cmake)
+confirmed that this revision rejects negative binary and octal payloads and
+accepts zero, positive values and the unsigned maximum.
 The source archive is fetched with the SHA-256 owned by
 [its build declaration](model/dependencies/CLI11/CMakeLists.txt); no upstream
 implementation is tracked here. The emulator uses the upstream multi-header
@@ -298,8 +300,8 @@ The Git index contains a gitlink for each component below, with no source files 
 
 Dependency updates resolve the development branches in [.gitmodules](.gitmodules) to fixed commits and review the licenses at changed pins. Nested submodules retain the revisions selected by their parent upstream. Historical measurements identify the editions actually built.
 
-The [2026-12-30 review](docs/implementation/evidence/upstream-source-refresh-20261230.json)
-compares every configured ref with the [previous census](docs/implementation/evidence/upstream-source-refresh-20261224.json).
+The [2026-12-31 review](docs/implementation/evidence/upstream-source-refresh-20261231.json)
+compares every configured ref with the [previous selection](docs/implementation/evidence/upstream-source-refresh-20261230.json).
 It records the changed pins, license and source comparisons, and the Perennial
 exception. The [CHERI source review](docs/implementation/evidence/cheri-source-refresh-20261224.json)
 covers the nested compiler and hardware revisions.
@@ -339,16 +341,16 @@ The consumed rows cover all direct tool access. No proof under [proofs/](proofs/
 
 | Submodule | Upstream | Pin | License | Standing | Use |
 | --- | --- | --- | --- | --- | --- |
-| `upstream/sail-riscv` | `riscv/sail-riscv` | `7e736e32` | `BSD-2-Clause` | Comparison reference for the curated model. The completion log identifies the last semantic reconciliation; this pin does not replace the curated ISA. | read |
+| `upstream/sail-riscv` | `riscv/sail-riscv` | `80e9be9c` | `BSD-2-Clause` | Comparison reference for the curated model. The completion log identifies the last semantic reconciliation; this pin does not replace the curated ISA. | read |
 | `upstream/sail-cheri-riscv` | `CTSRD-CHERI/sail-cheri-riscv` | `db4f21d8` | `BSD-2-Clause` | Capability semantics oracle built by `run.py model oracle`. The selected revision attributes a special-register ASR fault to PCC. | consumed |
 | `upstream/SECOMP` | `secure-compilation/SECOMP` | `cbef9c33` | INRIA Non-Commercial License Agreement, over a dual-licensed subset | CompCert fork measured in a separate, unpublished local repository. No build here invokes it. | read |
-| `upstream/llvm-project` | `llvm/llvm-project` | `a62508d7`, on `main` | `Apache-2.0 WITH LLVM-exception` | Untrusted disassembly and object tooling for M1.4 to re-home to the frozen dialect, reusing the in-tree assembler's generated encoding and image composition. | pinned to read later |
+| `upstream/llvm-project` | `llvm/llvm-project` | `c1cc1f46`, on `main` | `Apache-2.0 WITH LLVM-exception` | Untrusted disassembly and object tooling for M1.4 to re-home to the frozen dialect, reusing the in-tree assembler's generated encoding and image composition. | pinned to read later |
 | `upstream/cheri-rust` | `CHERIoT-Platform/cheri-rust` | `671b8a3a`, on `beta` | `Apache-2.0 OR MIT`, except as noted by `COPYRIGHT` and the dependency notices | Selected functional Rust producer baseline for R-18-014/R-18-015's future certifying Rust implementation; adapt its capability-aware compiler rather than construct that functional port anew. The donor is RV32E/CHERIoT, not the frozen target. No build here invokes it and no compiler, library or proof source is conveyed. | read |
 | `upstream/mocha` | `lowRISC/mocha` | `059035e2`, on `main` | `Apache-2.0` for lowRISC content; vendored subtrees have the terms below | Bring-up SoC used to author the device and tag-fabric descriptions in [the RTL delta](docs/hardware/rtl-reparameterization-delta.md) and [provenance record](rtl/synthesis-provenance.md). `run.py rtl devicescheck` reads its UART register and status declarations. `run.py rtl elaborate` reads the primitive packages, assertion header and primitive libraries of its vendored OpenTitan tree, independently of Mocha’s own core selection. | consumed |
 | `upstream/cva6-cheri` | `lowRISC/cva6-cheri` | `0c7b3adf`, on `mocha_0.9.3` | `SHL-0.51` at the root; file-specific `Apache-2.0 WITH SHL-2.0` and `Apache-2.0 WITH SHL-2.1` | C-class scalar datapath adapted to the 64+1-bit profile. `run.py rtl elaborate` builds the baseline and curated configurations. | consumed |
 | `upstream/axi-cheri-tagcontroller` | `Capabilities-Limited/axi_cheri_tagcontroller` | `27fd079e` | `SHL-0.51` | Tag-fabric survey reference. The flat-store design in the RTL delta uses CVA6-CHERI's older nested pin, identified in the provenance record. | read |
-| `upstream/opentitan` | `lowRISC/opentitan` | `f4d1126f`, on `master` | `Apache-2.0` | RoT peripheral reference. [The hardware proof-reuse survey](docs/assurance/proof-reuse/hardware.md) cites its SECDED assertions and generator at this pin. | read |
-| `upstream/ibex` | `lowRISC/ibex` | `35c95d7a` | `Apache-2.0` | RoT functional reference. The [hardware survey](docs/assurance/proof-reuse/hardware.md#hw-10-cheriot-ibex-observational-rtlsail-verification) distinguishes its CHERIoT resumable NMI extension from the separately pinned formal artifact. | read |
+| `upstream/opentitan` | `lowRISC/opentitan` | `70ac2dde`, on `master` | `Apache-2.0` | RoT peripheral reference. [The hardware proof-reuse survey](docs/assurance/proof-reuse/hardware.md) cites its SECDED assertions and generator at this pin. | read |
+| `upstream/ibex` | `lowRISC/ibex` | `8dab66b5` | `Apache-2.0` | RoT functional reference. The [hardware survey](docs/assurance/proof-reuse/hardware.md#hw-10-cheriot-ibex-observational-rtlsail-verification) distinguishes its CHERIoT resumable NMI extension from the separately pinned formal artifact. | read |
 | `upstream/cheriot-ibex` | `microsoft/cheriot-ibex` | `cc4b8873` | `Apache-2.0` | Conformance-methodology reference: its `dv/formal` carries the formal artifact [HW-10](docs/assurance/proof-reuse/hardware.md#hw-10-cheriot-ibex-observational-rtlsail-verification) reads. The profile does not adopt its RV32 capability encoding. The selected source includes the stack-zeroing stall fix and the later compressed HINT and tag-shadow range corrections. Formal replay remains unqualified. `lowRISC/ibex` `master` has carried the maintained CHERIoT v1.0 RTL since `f1cea015`, which the Ibex pin includes. That is a restructured integration: it renames the modules and drops cheriot-ibex's stack zeroing, TBRE revocation engine and legacy instruction formats, so the `dv/formal` artifact does not target it. Only the Microsoft fork supplies the reviewed formal interface. | read |
 | `upstream/rupicola` | `mit-plv/rupicola` | `9d465a77` | `MIT` | Relational-compilation toolkit for the GC-free lowering review, with Bedrock2 as a nested submodule. The lowering switch uses released opam packages. | pinned to read later |
 | `upstream/katamaran` | `katamaran-project/katamaran` | `55a09f9e` | `BSD-2-Clause` | Deferred separation-logic verifier using its own deep embedding rather than Sail; includes PR 73 import cleanup, universal-contract work, revised bitvector tactics and restructured RISC-V case studies. | pinned to read later |

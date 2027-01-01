@@ -1,0 +1,233 @@
+{
+  "schema": 1,
+  "read_date": "2026-12-31",
+  "base_revision": "656d4d7fbc9f14e22f0a45051e40fff92027bc37",
+  "scope": "All top-level gitlinks checked against their configured branches or remote HEAD. The entries below record every observed difference from the base gitlinks. All other selections and refs match the baseline. Hashes cover raw upstream bytes.",
+  "baseline": "upstream-source-refresh-20261230.json",
+  "observation_start": "2026-12-31T21:53:48-06:00",
+  "observation_end": "2026-12-31T21:53:51-06:00",
+  "components": [
+    {
+      "path": "upstream/ibex",
+      "repository": "https://github.com/lowRISC/ibex",
+      "ref": "refs/heads/master",
+      "previous_revision": "35c95d7a1324bcb6cd0a89c4276949301e8b4823",
+      "observed_revision": "8dab66b514ab57f9705cfbaaf70d272fa27c58cc",
+      "selected_revision": "8dab66b514ab57f9705cfbaaf70d272fa27c58cc",
+      "disposition": "The shared two-port RAM now masks write responses and disabled read bytes on port A. The core, CHERIoT register description and directed NMI test are unchanged. The separate formal comparison still uses the Microsoft fork.",
+      "source_readings": [
+        {
+          "path": "LICENSE",
+          "previous_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "tip_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "doc/03_reference/cheriot.rst",
+          "previous_sha256": "d97d3471e415d022e4ba0df9793604356dabe7044d5b75528737fb091f3cc531",
+          "tip_sha256": "d97d3471e415d022e4ba0df9793604356dabe7044d5b75528737fb091f3cc531"
+        },
+        {
+          "path": "dv/uvm/core_ibex/directed_tests/cheriot_nmi_test/cheriot_nmi_test.S",
+          "previous_sha256": "ee93de57f57a127d6a737e381d1fc69316d0f275c40b34acc3badc56250e7221",
+          "tip_sha256": "ee93de57f57a127d6a737e381d1fc69316d0f275c40b34acc3badc56250e7221"
+        },
+        {
+          "path": "rtl/ibex_core.sv",
+          "previous_sha256": "bf553c82f00a3a4900e6ce2b9d9c24d639d80219d173dee2a5b95a1d984deb62",
+          "tip_sha256": "bf553c82f00a3a4900e6ce2b9d9c24d639d80219d173dee2a5b95a1d984deb62"
+        },
+        {
+          "path": "shared/rtl/ram_2p.sv",
+          "previous_sha256": "c479f3814048706cdeea24138c465d7cc4d3129326568deaa3590c66df0465a5",
+          "tip_sha256": "ba62a60433c81efcd5fd51fb1221c70fd350b373f0adb7cc668bfbaef9a86d4f"
+        }
+      ]
+    },
+    {
+      "path": "upstream/llvm-project",
+      "repository": "https://github.com/llvm/llvm-project",
+      "ref": "refs/heads/main",
+      "previous_revision": "a62508d77a3e4ebf3ca98752ffdeb54b4a684d5d",
+      "observed_revision": "c1cc1f46c0b7b9da7d0a8634b38ea017986eaa76",
+      "selected_revision": "c1cc1f46c0b7b9da7d0a8634b38ea017986eaa76",
+      "disposition": "Update the deferred M1.4 disassembly and object tooling reference. The root license is unchanged. The submodule stays uninitialized.",
+      "source_readings": [
+        {
+          "path": "LICENSE.TXT",
+          "previous_sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
+          "tip_sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee"
+        }
+      ]
+    },
+    {
+      "path": "upstream/opentitan",
+      "repository": "https://github.com/lowRISC/opentitan",
+      "ref": "refs/heads/master",
+      "previous_revision": "f4d1126f154d5c4b8a10104a1f4a5a7a7fc663a3",
+      "observed_revision": "70ac2dde4a12042caf28182eefb8bc6402061e97",
+      "selected_revision": "70ac2dde4a12042caf28182eefb8bc6402061e97",
+      "disposition": "Update the peripheral reference. The SECDED assertion and generator, sensor controller, alert handler, AST and Ibex vendor lock match the previous reading.",
+      "source_readings": [
+        {
+          "path": "LICENSE",
+          "previous_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "tip_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "hw/ip/prim/fpv/vip/prim_secded_39_32_assert_fpv.sv",
+          "previous_sha256": "88abf956639d3ba7ff67d3cd1ea7e17255bd4e2091a630688630185ed5d9ed75",
+          "tip_sha256": "88abf956639d3ba7ff67d3cd1ea7e17255bd4e2091a630688630185ed5d9ed75"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/ast/README.md",
+          "previous_sha256": "5a96db0b3fc524ce124696999363dd3b710c058e7a6f1a5515fc3529f62588e2",
+          "tip_sha256": "5a96db0b3fc524ce124696999363dd3b710c058e7a6f1a5515fc3529f62588e2"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/ast/rtl/ast.sv",
+          "previous_sha256": "212318dbe88a64bf34ca90e2cbf9ccce1d83e1335ab041cb34b5c2e2230b56a9",
+          "tip_sha256": "212318dbe88a64bf34ca90e2cbf9ccce1d83e1335ab041cb34b5c2e2230b56a9"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/ast/rtl/ast_part_primary.sv",
+          "previous_sha256": "3c6717bb8a62a917c17de8a4119896d8bdc536401dc07a1064ef12f56c9b9be7",
+          "tip_sha256": "3c6717bb8a62a917c17de8a4119896d8bdc536401dc07a1064ef12f56c9b9be7"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/ast/rtl/ast_part_secondary.sv",
+          "previous_sha256": "57e9ca57c0d5dc99e2cc08fb9a977bd863ff1863332593c8d39898da4dd03c07",
+          "tip_sha256": "57e9ca57c0d5dc99e2cc08fb9a977bd863ff1863332593c8d39898da4dd03c07"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/sensor_ctrl/doc/theory_of_operation.md",
+          "previous_sha256": "a7a6f18b367818ab97b06ac639eb97e1bbc0f210f4242f9d034b712c12c45b7a",
+          "tip_sha256": "a7a6f18b367818ab97b06ac639eb97e1bbc0f210f4242f9d034b712c12c45b7a"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/sensor_ctrl/rtl/sensor_ctrl.sv",
+          "previous_sha256": "b473653c531332c983a2d900c8bbc866683172801332ceb88ea9a2d3f1740efd",
+          "tip_sha256": "b473653c531332c983a2d900c8bbc866683172801332ceb88ea9a2d3f1740efd"
+        },
+        {
+          "path": "hw/top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md",
+          "previous_sha256": "dd593ab07709fd1d24dc07324346a235b7c016a54a426dd70ab217bcc0687aba",
+          "tip_sha256": "dd593ab07709fd1d24dc07324346a235b7c016a54a426dd70ab217bcc0687aba"
+        },
+        {
+          "path": "hw/top_earlgrey/ip_autogen/alert_handler/rtl/alert_handler.sv",
+          "previous_sha256": "4e59d692605d308d9d98df25a38bcdf5748cbec30782e6261ac98ae49d5911f6",
+          "tip_sha256": "4e59d692605d308d9d98df25a38bcdf5748cbec30782e6261ac98ae49d5911f6"
+        },
+        {
+          "path": "hw/vendor/lowrisc_ibex.lock.hjson",
+          "previous_sha256": "214ad3cb8407d972ba58e8a2205eb5e0c26868f1ec5ade179ac8da990c268a86",
+          "tip_sha256": "214ad3cb8407d972ba58e8a2205eb5e0c26868f1ec5ade179ac8da990c268a86"
+        },
+        {
+          "path": "util/design/secded_gen.py",
+          "previous_sha256": "c0a70389c75127c377103c69044366757f1e22ad357ea09adb7ccda64eea8e70",
+          "tip_sha256": "c0a70389c75127c377103c69044366757f1e22ad357ea09adb7ccda64eea8e70"
+        }
+      ],
+      "vendor_locks": {
+        "hw/vendor/lowrisc_ibex.lock.hjson": "222e3759f545a109ba1eb72b6e2b38591fa26606"
+      }
+    },
+    {
+      "path": "upstream/perennial",
+      "repository": "https://github.com/mit-pdos/perennial",
+      "ref": "refs/heads/master",
+      "previous_revision": "a6e069e3239e722613b915a6d37baaef8fab3068",
+      "observed_revision": "c3b7ecff27c1a6e8ed058d5aca362df1e2f63311",
+      "selected_revision": "a6e069e3239e722613b915a6d37baaef8fab3068",
+      "disposition": "Retain the parent of the last change to src/program_proof/verus/wrs.v on master. That change removed the required PoWER interface.",
+      "last_change": {
+        "path": "src/program_proof/verus/wrs.v",
+        "revision": "eb748d43ea45304fe45665b8ae4d23ce89ecd5b0",
+        "status": "removed",
+        "parent": "a6e069e3239e722613b915a6d37baaef8fab3068"
+      }
+    },
+    {
+      "path": "upstream/sail-riscv",
+      "repository": "https://github.com/riscv/sail-riscv",
+      "ref": "refs/heads/master",
+      "previous_revision": "7e736e32a9fce29299256c52cb3dbf1cdd826ef8",
+      "observed_revision": "80e9be9c570787cd1bf60e77dedb26cadeb17387",
+      "selected_revision": "80e9be9c570787cd1bf60e77dedb26cadeb17387",
+      "disposition": "Update the comparison reference. This edition zero-extends the Zvbc scalar operand, limits MMIO to eight bytes, revises CLINT and SIG handling and adds extension dependency checks. The curated ISA and CHERI oracle are unchanged.",
+      "source_readings": [
+        {
+          "path": "LICENCE",
+          "previous_sha256": "14cfdf5bfb57ba19f57f31c4a79b3712ede0fda06b1674cb40dec393f8694185",
+          "tip_sha256": "14cfdf5bfb57ba19f57f31c4a79b3712ede0fda06b1674cb40dec393f8694185"
+        },
+        {
+          "path": "model/core/extensions.sail",
+          "previous_sha256": "9f67a16ee928c3b510367e2ca06554a5530e268d1ddf77360ebe245f2d017605",
+          "tip_sha256": "9f67a16ee928c3b510367e2ca06554a5530e268d1ddf77360ebe245f2d017605"
+        },
+        {
+          "path": "model/core/interrupt_regs.sail",
+          "previous_sha256": "6989c151077e74e47758b1c02db49b6a6aec1d2d30eade9cacfd7d2e93d1a63d",
+          "tip_sha256": "e33453815df802dd1920b8103d0f4febf66cfcfbcfe22a82e09a57fc4fab67c2"
+        },
+        {
+          "path": "model/extensions/vector_crypto/zvbc_insts.sail",
+          "previous_sha256": "73682fc98a7bf68f7f03d18987c21dbf3e4cdfa7a9d1044960ed5a1b25de8586",
+          "tip_sha256": "fb851bda845025a9c658aae2bf0f1ef4e38271e65d3aa7ac3fbc7f89a3521ea9"
+        },
+        {
+          "path": "model/extensions/vector_crypto/zvkned_insts.sail",
+          "previous_sha256": "7a6ee18154e9cb0fcfc69495ff113251bfdc8ccb220542d4587e873b6c5f21a0",
+          "tip_sha256": "2c3d35ab28325d3de9ac790b922fb4534119db796c3f97f7f507dd4bf73d4fb4"
+        },
+        {
+          "path": "model/postlude/step.sail",
+          "previous_sha256": "818211335bd6457cc7cf63d786d8ce9389fc2a7169874c1c906d8b5faeb8f4df",
+          "tip_sha256": "00d04c44c1709346a700a47d7c2015db8ca247cd57b0c692866495bf591f5db6"
+        },
+        {
+          "path": "model/postlude/validate_config.sail",
+          "previous_sha256": "fd2849adffb123d47f33e68306207ff3fa2ecfce53f20b3066feed400b5864d8",
+          "tip_sha256": "e48f746680f101f31a3ba2eb7ffa2463db7d3f6bfd3f883c4a4e02c6f702679b"
+        },
+        {
+          "path": "model/prelude/prelude.sail",
+          "previous_sha256": "ac12d92bcda18d8b657b012748ee15f7db0c7d071c63171078677b0125f792e8",
+          "tip_sha256": "bdd7f5a52c9a9c88e86e0f87ff7d6a52726759ef9b0a4e2eddf6a992182d0009"
+        },
+        {
+          "path": "model/sys/interrupt_implementation.sail",
+          "previous_sha256": "b4d7b3641d7937b95e5e307f56d810381c516b78ecff7a4fc8447ea18002e414",
+          "tip_sha256": "689bfa9f8d5e6e4c15e6be95213269436b33f4b34dc787934cce8a1416b1a3d2"
+        },
+        {
+          "path": "model/sys/platform.sail",
+          "previous_sha256": "8bcec11147d417aab7766a1c64b11969486bb561b40611eecbafb5244e6b0856",
+          "tip_sha256": "a62ae5b597315e6021d2f61a3504ce9c0ab52d81af966af084be50695e1b6a6d"
+        },
+        {
+          "path": "model/sys/simple_interrupt_generator.sail",
+          "previous_sha256": "74a5c47eebce5a8ac7ce298db96433d76fca5ba8327808c1512f9adc81bd258b",
+          "tip_sha256": "d86a9dab24168316aee40bad2933bab39fadbeef2fb4f8d1a1ab41711b764a6a"
+        },
+        {
+          "path": "model/sys/simple_interrupt_generator_regs.sail",
+          "previous_sha256": "c50b24fa7ab2be2b3c17aa359e168df6bced6928e9598336c4aebbd9e3cb3cce",
+          "tip_sha256": "6bb75385131991d00442af92a43c49bd3d86030501599416451382886eef6c5e"
+        },
+        {
+          "path": "model/sys/sys_control.sail",
+          "previous_sha256": "81de9977196c67087485831d2e22a3e2ed351bba103e51b4dd888f70f80f4fe2",
+          "tip_sha256": "1e9a968ff752c7141d700b863eeab7004cc4cdc11855f12a52ee3e6022f13853"
+        },
+        {
+          "path": "test/CMakeLists.txt",
+          "previous_sha256": "0987f5364cd14211b8b4839e54bb9f5d007ccd0b56b98aad70a1557a1b50abd2",
+          "tip_sha256": "71194d7c634449041527e37e91122a47918544bd5202538e87b9c079d9440a24"
+        }
+      ]
+    }
+  ]
+}
