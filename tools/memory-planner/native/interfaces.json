@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "tflite_micro": {
-    "license_url": "https://github.com/tensorflow/tflite-micro/blob/4eaa491c1c8dedd9a3baf421968afd0d5b82f6aa/LICENSE",
+    "license_url": "https://github.com/tensorflow/tflite-micro/blob/0afb6241d6e1e08e2f09efc4db2ba9eda538794c/LICENSE",
     "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "boundary": "MicroMemoryPlanner C++ virtual interface",
     "license": "Apache-2.0",
-    "commit": "4eaa491c1c8dedd9a3baf421968afd0d5b82f6aa",
+    "commit": "0afb6241d6e1e08e2f09efc4db2ba9eda538794c",
     "headers": [
       {
         "path": "tensorflow/lite/micro/memory_planner/micro_memory_planner.h",

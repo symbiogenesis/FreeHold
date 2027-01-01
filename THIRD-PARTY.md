@@ -1536,12 +1536,13 @@ code, not copied SDK implementations. A change of selected files, dependency
 closure or distribution needs a new license reading. These readings grant no
 blanket permission over named exceptions and establish no correctness claim.
 
-TFLite Micro's planner interface at `4eaa491c1c8dedd9a3baf421968afd0d5b82f6aa`
-was read on 2026-11-08. Its Apache-2.0 `LICENSE` is byte-identical to the recorded
-reading. The planner's method signatures are unchanged; its quoted include closure
-consists of the planner header and `micro/micro_common.h`.
-The [interface pin](tools/memory-planner/native/interfaces.json) records their hashes;
-the native `memory-planner demo-tflm` owns their compile and execution check.
+TFLite Micro's planner interface at `0afb6241d6e1e08e2f09efc4db2ba9eda538794c`
+was reviewed on 2026-12-31. The Apache-2.0 `LICENSE`, `micro_memory_planner.h`
+and `micro_common.h` match the SHA-256 hashes in the
+[interface pin](tools/memory-planner/native/interfaces.json).
+The native `memory-planner demo-tflm` command fetches the headers into the
+guest build directory to compile and run the adapter. FreeHold redistributes
+neither the headers nor the demonstration binary.
 
 ### Candidates whose terms decide a consumer
 
