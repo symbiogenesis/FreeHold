@@ -494,6 +494,53 @@ assumptions about slot validity, stability and live external extents.
 This check does not prove the caller selected the right slot or acted on
 the routine's result. Production admission still needs the full judgment.
 
+### Affine loop certificates at installation
+
+Use one induction argument for the accessed bytes and the instruction
+charge in [staging and delivery](#staging-and-delivery-in-the-compiled-copy-loop).
+The untrusted producer supplies the existing block, loop and argument
+records. The detached reader reconstructs the induction from the installed
+words under the [concrete binding](#concrete-producer-and-consumer-handoff).
+Apply the [TAL resource limits](../../languages/typed-assembly-language.md#103-the-complexity-contract)
+independently of the trip count. No unrolling, search or new premise class
+is needed.
+
+* Check every entry, guard edge, exit and return to the header. Recover
+  the public start `s`, positive step `d`, counter width and unsigned test
+  `i < n`. Establish the same seed on every initial edge, one update on
+  every back edge and a stable limit on each invocation. Account for
+  truncation, extension, spills, aliases and call effects. A path that can
+  bypass the guard or change the recurrence invalidates the inference.
+* For a checked public limit `0 <= n <= N`, bound body executions by
+  `B = ceil(max(0, N - s) / d)` and header visits by `B + 1`. Check that
+  each operand fits its decoded width. Use checked arithmetic. Require
+  `s + B*d` to fit the counter even at the last update. Check the visit
+  count, address arithmetic, whole access widths and composed cost for
+  overflow separately. Zero trips still charge one test and touch no bytes.
+* For the [copy length check](#length-bounds-in-the-installed-copy-service),
+  require the actual unit step from zero and the same index at both byte
+  accesses. Each successful call touches exactly offsets `[0, n)` in both
+  live extents. A refused call touches neither payload. Use the bound from
+  all public call contexts to check the cost record and the index range.
+  The [cost reader](../../../tools/admission/README.md#copy-loop-and-frame-costs)
+  alone gives a conditional bound. Report the joined result only after
+  checking the incoming length invariant and every transfer.
+
+Compare the arithmetic with exhaustive small-width executions, including
+zero trips, a step that crosses the limit, a wrapping last step and an
+unrepresentable visit count. Check both placements and detached signed
+replay with producer search disabled. Rebind test copies with a changed
+comparison, increment, offset or visit count. Each must fail even when the
+other consumer's bound still holds.
+
+The production profile must infer every recognized structural form and
+refuse a supplied premise for it under [TAL-062](../../languages/typed-assembly-language.md#87-declared-premises).
+For a non-structural bound retain the [source Coq obligation](../../spec.md#r-05-107)
+and its installed correspondence. The profile owner and U-28 must connect
+the same loop rule to the typed max-path sum with qualified Sail costs
+and timing isolation. The copy trial supplies no cycle bound, authority
+proof or production admission verdict.
+
 ### The acquired take slot and its capacity guard
 
 M7.1t connects the [delivery operands](#staging-and-delivery-in-the-compiled-copy-loop)
