@@ -3551,6 +3551,10 @@ missing source transport and machine-law inputs in its own cell.
 
 ### Repeated validation work
 
+The C17 tests share fixture preparation and compiler probes. The workflow
+catalog declares its defaults once, and HoldFast readiness checks replay
+requirements in order. [Local evidence](docs/implementation/completion-log.md#native-test-fixtures-workflow-presets-and-replay-requirements)
+
 Five native C mutation suites share the support-object builder and mutation
 execution loop. RVFI carry selects witnesses before constructing the sampled
 mutations, and the width and device checks share the Verilator execution path.

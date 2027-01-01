@@ -5,7 +5,7 @@ import gzip
 import hashlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, Final, cast
@@ -2845,6 +2845,50 @@ def _deployment_dependencies(
     return combined
 
 
+def _require_q25ba_coverage(revision: str, replay: str) -> None:
+    """Report the first packet requirement that the retained replay predates."""
+    for earlier, evidence in (
+        (_PRE_WRITE_REVISIONS, "checked packet write coverage"),
+        (_PRE_RETURNED_VIEW_REVISIONS, "checked packet returned-view coverage"),
+        (_PRE_GUARD_AND_ENTRY_REVISIONS, "the authored guard proof"),
+        (_PRE_GUARD_INPUT_REVISIONS, "the authored guard input proof"),
+        (_PRE_DESTINATION_WRITE_SYNTAX_REVISIONS, "the authored destination write proof"),
+        (_PRE_RETURN_SYNTAX_REVISIONS, "the authored return proof"),
+        (_PRE_HELPER_SYNTAX_REVISIONS, "the authored helper proof"),
+        (_PRE_BODY_SYNTAX_REVISIONS, "the complete validator body and declaration proof"),
+        (_PRE_CONTRACT_REVISIONS, "the packet contract proof"),
+    ):
+        if revision not in earlier and replay in earlier:
+            raise ReadinessError(f"q25ba: the active pin requires a replay with {evidence}")
+
+    census = holdfast_handoff_census
+    requirements: tuple[tuple[Callable[[str], bool], str], ...] = (
+        (census.requires_packet_file, "the complete packet file, outcome and caller proofs"),
+        (census.requires_packet_reconstruction, "packet reconstruction and theorem erasure"),
+        (census.requires_clight, "the packet Clight replay"),
+        (census.requires_representation, "the packet Clight representation replay"),
+        (census.requires_packet_read, "the packet Clight read replay"),
+        (census.requires_packet_loop, "the packet Clight caller and loop replays"),
+        (census.requires_packet_decision, "the packet Clight decision replay"),
+        (census.requires_packet_header, "the packet Clight header replay"),
+        (census.requires_rejections, "the packet Clight rejection replay"),
+        (census.requires_operation_coverage, "the packet Clight operation inventory"),
+        (census.requires_packet_success, "the packet Clight success and publication replay"),
+        (census.requires_packet_instance, "the Clight instance and protected histories"),
+        (census.requires_packet_execution, "the linked packet execution and native parser"),
+        (census.requires_packet_sentry, "the sentry, guarded entry and reader close histories"),
+        (census.requires_packet_roundtrip, "the caller round trip and external assembler binding"),
+        (census.requires_packet_handoff, "the callback and restart handoff"),
+        (census.requires_packet_schedule, "packet schedules and successive packet laws"),
+        (census.requires_packet_verdict, "protected packet verdicts and physical stack proofs"),
+        (census.requires_packet_storage, "packet storage and guard branch coverage"),
+        (census.requires_packet_owner, "packed packet ownership and staging source ranges"),
+    )
+    for requires, evidence in requirements:
+        if requires(revision) and not requires(replay):
+            raise ReadinessError(f"q25ba: the active pin requires {evidence}")
+
+
 def verify_active_pin(root: Path) -> dict[str, Any]:
     """Verify the active pin, cross-bundle toolchain consistency, and remaining primetime gates."""
     pin_errors = holdfast_pin.check_pin(root)
@@ -2875,83 +2919,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     q25ba_dir, q25ba_rev = _resolve_artifact_bundle(
         ev_root, bundle_dirs["q25ba"], q25ba_comparison, "q25ba", revision
     )
-    if revision not in _PRE_WRITE_REVISIONS and q25ba_rev in _PRE_WRITE_REVISIONS:
-        raise ReadinessError("q25ba: the active pin requires a replay with checked packet write coverage")
-    if revision not in _PRE_RETURNED_VIEW_REVISIONS and q25ba_rev in _PRE_RETURNED_VIEW_REVISIONS:
-        raise ReadinessError("q25ba: the active pin requires a replay with checked packet returned-view coverage")
-    if revision not in _PRE_GUARD_AND_ENTRY_REVISIONS and q25ba_rev in _PRE_GUARD_AND_ENTRY_REVISIONS:
-        raise ReadinessError("q25ba: the active pin requires a replay with the authored guard proof")
-    if revision not in _PRE_GUARD_INPUT_REVISIONS and q25ba_rev in _PRE_GUARD_INPUT_REVISIONS:
-        raise ReadinessError("q25ba: the active pin requires a replay with the authored guard input proof")
-    if revision not in _PRE_DESTINATION_WRITE_SYNTAX_REVISIONS and q25ba_rev in _PRE_DESTINATION_WRITE_SYNTAX_REVISIONS:
-        raise ReadinessError("q25ba: the active pin requires a replay with the authored destination write proof")
-    if revision not in _PRE_RETURN_SYNTAX_REVISIONS and q25ba_rev in _PRE_RETURN_SYNTAX_REVISIONS:
-        raise ReadinessError("q25ba: the active pin requires a replay with the authored return proof")
-    if revision not in _PRE_HELPER_SYNTAX_REVISIONS and q25ba_rev in _PRE_HELPER_SYNTAX_REVISIONS:
-        raise ReadinessError("q25ba: the active pin requires a replay with the authored helper proof")
-    if revision not in _PRE_BODY_SYNTAX_REVISIONS and q25ba_rev in _PRE_BODY_SYNTAX_REVISIONS:
-        raise ReadinessError("q25ba: the active pin requires a replay with the complete validator body and declaration proof")
-    if revision not in _PRE_CONTRACT_REVISIONS and q25ba_rev in _PRE_CONTRACT_REVISIONS:
-        raise ReadinessError("q25ba: the active pin requires a replay with the packet contract proof")
-    if (holdfast_handoff_census.requires_packet_file(revision)
-            and not holdfast_handoff_census.requires_packet_file(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires the complete packet file, outcome and caller proofs")
-    if (holdfast_handoff_census.requires_packet_reconstruction(revision)
-            and not holdfast_handoff_census.requires_packet_reconstruction(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires packet reconstruction and theorem erasure")
-    if holdfast_handoff_census.requires_clight(revision) and not holdfast_handoff_census.requires_clight(q25ba_rev):
-        raise ReadinessError("q25ba: the active pin requires the packet Clight replay")
-    if (holdfast_handoff_census.requires_representation(revision)
-            and not holdfast_handoff_census.requires_representation(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires the packet Clight representation replay")
-    if (holdfast_handoff_census.requires_packet_read(revision)
-            and not holdfast_handoff_census.requires_packet_read(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires the packet Clight read replay")
-    if (holdfast_handoff_census.requires_packet_loop(revision)
-            and not holdfast_handoff_census.requires_packet_loop(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires the packet Clight caller and loop replays")
-    if (holdfast_handoff_census.requires_packet_decision(revision)
-            and not holdfast_handoff_census.requires_packet_decision(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires the packet Clight decision replay")
-    if (holdfast_handoff_census.requires_packet_header(revision)
-            and not holdfast_handoff_census.requires_packet_header(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires the packet Clight header replay")
-    if (holdfast_handoff_census.requires_rejections(revision)
-            and not holdfast_handoff_census.requires_rejections(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires the packet Clight rejection replay")
-    if (holdfast_handoff_census.requires_operation_coverage(revision)
-            and not holdfast_handoff_census.requires_operation_coverage(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires the packet Clight operation inventory")
-    if (holdfast_handoff_census.requires_packet_success(revision)
-            and not holdfast_handoff_census.requires_packet_success(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires the packet Clight success and publication replay")
-    if (holdfast_handoff_census.requires_packet_instance(revision)
-            and not holdfast_handoff_census.requires_packet_instance(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires the Clight instance and protected histories")
-    if (holdfast_handoff_census.requires_packet_execution(revision)
-            and not holdfast_handoff_census.requires_packet_execution(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires the linked packet execution and native parser")
-    if (holdfast_handoff_census.requires_packet_sentry(revision)
-            and not holdfast_handoff_census.requires_packet_sentry(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires the sentry, guarded entry and reader close histories")
-    if (holdfast_handoff_census.requires_packet_roundtrip(revision)
-            and not holdfast_handoff_census.requires_packet_roundtrip(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires the caller round trip and external assembler binding")
-    if (holdfast_handoff_census.requires_packet_handoff(revision)
-            and not holdfast_handoff_census.requires_packet_handoff(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires the callback and restart handoff")
-    if (holdfast_handoff_census.requires_packet_schedule(revision)
-            and not holdfast_handoff_census.requires_packet_schedule(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires packet schedules and successive packet laws")
-    if (holdfast_handoff_census.requires_packet_verdict(revision)
-            and not holdfast_handoff_census.requires_packet_verdict(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires protected packet verdicts and physical stack proofs")
-    if (holdfast_handoff_census.requires_packet_storage(revision)
-            and not holdfast_handoff_census.requires_packet_storage(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires packet storage and guard branch coverage")
-    if (holdfast_handoff_census.requires_packet_owner(revision)
-            and not holdfast_handoff_census.requires_packet_owner(q25ba_rev)):
-        raise ReadinessError("q25ba: the active pin requires packed packet ownership and staging source ranges")
+    _require_q25ba_coverage(revision, q25ba_rev)
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
