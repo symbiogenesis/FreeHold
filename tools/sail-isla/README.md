@@ -46,9 +46,11 @@ The build does not request the optional web or litmus executables, LLVM, or a
 new opam solution. Cargo still
 builds transitive libraries required by the two selected crate graphs.
 
-The December 2026 refresh keeps the upstream source revisions and the standalone
-lock's exact dependency graph. The authored driver uses Cargo's updated
-resolution, including the new target-specific dependencies of `getrandom`.
+The 2026-12-31 refresh keeps the upstream source revisions and the standalone
+lock's exact dependency graph. It selects `thiserror` and `thiserror-impl` 1.0.65
+because later 1.x releases require a newer `syn` than the upstream 2.0.59.
+Cargo resolved the [driver lock](driver/Cargo.lock) separately with its own
+`syn` versions.
 The standalone executor and driver both passed locked aarch64 Linux release
 builds with Rust 1.101.0 and the pinned Z3 library. The complete optional
 campaign still needs qualification against these builds.
