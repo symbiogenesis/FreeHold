@@ -678,7 +678,14 @@ the [schedule theorem](vos/holdfast_packet_execution.py#_schedule_subject)
 for each exit against the caller's trace. The
 [stack monitor](vos/holdfast_packet_stack.py#PhysicalStack) follows the same
 retirements, checking live parent and link capabilities, restoration and
-the final host store. The [verdict reader](vos/holdfast_packet_execution.py#_verdict_subjects)
+the final host store. The [packed packet reader](vos/holdfast_packet_execution.py#_owner_source)
+reconstructs the entry and return proofs for each caller and the truncated
+descriptor refusal. The [consumer replay](vos/holdfast_packet_loans.py#exercise)
+checks an indexed load for each payload byte and refusal at the end of a
+nonempty payload. Reading and clearing registers must preserve every byte
+and tag. The writer receives the memory left after cleanup. While any reader
+is still active the caller must withhold the writer's destination capability,
+even on an empty success. The [verdict reader](vos/holdfast_packet_execution.py#_verdict_subjects)
 binds the progress, control, stack and verdict laws to each exit, including
 guard refusal. External call premises remain open.
 
@@ -820,7 +827,10 @@ Offline readiness regenerates the expected histories from the frame
 sequences and compares their digest with the execution receipt. The
 [guard controls](vos/holdfast_native_history.py#guard_controls) deny a
 late access on a caller loan or at the physical memory boundary and
-check the preceding access sequence and the entire private arena. Offline readiness
+check the preceding access sequence and the entire private arena. For
+mixed loans, allow shared readers to overlap. Refuse writes into a shared
+range and both reads and writes into an exclusively borrowed range.
+Restore earlier loans on success and refusal. Offline readiness
 reconstructs the expected histories from the retained inputs. The generated
 proof units and raw exports stay in the native work directory.
 

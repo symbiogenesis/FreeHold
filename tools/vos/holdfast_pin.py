@@ -221,9 +221,10 @@ def inspect_holdfast(
     commit_count = int(_git(repo, "rev-list", "--count", f"{current}..{resolved}").decode("utf-8").strip())
 
     q35_producers = sorted(set(changed_files) & (q35_source_producers(current) | q35_source_producers(resolved)))
+    reviewed = holdfast_handoff_census.reviewed_sources(resolved)
     q25ba_touched = sorted(
         path for path in changed_files
-        if path in holdfast_handoff_census.reviewed_sources(resolved) or path.startswith(Q25BA_IMPACT_PREFIXES)
+        if path in reviewed or path.startswith(Q25BA_IMPACT_PREFIXES)
     )
     q25bb_touched = sorted(
         path for path in changed_files if path.startswith(Q25BB_IMPACT_PREFIXES)
@@ -523,9 +524,14 @@ def _render_pin_region(
                 staging = clients["staging"]
                 p2 += (
                     f" The indexed staging client matches the host oracle on {staging['cases']} cases. "
-                    f"The observer detects all {len(staging['killed'])} compiled defects. "
-                    f"HoldFast replays {len(clients['pools']['histories'])} elastic pool histories with Rocq."
+                    f"The observer detects all {len(staging['killed'])} compiled defects."
                 )
+                if surface := staging.get("surface"):
+                    p2 += (
+                        f" The native parser locates {surface['bindings']} loop bindings and "
+                        f"{surface['controls']} conditions and exits in the same staging source."
+                    )
+                p2 += f" HoldFast replays {len(clients['pools']['histories'])} elastic pool histories with Rocq."
             if lowering := audits.get("packet_lowering"):
                 p2 += (
                     f" The full synchronous lowering maps {lowering['guarded_additions']} guarded additions "
@@ -607,6 +613,12 @@ def _render_pin_region(
             histories += (
                 f"The caller checks cover startup and resumption for {roundtrip['validated']} validator calls "
                 f"and {roundtrip['refused']} guard refusal{'s' if roundtrip['refused'] != 1 else ''}. "
+            )
+        if history and holdfast_handoff_census.requires_packet_owner(revision):
+            histories += (
+                "FreeHold checks the packed descriptor and return proofs against each call. The "
+                "[reader and owner replay](tools/vos/holdfast_packet_loans.py#exercise) checks payload bounds, "
+                "register erasure and the owner's first permitted write after the last reader closes. "
             )
         if history and (guard := history.get("guard_replay")):
             histories += (
