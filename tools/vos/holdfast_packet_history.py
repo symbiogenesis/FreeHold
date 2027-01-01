@@ -547,6 +547,7 @@ def _guard_replay(entries: Mapping[str, _Entry]) -> dict[str, int]:
 
 def _replay(records: list[str], call: caller.Invocation | None, *,
             entry: _Entry | None = None,
+            visits: list[int] | None = None,
             stack: holdfast_packet_stack.PhysicalStack | None = None) -> tuple[dict[str, int], dict[str, Any]]:
     """Decode the FreeHold dialect afresh and compare each successor and complete effect list."""
     names = {row: name for name, row in dialect.TABLE.items()}
@@ -572,6 +573,11 @@ def _replay(records: list[str], call: caller.Invocation | None, *,
                 entry.roundtrip.observe(machine, effects)
         if machine.pc != int(pc, 16) or machine.step(op, args) != effects:
             raise ValueError(f"packet replay PC or effects differ for {op} at {pc}")
+        if visits is not None:
+            slot, remainder = divmod(int(pc, 16) - asm.TEXT_BASE, 4)
+            if remainder or not 0 <= slot < len(visits):
+                raise ValueError(f"packet retirement outside linked words at {pc}")
+            visits[slot] += 1
         counts[op] += 1
     if stack is not None:
         stack.finish(machine)
@@ -810,8 +816,12 @@ def _case(name: str, report: Record, call: Record, protected: Record, logs: Mapp
             entry.roundtrip = _Roundtrip(invocation, raw, call, truncated, routines)
     stack = (holdfast_packet_stack.PhysicalStack(invocation, truncated=truncated)
              if linked is not None and linked.verdict else None)
-    counts, authority = _replay(records, invocation if linked is not None else None, entry=entry, stack=stack)
     words = (raw - asm.TEXT_BASE) // 4 + 12
+    if not 0 < words <= (asm.DATA_BASE - asm.TEXT_BASE) // 4:
+        raise ValueError(f"{name} linked text crosses the data boundary")
+    visits = [0] * words if linked is not None and linked.storage else None
+    counts, authority = _replay(records, invocation if linked is not None else None, entry=entry, stack=stack,
+                                visits=visits)
     observation = {
         "guard_pc": invocation.guard, "resume_pc": invocation.resume,
         "body_pc": None if truncated else raw, "refusal_pc": invocation.refusal if truncated else None,
@@ -825,6 +835,8 @@ def _case(name: str, report: Record, call: Record, protected: Record, logs: Mapp
                f"{name} three-case protected report")
     if not truncated:
         observation["validator"] = {**call, "resume_pc": invocation.resume}
+    if visits is not None:
+        observation["retirements_by_word"] = visits
     if linked is not None:
         total = execution.CALLER_BYTES + peak
         if total > execution.FRAME_BOUND:
@@ -832,7 +844,7 @@ def _case(name: str, report: Record, call: Record, protected: Record, logs: Mapp
         observation["guard_data_authority"] = authority
         observation["observed_peak_frame_bytes"] = total
         registers = [int(reg["bits"], 16) for reg in authority["registers"].values()]
-        linked.observe(name, executable, words, grants, records, registers)
+        linked.observe(name, executable, words, grants, records, registers, visits)
     _match(case, {
         **observation, "entry_binding": {
             "guard_symbol": packet.CHECKED_ENTRY_SYMBOL, "guard_bind": "STB_GLOBAL", "guard_pc": invocation.guard,
@@ -853,20 +865,7 @@ def _identity(report: Record, handoff: Record, protected: Record, receipt: Recor
     ]), "report fields")
     closure = handoff["source_closure"]
     linked = holdfast_handoff_census.requires_packet_execution(handoff["git_revision"])
-    if holdfast_handoff_census.requires_packet_verdict(handoff["git_revision"]):
-        sources = holdfast_handoff_census.VERDICT_SOURCES
-    elif holdfast_handoff_census.requires_packet_schedule(handoff["git_revision"]):
-        sources = holdfast_handoff_census.SCHEDULE_SOURCES
-    elif holdfast_handoff_census.requires_packet_handoff(handoff["git_revision"]):
-        sources = holdfast_handoff_census.HANDOFF_SOURCES
-    elif holdfast_handoff_census.requires_packet_roundtrip(handoff["git_revision"]):
-        sources = holdfast_handoff_census.ROUNDTRIP_SOURCES
-    elif holdfast_handoff_census.requires_packet_sentry(handoff["git_revision"]):
-        sources = holdfast_handoff_census.SENTRY_SOURCES
-    elif linked:
-        sources = holdfast_handoff_census.PACKET_EXECUTION_SOURCES
-    else:
-        sources = holdfast_handoff_census.PACKET_INSTANCE_SOURCES
+    sources = holdfast_handoff_census.reviewed_sources(handoff["git_revision"])
     for path, digest in sources.items():
         if path.startswith(("tools/rocq/packet_", "tools/toolchain/packet_")):
             _match(closure[path], digest, path)
@@ -932,9 +931,10 @@ def verify(report: Record, handoff: Record, protected: Record, receipt: Record, 
         through_close = holdfast_handoff_census.requires_packet_handoff(handoff["git_revision"])
         schedule = holdfast_handoff_census.requires_packet_schedule(handoff["git_revision"])
         verdict = holdfast_handoff_census.requires_packet_verdict(handoff["git_revision"])
+        storage = holdfast_handoff_census.requires_packet_storage(handoff["git_revision"])
         entries: dict[str, _Entry] | None = {} if sentry else None
         linked = (execution.Linked(directory, calls, sentry=sentry, roundtrip=roundtrip, handoff=through_close,
-                                   schedule=schedule, verdict=verdict)
+                                   schedule=schedule, verdict=verdict, storage=storage)
                   if holdfast_handoff_census.requires_packet_execution(handoff["git_revision"]) else None)
         routines = holdfast_packet_loans.Routines.from_layout(layout) if through_close else None
         if linked is not None and directory is not None and routines is not None:

@@ -717,7 +717,11 @@ witness, status and permission tests and boundary assertions against those
 imports. In the interface tests, change a definition or assertion and
 recompute its file digest. Require rejection even when the import list
 and namespace still match.
-Repeat the comparison at each join. The previous bytecode
+Repeat the comparison at each join. Recompute the package frontend
+identity from the reviewed sources and bind the parser inputs, copy laws,
+assurance engine and reviewers to that same revision. Refuse a substituted
+producer even when the returned reports agree with one another. Preserve
+the earlier reviews against their original inventories. The previous bytecode
 locks fail even when the exported declarations agree.
 HoldFast owns proof replay and source navigation. Keep this development
 check separate from both frozen trials, the pin and installed-image evidence.
@@ -786,7 +790,11 @@ Require the reported visit bounds to match and exercise changed loop
 limits, call targets and optimized bounds in
 `run.py test --only test_holdfast_native_work`. Offline, bind the service
 bounds to the reviewed certificate.
-Measure target cycles and physical stack use separately.
+For the relocated Stage 0 calls, derive the callee addresses and transfer
+counts from the program under each register assignment. Check the four
+byte calls in the word writer and the nested call routes. Require the native
+IR tests to reject a redirected call, a changed instruction and a wrong
+transfer count. Measure target cycles and physical stack use separately.
 
 The [native work check](tools/vos/holdfast_native_work.py#verify_routes)
 reconstructs statement and call transfer bounds before and after optimization.
@@ -857,6 +865,16 @@ The `5827a8a` handoff reconstructs the protected component from the checked lowe
 <!-- holdfast-pin:protected-entry:end -->
 
 The [packet-replay validator](tools/vos/holdfast_q25ba.py) uses the [`f594585f` fixture from the broader 159-case run](docs/implementation/retained-evidence/holdfast-q25ba-f594585-20261127/manifest.json), SHA256 `eced82532d3ad3ffa0f8535b9e3b46ba6f17dd4534e9a81c496aa10ce264c6e1`.
+
+For the protected histories, reconstruct the number of retirements of each
+linked word from Sail. Match the observation and byte and capability
+storage laws to every exit, including the refusal prefix. Require
+`run.py test --only test_holdfast_packet_history` to reject a shifted
+retirement or a substituted proof subject. Exercise every refusing guard
+branch before the first metadata read. Derive the branch position and
+expected refusal from the guard instructions and argument layout. Require
+the entry audit tests to reject a missing branch, a wrong failure point
+or a changed proof inventory even with a fresh report digest.
 
 The fixed package exports only `holdfast_packet_checked_entry`.
 The [verdict reader](tools/vos/holdfast_packet_execution.py#_verdict_subjects)

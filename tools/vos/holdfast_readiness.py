@@ -2940,6 +2940,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if (holdfast_handoff_census.requires_packet_verdict(revision)
             and not holdfast_handoff_census.requires_packet_verdict(q25ba_rev)):
         raise ReadinessError("q25ba: the active pin requires protected packet verdicts and physical stack proofs")
+    if (holdfast_handoff_census.requires_packet_storage(revision)
+            and not holdfast_handoff_census.requires_packet_storage(q25ba_rev)):
+        raise ReadinessError("q25ba: the active pin requires packet storage and guard branch coverage")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -3283,6 +3286,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.extend(("q25ba_callback_schedule", "q25at_successive_packets"))
             if holdfast_handoff_census.requires_packet_verdict(q25ba_rev):
                 ready_locally.extend(("q25ba_physical_stack", "q25ba_protected_verdicts"))
+            if holdfast_handoff_census.requires_packet_storage(q25ba_rev):
+                ready_locally.extend(("q25ba_packet_storage", "q25ba_guard_branches"))
         if "development_clients" in readiness_audits:
             ready_locally.extend(("indexed_staging_host_accesses", "q25bx_elastic_pool_histories"))
             if holdfast_handoff_census.requires_packet_sentry(q25ba_rev):

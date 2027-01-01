@@ -51,6 +51,10 @@ _VERDICT_GENERATED: Final = {
     **_SCHEDULE_GENERATED,
     "ExecutedPacket.v": "04e8c5a6831bd047fb4b049908b9d20d00555471526ddfbc77367f5d151a525f",
 }
+_STORAGE_GENERATED: Final = {
+    **_VERDICT_GENERATED,
+    "ExecutedPacket.v": "b10f22962ee1a5817c87dd92004b45548b5969db7e9edbdf26b82593d6e40aee",
+}
 _FLOW_UNITS: Final = (
     "span_layout", "entry_exclusion", "entry_bridge", "guard_words", "image_flow",
     "frame_bound", "frame_integrity", "frame_alias", "frame_paths",
@@ -103,14 +107,25 @@ def _caller() -> list[str]:
     return refs
 
 
-def _execution(*, sentry: bool, roundtrip: bool, handoff: bool, schedule: bool, verdict: bool) -> list[str]:
+def _execution(*, sentry: bool, roundtrip: bool, handoff: bool, schedule: bool, verdict: bool,
+               storage: bool) -> list[str]:
     refs = [
         *_laws("PacketSteps", "sound compose"),
         *_laws("PacketExecution", "evaluated object_byte evidence to_memory no_metadata"),
     ]
-    if sentry:
+    if storage:
         refs.extend((
-            *_laws("PacketGuardExecution", "instruction sequence reject program_legal bounded guard trace raw_inputs"),
+            *_laws("PacketObservation", "instruction recover boundary first_difference frequency site certify"),
+            *_laws("PacketCapabilityBits", "roundtrip unique exact_encoding reload boundary_cases"),
+            *_laws("PacketStorage", "decodes save other_granule instruction"),
+            *_laws("PacketStorageReplay", "instruction agreement prefix completed certify"),
+        ))
+    if sentry:
+        refs.extend(_laws("PacketGuardExecution", "instruction sequence reject program_legal bounded guard trace raw_inputs"))
+        if storage:
+            refs.extend(_laws("PacketGuardExecution", "schedule finished budget recover_site disclosure "
+                                                      "equal_lengths first_fault"))
+        refs.extend((
             *_laws("PacketSentry", "enter safe prefix dispatch stack progress first_exit before_metadata"),
             *_laws("PacketSentrySwitch", "through_switches stable descriptor restored_metadata all_cuts"),
         ))
@@ -179,7 +194,10 @@ def _execution(*, sentry: bool, roundtrip: bool, handoff: bool, schedule: bool, 
     refs.extend(_laws("PacketInterruption", "suspend_prefix every_cut"))
     for name in _NAMES:
         if sentry:
-            refs.extend(_per_case("ExecutedPacket", name, "guard sentry metadata callbacks resumed_metadata"))
+            refs.extend(_per_case("ExecutedPacket", name, "guard sentry metadata"))
+            if storage:
+                refs.append(f"ExecutedPacket.disclosure_{name}")
+            refs.extend(_per_case("ExecutedPacket", name, "callbacks resumed_metadata"))
         if roundtrip:
             refs.extend(_per_case("ExecutedPacket", name, "startup boundary"))
         if handoff:
@@ -196,6 +214,8 @@ def _execution(*, sentry: bool, roundtrip: bool, handoff: bool, schedule: bool, 
             if handoff:
                 refs.extend(_per_case("ExecutedPacket", name, "footprint handoff"))
         refs.extend(_per_case("ExecutedPacket", name, "execution independent"))
+        if storage:
+            refs.extend(_per_case("ExecutedPacket", name, "observations storage"))
     return refs
 
 
@@ -315,6 +335,23 @@ def _verdict_subjects(key: str) -> tuple[str, ...]:
         "Proof. apply PacketPhysicalStack.prefixes. vm_compute. reflexivity. Qed.",
         f"Theorem verdict_{key} : PacketVerdict.complete {image} {before_store}.\n"
         f"Proof. exact (PacketVerdict.publication _ _ _ _ physical_{key}). Qed.",
+    )
+
+
+def _storage_subjects(key: str, visits: list[int]) -> tuple[str, ...]:
+    """Bind the first guard decision, packed replay and per-word counts to the same execution."""
+    image = f"LinkedPacket.image_{key}"
+    counts = " ++\n    ".join("[" + "; ".join(map(str, group)) + "]" for group in batched(visits, 64, strict=False))
+    return (
+        f"Definition disclosure_{key} s a c rows t s' a' c' rows' t' :=\n"
+        f"  PacketGuardExecution.disclosure {image} s a c rows t s' a' c' rows' t'\n"
+        f"    (proj1 (PacketSentry.layout _ checked_sentry_{key})).",
+        f"Definition storage_{key} := PacketStorageReplay.certify _ _ _ _ _ _ independent_{key}.\n"
+        f"Definition visits_{key} : list N := {counts}.\n"
+        f"Theorem observations_{key} : PacketObservation.certified (F.linked {image})\n"
+        f"    transcript_{key} visits_{key}.\n"
+        f"Proof. apply (PacketObservation.certify _ _ _ _ _ _ _ independent_{key}).\n"
+        "  vm_compute. reflexivity. Qed.",
     )
 
 
@@ -450,12 +487,15 @@ class Linked:
     handoff: bool = False
     schedule: bool = False
     verdict: bool = False
+    storage: bool = False
     words: dict[str, int] = field(default_factory=dict, init=False)
     indirect: dict[str, int] = field(default_factory=dict, init=False)
     units: dict[str, bytes] = field(default_factory=dict, init=False)
 
     @property
     def generated(self) -> dict[str, str]:
+        if self.storage:
+            return _STORAGE_GENERATED
         if self.verdict:
             return _VERDICT_GENERATED
         if self.schedule:
@@ -467,6 +507,8 @@ class Linked:
         return _SENTRY_GENERATED if self.sentry else _GENERATED
 
     def __post_init__(self) -> None:
+        if self.storage and not self.verdict:
+            raise ValueError("packet storage requires the protected verdict")
         if self.verdict and not self.schedule:
             raise ValueError("packet verdict requires the callback schedule")
         if self.schedule and not self.handoff:
@@ -491,7 +533,7 @@ class Linked:
             if source.count(f"Definition {name} : list N := {words}.".encode("ascii")) != 1:
                 raise ValueError(f"packet loan {name} instructions differ from the call layout")
 
-    def check_transcript(self, key: str, records: list[str]) -> None:
+    def check_transcript(self, key: str, records: list[str], visits: list[int] | None = None) -> None:
         """The schedule uses the uninterrupted retirements, excluding callback and restart costs."""
         source = self.units["ExecutedPacket.v"]
         if source.count(_transcript(key, records)) != 1:
@@ -500,9 +542,12 @@ class Linked:
             raise ValueError(f"{key} packet schedule projection differs")
         if self.verdict and any(source.count(s.encode("ascii")) != 1 for s in _verdict_subjects(key)):
             raise ValueError(f"{key} packet progress, control, stack or verdict projection differs")
+        if self.storage and (not visits or any(
+                source.count(s.encode("ascii")) != 1 for s in _storage_subjects(key, visits))):
+            raise ValueError(f"{key} packet disclosure, storage or observation projection differs")
 
     def observe(self, name: str, executable: image.ExecutableImage | None, size: int, grants: list[str],
-                records: list[str], registers: list[int]) -> None:
+                records: list[str], registers: list[int], visits: list[int] | None) -> None:
         if name in self.words or (name == "truncated") == bool(grants):
             raise ValueError("invalid linked packet transfer population")
         self.words[name] = size
@@ -514,7 +559,7 @@ class Linked:
         words = _rows([f"0x{word:08x}" for word, in struct.iter_unpack("<I", raw)], 8)
         if start != asm.TEXT_BASE or len(raw) != 4 * size:
             raise ValueError(f"{name} linked text size differs")
-        self.check_transcript(key, records)
+        self.check_transcript(key, records, visits)
         roots = "; ".join(f"0x{value:016x}" for value in registers)
         args = "truncated_args" if key == "truncated" else f"ReviewedPacket.call_{key}"
         if self.sentry:
@@ -554,8 +599,10 @@ class Linked:
             units += ("schedule",)
         if self.verdict:
             units += ("progress", "transport", "control", "resumed_control", "physical_stack", "verdict")
+        if self.storage:
+            units += ("observation", "capability_bits", "storage", "storage_replay")
         execution = _execution(sentry=self.sentry, roundtrip=self.roundtrip, handoff=self.handoff,
-                               schedule=self.schedule, verdict=self.verdict)
+                               schedule=self.schedule, verdict=self.verdict, storage=self.storage)
         return {
             "axioms": [], "rocq_verified": True,
             "theorems": [*_histories(schedule=self.schedule), *flow, *_caller(), *execution],
