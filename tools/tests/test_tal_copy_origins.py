@@ -3,6 +3,7 @@
 including public paths absent from the signed execution.
 """
 
+import itertools
 from functools import partial
 from unittest.mock import patch
 
@@ -18,6 +19,7 @@ from vos import (
     tal_copy_checker,
     tal_copy_cost,
     tal_copy_decode,
+    tal_copy_induction,
     tal_copy_origins,
     tal_copy_window,
 )
@@ -38,29 +40,63 @@ class _Trial:
         pc, = (pc for pc, w in self.words.items() if pc >= floor and (w.op, w.args) == (op, args))
         return pc
 
-    def check(self, *changes: tuple[int, str, list[int]]) -> dict[str, dict[str, int | str]]:
+    def check(self, *changes: tuple[int, str, list[int]], visit_delta: int = 0
+              ) -> tuple[dict[str, dict[str, int | str]], tal_copy_induction.AffineBound]:
         data = bytearray(self.body)
         for pc, op, args in changes:
             index = pc - self.base
             data[index:index + 4] = dialect.encode(op, args, pc).to_bytes(4, "little")
         body = bytes(data)
         proof = tal_copy_checker.produce(body, self.base, self.entries)
-        visits = tuple(tal_copy_cost.premises(self.config).values())
+        obligations = tal_copy_cost.premises(self.config)
+        obligations["vos_copy_stage"] += visit_delta
+        visits = tuple(obligations.values())
         plan = tal_copy_cost.propose(proof, visits)
         with patch.object(encoding_sites, "inspect_text", side_effect=AssertionError), patch.object(dialect, "TABLE", {}):
             costs = tal_copy_cost.check(body, self.base, self.entries, proof, plan, visits,
                                         copy_activation.STACK_BYTES, require_aliases=True)
-            result = tal_copy_origins.check(costs.code, proof, plan, self.config)
+            result = tal_copy_origins.check(costs, proof, plan, self.config)
             tal_copy_window.interrupts(costs.code, proof, self.identities)
             return result
+
+
+def _affine() -> None:
+    infer = tal_copy_induction.affine
+    for bits in range(1, 6):
+        domain = range(1 << bits)
+        for start, step, limit in itertools.product(domain, domain[1:], domain):
+            # Execute the unsigned recurrence up to the first wrap or exit.
+            current = start
+            indices = []
+            while current < limit:
+                indices.append(current)
+                current = (current + step) % len(domain)
+                if current < indices[-1]:
+                    _refused(partial(infer, bits, start, step, limit), "wraps")
+                    break
+            else:
+                bound = infer(bits, start, step, limit)
+                ensure((bound.body_iterations, bound.header_visits, bound.last_index) ==
+                       (len(indices), len(indices) + 1, indices[-1] if indices else None), str(bound))
+    maximum = (1 << 64) - 1
+    ensure(infer(64, 1, 1, maximum).header_visits == maximum, "lost largest visit count")
+    _refused(partial(infer, 64, 0, 1, maximum), "visit overflow")
+    _refused(partial(infer, 64, 0, 2, maximum), "wraps")
+    for width in (0, 65, True):
+        _refused(partial(infer, width, 0, 1, 1), "counter width")
+    for operands in ((-1, 1, 0), (0, 0, 0), (0, 256, 0), (0, 1, 256), (0, True, 1)):
+        _refused(partial(infer, 8, *operands), "unsigned affine operand")
 
 
 def _coverage() -> None:
     product = copy_replay._load(TOOLS.parent, {})
     lower, upper = (_Trial(product, placement) for placement in ("lower", "upper"))
-    report = lower.check()
-    ensure(report == upper.check() and report.keys() == set(copy_envelope.PUBLIC_ENTRIES),
+    report, induction = lower.check()
+    ensure((report, induction) == upper.check() and report.keys() == set(copy_envelope.PUBLIC_ENTRIES),
            "inconsistent coverage of the public entries")
+    n = product.config.maximum
+    ensure(induction == tal_copy_induction.AffineBound(64, 0, 1, n, n, n + 1, n - 1),
+           "staging induction differs from the byte range")
     # Compare with the independent assembler-side reachability walk.
     reference = tal_copy_checker.check_installed_bytes(lower.body, lower.base, lower.entries)
     for name, row in report.items():
@@ -122,7 +158,14 @@ def _decisions() -> None:
 def _staging() -> None:
     trial = _Trial(copy_replay._load(TOOLS.parent, {}), "upper")
     load = trial.site("lbu", (15, 0, 15))
+    # Change both the cost premise and the certificate coherently.
+    for delta in (-1, 1):
+        _refused(partial(trial.check, visit_delta=delta), "staging visit charge")
+    guard = load - 28
+    ensure(trial.words[guard].op == "bgeu", "missing staging index comparison")
     for pc, op, args, reason in (
+        (guard - 12, "addi", [5, 0, 1], "staging index induction"),
+        (guard, "bltu", list(trial.words[guard].args), "byte index guard"),
         (load, "lbu", [15, 1, 15], "payload_byte field"),
         (load + 4, "bne", [15, 0, load + 8], "operand to bne"),
         (load + 4, "mul", [11, 15, 15], "operand to mul"),
@@ -130,6 +173,7 @@ def _staging() -> None:
         (load + 4, "addi", [11, 0, 123], "external store"),
         (load + 8, "sb", [11, 1, 13], "staged field"),
         (load + 16, "addi", [5, 15, 0], "staging index induction"),
+        (load + 16, "addi", [5, 15, 2], "staging index induction"),
     ):
         _refused(partial(trial.check, (pc, op, args)), reason)
     masks = [pc for pc, word in trial.words.items() if word.op == "andi" and word.args[2] == trial.config.capacity - 1]
@@ -367,7 +411,8 @@ def _spills() -> None:
 
 
 def cases() -> list[Case]:
-    return [Case("all public copy branches at both placements", _coverage),
+    return [Case("affine index and visit bounds against finite-width execution", _affine),
+            Case("all public copy branches at both placements", _coverage),
             Case("submission and batch request identity through guards and writes", _requests),
             Case("generation, live window, duplicate refusal and producer index", _window),
             Case("cursor advancement helpers and consumption ordering", _cursor_updates),
