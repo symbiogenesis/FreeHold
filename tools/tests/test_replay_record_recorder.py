@@ -8,6 +8,7 @@ from functools import partial
 from typing import cast
 
 from tests.harness import Case, ensure
+from vos.health_reports import SATURATED, HealthReports, Sample
 from vos.replay_record import (
     Binding,
     Event,
@@ -312,6 +313,116 @@ def _external_profiles_are_snapshotted_and_checked() -> None:
     _refused(partial(_recorder, limits=Limits(1, 4)))
 
 
+def _health_capture() -> None:
+    recorder = _recorder()
+    reports = HealthReports(recorder, _PHYSICAL)
+    points = tuple(replace(_POINT, slot=slot) for slot in range(3))
+    expected = (b"\x00\x01", b"\x00\x06", b"\x00\x02")
+    for point, report in zip(points, expected, strict=True):
+        ensure(reports.offer(report) and reports.take(point) == report, "ordinary delivery")
+        ensure(reports.sample() is None, "complete history signaled a loss")
+    cursor = FixtureCursor(decode(_finish(recorder, len(expected)), expected=_BINDING,
+                                  expected_events=len(expected), limits=_LIMITS, interfaces=_INTERFACES))
+    for point, report in zip(points, expected, strict=True):
+        event = cursor.consume(point=point, source="physical_event", interface=_PHYSICAL)
+        ensure(event.payload == report, "replayed physical reports differ from the producer")
+    cursor.finish()
+    for interface in (_TIME, _ENTROPY, "f" * 64):
+        recorder = _recorder()
+        _refused(partial(HealthReports, recorder, interface))
+        _dead(recorder)
+    recorder = _recorder()
+    reports = HealthReports(recorder, _PHYSICAL)
+    _refused(partial(reports.offer, b"oversized"))
+    _refused(partial(reports.reserve_terminal, b""))
+    ensure(reports.sample() == Sample(0, 1), "invalid report disappeared silently")
+    _dead(recorder)
+
+
+def _silent_health_loss() -> None:
+    # Vary loss phase relative to a fixed periodic visit. The producer stops
+    # before the sentinel runs. The sole queued item predates both losses.
+    period = 5
+    for phase in range(period):
+        recorder = _recorder()
+        reports = HealthReports(recorder, _PHYSICAL)
+        peer_capture = _recorder()
+        peer = HealthReports(peer_capture, _PHYSICAL)
+        ensure(reports.offer(b"\x00a") and reports.take(_POINT) == b"\x00a", "captured prefix")
+        ensure(reports.offer(b"\x00b") and peer.offer(b"\x00p"), "fill ordinary slots")
+        ensure(not reports.offer(b"\x00c") and not reports.offer(b"\x00!"), "lose report and notice")
+        ensure(reports.reserve_terminal(b"\x00t") and not reports.reserve_terminal(b"\x00x"),
+               "full ordinary slot must leave one independent terminal record")
+        visits = range(phase + 1, phase + period + 1)
+        samples = [reports.sample() for slot in visits if slot % period == 0]
+        sample, = samples
+        if sample is None:
+            raise AssertionError("silent loss escaped the next scheduled sample")
+        ensure(sample == Sample(0, 2), "loss notice itself requires independent accounting")
+        ensure(reports.take(_POINT) == b"\x00b" and reports.take(_POINT) is None,
+               "a consumer waiting for a later notice cannot see the loss")
+        ensure(reports.acknowledge(sample, verified=True) and reports.sample() is None,
+               "successful recheck must recover current health")
+        ensure(reports.take_terminal() == b"\x00t", "recheck lost the terminal reserve")
+        ensure(peer.sample() is None and peer.take(_POINT) == b"\x00p", "peer observation changed")
+        _finish(peer_capture, 1)
+        _refused(partial(_finish, recorder, 1))
+
+
+def _health_ack_races() -> None:
+    for burst in range(SATURATED + 2):
+        reports = HealthReports(_recorder(), _PHYSICAL)
+        peer = HealthReports(_recorder(), _PHYSICAL)
+        for channel in (reports, peer):
+            ensure(channel.offer(b"\x00a") and not channel.offer(b"\x00b"), "initial loss")
+        first, other = reports.sample(), peer.sample()
+        if first is None or other is None:
+            raise AssertionError("missing scheduled recheck")
+        ensure(not reports.acknowledge(other, verified=True), "cross-label acknowledgement")
+        for _ in range(burst):
+            ensure(not reports.offer(b"\x00c"), "racing loss")
+        saturated = burst + 1 >= SATURATED
+        ensure(reports.acknowledge(first, verified=True) != saturated, "saturation must stay latched")
+        ensure(not reports.acknowledge(first, verified=True), "duplicate acknowledgement")
+        pending = reports.sample()
+        ensure(pending == (Sample(0, min(burst + 1, SATURATED)) if burst else None),
+               "acknowledgement cleared a racing loss or wrapped")
+        if pending is not None:
+            ensure(not reports.acknowledge(pending, verified=False) and reports.sample() == pending,
+                   "failed recheck cleared loss")
+        reports.restart()
+        ensure(not reports.acknowledge(first, verified=True), "stale generation")
+        fresh = reports.sample()
+        if fresh is None:
+            raise AssertionError("restart accepted without checking baseline")
+        ensure(fresh == Sample(1, 0) and reports.acknowledge(fresh, verified=True)
+               and reports.sample() is None, "fresh checked generation did not recover")
+
+
+def _health_restart_cuts() -> None:
+    for cut in range(5):
+        recorder = _recorder()
+        reports = HealthReports(recorder, _PHYSICAL)
+        ensure(reports.reserve_terminal(b"\x00t"), "preallocated terminal record")
+        if cut >= 1:
+            ensure(reports.offer(b"\x00a"), "fill ordinary slot")
+        if cut >= 2:
+            ensure(not reports.offer(b"\x00b"), "overflow expected")
+        sampled = reports.sample() if cut >= 3 else None
+        if cut >= 4 and sampled is not None:
+            ensure(reports.acknowledge(sampled, verified=True), "recheck before restart")
+        reports.restart()
+        fresh = reports.sample()
+        if fresh is None:
+            raise AssertionError("missing restart check")
+        if sampled is not None:
+            ensure(not reports.acknowledge(sampled, verified=True), "old check crossed restart")
+        ensure(reports.take(_POINT) is None and reports.take_terminal() == b"\x00t",
+               "restart must reject stale queue data and preserve reserved evidence")
+        ensure(reports.acknowledge(fresh, verified=True), "baseline after restart")
+        _refused(partial(_finish, recorder, 0))
+
+
 def cases() -> list[Case]:
     return [Case(fn.__name__.lstrip("_"), fn) for fn in (
         _roundtrip_and_close,
@@ -326,4 +437,8 @@ def cases() -> list[Case]:
         _adapter_abort_refuses_pending_and_later_capture,
         _independent_finish_refuses_missing_or_wrong_binding,
         _external_profiles_are_snapshotted_and_checked,
+        _health_capture,
+        _silent_health_loss,
+        _health_ack_races,
+        _health_restart_cuts,
     )]
