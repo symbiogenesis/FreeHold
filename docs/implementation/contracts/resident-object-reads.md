@@ -235,6 +235,37 @@ early journal reuse and missing flushes. This bounded controller
 replay uses the native writer and rollbackable test volumes. The installed
 purecap writer and Fresh seals remain open.
 
+### Repairing from the protected reader on Sail
+
+Q44-xix starts with the [interrupted replacement](#completing-interrupted-replacement-on-the-modeled-device)
+on the same two rollbackable volumes. Run the protected redo clients
+and a serialized purecap writer on Sail in one image. Only a successful
+read of that volume's complete replacement authorizes repair. Derive
+the home leaf from the verified frame, the reusable journal marker from
+its checked header and the mirror from the selected primary. Keep device
+authority with the switcher and the snapshots read-only for the clients.
+The image receives no native repair commands or precomputed repair bytes.
+
+Match ordered device writes, fences, completions, acknowledgments and
+flushes with the independent native repair. Require the complete readback
+after success to match the uninterrupted publication and reopen both keys
+in a fresh native process. Compare intermediate states to the native
+repair prefixes that passed cold recovery. Reuse the [failure cases](#failure-isolation-during-committed-redo).
+Require no repair commands for a refused volume and exact repair of its
+healthy peer. Reject premature journal release, wrong destinations, changed
+bytes, missing barriers and incorrect readback. This fixed-geometry run
+does not qualify the installed writer, general recovery or Fresh seals.
+
+Check the transition to the home copy independently in the native
+[two-volume recovery fixture](../../../components/storage/host/typed_device.c).
+After each repair command, change the last ciphertext byte of the
+affected leaf on separate copies of the medium. Before journal release,
+a sound frame must restore a damaged home leaf and a damaged active
+frame must stop reopen even if the home leaf is complete. After release,
+require the reverse outcomes. On success check both versions on both
+volumes and the reservation. On failure check the exact reopen refusal
+before either value is reported for the affected volume.
+
 ## Acceptance boundary
 
 A successful qualification establishes the stated no-common-write path and its
