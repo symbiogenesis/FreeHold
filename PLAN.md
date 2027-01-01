@@ -911,7 +911,12 @@ return sentries, including tagged stack spills. Reject a changed target,
 access, tag or return even when the result agrees. Bind each comparison
 to the packet package verification and recheck its expected trace digests
 offline. Use `run.py test --only test_composition_packet_receipt` for
-refusal controls. The development caller retains its shared PCC.
+refusal controls. Include every refusing guard branch at each placement.
+Translate both entry derivations when the caller also passes a sealed
+argument. Derive per-word execution counts from the relocated traces and
+compare them to the original histories, including words with no visits.
+Reject a dropped placement, a shifted visit or a stale trace digest.
+The development caller retains its shared PCC.
 
 The [encoding comparison](tools/vos/holdfast_packet_encoding.py#projection)
 decodes every linked instruction under both projects' tables, including
