@@ -49,6 +49,13 @@ def _transitive_imports() -> None:
                "transitive imports, initializers, cycles and conditional imports differ")
         ensure(dependencies.sources(root, ("tools/vos/helper.py", "tools/start.py")) == expected,
                "multiple entry points must deduplicate deterministically")
+        _write(root, "tools/start.py", "lazy import vos.worker\n")
+        _write(root, "tools/vos/worker.py", files["tools/vos/worker.py"].replace(
+            "from .nested import Child", "lazy from .nested import Child"))
+        ensure(dependencies.sources(root, ("tools/start.py",)) == expected,
+               "deferring imports must preserve every direct and transitive source binding")
+        (root / "tools/vos/nested/child.py").unlink()
+        _refused(lambda: dependencies.sources(root, ("tools/start.py",)), "vos.nested.child")
 
 
 def _exports_and_changed_edges() -> None:
