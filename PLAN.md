@@ -1112,6 +1112,14 @@ Require exact saves, no exposed registers, restoration after clobbering,
 intact live frames and zero bytes and tags in every slot. Refuse a lost
 tag, a skipped clear, a shortened window or a changed continuation even
 if the exit status agrees. Account for these instructions separately.
+Run the same switch blocks under a development caller on the packet's
+qualified Sail simulator. Exercise both transfer forms for each saved
+register and include a tagged return. Require the complete instruction
+and effect trace to match the local prediction. Reread every scrubbed
+slot as a capability, including the two unused slots. Reject a changed
+tag, register, slot address or scrub even if the caller still exits.
+Keep this straight-line check separate from installed trap and timer
+qualification.
 The [callback order checks](tools/vos/holdfast_packet_execution.py#_handoff_subjects)
 bind each transcript to the refusal or validator proof. The
 [reader and owner probes](tools/vos/holdfast_packet_loans.py#exercise)
