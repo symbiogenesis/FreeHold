@@ -44,6 +44,7 @@ _OPTIMIZER_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/9"
 _ALLOCATION_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/10"
 _WINDOW_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/11"
 _ROUTE_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/12"
+_LINK_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/13"
 # The service proof folds local slices into indexed accesses. Keep the
 # payload and slot projections to check narrowing, spills and word access.
 _PROJECTIONS: Final = {
@@ -736,6 +737,8 @@ def _projections(revision: str) -> dict[str, tuple[str, str]]:
 
 
 def _client_schema(revision: str) -> str:
+    if holdfast_handoff_census.requires_packet_storage(revision):
+        return _LINK_OBSERVATIONS
     if holdfast_handoff_census.requires_packet_verdict(revision):
         return _ROUTE_OBSERVATIONS
     if holdfast_handoff_census.requires_packet_schedule(revision):
@@ -928,7 +931,9 @@ def _read_client_proofs(ir_dir: Path, revision: str, *, optimizer: object = None
             holdfast_native_registers.verify(terms, registers)
             budgets = _obj(resource.get("ir_budgets"), "IR budgets")
             if holdfast_handoff_census.requires_packet_verdict(revision):
-                holdfast_native_work.verify_routes(terms, registers, budgets, client=client)
+                holdfast_native_work.verify_routes(
+                    terms, registers, budgets, client=client, linked=holdfast_handoff_census.requires_packet_storage(revision),
+                )
             elif kind == "service":
                 holdfast_native_work.verify(terms, _obj(budgets.get("0"), "service work"))
         proofs[kind] = _json((ir_dir / f"native-{kind}.json").read_bytes(), kind)
@@ -998,6 +1003,7 @@ def _read_exports(
         extra["optimizer"] = holdfast_native_opt.observe(
             optimizer, *optimizer_inputs, allocations=programs if allocated else None, windows=windows,
             routes=holdfast_handoff_census.requires_packet_verdict(inputs["holdfast_revision"]),
+            linked=holdfast_handoff_census.requires_packet_storage(inputs["holdfast_revision"]),
         )
     schema = _V2_OBSERVATIONS if schema2 else _OBSERVATION_SCHEMA
     if schema2:
@@ -1216,43 +1222,33 @@ def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
         for path, expected in holdfast_native_copy.CALLER_SHA256.items():
             _equal(closure.get(path), expected, f"Q25dd frozen caller {path}")
             sources[path] = expected
-        expected_sources = holdfast_handoff_census.NATIVE_V2_SOURCES
+        expected_sources = holdfast_handoff_census.reviewed_sources(str(revision))
         if holdfast_handoff_census.requires_slots(str(revision)):
             paths = ["tools/rocq/native_stage0_ir.v", "tools/rocq/native_slot_check.v",
                      "tools/toolchain/native_slot_replay.py"]
-            expected_sources = holdfast_handoff_census.SLOT_SOURCES
             if holdfast_handoff_census.requires_packet_decision(str(revision)):
-                expected_sources = holdfast_handoff_census.DECISION_SOURCES
                 paths.append("tools/rocq/copy_service_laws.v")
             if holdfast_handoff_census.requires_rejections(str(revision)):
-                expected_sources = (holdfast_handoff_census.PACKET_SUCCESS_SOURCES
-                                    if holdfast_handoff_census.requires_packet_success(str(revision))
-                                    else holdfast_handoff_census.REJECTION_SOURCES)
                 paths.extend(("tools/rocq/packet_span_layout.v", "tools/rocq/packet_authored_core.v"))
                 for kind in _projections(str(revision)):
                     paths.extend((f"tools/rocq/native_{kind}.v", f"tools/toolchain/native_{kind}_replay.py"))
                 if holdfast_handoff_census.requires_packet_instance(str(revision)):
-                    expected_sources = holdfast_handoff_census.PACKET_INSTANCE_SOURCES
                     paths.extend(f"tools/rocq/{unit}.v" for unit in holdfast_native_service.UNITS if unit != "native_service")
                     paths.extend(("tools/toolchain/cli/holdfast_parser.py", "tools/toolchain/solver_ledger.py"))
                 if holdfast_handoff_census.requires_packet_execution(str(revision)):
-                    expected_sources = holdfast_handoff_census.PACKET_EXECUTION_SOURCES
                     paths.extend(_TRACE_SOURCES)
                 if holdfast_handoff_census.requires_packet_sentry(str(revision)):
-                    expected_sources = holdfast_handoff_census.SENTRY_SOURCES
                     paths.extend(f"tools/rocq/native_stage0_{unit}.v" for unit in ("guard", "entry", "depth", "erasure"))
                 if holdfast_handoff_census.requires_packet_roundtrip(str(revision)):
-                    expected_sources = holdfast_handoff_census.ROUNDTRIP_SOURCES
                     paths.extend(holdfast_native_opt.SOURCES)
                 if holdfast_handoff_census.requires_packet_handoff(str(revision)):
-                    expected_sources = holdfast_handoff_census.HANDOFF_SOURCES
                     paths.extend(holdfast_native_opt.ALLOCATION_SOURCES)
                 if holdfast_handoff_census.requires_packet_schedule(str(revision)):
-                    expected_sources = holdfast_handoff_census.SCHEDULE_SOURCES
                     paths.extend(holdfast_native_opt.WINDOW_SOURCES)
                 if holdfast_handoff_census.requires_packet_verdict(str(revision)):
-                    expected_sources = holdfast_handoff_census.VERDICT_SOURCES
                     paths.extend(holdfast_native_opt.ROUTE_SOURCES)
+                if holdfast_handoff_census.requires_packet_storage(str(revision)):
+                    paths.extend(holdfast_native_opt.LINK_SOURCES)
             for path in paths:
                 _equal(closure.get(path), expected_sources[path], f"native proof source {path}")
                 sources[path] = expected_sources[path]
@@ -1568,7 +1564,8 @@ def verify_active(
         fields.add("slot_replay")
     if client_proofs:
         fields.add("client_proofs")
-    routes = expected_schema == _ROUTE_OBSERVATIONS
+    linked = expected_schema == _LINK_OBSERVATIONS
+    routes = linked or expected_schema == _ROUTE_OBSERVATIONS
     windows = routes or expected_schema == _WINDOW_OBSERVATIONS
     if windows or expected_schema in (_OPTIMIZER_OBSERVATIONS, _ALLOCATION_OBSERVATIONS):
         fields.add("optimizer")
@@ -1666,7 +1663,7 @@ def verify_active(
         execution["optimizer"] = holdfast_native_opt.verify(
             observations["optimizer"], inputs["sources_sha256"], observations["client_proofs"],
             clients, call_frames, allocated=windows or expected_schema == _ALLOCATION_OBSERVATIONS, windows=windows,
-            routes=routes,
+            routes=routes, linked=linked,
         )
     return {"schema": SCHEMA, "revision": inputs["holdfast_revision"], "native_manifest_sha256": expected_manifest_sha256,
             "handoff_sha256": inputs["holdfast_handoff_sha256"], "clients": clients, "theorems": len(_THEOREMS),

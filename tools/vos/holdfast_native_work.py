@@ -2,7 +2,7 @@
 """Recount projected statement visits and transfer instructions on every Stage 0 route."""
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from vos import holdfast_native_resources, holdfast_native_service
 
@@ -24,11 +24,11 @@ def _masked_guard(assignment: Term, following: Term) -> bool:
 
 def _limits(
     terms: Mapping[str, Term], functions: tuple[str, ...], *, optimized: bool,
-    capacity: int = 0, spans: Mapping[str, int] | None = None,
+    capacity: int = 0, spans: Mapping[str, int] | None = None, control: Literal["calls", "depth"] | None = None,
 ) -> dict[str, int]:
     """Evaluate one metric at a time so different branches can maximize visits and transfers."""
     dispatch = ("ComputePacketChecksum", "CopyPacketToDst") if capacity else holdfast_native_service.FUNCTIONS
-    step = int(spans is None)
+    step = int(spans is None and control is None)
     active: set[str] = set()
     counts: dict[str, int] = {}
 
@@ -66,7 +66,10 @@ def _limits(
             count = {"n": 4, "capacity": capacity}.get(args[0]) if capacity else None
             if count is None:
                 count = int(args[0])
-            limit = step + count * (step + visit(args[2], caller))
+            body = visit(args[2], caller)
+            if control == "depth":
+                return body
+            limit = step + count * (step + body)
             # The two fixed packet loops expand to n iterations and n-1 joins.
             if optimized and capacity and 0 < count <= 8 and args[1] == ("EConst", ("1",)):
                 limit -= 2 * step
@@ -93,6 +96,8 @@ def _limits(
                     return visit(left, caller)
                 if _masked_guard(left, right):
                     right = right[1][1]
+            if control == "depth":
+                return max(visit(left, caller), visit(right, caller))
             return step + visit(left, caller) + visit(right, caller)
         raise ValueError(f"unsupported native work term {op}")
 
@@ -120,10 +125,30 @@ def verify(terms: Mapping[str, Term], budgets: Mapping[str, Any]) -> None:
         _check_pair(reported, [count, optimized[name]], f"service statement visit bound for {name}")
 
 
+def _verify_linked(
+    terms: Mapping[str, Term], registers: Mapping[str, Any], capacity: int,
+) -> None:
+    """Serial calls reuse the control frame and pay each transfer separately."""
+    functions = tuple(registers)
+    calls = _limits(terms, functions, optimized=True, capacity=capacity, control="calls")
+    depth = _limits(terms, functions, optimized=True, capacity=capacity, control="depth")
+    for name, row in registers.items():
+        linked = row.get("linked_calls")
+        if (not isinstance(linked, dict) or type(row.get("call_count_bound")) is not int
+                or type(linked.get("depth_bound")) is not int
+                or row["call_count_bound"] != calls[name] or linked["depth_bound"] != depth[name]):
+            raise ValueError(f"{name} linked call count or depth differs from the projection")
+        _check_pair(linked.get("word_bound"), [n + 11 * calls[name] for n in row["call_word_bound"]],
+                    f"{name} linked transfer words")
+        _check_pair(linked.get("private_byte_bound"), [n + 16 * depth[name] for n in row["peak_private_bytes"]],
+                    f"{name} linked private storage")
+
+
 def verify_routes(
     terms: Mapping[str, Term], registers: Mapping[str, Any], budgets: Mapping[str, Any], *, client: str,
+    linked: bool = False,
 ) -> None:
-    """Use the checked register spans and each dispatch body to reconstruct all four limits."""
+    """Recount both assignments before and after optimization, then check linked control costs."""
     capacities = (3, 9) if client == "first_slice" else (0,)
     functions = tuple(registers)
     if client not in ("first_slice", "copy_service") or budgets.keys() != {str(c) for c in capacities}:
@@ -146,3 +171,5 @@ def verify_routes(
                 stage = row if optimized else row.get("before_optimization")
                 pair = stage.get("call_word_bound") if isinstance(stage, dict) else None
                 _check_pair(pair, [w[name] for w in words], f"{name} call word bound (optimized={optimized})")
+        if linked:
+            _verify_linked(terms, registers, capacity)

@@ -25,6 +25,10 @@ WINDOW_SOURCES: Final = tuple(f"tools/rocq/{unit}.v" for unit in (
 ROUTE_SOURCES: Final = tuple(f"tools/rocq/native_stage0_{unit}.v" for unit in (
     "overflow", "arguments", "destination", "activation", "path", "unwind", "route",
 ))
+LINK_SOURCES: Final = tuple(f"tools/rocq/native_stage0_{unit}.v" for unit in (
+    "link", "link_words", "dispatch", "relocations", "branches", "cursors", "invoke", "envelope",
+    "representation", "low_byte", "low_call", "word", "word_call", "word_image",
+))
 _ARGUMENTS: Final = {
     "HasLiveRequestId": "wireIdx", "CanSubmit": "ring.Produced", "Submit": "ring.Produced",
     "CanTake": "ring.Consumed", "Take": "ring.Consumed",
@@ -208,6 +212,11 @@ _ROUTE_EFFECTS: Final = {
     "first_slice": "779ab97a9c28831a8620282c7fdac8b2eb03962007329bcd7b59f42e5c6b877a",
     "copy_service": "a9445358a3b08329e7c5ad657a462803ec9c338f6cbee39abd315a77cd4d793f",
 }
+_LINK_REPORT: Final = "a30c25fc13acccb31b6006fbdd2b8075d94f3337400c1f570a29e2d6644f5bc7"
+_LINK_EFFECTS: Final = {
+    "first_slice": "7f318ed972e99ed88403c1618e91e8d5095f0cdd5c66f653a8b70c116d5efcec",
+    "copy_service": "c189be7c548e768481f0d5c2a4ee5a4df344fc26f7bec7150b2492937fa754f7",
+}
 _PIPELINE: Final = (
     "StagePass.guarded", "StagePass.budget", "StageLoops.traces", "StageLoops.verified", "StageLoops.controls",
     "StageSpecialize.learned", "StageSpecialize.traces", "StageSpecialize.peak_unchanged", "StageSpecialize.verified",
@@ -226,11 +235,13 @@ _PROVIDER_THEOREMS: Final = tuple(f"StageProviders.{claim}" for claim in (
 ))
 
 
-def _qualification(*, allocated: bool, windows: bool, routes: bool) -> tuple[str, dict[str, str]]:
+def _qualification(*, allocated: bool, windows: bool, routes: bool, linked: bool) -> tuple[str, dict[str, str]]:
+    if linked and not routes:
+        raise ValueError("linked native calls require verified call routes")
     if routes:
         if not windows or not allocated:
             raise ValueError("native call routes require both allocations and caller saves")
-        return _ROUTE_REPORT, _ROUTE_EFFECTS
+        return (_LINK_REPORT, _LINK_EFFECTS) if linked else (_ROUTE_REPORT, _ROUTE_EFFECTS)
     if windows:
         return _WINDOW_REPORT, _WINDOW_EFFECTS
     return (_ALLOCATION_REPORT, _ALLOCATION_EFFECTS) if allocated else (_REPORT, _EFFECTS)
@@ -238,11 +249,11 @@ def _qualification(*, allocated: bool, windows: bool, routes: bool) -> tuple[str
 
 def observe(
     report: Row, program: Row, source: bytes, *, allocations: Mapping[str, Row] | None, windows: bool = False,
-    routes: bool = False,
+    routes: bool = False, linked: bool = False,
 ) -> Row:
     """Check both SlotIndex projections and live spill declarations before stripping source locations."""
     digest = digest_bytes(_canonical(report))
-    expected, _ = _qualification(allocated=allocations is not None, windows=windows, routes=routes)
+    expected, _ = _qualification(allocated=allocations is not None, windows=windows, routes=routes, linked=linked)
     _check(digest, expected, "qualification digest")
     translation = report["translation_validation"]
     probes = translation["probes"]
@@ -289,7 +300,7 @@ def observe(
         "checksum_guards": probes["first_slice"]["pipeline"]["checksum_guards"],
         "view_valid_frame_peak": service["view_valid_frame_peak"],
         **incremental,
-        **({"resources": holdfast_native_resources.observe(probes, allocations, windows=windows, routes=routes)}
+        **({"resources": holdfast_native_resources.observe(probes, allocations, windows=windows, routes=routes, linked=linked)}
            if allocations is not None else {}),
         "slot_index": [
             {**_decision(row["mask"], incremental=windows),
@@ -302,13 +313,13 @@ def observe(
 
 def verify(
     observation: object, sources: Mapping[str, str], proofs: Row, clients: Mapping[str, Row], call_frames: Row,
-    *, allocated: bool, windows: bool = False, routes: bool = False,
+    *, allocated: bool, windows: bool = False, routes: bool = False, linked: bool = False,
 ) -> Row:
     """Reconstruct the two proof subjects from the independently checked exports and graph."""
     frames = call_frames["copy_service"]
     callers = {name: frame["callees"]["SlotIndex"] for name, frame in frames.items() if "SlotIndex" in frame["callees"]}
     _check(callers, dict.fromkeys(_ARGUMENTS, 1), "SlotIndex static calls")
-    report, effects = _qualification(allocated=allocated, windows=windows, routes=routes)
+    report, effects = _qualification(allocated=allocated, windows=windows, routes=routes, linked=linked)
     units = [f"native_stage0_{unit}.v" for unit in _UNITS]
     theorems = list(_PIPELINE)
     summary: Row = {}
@@ -327,14 +338,16 @@ def verify(
             units.extend(path.removeprefix("tools/rocq/") for path in WINDOW_SOURCES)
         if routes:
             units.extend(path.removeprefix("tools/rocq/") for path in ROUTE_SOURCES)
-            theorems.extend(holdfast_native_resources.ROUTE_THEOREMS)
+            if linked:
+                units.extend(path.removeprefix("tools/rocq/") for path in LINK_SOURCES)
+            theorems.extend(holdfast_native_resources.LINK_THEOREMS if linked else holdfast_native_resources.ROUTE_THEOREMS)
         else:
             theorems.extend(holdfast_native_resources.WINDOW_THEOREMS if windows else holdfast_native_resources.THEOREMS)
         if not isinstance(observation, dict):
             raise ValueError("native optimizer translation validation requires an object")
         observation = dict(observation)
         summary["resources"] = holdfast_native_resources.verify(
-            observation.pop("resources", None), call_frames, proofs, windows=windows, routes=routes,
+            observation.pop("resources", None), call_frames, proofs, windows=windows, routes=routes, linked=linked,
         )
     theorems.extend(_CLIENT_THEOREMS)
     expected_clients = {}

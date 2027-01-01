@@ -754,11 +754,12 @@ def _optimizer_proofs() -> None:
     allocated = holdfast_handoff_census.requires_packet_handoff(route["revision"])
     windows = holdfast_handoff_census.requires_packet_schedule(route["revision"])
     routes = holdfast_handoff_census.requires_packet_verdict(route["revision"])
+    linked = holdfast_handoff_census.requires_packet_storage(route["revision"])
 
     def verify(value: dict[str, Any]) -> dict[str, Any]:
         return holdfast_native_opt.verify(
             value, sources, observed["client_proofs"], execution["clients"], frames, allocated=allocated, windows=windows,
-            routes=routes,
+            routes=routes, linked=linked,
         )
 
     report = observed["optimizer"]
@@ -767,6 +768,8 @@ def _optimizer_proofs() -> None:
         _incremental_proofs(report, verify)
     if routes:
         _route_proofs(report, verify)
+    if linked:
+        _linked_proofs(report, verify)
     changes: tuple[Callable[[dict[str, Any]], object], ...] = (
         lambda r: r.update(production_admission=True),
         lambda r: r.update(rocq_verified=1),
@@ -853,6 +856,30 @@ def _route_proofs(report: dict[str, Any], verify: Callable[[dict[str, Any]], obj
         ):
             with patch.dict(target, {field: "0" * 64 if field.endswith("sha256") else [0, 1]}):
                 _reject_execution(lambda: verify(report), "reservation")
+
+
+def _linked_proofs(report: dict[str, Any], verify: Callable[[dict[str, Any]], object]) -> None:
+    for law in ("StageLink.invoke", "StageEnvelope.coverage", "slots_effects.writer", "packet_effects.represented_9"):
+        changed = deepcopy(report)
+        changed["pipeline_theorems"].remove(law)
+        _reject_execution(lambda bad=changed: verify(bad), "translation validation")
+    for unit in ("link_words", "low_call", "word_image", "representation"):
+        changed = deepcopy(report)
+        changed["pipeline_sha256"].pop(f"native_stage0_{unit}.v")
+        _reject_execution(lambda bad=changed: verify(bad), "translation validation")
+    for name, fn in (("copy_service", "Submit"), ("copy_service", "Take"), ("first_slice", "PrepareAndValidatePacket")):
+        client = report["resources"][name]
+        row = client["registers"][fn]
+        linked = row["linked_calls"]
+        for target, field in ((row, "call_count_bound"), (linked, "depth_bound")):
+            with patch.dict(target, {field: target[field] - 1}):
+                _reject_execution(lambda: verify(report), "reservation")
+        for field in ("private_byte_bound", "word_bound"):
+            for index in (0, 1):
+                pair = linked[field].copy()
+                pair[index] -= 1
+                with patch.dict(linked, {field: pair}):
+                    _reject_execution(lambda: verify(report), "reservation")
 
 
 def _caller_saves() -> None:

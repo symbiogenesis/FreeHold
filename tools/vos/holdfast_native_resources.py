@@ -47,7 +47,7 @@ _WINDOW_LAWS: Final = (
 )
 _WINDOW_CLIENTS: Final = ("packet_effects.windows_3", "packet_effects.windows_9", "slots_effects.windows_0", *_CLIENTS)
 WINDOW_THEOREMS: Final = (*_WINDOW_LAWS, *_WINDOW_CLIENTS)
-ROUTE_THEOREMS: Final = (
+_TRANSFER_LAWS: Final = (
     *_WINDOW_LAWS,
     "StageOverflow.decode_store", "StageOverflow.decode_load", "StageOverflow.footprint",
     "StageOverflow.sweep", "StageOverflow.protected", "StageOverflow.spill", "StageOverflow.reload",
@@ -63,6 +63,37 @@ ROUTE_THEOREMS: Final = (
     "StageActivation.covered", "StageActivation.stack", "StageActivation.measured", "StageActivation.exact",
     "StageActivation.bound", "StageActivation.suspended", "StageActivation.execution", "StageActivation.coverage",
     "StageActivation.controls", "packet_effects.charged_3", "packet_effects.charged_9", "slots_effects.charged_0",
+)
+_LINK_LAWS: Final = (
+    "StageLink.relocate", "StageLink.preserve", "StageLink.invoke", "StageLink.resume",
+    "StageLinkWords.prefix", "StageLinkWords.suffix",
+    "StageDispatch.linked", "StageDispatch.executed", "StageRelocations.resolved",
+    "StageRelocations.coverage", "StageRelocations.distinct", "StageRelocations.fits", "StageRelocations.controls",
+    "packet_effects.links_3", "packet_effects.links_9", "slots_effects.links_0",
+    "StageBranches.returns", "StageBranches.bound", "StageBranches.cost", "StageBranches.controls",
+    "packet_effects.nested", "packet_effects.branches_3", "packet_effects.branches_9", "slots_effects.branches_0",
+    "StageCursors.steps", "StageCursors.advance", "StageCursors.decode", "StageCursors.pair",
+    "StageCursors.save", "StageCursors.restore", "StageCursors.controls", "StageCursors.nested",
+    "StageInvoke.linked", "StageInvoke.nested", "StageInvoke.compose",
+    "StageEnvelope.exact", "StageEnvelope.cost", "StageEnvelope.fits", "StageEnvelope.bound",
+    "StageEnvelope.layout", "StageEnvelope.controls", "StageEnvelope.coverage",
+    "packet_effects.control_words", "slots_effects.control_words",
+    "packet_effects.envelope_3", "packet_effects.envelope_9", "slots_effects.envelope_0",
+    "StageRepresentation.exact", "StageRepresentation.flattened", "StageRepresentation.guarantees",
+    "StageRepresentation.physical", "StageRepresentation.admission", "StageRepresentation.refusal",
+    "StageRepresentation.coverage", "StageRepresentation.controls",
+    "StageRepresentation.installation", "StageRepresentation.resident_controls",
+    "StageLowByte.source", "StageLowByte.registers", "StageLowByte.moves", "StageLowByte.represents",
+    "StageLowByte.loaded", "StageLowCall.dispatch", "StageLowCall.placed", "StageLowCall.select",
+    "StageLowCall.installed", "StageLowCall.execute", "StageLowCall.controls", "slots_effects.low_byte",
+    "StageWord.source", "StageWord.guarded", "StageWord.stored", "StageWordCall.shift", "StageWordCall.reload",
+    "StageWordCall.increment", "StageWordCall.store", "StageWordCall.prepare_arg", "StageWordCall.linked",
+    "StageWordCall.publish_byte", "StageWordImage.installed", "StageWordImage.one", "StageWordImage.next",
+    "StageWordImage.leave", "StageWordImage.effects", "StageWordImage.execute", "StageWordImage.correspondence",
+    "StageWordImage.controls", "slots_effects.writer",
+    "packet_effects.represented_3", "packet_effects.represented_9", "slots_effects.represented_0",
+)
+_ROUTE_LAWS: Final = (
     "StagePath.work", "StagePath.transfers", "StagePath.exact", "StagePath.storage", "StagePath.layout",
     "StagePath.root", "StageUnwind.propagation", "StageUnwind.refund", "StageUnwind.bound",
     "StageRoute.discount", "StageRoute.allowance", "StageRoute.reduced", "StageRoute.realization",
@@ -71,6 +102,8 @@ ROUTE_THEOREMS: Final = (
     "packet_effects.executed_3", "packet_effects.executed_9", "slots_effects.executed_0",
     *_WINDOW_CLIENTS,
 )
+ROUTE_THEOREMS: Final = (*_TRANSFER_LAWS, *_ROUTE_LAWS)
+LINK_THEOREMS: Final = (*_TRANSFER_LAWS, *_LINK_LAWS, *_ROUTE_LAWS)
 
 # These inputs need the projected terms. Reconstruct all byte peaks offline
 # from the checked frame maxima, static calls and certified register spans.
@@ -191,7 +224,9 @@ def _selectors(spans: Row, *, pipeline: Row | None = None) -> Row:
             "call_registers_sha256": exchange}
 
 
-def observe(probes: Row, programs: Mapping[str, Row], *, windows: bool = False, routes: bool = False) -> Row:
+def observe(
+    probes: Row, programs: Mapping[str, Row], *, windows: bool = False, routes: bool = False, linked: bool = False,
+) -> Row:
     """Compare every physical placement with the erased input before discarding the layout."""
     resources = {}
     for name, functions in programs.items():
@@ -208,6 +243,10 @@ def observe(probes: Row, programs: Mapping[str, Row], *, windows: bool = False, 
         if routes:
             spans = {fn: row["register_span"] for fn, row in pipeline["registers"].items()}
             resources[name].update(_selectors(spans, pipeline=pipeline))
+        if linked:
+            from vos import holdfast_native_link
+
+            resources[name]["relocations"] = holdfast_native_link.observe(name, functions, pipeline)
     return resources
 
 
@@ -218,7 +257,9 @@ def transfer_words(caller: int, child: int) -> int:
     return 3 * min(_WINDOW, caller) + child + max(0, child - _WINDOW) + 2
 
 
-def _bounds(frames: Row, bounds: Row, spans: Row, *, optimized: bool) -> tuple[dict[str, int], Row]:
+def _bounds(
+    frames: Row, bounds: Row, spans: Row, *, optimized: bool, linked: bool = False,
+) -> tuple[dict[str, int], Row]:
     """Reuse child storage between calls but charge every transfer in the frozen call graph."""
     spill: dict[str, int] = {}
     costs: Row = {}
@@ -249,6 +290,16 @@ def _bounds(frames: Row, bounds: Row, spans: Row, *, optimized: bool) -> tuple[d
                 for child, count in visits.items()
             ))
         costs[fn] = {"peak_private_bytes": private, "call_word_bound": words}
+        if linked:
+            count = sum(n * (1 + costs[child]["call_count_bound"]) for child, n in visits.items())
+            depth = max((1 + costs[child]["linked_calls"]["depth_bound"] for child in calls), default=0)
+            # Each active caller saves the link and frame cursor. A complete
+            # transfer uses four setup words, two branches and five cleanup words.
+            costs[fn]["call_count_bound"] = count
+            costs[fn]["linked_calls"] = {
+                "depth_bound": depth, "private_byte_bound": [size + 16 * depth for size in private],
+                "word_bound": [total + 11 * count for total in words],
+            }
     return spill, costs
 
 
@@ -280,7 +331,7 @@ def _packet_visits(capacity: int) -> Row:
     }
 
 
-def _client(name: str, report: Row, frames: Row, bounds: Row, *, windows: bool, routes: bool) -> Row:
+def _client(name: str, report: Row, frames: Row, bounds: Row, *, windows: bool, routes: bool, linked: bool) -> Row:
     spans = {fn: report["registers"][fn]["register_span"] for fn in frames}
     inputs = {"layout_sha256": report["layout_sha256"], "spans": spans}
     if name == "first_slice":
@@ -295,12 +346,12 @@ def _client(name: str, report: Row, frames: Row, bounds: Row, *, windows: bool, 
     if _digest(inputs) != _INPUTS[name]:
         raise ValueError(f"native {name} layout, register span or statement bound differs from certified inputs")
     prior_spill, prior = _bounds(frames, bounds, spans, optimized=False)
-    spill, costs = _bounds(frames, bounds, spans, optimized=True)
+    spill, costs = _bounds(frames, bounds, spans, optimized=True, linked=linked)
     registers: Row = {}
     for fn in frames:
         row = {"register_span": spans[fn], "peak_private_bytes": costs[fn]["peak_private_bytes"]}
         if routes:
-            row.update(before_optimization=prior[fn], call_word_bound=costs[fn]["call_word_bound"])
+            row.update(costs[fn], before_optimization=prior[fn])
         registers[fn] = row
     selectors = _selectors(spans) if routes else {}
     expected: Row = {
@@ -315,10 +366,25 @@ def _client(name: str, report: Row, frames: Row, bounds: Row, *, windows: bool, 
     }
     if windows:
         expected["caller_saves"] = {"transfers_sha256": _digest(_transfers()), "prefix_lengths": _prefixes(spans)}
+    summary: Row = {}
+    if linked:
+        from vos import holdfast_native_link
+
+        expected["relocations"] = holdfast_native_link.verify(name, report.get("relocations"), frames)
+        calls = [cost["linked_calls"] for cost in costs.values()]
+        summary = {
+            "relocations": expected["relocations"],
+            "call_count_bound": max(cost["call_count_bound"] for cost in costs.values()),
+            "linked_calls": {
+                "depth_bound": max(call["depth_bound"] for call in calls),
+                **{key: list(map(max, zip(*(call[key] for call in calls), strict=True)))
+                   for key in ("private_byte_bound", "word_bound")},
+            },
+        }
     if _digest(report) != _digest(expected):
         raise ValueError(f"native {name} spill, private reservation or statement count mismatch")
     return {
-        "functions": len(frames),
+        **summary, "functions": len(frames),
         **({"caller_saves": expected["caller_saves"]} if windows else {}),
         "peak_spill_bytes": [max(prior_spill.values()), max(spill.values())],
         **({"before_optimization": _maxima(prior), **_maxima(costs), **selectors} if routes else
@@ -329,14 +395,16 @@ def _client(name: str, report: Row, frames: Row, bounds: Row, *, windows: bool, 
     }
 
 
-def verify(observed: object, frames: Row, proofs: Row, *, windows: bool = False, routes: bool = False) -> Row:
+def verify(
+    observed: object, frames: Row, proofs: Row, *, windows: bool = False, routes: bool = False, linked: bool = False,
+) -> Row:
     """Join both register assignments and each capacity to the checked clients."""
     if not isinstance(observed, dict) or observed.keys() != _INPUTS.keys():
         raise ValueError("native resource client inventory mismatch")
     try:
         return {
             name: _client(name, observed[name], frames[name], proofs[kind]["frames"]["static_frame_bounds"],
-                          windows=windows, routes=routes)
+                          windows=windows, routes=routes, linked=linked)
             for name, kind in (("first_slice", "packet"), ("copy_service", "service"))
         }
     except (KeyError, TypeError, IndexError, AttributeError) as error:

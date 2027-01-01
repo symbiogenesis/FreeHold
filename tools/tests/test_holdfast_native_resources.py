@@ -84,6 +84,12 @@ def _costs() -> None:
         ensure(costs["Outer"] == {"peak_private_bytes": [1376, 800],
                                   "call_word_bound": [428 + extra, 284 + extra]}, "nested caller costs")
 
+    _, linked = resources._bounds(frames, bounds, spans, optimized=True, linked=True)
+    outer = linked["Outer"]
+    ensure(outer["call_count_bound"] == 3 and outer["linked_calls"] == {
+        "depth_bound": 2, "private_byte_bound": [1408, 832], "word_bound": [490, 346],
+    }, "serial callees share a frame but still pay both transfer costs")
+
 
 def _scan() -> None:
     # Each record invokes all three helpers. Inlining removes the one
@@ -94,6 +100,10 @@ def _scan() -> None:
     spans = {fn: [7, 7] for fn in frames}
     bounds = {fn: {"frames": 1 + int(fn == "HasLiveRequestId"), "int_slots": 1, "cap_slots": 0}
               for fn in frames}
+    _, linked = resources._bounds(frames, bounds, spans, optimized=True, linked=True)
+    scan = linked["HasLiveRequestId"]
+    ensure(scan["call_count_bound"] == 128 and scan["linked_calls"]["depth_bound"] == 1,
+           "the scan must count both transfers per iteration without accumulating stack frames")
     for optimized, invocations in ((False, 1 + 3 * 64), (True, 2 * 64)):
         _, costs = resources._bounds(frames, bounds, spans, optimized=optimized)
         ensure(costs["HasLiveRequestId"]["call_word_bound"] == [30 * invocations] * 2,
