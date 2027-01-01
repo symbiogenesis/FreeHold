@@ -1506,7 +1506,9 @@ def _execute(
                 if holdfast_handoff_census.requires_packet_execution(inputs["holdfast_revision"]):
                     boundaries["client_histories"] = holdfast_native_history.exercise(programs)
                 if holdfast_handoff_census.requires_packet_sentry(inputs["holdfast_revision"]):
-                    boundaries["guard_controls"] = holdfast_native_history.guard_controls(programs)
+                    boundaries["guard_controls"] = holdfast_native_history.guard_controls(
+                        programs, mixed=holdfast_handoff_census.requires_packet_owner(inputs["holdfast_revision"]),
+                    )
         if holdfast_handoff_census.requires_representation(inputs["holdfast_revision"]):
             boundaries["packet_memory"] = memory
         return {**boundaries, "qualification_sha256": digest, "matched_packet_calls": list(memory),
@@ -1755,7 +1757,9 @@ def verify_retained_execution(
         if holdfast_handoff_census.requires_packet_execution(inputs["holdfast_revision"]):
             boundaries["client_histories"] = holdfast_native_history.exercise(None)
         if holdfast_handoff_census.requires_packet_sentry(inputs["holdfast_revision"]):
-            boundaries["guard_controls"] = holdfast_native_history.guard_controls(None)
+            boundaries["guard_controls"] = holdfast_native_history.guard_controls(
+                None, mixed=holdfast_handoff_census.requires_packet_owner(inputs["holdfast_revision"]),
+            )
     if holdfast_handoff_census.requires_representation(inputs["holdfast_revision"]):
         boundaries["packet_memory"] = holdfast_native_execution.expected_packet_memory(calls)
     if inputs["holdfast_revision"] not in _PRE_AUTHORITY_EXECUTION:

@@ -45,8 +45,8 @@ class _Caller:
         if self.live is not None:
             raise ValueError("packet stream destination still borrowed")
         src = self.packet
-        self.machine.loaned = range(src.base, src.base + src.length)
-        result = self.machine.call("PrepareAndValidatePacket", self.dst, src)
+        with self.machine.reserve(src):
+            result = self.machine.call("PrepareAndValidatePacket", self.dst, src)
         match result:
             case ("Ok", ("ValidatedPacket", copied, Span() as view)):
                 if (type(copied) is not int or not 0 <= copied <= 4

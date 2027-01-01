@@ -1597,15 +1597,38 @@ def _guarded_histories() -> None:
     outer = {"parameters": [arg, *({"name": f"value{i}", "mode": "byval"} for i in range(8))],
              "result_type": "Unit", "frame": {"body": {"op": "eval_stmt",
                  "expr": {"op": "call_static", "callee": "nested", "args": [dst]}}}}
-    narrowed = {"op": "cap_narrow", "cap": src, "args": [_literal(1), _literal(2)],
+    count = {"op": "var", "name": "n"}
+    narrowed = {"op": "cap_narrow", "cap": src, "args": [{"op": "var", "name": "off"}, count],
                 "bounds_checked": True, "widens_bounds": False}
     copier = {"parameters": [arg, {"name": "src", "mode": "in"}, {"name": "off", "mode": "byval"},
                              {"name": "n", "mode": "byval"}], "result_type": "Unit",
               "frame": {"body": {"op": "eval_stmt", "expr": {
-                  "op": "mem_copyprefix", "cap": dst, "args": [narrowed, _literal(2)]}}}}
+                  "op": "mem_copyprefix", "cap": dst, "args": [narrowed, count]}}}}
     programs = {"first_slice": {"WritePacket8": outer, "nested": writer}, "copy_service": {"CopyStagedPrefix": copier}}
     controls = holdfast_native_history.guard_controls
     ensure(controls(programs) == controls(None), "live and offline byte-guard control inventories differ")
+    extended = controls(programs, mixed=True)
+    ensure(extended == controls(None, mixed=True), "mixed caller loan controls differ offline")
+    names = {f"CopyStagedPrefix.{label}" for label in
+             ("shared", "exclusive-read", "exclusive-write", "shared-write", "prior-write")}
+    ensure(extended.keys() - controls(None).keys() == names, "historical guard inventory or mixed loan cases changed")
+    ensure(extended["CopyStagedPrefix.shared"]["events"] == [
+        ("R", 7, 27), ("R", 2, 22), ("W", 6, 22), ("R", 2, 22), ("W", 6, 22),
+    ], "both shared reads and scratch writes must appear even when the second write is redundant")
+    ensure(extended["CopyStagedPrefix.exclusive-read"] == {
+        "denied": ("read", 4), "events": [("R", 7, 27), ("R", 3, 23), ("W", 0, 23)],
+        "after": bytes((23, 21, 22, 23, 24, 25, 26, 27)).hex(),
+    }, "exclusive read must stop after copying the first byte")
+
+    original = execution.Machine.call
+
+    def temporary_write(machine: execution.Machine, name: str, *args: object) -> object:
+        if len(machine.loans) > 1:
+            machine.events.extend((("W", 4, 99), ("W", 4, 24)))
+        return original(machine, name, *args)
+
+    with patch.object(execution.Machine, "call", temporary_write):
+        _reject_execution(lambda: controls(programs, mixed=True), "access prefix")
     writes[0]["value"] = _literal(3)
     _reject_execution(lambda: controls(programs), "wrong access")
     writes[0]["value"] = _literal(1)
@@ -1617,8 +1640,9 @@ def _guarded_histories() -> None:
     ensure(machine.arena == bytes(range(1, 9)), "last address in physical memory should remain writable")
     # Capability faults precede the policy check. The failed invocation
     # leaves only the first seven writes visible to the trapped machine.
-    machine = execution.Machine(programs["first_slice"], bytearray(8), loaned=range(7, 8))
-    _reject_execution(lambda: machine.call("nested", execution.Span(0, 7, True)), "bounds exceeded")
+    machine = execution.Machine(programs["first_slice"], bytearray(8))
+    with machine.reserve(execution.Span(7, 1, False)):
+        _reject_execution(lambda: machine.call("nested", execution.Span(0, 7, True)), "bounds exceeded")
     ensure(machine.arena == bytes(range(1, 8)) + b"\0", "trap history changed")
 
 
