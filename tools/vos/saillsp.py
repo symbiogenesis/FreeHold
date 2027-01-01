@@ -312,14 +312,14 @@ def decode_frame(buffer: bytearray) -> dict[str, Any] | None:
             raise ValueError("malformed or repeated LSP header")
         headers[key] = value.strip()
     raw_length = headers.get(b"content-length", b"")
-    if not raw_length.isdigit() or not 0 < int(raw_length) <= MAX_FRAME:
+    length = int(raw_length) if raw_length.isdigit() else 0
+    if not 0 < length <= MAX_FRAME:
         raise ValueError("invalid LSP Content-Length")
-    end = boundary + 4 + int(raw_length)
-    if len(buffer) < end:
+    start = boundary + 4
+    if len(buffer) < start + length:
         return None
-    body = bytes(buffer[boundary + 4:end])
-    del buffer[:end]
-    message = json.loads(body)
+    del buffer[:start]
+    message = json.loads(buffer.take_bytes(length))
     if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
         raise ValueError("expected a JSON-RPC 2.0 object")
     return message

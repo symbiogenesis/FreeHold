@@ -62,14 +62,39 @@ def _parameters() -> None:
 
 def _buffered_bound() -> None:
     pipe = object.__new__(replay_runtime._Pipe)
-    pipe._pending = bytearray(b"Z\n" + b"x" * 129 + b"\n")
-    ensure(pipe.read() == b"Z", "a short first buffered frame is valid")
-    try:
-        pipe.read()
-    except ReplayRuntimeError as error:
-        ensure(str(error) == "private native frame exceeds its bound", "oversized buffered frame has a safe verdict")
-    else:
-        raise AssertionError("an oversized second buffered frame was admitted")
+    pipe._deadline = 0
+    for suffix in (b"\n", b""):
+        pipe._pending = bytearray(b"Z\n" + b"x" * 129 + suffix)
+        ensure(pipe.read() == b"Z", "a short first buffered frame is valid")
+        try:
+            pipe.read()
+        except ReplayRuntimeError as error:
+            ensure(str(error) == "private native frame exceeds its bound",
+                   "refuse oversized buffered data before waiting for more input")
+        else:
+            raise AssertionError("an oversized second buffered frame was admitted")
+
+
+def _fragmented_pipe() -> None:
+    """Every split of a maximum-size frame leaves the following frames intact."""
+    pipe = object.__new__(replay_runtime._Pipe)
+    pipe._deadline = float("inf")
+    pipe._select = MagicMock()
+    pipe._out = MagicMock()
+    payload = b"x" * 128
+    point = Point(1, 2, 3, 4)
+    word = bytes(range(8))
+    wire = payload + b"\nE 1 2 3 4 1 " + word.hex().encode("ascii") + b"\nZ\n"
+    for split in range(len(wire) + 1):
+        pipe._pending = bytearray(wire[:split])
+        with patch.object(os, "read", side_effect=[wire[split:]]) as read:
+            frame = pipe.read()
+            ensure(type(frame) is bytes and frame == payload, "a full frame must retain every byte")
+            ensure(replay_runtime._frame(pipe) == ("E", point, True, word),
+                   "the coordinate frame must preserve its synthetic word")
+            ensure(replay_runtime._frame(pipe) is None and not pipe._pending,
+                   "the end marker must consume the last frame")
+            ensure(read.call_count == int(split < len(wire)), "read only when a frame is incomplete")
 
 
 def _protocol_failure(fault: str, executable: Path, configuration: Path, work: Path,
@@ -510,5 +535,6 @@ def _custom_build_root() -> None:
 def cases() -> list[Case]:
     return [Case("development-keys-modes-and-inputs", _parameters),
             Case("buffered-second-frame-stays-bounded", _buffered_bound),
+            Case("fragmented-and-coalesced-pipe-frames", _fragmented_pipe),
             Case("custom-build-root-bounds-native-work", _custom_build_root, lane="guest"),
             Case("actual-generated-sail-capture-replay-and-refusals", _native, slow=True, lane="toolchain")]

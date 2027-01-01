@@ -38,6 +38,7 @@ _PUBLIC = (
 )
 _COORDINATE = re.compile(rb"(B|E|V) ([0-9]+) ([0-9]+) ([0-9]+) ([0-9]+)(?: ([01])(?: ([0-9a-f]{16}))?)?")
 _DOMAIN = b"FreeHold development entropy commitment\x00"
+_MAX_FRAME = 128
 
 
 class ReplayRuntimeError(ValueError):
@@ -117,7 +118,9 @@ class _Pipe:
         self._deadline = time.monotonic() + 20
 
     def read(self) -> bytes:
-        while b"\n" not in self._pending:
+        while (boundary := self._pending.find(b"\n", 0, _MAX_FRAME + 1)) < 0:
+            if len(self._pending) > _MAX_FRAME:
+                _fail("private native frame exceeds its bound")
             remaining = self._deadline - time.monotonic()
             if remaining <= 0 or not self._select.select(remaining):
                 _fail("private native protocol timed out")
@@ -125,14 +128,9 @@ class _Pipe:
             if not chunk:
                 _fail("private native protocol interrupted")
             self._pending.extend(chunk)
-            boundary = self._pending.find(b"\n")
-            if (boundary < 0 and len(self._pending) > 128) or boundary > 128:
-                _fail("private native frame exceeds its bound")
-        if self._pending.find(b"\n") > 128:
-            _fail("private native frame exceeds its bound")
-        frame, _, rest = self._pending.partition(b"\n")
-        self._pending[:] = rest
-        return bytes(frame)
+        frame = self._pending.take_bytes(boundary)
+        del self._pending[0]  # Consume the newline and leave subsequent frames buffered.
+        return frame
 
     def answer(self, value: bytes = b"go") -> None:
         try:
@@ -187,7 +185,7 @@ def _frame(pipe: _Pipe) -> tuple[str, Point, bool | None, bytes | None] | tuple[
         _fail("native protocol frame refuses")
     fields = matched.groups()
     available: bool | None = None if fields[5] is None else bool(fields[5] == b"1")
-    word = None if fields[6] is None else bytes.fromhex(fields[6].decode("ascii"))
+    word = None if fields[6] is None else bytes.fromhex(fields[6])
     return (raw[:1].decode("ascii"), _point(fields), available, word)
 
 
