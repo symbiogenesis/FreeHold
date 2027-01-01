@@ -916,7 +916,10 @@ The [packet-replay validator](tools/vos/holdfast_q25ba.py) uses the [`f594585f` 
 
 Check the [indexed staging client](tools/README.md#native-ir-checks)
 against the same source for lowering and native parsing. Match the two
-loops and the ordered tests and exits to their byte ranges. Require
+loops and the ordered tests and exits to their byte ranges. For the
+expression index also check each operator site, leaf and child order
+against the source. Refuse a reversed comparison or a lost negation
+even when the enclosing operand retains its range. Require
 `run.py test --only test_holdfast_readiness` to reject a changed range
 or parser input even if the compiled host observations still agree.
 
