@@ -19,8 +19,8 @@ owns input validation, selection and replay. FreeHold also owns the
 local proof requirement manifests, [physical placement checks](contracts/protected-placement.md)
 and admission decisions.
 
-HoldFast's [bounded event exporter](https://github.com/symbiogenesis/HoldFast/blob/4004a2db1b62cf91a9bc4ffb67f2a288636a03b5/docs/assurance/arena-lifetimes.md)
-produces an ordinary single-pool instance. Its [placement checker](https://github.com/symbiogenesis/HoldFast/blob/4004a2db1b62cf91a9bc4ffb67f2a288636a03b5/docs/assurance/arena-placement.md)
+HoldFast's [bounded event exporter](https://github.com/symbiogenesis/HoldFast/blob/4396493280e7a85b9b16ce11cc636bf7fb37e1dd/docs/assurance/arena-lifetimes.md)
+produces an ordinary single-pool instance. Its [placement checker](https://github.com/symbiogenesis/HoldFast/blob/4396493280e7a85b9b16ce11cc636bf7fb37e1dd/docs/assurance/arena-placement.md)
 can independently check the returned placement and generate a fixed-storage
 C11 consumer. Neither command is required by the planner. The caller still
 owes coverage of actual program uses and device quiescence. The
