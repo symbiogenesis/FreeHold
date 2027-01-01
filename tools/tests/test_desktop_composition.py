@@ -431,7 +431,7 @@ def _press_build(pool: pools.PoolState, pressure: str) -> pools.PoolState:
     filled = pools.alloc_chunk(pool, 0, pool.free_bytes)
     ensure(filled.outcome == pools.LadderOutcome.GRANTED, "build lost its reservation")
     full = filled.state
-    if pressure == "quarantine":
+    if pressure == "awaiting_sweep":
         member, = full.members
         dirty = replace(full, members=(replace(member, sheddable_bytes=member.extra_bytes),))
         full = pools.shed_owner_local(dirty).state
@@ -461,7 +461,7 @@ def launch_under_peer_pressure() -> None:
     x, y = interactive.first_pool.payload_bytes, interactive.second_pool.payload_bytes
     build_first, build_second = _local_pool(a, x, live=True), _local_pool(b, y, live=True)
     first, second = _local_pool(x, a, live=False), _local_pool(y, b, live=False)
-    for fast, bulk in product(("idle", "full", "quarantine"), repeat=2):
+    for fast, bulk in product(("idle", "full", "awaiting_sweep"), repeat=2):
         for q1, q2 in product((0, 1), repeat=2):
             left = replace(first, quarantined_bytes=q1)
             right = replace(second, quarantined_bytes=q2)

@@ -23,7 +23,7 @@ def _prefixes() -> None:
                             through=deadline + 2 * divisor, divisor=divisor, budget=8)
             result = check(events)
             ensure(result == ipc_monitor.Diagnosis(None, "observed", "within_trial", 7, 8), "deadline edge")
-            late = events[:-1] + (("client", deadline + divisor),)
+            late = (*events[:-1], ("client", deadline + divisor))
             ensure(check(late).response == "late", "missed one tick late")
             for i in range(len(events)):
                 prefix = events[:i]
@@ -45,13 +45,15 @@ def _prefixes() -> None:
                 absent = unknown((), dispatch=None)
                 ensure(absent.visit == absent.response == "incomplete", "assumed an unobserved deadline")
                 ensure(unknown(events).response == "incomplete", "accepted missing clock")
-            both = check(events + (("tail", deadline + 1),), dispatch=None)
+            both = check((*events, ("tail", deadline + 1)), dispatch=None)
             ensure(both.visit == "missed" and both.illegal_edge is not None, "schedule failure hid safety failure")
     probe = partial(ipc_monitor.check, 1, dispatch=(2, 12), through=10, divisor=1, budget=8)
     _refused(partial(probe, (), through=True), "capture endpoint")
     _refused(partial(probe, (), dispatch=(2, 2)), "visit interval")
-    _refused(partial(probe, (), dispatch=(2, 12.0)), "visit interval")
-    _refused(partial(probe, (("take", 3.0),)), "event order")
+    # JSON numbers with a fractional part must not pass as instruction counts.
+    malformed = json.loads('{"end": 12.0, "take": 3.0}', object_pairs_hook=unique_object)
+    _refused(partial(probe, (), dispatch=(2, malformed["end"])), "visit interval")
+    _refused(partial(probe, (("take", malformed["take"]),)), "event order")
     _refused(partial(probe, (), divisor=False), "request clock")
 
 
