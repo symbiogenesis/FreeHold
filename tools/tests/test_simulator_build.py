@@ -10,6 +10,7 @@ from typing import Any
 from unittest.mock import patch
 
 from tests.harness import Case, ensure
+from tests.test_model_dependencies import _download, _fixture
 from vos import env, receipts
 from vos import simulator_build as dependency
 
@@ -190,9 +191,8 @@ def producer_checks() -> None:
             altered_tools = copy.deepcopy(tools)
             altered_tools["cxx"]["sha256"] = "2" * 64
             tool_reads = [tools, altered_tools if defect == "tool-moved" else tools]
-            configured = [str(root / "cmake"), "-S", str(e.model), "-B", str(out / "build"),
-                          "-DVOS_MODEL_GDB=OFF",
-                          "-DSAIL_BIN=" + str(root / "sail")]
+            _, _, assets = _fixture(root)
+            del assets["riscv-tests"], assets["asio"]
             calls = []
 
             def stage(argv: list[str], *, _calls: list[list[str]] = calls,
@@ -223,9 +223,10 @@ def producer_checks() -> None:
                   patch.object(dependency.rocqterm, "generator_identity", return_value={"fixture": True}),
                   patch.object(dependency, "_tools", side_effect=tool_reads),
                   patch.object(dependency, "_check_debugger", return_value=[]),
-                  patch("vos.cli.model.configure_command", return_value=configured),
+                  patch("vos.cli.model.shutil.which", return_value=str(root / "sail")),
                   patch("vos.cli.model._generator_identity", return_value={}),
-                  patch("vos.cli.model.model_dependencies.prepare", return_value=[]),
+                  patch("vos.cli.model.model_dependencies._download",
+                        side_effect=lambda item, path, available=assets: _download(available, item, path)),
                   patch.object(dependency.native_build, "configured", return_value={}),
                   patch.object(dependency.native_build, "capture", return_value={"fixture": True}),
                   patch.object(dependency.native_build, "validate"),
@@ -237,6 +238,8 @@ def producer_checks() -> None:
             record = json.loads((out / "simulator-build.json").read_text(encoding="utf-8"))
             ensure((code == 0) is (defect == "none") and record["passed"] is (defect == "none"),
                    f"focused producer accepted {defect}")
+            ensure([arg for arg in calls[0] if arg.startswith("-DENABLE_RISCV_TESTS")]
+                   == ["-DENABLE_RISCV_TESTS=FALSE"], "focused configure selected the sweep archive")
             ensure(len(calls) == 2 and calls[1][-2:] == ["--target", dependency.TARGET]
                    and "ctest" not in str(calls) and locked.call_args.args == (out / "build",),
                    "focused producer broadened the build or did not hold its lane")

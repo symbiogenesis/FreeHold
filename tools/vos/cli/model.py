@@ -238,7 +238,6 @@ def configure_command(e: env.Environment, build_dir: Path,
         *common,
         "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
         "-DDOWNLOAD_GMP=FALSE",
-        "-DENABLE_RISCV_TESTS=TRUE",
         "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=FALSE",
         "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=FALSE",
         # A previous comparison must never select the runtime of a normal build.
@@ -250,10 +249,10 @@ def configure_command(e: env.Environment, build_dir: Path,
 
 
 def _prepared_options(e: env.Environment, build_dir: Path, *, source_only: bool = False,
-                      gdb: bool = True) -> list[str]:
+                      gdb: bool = True, riscv_tests: bool = True) -> list[str]:
     """Keep ordered loader selection in the graph as well as in the receipt."""
     options = [] if source_only else model_dependencies.prepare(
-        e.model, build_dir, offline=e.model_offline, gdb=gdb,
+        e.model, build_dir, offline=e.model_offline, gdb=gdb, riscv_tests=riscv_tests,
         cache_root=e.build_root / "shared-cache" / "model-dependencies")
     identity = json.dumps({"generator": _generator_identity(), "memo_binding": 1},
                           sort_keys=True, separators=(",", ":"))

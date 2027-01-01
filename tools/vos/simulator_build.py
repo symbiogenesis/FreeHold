@@ -244,7 +244,7 @@ def build(e: env.Environment, out: Path, *, gdb: bool = True) -> int:
     passed = True
     lock = env.build_lock(directory)
     try:
-        prepared = model._prepared_options(e, directory, gdb=gdb)
+        prepared = model._prepared_options(e, directory, gdb=gdb, riscv_tests=False)
         commands = {"configure": [cmake, *model.configure_command(e, directory, prepared)[1:]],
                     "target-build": [cmake, "--build", str(directory), "-j", str(e.jobs),
                                      "--target", TARGET]}
