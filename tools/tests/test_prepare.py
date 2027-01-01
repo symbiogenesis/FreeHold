@@ -2,12 +2,14 @@
 """Selected-file preparation respects ownership, locked editions and no-build scope."""
 
 import io
+import os
 import subprocess
 import tarfile
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+import run
 from ci import model_hooks
 from tests.harness import TOOLS, Case, ensure
 from vos import receipts
@@ -76,10 +78,15 @@ def _locked_model_hooks() -> None:
         lane_env = prepare.env.Environment(root, root / "model", base / "build", base / "logs",
                                            "", 4, 8192, 4, 4)
         with (patch.object(prepare.sys, "platform", "linux"),
+              patch.object(prepare.env, "filesystem", return_value="ext4"),
+              patch.dict(os.environ, {"VIRTUAL_ENV": "foreign", prepare.toolenv.READY: "foreign"}),
+              patch.object(prepare.toolenv, "bootstrap") as bootstrap,
               patch.object(prepare.env, "load", return_value=lane_env),
               patch.object(prepare.shutil, "which", return_value="/usr/bin/uv"),
               patch.object(prepare.subprocess, "run", return_value=result) as invoke):
-            ensure(prepare.model_prepare(root, ["model/README.md"]) == 0, "model prepare failed")
+            ensure(run.main(["prepare", "model", "--path", "model/README.md"]) == 0, "model prepare failed")
+            bootstrap.assert_not_called()
+            ensure(invoke.call_count == 1, "model hooks must synchronize only once")
             argv = invoke.call_args.args[0]
             child = invoke.call_args.kwargs["env"]
             ensure(argv[:9] == ["/usr/bin/uv", "run", "--project", "tools", "--locked", "--exact",
@@ -89,6 +96,16 @@ def _locked_model_hooks() -> None:
                    "model preparation must run the shared driver on the selected files")
             ensure(child["UV_PROJECT_ENVIRONMENT"] == str(base / "build" / "model-hooks" / "venv-model"),
                    "model preparation must pass isolated prek and uv environments")
+            ensure("VIRTUAL_ENV" not in child and prepare.toolenv.READY not in child,
+                   "the hook environment inherited another launcher's activation")
+        with (patch.object(prepare.sys, "platform", "win32"),
+              patch.dict(os.environ, {"CHERIASM_OFFLINE": "1"}),
+              patch("vos.cheriasm_pin.prepare") as assembler,
+              patch.object(run, "_run_in_wsl", return_value=0) as dispatch):
+            ensure(run.main(["prepare", "model", "--path", "model/README.md"]) == 0,
+                   "model preparation must reach WSL even without a local assembler")
+            dispatch.assert_called_once()
+            assembler.assert_not_called()
 
 
 def _oxfmt_identity() -> None:

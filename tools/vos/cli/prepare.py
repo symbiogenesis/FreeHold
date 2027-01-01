@@ -2,7 +2,6 @@
 """Prepare explicitly selected files with the locked formatters, without builds."""
 
 import argparse
-import os
 import shutil
 import subprocess
 import sys
@@ -69,8 +68,10 @@ def model_prepare(root: Path, names: list[str]) -> int:
     uv = shutil.which("uv")
     if uv is None:
         raise ValueError("the locked uv client is required")
-    child = os.environ | {"UV_PROJECT_ENVIRONMENT": str(lane / "venv-model")}
-    child.pop("VIRTUAL_ENV", None)
+    target = lane / "venv-model"
+    if env.filesystem(root.resolve()) in env.CROSS_OS_FILESYSTEMS:
+        target = toolenv.guest_environment(root, target.resolve())
+    child = toolenv.uv_environment(root, target)
     argv = [uv, "run", "--project", "tools", "--locked", "--exact", "--only-group", "model",
             "--no-python-downloads", "python", "tools/ci/model_hooks.py", "--files", *paths]
     return subprocess.run(argv, cwd=root, env=child, check=False, timeout=1800).returncode

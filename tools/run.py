@@ -109,17 +109,20 @@ def main(argv: list[str] | None = None) -> int:
     guest = command.guest_only(command_args) and sys.platform == "win32"
     # Keep recovery available when uv cannot start. Check the lock before merging
     # in complete and before running repair and validation in finish.
-    standalone = command_name == "worktree" or (
-        command_name == "fanout"
-        and (not command_args or command_args[0] in {"init", "integrate", "status", "--help", "-h"}))
-    if (not guest and not standalone
-            and (bootstrap_status := toolenv.bootstrap(root, args)) is not None):
-        return bootstrap_status
+    # Model preparation runs its own locked, model-only environment after path selection.
+    standalone = (command_name == "worktree" or args[:2] == ["prepare", "model"]
+                  or (command_name == "fanout"
+                      and (not command_args or command_args[0] in {"init", "integrate", "status", "--help", "-h"})))
+    if not guest and not standalone:
+        development = (command_name in {"fanout", "prepare", "provision", "test", "typecheck"}
+                       or (command_name == "gate" and "--docs" not in command_args))
+        if (status := toolenv.bootstrap(root, args, development=development)) is not None:
+            return status
 
     # Test workers and static analysis read CheriAsm directly. Prepare the
     # shared cache on Windows when a guest run needs a host path or offline mode.
     host_override = os.environ.get("CHERIASM_OFFLINE") == "1" or bool(os.environ.get("CHERIASM_REPO"))
-    if command_name in {"test", "typecheck"} or (guest and host_override):
+    if command_name in {"test", "typecheck"} or (guest and host_override and not standalone):
         from vos import cheriasm_pin
 
         try:

@@ -7,8 +7,10 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
-from tests.harness import Case, ensure
+import run
+from tests.harness import TOOLS, Case, ensure
 from vos import toolenv
 
 
@@ -67,6 +69,45 @@ def _exact_checker_pins() -> None:
             raise AssertionError(f"invalid exact checker pin policy accepted: {dependencies}")
 
 
+def _command_environments() -> None:
+    """Intercept the uv call before any gate, guest command or installation starts."""
+    root = TOOLS.parent
+    runtime = toolenv.environment(root, sys.platform)
+    dev = toolenv.environment(root, sys.platform, development=True)
+    ensure(dev != runtime and toolenv.identity(root, runtime) != toolenv.identity(root, dev),
+           "exact syncs with different packages must have distinct paths and identities")
+    with (patch.dict(os.environ, {toolenv.READY: "stale"}),
+          patch.object(run.Command, "guest_only", return_value=False),
+          patch.object(toolenv.shutil, "which", return_value="uv"),
+          patch.object(toolenv.subprocess, "run", return_value=subprocess.CompletedProcess([], 7)) as launch):
+        for argv in (["check"], ["gate", "--docs"], ["--docs"], ["dependency-audit"],
+                     ["boot-crypto", "verify"], ["model", "lane"], ["proofs", "status"], ["selftest"]):
+            ensure(run.main(argv) == 7, f"runtime dispatch failed for {argv}")
+            call = launch.call_args
+            ensure("--no-dev" in call.args[0] and "--group" not in call.args[0]
+                   and call.kwargs["env"]["UV_PROJECT_ENVIRONMENT"] == str(runtime),
+                   f"{argv} must omit development packages")
+        for argv in ([], ["--check"], ["gate", "--tests"], ["test"], ["typecheck"],
+                     ["prepare", "python"], ["provision"], ["fanout", "finish"]):
+            ensure(run.main(argv) == 7, f"development dispatch failed for {argv}")
+            call = launch.call_args
+            command = call.args[0]
+            ensure("--no-dev" not in command and command[command.index("--group") + 1] == "dev"
+                   and call.kwargs["env"]["UV_PROJECT_ENVIRONMENT"] == str(dev),
+                   f"{argv} needs the locked development tools")
+        launch.reset_mock()
+        with patch.object(sys, "prefix", str(dev)):
+            os.environ[toolenv.READY] = toolenv.identity(root, dev)
+            ensure(toolenv.bootstrap(root, ["check"]) is None, "a gate child must reuse its parent")
+            launch.assert_not_called()
+        with patch.object(sys, "prefix", str(runtime)):
+            os.environ[toolenv.READY] = toolenv.identity(root, runtime)
+            ensure(run.main(["test"]) == 7, "a runtime child needing test libraries must sync")
+            ensure(launch.call_args.kwargs["env"]["UV_PROJECT_ENVIRONMENT"] == str(dev),
+                   "a test cannot change the runtime environment under a running tool")
+
+
 def cases() -> list[Case]:
     return [Case("locked resolver refuses stale input before dispatch", _locked_resolution),
+            Case("locked environments follow the command and its parent", _command_environments),
             Case("checker dependencies remain exact and unique", _exact_checker_pins)]
