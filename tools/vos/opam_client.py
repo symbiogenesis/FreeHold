@@ -56,9 +56,9 @@ class FrozenRepository:
 # The archive and materialized metadata identities bind independent representations.
 FROZEN_REPOSITORIES: dict[str, FrozenRepository] = {
     "default": FrozenRepository(
-        "ocaml/opam-repository", "da01f8fcf288d1fb5e87ecc68850f0c4b113f901",
-        "0fffa2786af054d93c1a7fac3b07e71a8f792cb8cf576883dbd98d6e944afc18",
-        "a36e1ecd3780714361c8525dfda17b993322c993869e63607077fc261111f279",
+        "ocaml/opam-repository", "1fe9e288c5c3fbd89a8905c750758d4cdda6ac06",
+        "9bbe72a7ccf5b581385fc67b3affbb48fcd202df175356de7ac8a26b2338a058",
+        "bc059b9c6e6711166c2b7cec9ef11dece01a666d303abc0edbff353273dadf1a",
     ),
     "rocq-released": FrozenRepository(
         "rocq-prover/opam", "39ff49be3a18fbb4e1b482004f793b3d7c026a0d",

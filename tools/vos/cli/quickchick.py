@@ -58,7 +58,7 @@ RECIPE: tuple[tuple[str, ...], ...] = (
      f"ocamlfind.{env.OCAMLFIND_VERSION}",
      f"rocq-core.{gallina.QUICKCHICK_RECIPE_ROCQ_VERSION}", f"rocq-stdlib.{STDLIB}",
      f"dune.{DUNE}", f"coq-ext-lib.{EXTLIB}", f"ocaml_intrinsics_kernel.{INTRINSICS}",
-     "cmdliner.2.1.2", "csexp.1.6.0", "elpi.4.1.3", "rocq-elpi.3.8.0",
+     "cmdliner.2.1.2", "csexp.1.6.0", "elpi.4.1.4", "rocq-elpi.3.8.0",
      "rocq-hierarchy-builder.1.10.4",
      f"{SIMPLE_IO}.{RECIPE_SIMPLE_IO}", f"{PACKAGE}.{RECIPE_VERSION}"),
 )

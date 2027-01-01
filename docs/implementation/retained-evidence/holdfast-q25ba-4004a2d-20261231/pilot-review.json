@@ -1,0 +1,80 @@
+{
+  "artifact_accepted": false,
+  "base_revision": "a756d08a58d04b60e839158827aafd24e3a46233",
+  "changed_sources": {
+    "tools/README.md": "e2bc49d828b96ac08786e5fb4628e12cbbdbf1f842d076eaf24d649a0bfd07af",
+    "tools/pyproject.toml": "e44592dfcd8a2be49db0ca91a95620ada9576200a216118a11705fdb2abaf34f",
+    "tools/run.py": "e212133dc5490cfe4cf21049716726a518fc8b8681370c006c6f57e491539be2",
+    "tools/tests/test_hashing.py": "b73269d0ddb1d1c782ce7043efae1e7b63713c39a6eaead5fcf895adfdeaa38b",
+    "tools/tests/test_holdfast_compiler_worker.py": "2442f8898fe2e3897dff31f18196692165323e5ec8254f856192c6e7a6e650e2",
+    "tools/tests/test_holdfast_generated_tests.py": "05087f97638f9f460296fc06101d522e8fc9786e2342e8dc46a108d16e3b0450",
+    "tools/tests/test_holdfast_loans.py": "67f2b2fcff338a6b622a59693a372151d98a3912b4b7c69406476f88ea550742",
+    "tools/tests/test_holdfast_lsp_workspace.py": "0ad2d8ff2286bbc48a37452b8f6ed45dbdd9be1a994cbe3822331d6e54eb8c79",
+    "tools/tests/test_holdfast_parser.py": "7d54ca8b979f33394ce73b6b70a2648bf2b9238077dc0be906512b3abf2271e0",
+    "tools/tests/test_holdfast_proof_harness.py": "0fd100a44dccd333966e3f2e91eb5b874f713ac16eb0e64f348d760715be2299",
+    "tools/tests/test_holdfast_source_index.py": "1045f354c61347d741cc1520365f1aa251bd509a5a5a1ddb4dcde661f5a361c8",
+    "tools/tests/test_locked_resolution.py": "71fef02dbf1f219d643abe02c24600506fb7da6bc7ead2b16b2d9377ca73f735",
+    "tools/tests/test_test_cache.py": "b29cf8d4198b3a44cf7a518a0222af6da36ed57f2de03c047c2d371b15b8ed6e",
+    "tools/toolchain/__init__.py": "d038a4c8c8a9ce3bcd2a3e98ad0fa4cd5ff1b4cb7a8a639389a440e0aa1e960a",
+    "tools/toolchain/_isolated_worker.py": "9600aca0bd111cef9f432ac044a4b94718fab3d3a264759460f9a3aa4ada5608",
+    "tools/toolchain/ast.py": "883d1e393c246a0dd95aaa9bd2a172a557618f5cb10e921ac1516fbc62b99458",
+    "tools/toolchain/cli/holdfast.py": "5bf3ea2190c526e8a3b2005a1c445bf468b109fec4331d3af6434b3a0c6704f1",
+    "tools/toolchain/cli/holdfast_lsp.py": "6e1ecc159b66eaa91e0b6a859adca1ff257be6ec0bbdda597ff8a15124d6c791",
+    "tools/toolchain/cli/holdfast_parser.py": "79131be486d1562fecc95cf69dd5ce83835059ec4dca32aa0360b11df85cf1a0",
+    "tools/toolchain/cli/holdfast_playground.py": "363ad58178f654b25a8d738e5aaf80278e66825928b2aff2cf2c6c1dcff91a39",
+    "tools/toolchain/cli/holdfast_site.py": "92b890efdcb324088d792da9a3a1df60fc38e8fd46775557fbfadf9f50ff8dc4",
+    "tools/toolchain/commands.py": "6364ce8d2d0d7cba0c0bf7acd1d40a1b427835b64ac21a823164d755ab6d4994",
+    "tools/toolchain/dwarf_debug.py": "0c14afc912a55eaec7bb963febf76c4de613f72779b3e75b43ca87af26a4bf79",
+    "tools/toolchain/elaborate.py": "7e5edeb4a74e42ab807f4c0f69703c5a2f53778f44fddd5ea102ed903485636c",
+    "tools/toolchain/elaboration_check.py": "008acb50064e07144cfacb6c016b763f7ee1ca48c5889f11756cc50ec0bc4f3d",
+    "tools/toolchain/graded_lowerer.py": "6e6654b52bf4b4446e912ca0dc6e53267ba7baaf541bb5588686e5bfecdcbce8",
+    "tools/toolchain/graded_source.py": "75979e476873ab4ec2ff3d4bff69d416b0262715103f91535182f30171493087",
+    "tools/toolchain/hashing.py": "34f079f24f19bf886535b488285ffb6a16dc6bd0ad4738b2869726c53ab56f62",
+    "tools/toolchain/loans.py": "63ce5423e6a2642eef8a754836e950c2ab94019f195a340c02396ee87cb28f7a",
+    "tools/toolchain/lsp_workspace.py": "3252a11b265f60316f25cd7eefc0ea2025d36e1fb8851ba4eed8c642101b593b",
+    "tools/toolchain/meta_descriptors.py": "1e8f33ddf82ecc1859a7c7950b72ff1e9661a674304df0f81bfc0ceb90787bca",
+    "tools/toolchain/model_check.py": "f07e7930be06b39e50882072015050704d3c1b077f23e12fe7a34914bfd0a991",
+    "tools/toolchain/parser.py": "a89c06d4170fa6e93ac80d3042bfd8a5fcfde05106c1b8190fee1bf746e60b36",
+    "tools/toolchain/playground.py": "aaab3a44ab92eb59bf1467f59e6d9d81c201d725e2aa6318b49557d034e90e73",
+    "tools/toolchain/proof_harness.py": "407edf4e6b617b40ba577e59e3c8851676db77243e4a34ebb9488bc61d55983e",
+    "tools/toolchain/protocol_json.py": "3539c79ffbb079045f9d0cec542cf7d6f95ffe132d70c9e00e23148775f2167b",
+    "tools/toolchain/source.py": "cf50f5271303dc1ef3e17eeb51ec38ff0318f69668d314f03ccb19a2542a747e",
+    "tools/toolchain/test_cache.py": "5c4c3a35e89fa94e3b8ea7e4ecf5ed6211240aeabf687ea397396f03b1ec1745",
+    "tools/toolchain/test_selection.py": "2284a2d71955a7b662a84f9f6d24a55ce576d469faff56e9ceb479675aec8c64",
+    "tools/toolchain/toolenv.py": "285469fb60c0603b4989c345d13030d7212a544e37288d19d264e8d28b10d097",
+    "tools/uv.lock": "f4661e8a7c5c8e8fdf2311d54a3061869d314e6bb2c9eb1e0ce829950b6b65ce"
+  },
+  "deployed_claims": {
+    "Q25ba": {
+      "entry_descriptor_validity": false,
+      "packet_functional_result": false,
+      "returned_view_authority": false
+    },
+    "Q25bb": {
+      "copy_service_exact_image_admission": false,
+      "copy_service_installed_wiring": false,
+      "copy_service_target_envelopes": false
+    }
+  },
+  "files_sha256": {
+    "copy-ir.json": "a19e47b799c6d4fa5eaa64a1a54d4182c0528d2adfb19a48c40665398b37eb91",
+    "copy-slots.json": "5c7918ee7324a7d0b1b11c2db9bb27015622e82f934d6a92fbc954a0966ca7fc",
+    "emitted_slots.v": "213831061757b95123ae516b7e41d4a3b924c4be7a015f9025f3d92323dbbd60",
+    "handoff/handoff.json": "b6cba84f42af5b752b36c54731c18c6cbed51a69783201982f16ad2daebe7c03",
+    "packet-decision.json": "0afecb37b2eb2571c54cdc6c94f2c8cef9fbf451912fbe2f30770668a6e0f170",
+    "packet-ir.json": "54e608fe8020be60d6fd4f4ab2c2fe9014a0646507e695ae2e3ba83676546ead"
+  },
+  "full_machine_refinement_closed": false,
+  "git_revision": "4004a2db1b62cf91a9bc4ffb67f2a288636a03b5",
+  "manifest_sha256": "8f6f8e92748c0444df263edb166819e80aaf6d6aef9fecb47b254dbbe93670ed",
+  "production_admission": false,
+  "protected_entry": {
+    "report": "/root/build/lane-fh-deps31-tools/holdfast/build/holdfast-first-slice/protected-entry-mrstbign/report.json",
+    "report_sha256": "87953148f96bd74db57c042fb101d665cd035cba9066e8eba04a1223d33f90d7"
+  },
+  "receipt_sha256": "ddd2529ef3b1345cd2dab88e58d3c83333d36af121c17b266b90cf13e6d4b342",
+  "schema": 1,
+  "scope": "holdfast-freehold-pilot-review",
+  "slot_projection_sha256": "213831061757b95123ae516b7e41d4a3b924c4be7a015f9025f3d92323dbbd60",
+  "source_closure_sha256": "1eb2480e98ec78941cfc31a935b80146bd421843e7094360fc1f3e4965958667"
+}

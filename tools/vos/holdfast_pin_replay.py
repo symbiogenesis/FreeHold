@@ -543,6 +543,13 @@ def _check_q25bb_client_closure(
     elif (baseline_revision, target_revision) == holdfast_copy.POSTCONDITION_REVISIONS:
         path = _DIAGNOSTIC_ELABORATOR_PATH
         changes = {path: (holdfast_handoff_census.HANDOFF_SOURCES[path], holdfast_handoff_census.SCHEDULE_SOURCES[path])}
+    elif (baseline_revision, target_revision) == (
+        holdfast_handoff_census.OWNER_REVISION, holdfast_handoff_census.INSPECTION_REVISION,
+    ):
+        changes = {
+            path: (holdfast_handoff_census.OWNER_SOURCES[path], holdfast_handoff_census.INSPECTION_SOURCES[path])
+            for path in ("tools/toolchain/__init__.py", _Q25BB_HASHING_PATH)
+        }
     elif previous == current:
         return {}
     else:
@@ -906,8 +913,8 @@ def _run_holdfast_cli(
 
 
 def _parser_python(source: Path) -> Path:
-    """Use the parser's locked runtime even when tests also installed the development group."""
-    return source / "out/venv-linux-runtime/bin/python"
+    """Use the parser's locked inspection environment even when tests also installed the development group."""
+    return source / "out/venv-linux-inspection/bin/python"
 
 
 def _run_holdfast_probe(
@@ -955,7 +962,7 @@ def _warm_holdfast_toolchain(source: Path, lane: Path, build_root: Path) -> None
         source,
         "import json\nfrom pathlib import Path\nfrom toolchain import parser, toolenv\n"
         "with parser.cached_build(Path('.')) as pbin:\n"
-        "    token = toolenv.environment_token(Path('.'), 'linux', runtime=True)\n"
+        "    token = toolenv.environment_token(Path('.'), 'linux', environment='inspection')\n"
         "    print(json.dumps({'parser': str(pbin), 'token': token}))\n",
         [],
         env=warm_env,

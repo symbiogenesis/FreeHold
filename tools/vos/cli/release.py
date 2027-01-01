@@ -20,13 +20,13 @@ MANIFEST = "release-manifest.json"
 _OUTPUTS = {SBOM, MANIFEST}
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _COMPONENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
-CYCLONEDX_REVISION = "840bcd79c9a190ed51d1eda2db904abc85f78f32"
+CYCLONEDX_REVISION = "52dc6af1178c975df9b4e880ed34fee682daa7de"
 _SCHEMAS = Path(__file__).resolve().parents[2] / "cyclonedx"
 _BOM_SCHEMA = "bom-1.5.schema.json"
 _SCHEMA_HASHES = {
     _BOM_SCHEMA: "2d956c1d05c092695457a91f3b5c57c749793c013ec224a0935807cfc8ae4480",
     "jsf-0.82.schema.json": "8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae",
-    "spdx.schema.json": "54a6288292bc6c90b0d3952f5f939f17436fa76704ffe68a46e5b78539c7cc1b",
+    "spdx.schema.json": "4b345e2329f209f34e960ae2a8e7cb46a166907e6a45e94978565925dc47b359",
 }
 
 

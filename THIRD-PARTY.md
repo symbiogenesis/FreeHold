@@ -31,7 +31,7 @@ Each component retains its upstream license file unmodified. ArenaPlan shares th
 | Component | Version or pin | Upstream | License | License text |
 | --- | --- | --- | --- | --- |
 | [ArenaPlan Rocq models](tools/README.md#updating-arenaplan) | [Git commit and file hashes](tools/memory-planner/arenaplan.json) | [symbiogenesis/ArenaPlan](https://github.com/symbiogenesis/ArenaPlan) | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
-| [CycloneDX 1.5 and referenced JSON schemas](tools/cyclonedx/) | [`840bcd79`](https://github.com/CycloneDX/specification/tree/840bcd79c9a190ed51d1eda2db904abc85f78f32/schema) | OWASP Foundation | `Apache-2.0` | [LICENSE.md](tools/cyclonedx/LICENSE.md) |
+| [CycloneDX 1.5 and referenced JSON schemas](tools/cyclonedx/) | [`52dc6af1`](https://github.com/CycloneDX/specification/tree/52dc6af1178c975df9b4e880ed34fee682daa7de/schema) | OWASP Foundation | `Apache-2.0` | [LICENSE.md](tools/cyclonedx/LICENSE.md) |
 | Curated Sail model, `model/` | `8f91355e` | `riscv/sail-riscv` | `BSD-2-Clause` | [model/LICENCE](model/LICENCE) |
 | Transplanted capability semantics | n/a | `CTSRD-CHERI/sail-cheri-riscv` | `BSD-2-Clause` | [model/LICENCE.cheri](model/LICENCE.cheri) |
 | Transcribed capability-helper properties, `model/model/unit_tests/cap_properties.sail` | `4da8fd10` | `CTSRD-CHERI/sail-cheri-riscv-verif` | `BSD-2-Clause` | [model/LICENCE.cheri-verif](model/LICENCE.cheri-verif) |
@@ -50,8 +50,8 @@ package is [fetched separately](#optional-static-memory-research-tools).
 The [release tool](tools/vos/cli/release.py#_validate_sbom) verifies the exact
 upstream schema bytes before offline validation. FreeHold redistributes the BOM,
 SPDX identifier and JSON Signature Format schemas unchanged as host inputs.
-The selected [license](https://github.com/CycloneDX/specification/blob/840bcd79c9a190ed51d1eda2db904abc85f78f32/LICENSE)
-and [copyright statement](https://github.com/CycloneDX/specification/blob/840bcd79c9a190ed51d1eda2db904abc85f78f32/README.md#copyright--license)
+The selected [license](https://github.com/CycloneDX/specification/blob/52dc6af1178c975df9b4e880ed34fee682daa7de/LICENSE)
+and [copyright statement](https://github.com/CycloneDX/specification/blob/52dc6af1178c975df9b4e880ed34fee682daa7de/README.md#copyright--license)
 credit the OWASP Foundation. The JSF schema retains its attribution to Anders
 Rundgren. The upstream license file retains its bytes under a Markdown filename.
 
@@ -451,9 +451,9 @@ generated proof units stay in that toolchain. FreeHold owns the
 The replay retains the lowering receipt and transcript digests. The
 generated C and test binaries stay in temporary native storage.
 The [CIC credit trial](docs/assurance/cic-checker-qualification.md#native-wire-differential)
-optionally compiles [the pinned resource laws](https://github.com/symbiogenesis/HoldFast/blob/a756d08a58d04b60e839158827aafd24e3a46233/tools/rocq/resource_credits.v)
+optionally compiles [the pinned resource laws](https://github.com/symbiogenesis/HoldFast/blob/4004a2db1b62cf91a9bc4ffb67f2a288636a03b5/tools/rocq/resource_credits.v)
 in temporary native storage. FreeHold distributes the client only.
-That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/a756d08a58d04b60e839158827aafd24e3a46233/REUSE.toml)
+That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/4004a2db1b62cf91a9bc4ffb67f2a288636a03b5/REUSE.toml)
 assigns Apache-2.0 to the tools and examples. The license texts match the
 previous pilot revision, as does the license manifest. FreeHold checks each
 assembler input in the packet receipt against the [CheriAsm pin from the
@@ -478,27 +478,27 @@ The native IR bundles retain digests, structural counts, proof inventories,
 frame bounds and ordered access observations. Both generations of raw IR,
 the projected Rocq units, the extracted service evaluator and its OCaml
 driver stay in native build storage. The
-[representation replay](https://github.com/symbiogenesis/HoldFast/blob/a756d08a58d04b60e839158827aafd24e3a46233/THIRD-PARTY.md#freehold-clight-proof-replay)
+[representation replay](https://github.com/symbiogenesis/HoldFast/blob/4004a2db1b62cf91a9bc4ffb67f2a288636a03b5/THIRD-PARTY.md#freehold-clight-proof-replay)
 builds a private copy of the Q39 compiler with an observer at the typed
-Clight print site. The [checksum call replay](https://github.com/symbiogenesis/HoldFast/blob/a756d08a58d04b60e839158827aafd24e3a46233/tools/README.md#packet-clight-call)
-observes the helper body and call. The [caller and loop replays](https://github.com/symbiogenesis/HoldFast/blob/a756d08a58d04b60e839158827aafd24e3a46233/tools/README.md#packet-clight-loop)
-extend the same observer through the checksum return. The [decision replay](https://github.com/symbiogenesis/HoldFast/blob/a756d08a58d04b60e839158827aafd24e3a46233/tools/README.md#packet-clight-decision)
+Clight print site. The [checksum call replay](https://github.com/symbiogenesis/HoldFast/blob/4004a2db1b62cf91a9bc4ffb67f2a288636a03b5/tools/README.md#packet-clight-call)
+observes the helper body and call. The [caller and loop replays](https://github.com/symbiogenesis/HoldFast/blob/4004a2db1b62cf91a9bc4ffb67f2a288636a03b5/tools/README.md#packet-clight-loop)
+extend the same observer through the checksum return. The [decision replay](https://github.com/symbiogenesis/HoldFast/blob/4004a2db1b62cf91a9bc4ffb67f2a288636a03b5/tools/README.md#packet-clight-decision)
 follows the comparison in the calling validator and checks the scrubbed
-memory at entry to the checksum rejection block. The [header replay](https://github.com/symbiogenesis/HoldFast/blob/a756d08a58d04b60e839158827aafd24e3a46233/tools/README.md#packet-clight-header)
+memory at entry to the checksum rejection block. The [header replay](https://github.com/symbiogenesis/HoldFast/blob/4004a2db1b62cf91a9bc4ffb67f2a288636a03b5/tools/README.md#packet-clight-header)
 covers the length and disjointness checks, scrub, header reads, guards
-and all four error returns. The [compiler instance](https://github.com/symbiogenesis/HoldFast/blob/a756d08a58d04b60e839158827aafd24e3a46233/tools/README.md#packet-compiler-instance)
+and all four error returns. The [compiler instance](https://github.com/symbiogenesis/HoldFast/blob/4004a2db1b62cf91a9bc4ffb67f2a288636a03b5/tools/README.md#packet-compiler-instance)
 specializes `common/Events.v` in a private CompCert build. FreeHold retains
 the observed operation and instruction inventories, excluded sites, source
 and proof identities, assumptions and refusal results. The
-[protected histories](https://github.com/symbiogenesis/HoldFast/blob/a756d08a58d04b60e839158827aafd24e3a46233/tools/README.md#protected-packet-histories)
+[protected histories](https://github.com/symbiogenesis/HoldFast/blob/4004a2db1b62cf91a9bc4ffb67f2a288636a03b5/tools/README.md#protected-packet-histories)
 include the development simulator traces and their proof report. The
 modified compiler sources, instrumented executable, linked
 libraries and CompCert proof dependencies stay in native build storage
 under the [contained evaluation terms](#compcert-and-secomp).
-The [native parser identity](https://github.com/symbiogenesis/HoldFast/blob/a756d08a58d04b60e839158827aafd24e3a46233/tools/toolchain/native_runtime.py)
+The [native parser identity](https://github.com/symbiogenesis/HoldFast/blob/4004a2db1b62cf91a9bc4ffb67f2a288636a03b5/tools/toolchain/native_runtime.py)
 binds the host loader and its selected libraries alongside the executable.
 The full HoldFast sources, compiled parser, generated proofs and executables
-stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/HoldFast/blob/a756d08a58d04b60e839158827aafd24e3a46233/THIRD-PARTY.md#development-parser-generator)
+stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/HoldFast/blob/4004a2db1b62cf91a9bc4ffb67f2a288636a03b5/THIRD-PARTY.md#development-parser-generator)
 
 ### GMP, linked into the golden emulator
 
@@ -1209,7 +1209,7 @@ No source from these components is tracked here. The [implementation plan](PLAN.
 
 CompCert and Vélus have separate grants despite their agreements' similar form. Keeping a producer external addresses distribution; it does not remove restrictions on use.
 
-**The resident toolchain requires a separate distribution decision.** R-13-027 makes the certifying toolchain software the device runs and R-18-004e puts it in the first release's composed configuration, so a shipped generation carries a compiler and a prover, which is distribution in the sense these agreements govern. This repository distributes no source from either upstream; explicit contained evaluation experiments invoke separately provisioned producers. A product built on a CompCert-derived backend cannot meet R-18-004e on the non-commercial grant, the verified backend passes being outside the dual-licensed subset recorded below. The routes are the independently implemented direct backend [the HoldFast verification strategy](https://github.com/symbiogenesis/HoldFast/blob/a756d08a58d04b60e839158827aafd24e3a46233/docs/assurance/verification-strategy.md) prices as removing this dependency, a separate commercial agreement with the rightsholders, or a shipped component restricted to the enumerated dual-licensed files. M1.10 reads the terms of every component it would admit onto the device at that incorporation, which is where this rule puts the reading, and a component whose terms do not permit redistribution in a product image fails R-18-004e rather than shipping.
+**The resident toolchain requires a separate distribution decision.** R-13-027 makes the certifying toolchain software the device runs and R-18-004e puts it in the first release's composed configuration, so a shipped generation carries a compiler and a prover, which is distribution in the sense these agreements govern. This repository distributes no source from either upstream; explicit contained evaluation experiments invoke separately provisioned producers. A product built on a CompCert-derived backend cannot meet R-18-004e on the non-commercial grant, the verified backend passes being outside the dual-licensed subset recorded below. The routes are the independently implemented direct backend [the HoldFast verification strategy](https://github.com/symbiogenesis/HoldFast/blob/4004a2db1b62cf91a9bc4ffb67f2a288636a03b5/docs/assurance/verification-strategy.md) prices as removing this dependency, a separate commercial agreement with the rightsholders, or a shipped component restricted to the enumerated dual-licensed files. M1.10 reads the terms of every component it would admit onto the device at that incorporation, which is where this rule puts the reading, and a component whose terms do not permit redistribution in a product image fails R-18-004e rather than shipping.
 
 #### CompCert and SECOMP
 
@@ -1442,11 +1442,18 @@ with an opam-verified archive SHA-256 of
 These packages are inputs to the hosted test switch. Their source and outputs
 stay in the build environment.
 
-The [default opam repository COPYING](https://github.com/ocaml/opam-repository/blob/da01f8fcf288d1fb5e87ecc68850f0c4b113f901/COPYING)
+The [default opam repository COPYING](https://github.com/ocaml/opam-repository/blob/1fe9e288c5c3fbd89a8905c750758d4cdda6ac06/COPYING)
 and [Rocq released repository LICENSE](https://github.com/rocq-prover/opam/blob/39ff49be3a18fbb4e1b482004f793b3d7c026a0d/released/LICENSE)
-read at the 2026-12-24 revisions retain the CC0-1.0 and MIT terms respectively.
+reviewed on 2026-12-31 retain the CC0-1.0 and MIT terms respectively.
 Both instruments match the previously selected files byte for byte. The
 reviewed archives supply metadata to private Guest CI switches.
+
+The [CertiRocq and QuickChick trials](tools/opam/README.md#rocq-dependency-refresh) select
+[Elpi 4.1.4](https://github.com/LPCIC/elpi/releases/tag/v4.1.4), archive SHA-256
+`c9083b98e5d22cd3f467547b27cb4f7e1ac7a338ac6286ebca2bb2b5b0772bff`.
+On 2026-12-31 the archive matched its opam checksum. Its LGPL-2.1-or-later
+`LICENSE` and the file-specific notices below match 4.1.3. It stays in the
+private build environment.
 
 The 2026-12-24 review verified these release archives against their opam
 checksums for the private toolchain builds. No source or binary is redistributed.
@@ -1551,8 +1558,8 @@ An upstream's license is read at the milestone that would incorporate it, never 
 | --- | --- | --- | --- |
 | Unute | Optional [Q34g host comparison](docs/implementation/contracts/wasm-execution.md#unute-session-comparison) | [Paper only](https://arxiv.org/abs/2612.42643v1). No compiler revision or software grant identified. FreeHold distributes only its own fixture and adapters. | Before running an external build, review the selected compiler, runtime, generated C support, WasmCert and [CompCert](#compcert-and-secomp) terms for that use. |
 | SMTCoq | Q3b, whose SMT facts take R-05-017's in-kernel reconstruction route | `CeCILL-C` version 1.0, at [the discovery collections](docs/assurance/proof-reuse/foundations.md#discovery-collections-and-search-limits) | The plugin's own `LICENSE` at the selected version |
-| DeepSEA | Q19c's builder comparison, with Q2b's representation and lowering comparison | No license of its own, the tree's sole license text being CompCert's, at [the closest matches](https://github.com/symbiogenesis/HoldFast/blob/a756d08a58d04b60e839158827aafd24e3a46233/docs/assurance/verification-strategy.md#closest-matches-to-the-complete-workflow) | That tree's single license text and its README, at the revision incorporated and for the files actually taken |
-| CertiSuSLik's HTT, VST, and Iris certification backends | Q19c's builder comparison | No license file, with `GPL-3.0` declared in package metadata alone, at [the certified-synthesis reading](https://github.com/symbiogenesis/HoldFast/blob/a756d08a58d04b60e839158827aafd24e3a46233/docs/assurance/verification-strategy.md#embedded-verification-and-certified-synthesis) | Each backend's own package metadata and source headers, in its own `TyGuS/ssl-htt`, `TyGuS/ssl-vst`, or `TyGuS/ssl-iris` tree rather than in the synthesizer's |
+| DeepSEA | Q19c's builder comparison, with Q2b's representation and lowering comparison | No license of its own, the tree's sole license text being CompCert's, at [the closest matches](https://github.com/symbiogenesis/HoldFast/blob/4004a2db1b62cf91a9bc4ffb67f2a288636a03b5/docs/assurance/verification-strategy.md#closest-matches-to-the-complete-workflow) | That tree's single license text and its README, at the revision incorporated and for the files actually taken |
+| CertiSuSLik's HTT, VST, and Iris certification backends | Q19c's builder comparison | No license file, with `GPL-3.0` declared in package metadata alone, at [the certified-synthesis reading](https://github.com/symbiogenesis/HoldFast/blob/4004a2db1b62cf91a9bc4ffb67f2a288636a03b5/docs/assurance/verification-strategy.md#embedded-verification-and-certified-synthesis) | Each backend's own package metadata and source headers, in its own `TyGuS/ssl-htt`, `TyGuS/ssl-vst`, or `TyGuS/ssl-iris` tree rather than in the synthesizer's |
 | FznDrcpCheck | Q5b, through the arm Q27a records | `MIT`, at [F06](docs/assurance/proof-reuse/foundations.md#f06-fzndrcpcheck-and-the-drcp-proof-system-reference) | Its `LICENSE` and `dune-project` at the revision selected |
 | The CADE-26 line's Rocq LRAT checker | Q5b, through the arm Q27a records | Unread. Its distribution states no terms at all, at [F08](docs/assurance/proof-reuse/foundations.md#f08-lrat-and-its-two-certified-checkers-reference) | A license file inside the authors' `rat-checker.tar.gz`, or the authors themselves |
 

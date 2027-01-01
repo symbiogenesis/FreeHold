@@ -1014,6 +1014,30 @@ def _compiler_session_transition() -> None:
         raise AssertionError("unreviewed compiler session closure accepted")
 
 
+def _inspection_transition() -> None:
+    before, after = holdfast_handoff_census.OWNER_REVISION, holdfast_handoff_census.INSPECTION_REVISION
+    helpers = ("tools/toolchain/__init__.py", holdfast_pin_replay._Q25BB_HASHING_PATH)
+    previous = dict.fromkeys(holdfast_pin_replay._Q25BB_CLIENT_CLOSURE, "0" * 64)
+    previous.update({path: holdfast_handoff_census.OWNER_SOURCES[path] for path in helpers})
+    current = previous | {path: holdfast_handoff_census.INSPECTION_SOURCES[path] for path in helpers}
+    compare = holdfast_pin_replay._check_q25bb_client_closure
+    ensure(compare(before, after, previous, current) == {
+        path: {"previous_sha256": previous[path], "current_sha256": current[path]} for path in helpers
+    }, "inspection transition must record both helpers")
+    for old, new, target in (
+        (previous, current, "0" * 40),
+        (previous, previous, after),
+        (previous, current | {holdfast_pin_replay._Q25BB_COPY_TRIAL: "1" * 64}, after),
+        *((previous, current | {path: previous[path]}, after) for path in helpers),
+        *((previous | {path: "1" * 64}, current, after) for path in helpers),
+    ):
+        try:
+            compare(before, target, old, new)
+        except ValueError:
+            continue
+        raise AssertionError("unreviewed inspection closure accepted")
+
+
 def _freehold_transition() -> None:
     before, after = holdfast_pin_replay._FREEHOLD_REVISIONS
     digests = holdfast_pin_replay._FREEHOLD_DIGESTS
@@ -1455,6 +1479,7 @@ def cases() -> list[Case]:
         Case("holdfast-pin-copy-live-id-law-transition", _copy_live_id_law_transition),
         Case("holdfast-pin-freehold-transition", _freehold_transition),
         Case("holdfast-pin-compiler-session-transition", _compiler_session_transition),
+        Case("holdfast-pin-inspection-transition", _inspection_transition),
         Case("holdfast-pin-count-focused-modules-once", _focused_modules_once),
         Case("holdfast-pin-route-selection-and-joined-readiness", _route_selection_and_joined_readiness),
         Case("holdfast-pin-packet-checksum-requires-checked-program-and-claims",

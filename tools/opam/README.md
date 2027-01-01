@@ -184,14 +184,16 @@ To refresh a resolution, update repository metadata, review `opam upgrade --swit
 
 ## Rocq dependency refresh
 
-The 2026-12-24 review selects
-[`da01f8fc`](https://github.com/ocaml/opam-repository/tree/da01f8fcf288d1fb5e87ecc68850f0c4b113f901/packages)
+The 2026-12-31 review selects
+[`1fe9e288`](https://github.com/ocaml/opam-repository/tree/1fe9e288c5c3fbd89a8905c750758d4cdda6ac06/packages)
 for the default opam repository and
 [`39ff49be`](https://github.com/rocq-prover/opam/tree/39ff49be3a18fbb4e1b482004f793b3d7c026a0d/released/packages)
-for `rocq-released`. Across the previous snapshots, the only change to a
-locked release's definition or patches raises the
-[mdx 2.7.0](https://github.com/ocaml/opam-repository/blob/da01f8fcf288d1fb5e87ecc68850f0c4b113f901/packages/mdx/mdx.2.7.0/opam)
-OCaml minimum from 4.08.0 to 4.11.0. Both CertiRocq compilers satisfy it.
+for `rocq-released`. The only changed definition among the locked releases is
+[conf-pkg-config 5](https://github.com/ocaml/opam-repository/blob/1fe9e288c5c3fbd89a8905c750758d4cdda6ac06/packages/conf-pkg-config/conf-pkg-config.5/opam).
+It replaces a conflict on older `mingw-w64-shims` with a Cygwin dependency.
+In an empty Linux switch, import dry runs reproduced the package names and
+versions in every snapshot. The reviewed repository still supplies Dune
+3.25.0 as its newest release.
 [Guest bootstrap](../ci/bootstrap_guest.py) uses the refreshed digests for
 installation and cache reuse. The
 [2026-11-27 enumeration](../../docs/implementation/evidence/rocq-dependency-refresh-20261127.json)
@@ -204,7 +206,7 @@ The hosted recipe selects
 and [Simple IO 1.12.0](https://github.com/rocq-prover/opam/blob/39ff49be3a18fbb4e1b482004f793b3d7c026a0d/released/packages/rocq-simple-io/rocq-simple-io.1.12.0/opam)
 in `verifiedos-quickchick-9.3.1-ocaml-5.4.1-recipe`. Simple IO needs Dune 3.23
 or later and QuickChick needs Dune below 3.24. The solver accepted Dune
-3.23.1, Rocq 9.3.1, Stdlib 9.2.0 and the updated library versions in
+3.23.1, Rocq 9.3.1, Stdlib 9.2.0, Elpi 4.1.4 and the other library versions in
 [the recipe](../vos/cli/quickchick.py). QuickChick 2.2.1 changes extraction of `Nat.sub`,
 `Hexadecimal.int`, `Number.int` and random draws over large ranges.
 Simple IO propagates the universe state returned by
@@ -225,7 +227,7 @@ released packages retire the source pins under the existing rule.
 The [CertiRocq candidate](../vos/gallina.py#oracle_candidate_build) selects
 OCaml 4.14.5, which keeps `Hd_val` as a macro. The solver resolved the
 Rocq 9.1.1 closure with ocaml-version 4.1.6, Cmdliner 2.1.2, csexp 1.6.0,
-Rocq-Elpi 3.8.0, Elpi 4.1.3 and Hierarchy Builder 1.10.4. The recipe
+Rocq-Elpi 3.8.0, Elpi 4.1.4 and Hierarchy Builder 1.10.4. The recipe
 requests these versions only in the new switch. Trial the same upgrades in
 a private native switch imported from `certirocq.lock`, preserving the
 `4.14` compiler lineage and every bounded version.
