@@ -31,7 +31,7 @@ Each component retains its upstream license file unmodified. ArenaPlan shares th
 | Component | Version or pin | Upstream | License | License text |
 | --- | --- | --- | --- | --- |
 | [ArenaPlan Rocq models](tools/README.md#updating-arenaplan) | [Git commit and file hashes](tools/memory-planner/arenaplan.json) | [symbiogenesis/ArenaPlan](https://github.com/symbiogenesis/ArenaPlan) | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
-| [CycloneDX 1.5 and referenced JSON schemas](tools/cyclonedx/) | [`840bcd79`](https://github.com/CycloneDX/specification/tree/840bcd79c9a190ed51d1eda2db904abc85f78f32/schema) | OWASP Foundation | `Apache-2.0` | [LICENSE.md](tools/cyclonedx/LICENSE.md) |
+| [CycloneDX 1.5 and referenced JSON schemas](tools/cyclonedx/) | [`52dc6af1`](https://github.com/CycloneDX/specification/tree/52dc6af1178c975df9b4e880ed34fee682daa7de/schema) | OWASP Foundation | `Apache-2.0` | [LICENSE.md](tools/cyclonedx/LICENSE.md) |
 | Curated Sail model, `model/` | `8f91355e` | `riscv/sail-riscv` | `BSD-2-Clause` | [model/LICENCE](model/LICENCE) |
 | Transplanted capability semantics | n/a | `CTSRD-CHERI/sail-cheri-riscv` | `BSD-2-Clause` | [model/LICENCE.cheri](model/LICENCE.cheri) |
 | Transcribed capability-helper properties, `model/model/unit_tests/cap_properties.sail` | `4da8fd10` | `CTSRD-CHERI/sail-cheri-riscv-verif` | `BSD-2-Clause` | [model/LICENCE.cheri-verif](model/LICENCE.cheri-verif) |
@@ -50,8 +50,8 @@ package is [fetched separately](#optional-static-memory-research-tools).
 The [release tool](tools/vos/cli/release.py#_validate_sbom) verifies the exact
 upstream schema bytes before offline validation. FreeHold redistributes the BOM,
 SPDX identifier and JSON Signature Format schemas unchanged as host inputs.
-The selected [license](https://github.com/CycloneDX/specification/blob/840bcd79c9a190ed51d1eda2db904abc85f78f32/LICENSE)
-and [copyright statement](https://github.com/CycloneDX/specification/blob/840bcd79c9a190ed51d1eda2db904abc85f78f32/README.md#copyright--license)
+The selected [license](https://github.com/CycloneDX/specification/blob/52dc6af1178c975df9b4e880ed34fee682daa7de/LICENSE)
+and [copyright statement](https://github.com/CycloneDX/specification/blob/52dc6af1178c975df9b4e880ed34fee682daa7de/README.md#copyright--license)
 credit the OWASP Foundation. The JSF schema retains its attribution to Anders
 Rundgren. The upstream license file retains its bytes under a Markdown filename.
 
