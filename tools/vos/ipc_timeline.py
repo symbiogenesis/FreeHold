@@ -165,6 +165,32 @@ def timed(report: dict[str, Any], placement: str) -> dict[str, Any]:
             "operation_source": "charged timed calls", "position_unit": "instruction order", "requests": requests}
 
 
+def _baseline_requests(value: Any) -> list[Request]:
+    """Validate all saved rows, even when an earlier observation differs."""
+    rows = ring_measurement._array(value, "baseline requests", nonempty=True)
+    for item in rows:
+        row = ring_measurement._object(item, set(Request.__required_keys__), "baseline request")
+        ring_measurement._name(row["ring"], "ring")
+        if row["operation"] is not None:
+            ring_measurement._name(row["operation"], "operation")
+        # The [copy client key](../../components/copy-service/include/vos_copy_client.h)
+        # has three 32-bit fields. Only generation must be nonzero.
+        for key in ("session", "generation", "request_id"):
+            if key == "session" and row[key] is None:
+                continue
+            if ring_measurement._number(row[key], key, positive=key == "generation") >= 1 << 32:
+                raise ValueError(f"baseline {key} exceeds 32 bits")
+        ring_measurement._number(row["publication"], "publication", positive=True)
+        for event in ring_measurement._array(row["events"], "baseline events", nonempty=True):
+            sample = ring_measurement._object(event, set(Event.__required_keys__), "baseline event")
+            ring_measurement._number(sample["position"], "position", positive=True)
+            ring_measurement._name(sample["source"], "source")
+            ring_measurement._name(sample["event"], "event")
+        for field in ring_measurement._array(row["unobserved"], "unobserved"):
+            ring_measurement._name(field, "unobserved field")
+    return cast(list[Request], rows)
+
+
 def compare(view: dict[str, Any], baseline: bytes) -> dict[str, Any]:
     """Compare observations only. A saved display never supplies evidence to the analyzer."""
     reference = ring_measurement._object(ring_measurement._decode(baseline), set(view), "baseline")
@@ -184,27 +210,20 @@ def compare(view: dict[str, Any], baseline: bytes) -> dict[str, Any]:
         for field, limit in limits.items():
             if field != "response_budget_ticks" or limit is not None:
                 ring_measurement._number(limit, field, positive=True)
-    expected = ring_measurement._array(reference["requests"], "baseline requests", nonempty=True)
+    expected = _baseline_requests(reference["requests"])
     observed = cast(list[Request], view["requests"])
     result: dict[str, Any] = {"baseline_sha256": digest_bytes(baseline), "first_difference": None}
-    for index, (left, right) in enumerate(zip_longest(expected, observed), start=1):
-        if left is None or right is None:
+    for index, (row, right) in enumerate(zip_longest(expected, observed), start=1):
+        if row is None or right is None:
             result["first_difference"] = {"request": index, "field": "request count"}
             break
-        row = ring_measurement._object(left, set(right), "baseline request")
         for key, value in right.items():
             if key in {"events", "unobserved"}:
                 continue
-            if type(row[key]) is not type(value) or row[key] != value:
+            if row.get(key) != value:
                 result["first_difference"] = {"request": index, "field": key}
                 return result
-        events = ring_measurement._array(row["events"], "baseline events", nonempty=True)
-        for event in events:
-            sample = ring_measurement._object(event, {"position", "source", "event"}, "baseline event")
-            ring_measurement._number(sample["position"], "position", positive=True)
-            ring_measurement._name(sample["source"], "source")
-            ring_measurement._name(sample["event"], "event")
-        for number, (before, after) in enumerate(zip_longest(events, right["events"]), start=1):
+        for number, (before, after) in enumerate(zip_longest(row["events"], right["events"]), start=1):
             if before != after:
                 result["first_difference"] = {"request": index, "event": number, "observed": after}
                 return result
