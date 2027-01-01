@@ -36,6 +36,7 @@ from vos import (  # noqa: E402
 from vos.model_snapshot import model_snapshot, read  # noqa: E402
 
 ORACLE = TOOLS / "wasm-oracle"
+PACKAGES = (*guest.packages(("rocq",)), "clang", "ccache", "gzip", "xz-utils")
 STAGES = {"qualified": (), "candidate": ("--candidate",), "replay": ("--projected-replay",)}
 MACHINES = {"ARM64": "aarch64", "X64": "x86_64"}
 SCALARS = {"demo": "oracle_demo", "ipc_oracle": "ipc_oracle", "ipc_negative": "ipc_oracle"}
@@ -285,7 +286,7 @@ def native(tmp: Path, stage: str, machine: str, revision: str, run_url: str, run
     candidate = stage != "qualified"
     switch = bootstrap.recipe(candidate)[0]
     with (out / "packages.log").open("w", encoding="utf-8") as log:
-        guest.system_packages(True, log, (*guest.packages(("rocq",)), "clang", "ccache", "curl", "gzip", "xz-utils"))
+        guest.system_packages(True, log, PACKAGES)
     if not candidate:
         with (out / "application.log").open("w", encoding="utf-8") as log:
             subprocess.run([sys.executable, str(TOOLS / "run.py"), "test", "--only", "test_wasm_host"],

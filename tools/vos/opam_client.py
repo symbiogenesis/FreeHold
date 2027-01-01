@@ -8,8 +8,9 @@ and the Wasm oracle use locally materialized reviewed package metadata revisions
 
 import hashlib
 import re
+import subprocess
 import tarfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from itertools import zip_longest
 from pathlib import Path, PurePosixPath
@@ -88,9 +89,31 @@ CREATE_ROOT = create_route(OPAM_REPOSITORIES)
 # Debian/Ubuntu packages required on PATH/system before running `CREATE_ROOT`.
 ROOT_PREREQUISITES: tuple[str, ...] = ("bubblewrap", "ca-certificates", "curl", "tar", "unzip")
 
+# The guest and qualification jobs build native code and read Git sources.
+NATIVE_PACKAGES = ("build-essential", "git")
+# Private switches use rsync for local metadata, patch for source changes,
+# m4 for findlib and pkg-config and GMP for Zarith.
+SWITCH_PACKAGES = (*ROOT_PREREQUISITES, "rsync", "patch", "pkg-config", "m4", "libgmp-dev")
+
 _CONFIGURED_RE = re.compile(r'"([^"\r\n]+)"\s*\{\s*"([^"\r\n]+)"')
 _STAMP_RE = re.compile(r'(?m)^stamp:\s*"([^"\r\n]*)"')
 _FORMAT_RE = re.compile(r'(?m)^opam-root-version:\s*"([^"\r\n]*)"')
+
+
+def missing_packages(packages: Sequence[str]) -> list[str]:
+    """Query dpkg once. Exit 1 allows missing names, and multiarch matches are ambiguous."""
+    done = subprocess.run(("dpkg-query", "-W", "-f=${Package}\t${Status}\n", *packages),
+                          capture_output=True, text=True, check=False, timeout=60,
+                          stdin=subprocess.DEVNULL)
+    if done.returncode not in (0, 1):
+        done.check_returncode()
+    statuses: dict[str, list[str]] = {}
+    for line in done.stdout.splitlines():
+        name, separator, status = line.partition("\t")
+        if not separator:
+            raise ValueError(f"unrecognized dpkg-query output: {line!r}")
+        statuses.setdefault(name, []).append(status)
+    return [name for name in packages if statuses.get(name) != ["install ok installed"]]
 
 
 def release_url(architecture: str) -> str:

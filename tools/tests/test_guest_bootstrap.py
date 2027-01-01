@@ -45,8 +45,17 @@ def _package_query_is_batched() -> None:
     with patch.object(bootstrap.subprocess, "run", return_value=result) as query:
         ensure(bootstrap.missing_packages(packages) == list(packages[1:]),
                "batch query lost missing, unconfigured or ambiguous packages")
-        ensure(query.call_count == 1 and query.call_args.args[0][-4:] == packages,
-               "package detection did not use one query for every dependency")
+        ensure(query.call_count == 1 and query.call_args.args[0][-4:] == packages
+               and query.call_args.kwargs["stdin"] == subprocess.DEVNULL,
+               "package detection must use one noninteractive query for every dependency")
+    result = subprocess.CompletedProcess([], 0, stdout="installed install ok installed\n")
+    with patch.object(bootstrap.subprocess, "run", return_value=result):
+        try:
+            bootstrap.missing_packages(packages)
+        except ValueError as error:
+            ensure("dpkg-query" in str(error), str(error))
+        else:
+            raise AssertionError("malformed package database output was accepted")
     result = subprocess.CompletedProcess([], 2, stdout="", stderr="database unreadable")
     with patch.object(bootstrap.subprocess, "run", return_value=result):
         try:
@@ -401,8 +410,9 @@ def _packages_follow_the_selection() -> None:
     Rocq-only lane none of the model build's or Verilator's, and the model lane's
     selection every package the Sail and Verilator entries name."""
     rocq = bootstrap.packages(("rocq",))
-    ensure(rocq == (*bootstrap.BASE_PACKAGES, *bootstrap.SWITCH_PACKAGES),
-           f"the prover's selection installs the root's and a switch's packages: {rocq}")
+    ensure(rocq == ("build-essential", "git", "time", *bootstrap.opam_client.ROOT_PREREQUISITES,
+                    "rsync", "patch", "pkg-config", "m4", "libgmp-dev"),
+           f"the prover's package list or recipe order changed: {rocq}")
     for package in ("cmake", "ninja-build", "clang", "ccache", "device-tree-compiler",
                     "help2man", "libfl-dev"):
         ensure(package not in rocq, f"the prover's selection installs {package}")

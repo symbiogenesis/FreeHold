@@ -15,7 +15,7 @@ from typing import IO
 from unittest.mock import patch
 
 from ci import bootstrap_oracle as oracle
-from ci import oracle_archives
+from ci import oracle_archives, wasm_oracle_qualification
 from tests.harness import Case, ensure
 from vos import gallina, opam_client, receipts
 
@@ -41,6 +41,10 @@ def _candidate() -> str:
 
 
 def _boundaries() -> None:
+    packages = wasm_oracle_qualification.PACKAGES
+    ensure(packages == (*oracle.guest.packages(("rocq",)), "clang", "ccache", "gzip", "xz-utils")
+           and packages.count("curl") == 1 and len(set(packages)) == len(packages),
+           "the Wasm oracle must request each switch, compiler and archive prerequisite once")
     switch, steps = oracle.recipe(False)
     ensure(switch == gallina.ORACLE_SWITCH and str(oracle.LOCK) in steps[1]
            and "--no-action" in steps[-1], "production must import the qualified export")
