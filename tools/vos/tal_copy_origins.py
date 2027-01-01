@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
     from vos.copy_service import Config
     from vos.tal_copy_certificate import Certificate
-    from vos.tal_copy_cost import Plan
+    from vos.tal_copy_cost import Checked, Plan
     from vos.tal_copy_decode import Word
 
 
@@ -318,11 +318,12 @@ def _step(entry: str, before: _State, word: Word, config: Config, outputs: set[_
     return state
 
 
-def _indices(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config) -> dict[int, _Index]:
+def _indices(costs: Checked, proof: Certificate, plan: Plan,
+             config: Config) -> tuple[dict[int, _Index], tal_copy_induction.AffineBound]:
     """Recover the unsigned fallthrough facts for initialization and staging."""
+    code = costs.code
     blocks = {block.start: block for block in proof.blocks}
     _, stage, _, init, _, _ = plan.loops
-    result = {}
     for loop, temp, limit, maximum in ((init, 14, 31, config.capacity), (stage, 13, 15, config.maximum)):
         h = loop.header
         header = blocks[h]
@@ -333,19 +334,23 @@ def _indices(code: dict[int, Word], proof: Certificate, plan: Plan, config: Conf
                 or [(code[p].op, code[p].args) for p in range(h, header.end, 4)] != [
                     ("addi", (temp, 5, 0)), bound, ("bgeu", (temp, limit, latch.end))]):
             raise ValueError("incorrect slot or byte index guard")
-        # The one conditional premise in the cost plan is the staging
-        # visit limit. Require the zero seed and unit step it counts.
-        if loop == stage:
-            incoming = {block.start for block in proof.blocks if h in block.targets}
-            if (loop.visits != maximum + 1 or incoming != {h - 4, latch.start}
-                    or blocks[h - 4].kind != "next" or latch.kind != "jump"
-                    or latch.end - latch.start < 12
-                    or any(code[p].dest in (1, 5, 14) for p in range(header.end, latch.end - 12, 4))
-                    or [(code[p].op, code[p].args) for p in (h - 4, latch.end - 12, latch.end - 8)] != [
-                        ("addi", (5, 0, 0)), ("addi", (15, 5, 0)), ("addi", (5, 15, 1))]):
-                raise ValueError("incorrect staging index induction")
-        result[h + 8] = _Index(maximum - 1)
-    return result
+
+    h, latch = stage.header, blocks[stage.latch]
+    incoming = {block.start for block in proof.blocks if h in block.targets}
+    if (incoming != {h - 4, latch.start} or blocks[h - 4].kind != "next"
+            or latch.kind != "jump" or latch.targets != (h,)
+            or latch.end - latch.start < 12
+            or any(code[p].dest in (1, 5, 14) for p in range(blocks[h].end, latch.end - 12, 4))
+            or [(code[p].op, code[p].args) for p in (h - 4, latch.end - 12, latch.end - 8)] != [
+                ("addi", (5, 0, 0)), ("addi", (15, 5, 0)), ("addi", (5, 15, 1))]):
+        raise ValueError("incorrect staging index induction")
+    # Both ADDIs operate at XLEN. The public paths below must establish
+    # the length bound in x14 before the index can justify a byte access.
+    induction = tal_copy_induction.affine(64, code[h - 4].args[2], code[latch.end - 8].args[2], config.maximum)
+    if (induction.last_index is None or stage.visits != induction.header_visits
+            or costs.header_visits.get(h) != induction.header_visits):
+        raise ValueError("staging visit charge differs from byte induction")
+    return {init.header + 8: _Index(config.capacity - 1), h + 8: _Index(induction.last_index)}, induction
 
 
 def _limit_result(code: dict[int, Word], proof: Certificate, start: int, maximum: int) -> None:
@@ -735,14 +740,16 @@ def _entry(name: str, start: int, code: dict[int, Word], config: Config,
     }
 
 
-def check(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config, *,
-          write: Write | None = None, read: Read | None = None) -> dict[str, dict[str, int | str]]:
+def check(costs: Checked, proof: Certificate, plan: Plan, config: Config, *,
+          write: Write | None = None, read: Read | None = None
+          ) -> tuple[dict[str, dict[str, int | str]], tal_copy_induction.AffineBound]:
     """Consume the same decoded words and validated loop plan as the cost reader."""
+    code = costs.code
     entries = dict(proof.entries)
     if (set(entries) - {"_start"} != set(copy_envelope.PUBLIC_ENTRIES)
             or len(set(entries.values())) != len(entries) or len(plan.loops) != 6):
         raise ValueError("argument analysis requires the complete copy exports and loops")
-    guards = _indices(code, proof, plan, config)
+    guards, induction = _indices(costs, proof, plan, config)
     length_guard = _length_guard(code, proof, plan, config)
     batch = plan.loops[-1]
     ends = {block.start: block.end for block in proof.blocks}
@@ -770,4 +777,4 @@ def check(code: dict[int, Word], proof: Certificate, plan: Plan, config: Config,
     tal_copy_induction.check_staging(code, proof, plan.loops[1], length_guard.staging_entry)
     tal_copy_window.check(code, proof, plan.loops[3], plan.loops[4], batch, config,
                           length_guard.operation_edges, length_guard.accepted)
-    return reports
+    return reports, induction

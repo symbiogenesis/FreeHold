@@ -256,11 +256,15 @@ The [alias pass](../vos/tal_copy_stack.py#check) rejects stores through
 borrowed pointers that overlap a live counter or saved limit, including
 from nested calls. The external arguments must exclude the stack.
 
-The cost reader retains the staging length premise. The
+The cost reader retains the staging length premise. In signed replay the
 [argument reader](#argument-origins-across-branches) checks it on public
-paths under the incoming slot invariant. Arbitrary calls to the private
-routine and R-05-107 proof evidence remain open. A new product needs a
-new loop review.
+paths under the incoming slot invariant. The [affine calculation](../vos/tal_copy_induction.py#affine)
+checks that the final increment fits and derives both the last byte index
+and the visit count including the exit test. A zero length takes one test
+without a byte access. The `staging_induction` report gives the bounds at
+the maximum permitted length after both uses agree with the installed loop.
+Arbitrary calls to the private routine and R-05-107 proof evidence remain
+open. A new product needs a new loop review.
 
 Run `python tools/run.py test --only test_tal_copy_cost` for the
 [placement and refusal controls](../tests/test_tal_copy_cost.py).

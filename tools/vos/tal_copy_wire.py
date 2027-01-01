@@ -35,7 +35,7 @@ _MAGIC: Final = b"FH-COPY\x03"
 _KINDS: Final = ("next", "branch", "jump", "call", "return", "guard")
 _ARITY: Final = (1, 2, 1, 2, 0, 0)
 _DECODER: Final = "canonical-rv64-copy-v1"
-_PROFILE: Final = "copy-frames-instructions-and-payload-v14"
+_PROFILE: Final = "copy-frames-instructions-and-payload-v15"
 _DEVICE = ("interfaces/device-registers.json", "interfaces/device-registers.schema.json",
            "model/config/verifiedos.json")
 
@@ -312,9 +312,9 @@ def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str,
     def read(limit: int) -> tuple[int, ...]:
         return tuple(reader.number(2 * (31 + home.stack_limit) + 1) for _ in reader.count(limit, 1))
 
-    origins = tal_copy_origins.check(checked.code, proof, plan, config,
-                                     write=write if source is None else None,
-                                     read=read if source is not None else None)
+    origins, induction = tal_copy_origins.check(checked, proof, plan, config,
+                                               write=write if source is None else None,
+                                               read=read if source is not None else None)
     if reader.offset != len(raw):
         raise ValueError("trailing copy argument bytes")
     raw += emitted
@@ -329,6 +329,7 @@ def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str,
     result["adapter_limits"] = {"batch": config.batch, "generation": config.generation,
                                 "interrupt_identities": interrupt_file[2]}
     result["argument_origins"] = origins
+    result["staging_induction"] = asdict(induction)
     result["payload_flow"], machine = tal_copy_flow.installed(record, config, result["entry_bounds"], checked.code)
     trial = tal_copy_schedule.Trial(machine, dict(home.entries), result["entry_bounds"], config)
     result["synthetic_sc_schedules"] = tal_copy_schedule.schedules(trial)

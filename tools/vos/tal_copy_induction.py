@@ -6,6 +6,7 @@ single entry and latch. Matching the lowering is intentionally restrictive.
 Every unrecognized shape still requires an independent cost obligation.
 """
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from vos import copy_returns
@@ -16,6 +17,37 @@ if TYPE_CHECKING:
     from vos.tal_copy_decode import Word
 
 type _Pattern = tuple[tuple[str, tuple[int, ...]], ...]
+
+
+@dataclass(frozen=True)
+class AffineBound:
+    bits: int
+    start: int
+    step: int
+    limit: int
+    body_iterations: int
+    header_visits: int
+    last_index: int | None
+
+
+def affine(bits: int, start: int, step: int, limit: int) -> AffineBound:
+    """Bound the [unsigned loop](../../docs/implementation/contracts/production-admission.md#affine-loop-certificates-at-installation)
+    with a strict upper test. The certificate counts visits in 64 bits.
+    """
+    if type(bits) is not int or not 1 <= bits <= 64:
+        raise ValueError("unsupported affine counter width")
+    maximum = (1 << bits) - 1
+    if any(type(x) is not int or not 0 <= x <= maximum for x in (start, step, limit)) or not step:
+        raise ValueError("invalid unsigned affine operand")
+    # Check the update after the last access too. A wrapped counter may
+    # re-enter the body even when every preceding index was in range.
+    iterations = 0 if limit <= start else 1 + (limit - start - 1) // step
+    if iterations > (maximum - start) // step:
+        raise ValueError("affine counter wraps")
+    if iterations == (1 << 64) - 1:
+        raise ValueError("affine header visit overflow")
+    last = start + (iterations - 1) * step if iterations else None
+    return AffineBound(bits, start, step, limit, iterations, iterations + 1, last)
 
 
 def _body(block: Block, code: dict[int, Word]) -> _Pattern:

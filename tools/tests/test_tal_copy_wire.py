@@ -99,6 +99,12 @@ def _signed() -> None:
     coverage(result["synthetic_sc_schedules"])
     batch_coverage(result["synthetic_batch_schedules"])
     config = copy_service.configuration(root)
+    stage, = (row for row in result["loops"] if row["routine"] == "vos_copy_stage")
+    ensure(result["staging_induction"] == {
+        "bits": 64, "start": 0, "step": 1, "limit": config.maximum,
+        "body_iterations": config.maximum, "header_visits": stage["header_visit_limit"],
+        "last_index": config.maximum - 1,
+    } and stage["header_visit_limit"] == config.maximum + 1, "staging cost and byte bound disagree")
     partial_coverage(result["synthetic_partial_windows"], config.capacity)
     device = copy_notification.layout(root)
     ensure(result["adapter_limits"] == {"batch": config.batch, "generation": config.generation,
@@ -136,6 +142,14 @@ def _signed() -> None:
                and observed["external_writes"] > 0, "missing or unbounded replay")
         ensure(result["entry_bounds"][row["entry"]]["stack_bytes"] >= row["stack_displacement_bytes"],
                "observed displacement exceeds conditional stack bound")
+    tables = raw[:-result["argument_bytes"]]
+    structural = tables[:-result["stack_alias_bytes"]]
+    ensure("staging_induction" not in wire.check(home, structural),
+           "structural certificate alone discharged the public length invariant")
+    proof, plan = wire.decode(home, structural)
+    loops = tuple(replace(loop, visits=loop.visits - 1) if loop.header == stage["header"] else loop
+                  for loop in plan.loops)
+    short = wire.encode(home, proof, replace(plan, loops=loops)) + raw[len(structural):]
     with tempfile.TemporaryDirectory(prefix="copy-wire-") as work:
         saved = Path(work) / "proof"
         saved.write_bytes(raw)
@@ -162,11 +176,10 @@ def _signed() -> None:
                 first, *rest = record["observed_calls"]
                 changed = {**record, "observed_calls": [{**first, key: first[key] + 1}, *rest]}
                 _refused(partial(wire.replay, root, changed, saved), "symbolic replay disagrees")
-            tables = raw[:-result["argument_bytes"]]
-            structural = tables[:-result["stack_alias_bytes"]]
             ensure(raw[len(tables)] == 0, "unexpected projection at installed entry jump")
             remaining = raw[len(tables) + 1:]
             for data, reason in (
+                (short, "trip obligation"),
                 (raw[:7] + b"\x01" + raw[8:], "version"),
                 (raw[:7] + b"\x02" + raw[8:], "version"),
                 (structural, "truncated"),
