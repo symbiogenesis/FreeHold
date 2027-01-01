@@ -1,0 +1,9 @@
+=== tests ===
+ok test_copy_q25bb_client: 8 case(s)
+the tools behave as their tests hold them to.
+=== tests ===
+ok test_copy_envelope: 3 case(s)
+the tools behave as their tests hold them to.
+Using CPython 3.15.3
+Creating virtual environment at: /root/build/lane-fh-hf439-pin/venv-linux-dev
+Installed 14 packages in 18ms

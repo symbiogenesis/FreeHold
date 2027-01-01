@@ -192,7 +192,8 @@ def _frontend_impact() -> None:
                and path.startswith(holdfast_pin.Q25BB_IMPACT_PREFIXES), f"missing assembler input {path}")
         ensure(not holdfast_pin_replay.q25ba_reuse_eligible([path])
                and not holdfast_pin_replay.q25bb_reuse_eligible([path]), f"assembler input permits reuse: {path}")
-    for source in ("parser/parser.mly", "parser.py", "native_runtime.py", "import_reads.py", "elaborate_statements.py", "loans.py"):
+    for source in ("parser/parser.mly", "parser.py", "native_runtime.py", "import_reads.py", "elaborate_statements.py",
+                   "loans.py", "loan_saturation.py", "regions.py"):
         path = f"tools/toolchain/{source}"
         ensure(path.startswith(holdfast_pin.Q25BA_IMPACT_PREFIXES), f"missing packet input {path}")
         ensure(path.startswith(holdfast_pin.Q25BB_IMPACT_PREFIXES), f"missing copy input {path}")

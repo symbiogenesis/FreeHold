@@ -416,17 +416,26 @@ def _cmd_replay(root: Path, args: argparse.Namespace) -> int:
         staging_path = root / staging_path
     revision = args.revision
     header, history = args.prepared_header_sha256, args.prepared_history_sha256
-    if args.prepared_clight_sha256 is not None and args.prepared_replays_sha256 is None:
+    pilot, replays, clight = args.prepared_pilot, args.prepared_replays_sha256, args.prepared_clight_sha256
+    inventories: dict[str, str] = {}
+    if args.prepared_bundle_sha256 is not None:
+        if any(item is not None for item in (pilot, replays, header, history, clight)):
+            raise ValueError("use --prepared-bundle-sha256 with --lane and no other prepared inputs")
+        pilot = Path(args.lane) / "evidence/review"
+    if clight is not None and replays is None:
         raise ValueError("--prepared-clight-sha256 requires --prepared-replays-sha256")
-    if args.prepared_replays_sha256 is not None:
-        if args.prepared_pilot is None or header is not None or history is not None:
+    if replays is not None or args.prepared_bundle_sha256 is not None:
+        if pilot is None or header is not None or history is not None:
             raise ValueError("--prepared-replays-sha256 requires --prepared-pilot without individual report digests")
         pin = holdfast_pin.load_pin(root)
         base, *_ = holdfast_pin_replay._resolve_baseline_bundle(root / holdfast_pin.EVIDENCE_REL, pin, "q25ba")
         revision = holdfast_pin._git(repo, "rev-parse", "--verify", f"{revision or 'HEAD'}^{{commit}}").decode().strip()
-        header, history = holdfast_pilot.prepared_replays(
-            args.prepared_pilot, args.prepared_replays_sha256, base=base, target=revision,
-        )
+        if args.prepared_bundle_sha256 is not None:
+            inventories = holdfast_pilot.prepared_bundle(
+                pilot.parent, args.prepared_bundle_sha256, base=base, target=revision,
+            )
+            replays, clight = inventories["replays"], inventories.get("clight")
+        header, history = holdfast_pilot.prepared_replays(pilot, replays, base=base, target=revision)
     staged = holdfast_pin_replay.stage_replay(
         root,
         repo,
@@ -442,15 +451,16 @@ def _cmd_replay(root: Path, args: argparse.Namespace) -> int:
         acknowledge_license_change=args.acknowledge_license_change,
         allow_gallina_change=args.allow_gallina_change,
         fresh=args.fresh,
-        prepared_pilot=args.prepared_pilot,
+        prepared_pilot=pilot,
         prepared_header_sha256=header,
         prepared_history_sha256=history,
-        prepared_clight_sha256=args.prepared_clight_sha256,
+        prepared_clight_sha256=clight,
     )
     print(json.dumps({
         "previous_revision": staged["previous_revision"],
         "target_revision": staged["target_revision"],
         "staging_manifest": str(staging_path / "staging.json"),
+        **({"prepared_native_sha256": inventories["native"]} if "native" in inventories else {}),
         "replays": staged["results"],
     }, indent=2, sort_keys=True))
     return 0
@@ -654,6 +664,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p_replay = sub.add_parser("replay", help="run Q35, Q25ba, and Q25bb replays in WSL and stage bundles")
     _add_replay_flags(p_replay)
+    p_replay.add_argument("--prepared-bundle-sha256",
+                          help="verify LANE/evidence/bundle.json and reuse its reviewed replay groups")
     p_replay.add_argument(
         "--prepared-pilot", type=Path,
         help="check prepare-freehold output from the selected guest lane, including its original run artifacts",

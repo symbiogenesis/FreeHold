@@ -148,6 +148,19 @@ def verify_index(root: Path, revision: str, index: object) -> dict[str, int]:
         if suffix:
             add("iteration_index", b"i", binding, prefix=b"let ")
 
+    def expression(operand: bytes, bounds: list[int]) -> list[dict[str, Any]]:
+        start = bounds[0]
+        if operand == b"!fits":
+            return [
+                {"kind": "name", "children": [], "span": span(b"fits", start)},
+                {"kind": "unary", "children": [0], "span": bounds, "token": span(b"!", start)},
+            ]
+        if operand == b"i >= count":
+            return [
+                {"kind": "name", "children": [], "span": span(name, start)} for name in (b"i", b"count")
+            ] + [{"kind": "binary", "children": [0, 1], "span": bounds, "token": span(b">=", start)}]
+        return [{"kind": "bool", "children": [], "span": bounds}]
+
     controls = []
     for kind, statement, operand in (
         ("if", b"if (!fits)", b"!fits"), ("return", b"return false;", b"false"),
@@ -155,7 +168,11 @@ def verify_index(root: Path, revision: str, index: object) -> dict[str, int]:
         ("return", b"return true;", b"true"),
     ):
         extent = span(statement)
-        controls.append({"kind": kind, "span": extent, "operand": span(operand, extent[0]) if operand else None})
+        bounds = span(operand, extent[0]) if operand else None
+        row: dict[str, Any] = {"kind": kind, "span": extent, "operand": bounds}
+        if operand and bounds and holdfast_handoff_census.requires_control_expressions(revision):
+            row["expression"] = expression(operand, bounds)
+        controls.append(row)
     for key, expected in (("types", types), ("controls", controls)):
         if json.dumps(index.get(key), sort_keys=True) != json.dumps(expected, sort_keys=True):
             raise ValueError(f"staging surface {key} differ")

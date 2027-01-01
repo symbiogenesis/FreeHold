@@ -1,0 +1,3090 @@
+{
+  "pool_reports": [
+    {
+      "accepted": true,
+      "errors": [
+        "ElasticQuarantineFull: pool capacity exhausted"
+      ],
+      "expected_accepted": false,
+      "memory": {
+        "budget_bytes": 211,
+        "final_bytes": {
+          "live_payload": 4,
+          "occupied_backing": 32,
+          "pool_payload": 1,
+          "quarantined_backing": 16
+        },
+        "metadata_bytes": 176,
+        "owned_capacity_bytes": 3,
+        "peak_bytes": {
+          "live_payload": 6,
+          "occupied_backing": 32,
+          "pool_payload": 3,
+          "quarantined_backing": 16
+        },
+        "pool_backing_bytes": 32,
+        "reservation_bytes": 211
+      },
+      "module_name": "BoundedPoolTrace_ElasticQuarantineFull",
+      "name": "ElasticQuarantineFull",
+      "observed_accepted": false,
+      "owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "refusal_reason": "ErrCapacityExhausted",
+      "rocq_verified": true,
+      "unchanged_inputs": true
+    },
+    {
+      "accepted": true,
+      "errors": [
+        "ElasticRetiredBorrow: slot 0 is not live (quarantined)"
+      ],
+      "expected_accepted": false,
+      "memory": {
+        "budget_bytes": 211,
+        "final_bytes": {
+          "live_payload": 4,
+          "occupied_backing": 32,
+          "pool_payload": 1,
+          "quarantined_backing": 16
+        },
+        "metadata_bytes": 176,
+        "owned_capacity_bytes": 3,
+        "peak_bytes": {
+          "live_payload": 6,
+          "occupied_backing": 32,
+          "pool_payload": 3,
+          "quarantined_backing": 16
+        },
+        "pool_backing_bytes": 32,
+        "reservation_bytes": 211
+      },
+      "module_name": "BoundedPoolTrace_ElasticRetiredBorrow",
+      "name": "ElasticRetiredBorrow",
+      "observed_accepted": false,
+      "owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "refusal_reason": "ErrInvalidSlot",
+      "rocq_verified": true,
+      "unchanged_inputs": true
+    },
+    {
+      "accepted": true,
+      "errors": [
+        "ElasticReaderBlocks: quiescence gate blocked reclaim of slot 0 (readers=1, has_ref=False)"
+      ],
+      "expected_accepted": false,
+      "memory": {
+        "budget_bytes": 211,
+        "final_bytes": {
+          "live_payload": 4,
+          "occupied_backing": 32,
+          "pool_payload": 1,
+          "quarantined_backing": 16
+        },
+        "metadata_bytes": 176,
+        "owned_capacity_bytes": 3,
+        "peak_bytes": {
+          "live_payload": 6,
+          "occupied_backing": 32,
+          "pool_payload": 3,
+          "quarantined_backing": 16
+        },
+        "pool_backing_bytes": 32,
+        "reservation_bytes": 211
+      },
+      "module_name": "BoundedPoolTrace_ElasticReaderBlocks",
+      "name": "ElasticReaderBlocks",
+      "observed_accepted": false,
+      "owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "refusal_reason": "ErrNotQuiescent",
+      "rocq_verified": true,
+      "unchanged_inputs": true
+    },
+    {
+      "accepted": true,
+      "errors": [
+        "ElasticDoubleClose: slot 0 has zero active readers"
+      ],
+      "expected_accepted": false,
+      "memory": {
+        "budget_bytes": 211,
+        "final_bytes": {
+          "live_payload": 4,
+          "occupied_backing": 32,
+          "pool_payload": 1,
+          "quarantined_backing": 16
+        },
+        "metadata_bytes": 176,
+        "owned_capacity_bytes": 3,
+        "peak_bytes": {
+          "live_payload": 6,
+          "occupied_backing": 32,
+          "pool_payload": 3,
+          "quarantined_backing": 16
+        },
+        "pool_backing_bytes": 32,
+        "reservation_bytes": 211
+      },
+      "module_name": "BoundedPoolTrace_ElasticDoubleClose",
+      "name": "ElasticDoubleClose",
+      "observed_accepted": false,
+      "owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "refusal_reason": "ErrNoActiveReader",
+      "rocq_verified": true,
+      "unchanged_inputs": true
+    },
+    {
+      "accepted": true,
+      "errors": [],
+      "expected_accepted": true,
+      "memory": {
+        "budget_bytes": 211,
+        "final_bytes": {
+          "live_payload": 4,
+          "occupied_backing": 16,
+          "pool_payload": 1,
+          "quarantined_backing": 0
+        },
+        "metadata_bytes": 176,
+        "owned_capacity_bytes": 3,
+        "peak_bytes": {
+          "live_payload": 6,
+          "occupied_backing": 32,
+          "pool_payload": 3,
+          "quarantined_backing": 16
+        },
+        "pool_backing_bytes": 32,
+        "reservation_bytes": 211
+      },
+      "module_name": "BoundedPoolTrace_ElasticDrained",
+      "name": "ElasticDrained",
+      "observed_accepted": true,
+      "owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "refusal_reason": null,
+      "rocq_verified": true,
+      "unchanged_inputs": true
+    },
+    {
+      "accepted": true,
+      "errors": [],
+      "expected_accepted": true,
+      "memory": {
+        "budget_bytes": 211,
+        "final_bytes": {
+          "live_payload": 5,
+          "occupied_backing": 32,
+          "pool_payload": 2,
+          "quarantined_backing": 0
+        },
+        "metadata_bytes": 176,
+        "owned_capacity_bytes": 3,
+        "peak_bytes": {
+          "live_payload": 6,
+          "occupied_backing": 32,
+          "pool_payload": 3,
+          "quarantined_backing": 16
+        },
+        "pool_backing_bytes": 32,
+        "reservation_bytes": 211
+      },
+      "module_name": "BoundedPoolTrace_ElasticReused",
+      "name": "ElasticReused",
+      "observed_accepted": true,
+      "owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "refusal_reason": null,
+      "rocq_verified": true,
+      "unchanged_inputs": true
+    },
+    {
+      "accepted": true,
+      "errors": [
+        "ElasticStaleRelease: stale generation handle gen=0, slot gen=1"
+      ],
+      "expected_accepted": false,
+      "memory": {
+        "budget_bytes": 211,
+        "final_bytes": {
+          "live_payload": 5,
+          "occupied_backing": 32,
+          "pool_payload": 2,
+          "quarantined_backing": 0
+        },
+        "metadata_bytes": 176,
+        "owned_capacity_bytes": 3,
+        "peak_bytes": {
+          "live_payload": 6,
+          "occupied_backing": 32,
+          "pool_payload": 3,
+          "quarantined_backing": 16
+        },
+        "pool_backing_bytes": 32,
+        "reservation_bytes": 211
+      },
+      "module_name": "BoundedPoolTrace_ElasticStaleRelease",
+      "name": "ElasticStaleRelease",
+      "observed_accepted": false,
+      "owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "refusal_reason": "ErrStaleGeneration",
+      "rocq_verified": true,
+      "unchanged_inputs": true
+    },
+    {
+      "accepted": true,
+      "errors": [
+        "ElasticStaleClose: stale generation handle gen=0, slot gen=1"
+      ],
+      "expected_accepted": false,
+      "memory": {
+        "budget_bytes": 211,
+        "final_bytes": {
+          "live_payload": 5,
+          "occupied_backing": 32,
+          "pool_payload": 2,
+          "quarantined_backing": 0
+        },
+        "metadata_bytes": 176,
+        "owned_capacity_bytes": 3,
+        "peak_bytes": {
+          "live_payload": 6,
+          "occupied_backing": 32,
+          "pool_payload": 3,
+          "quarantined_backing": 16
+        },
+        "pool_backing_bytes": 32,
+        "reservation_bytes": 211
+      },
+      "module_name": "BoundedPoolTrace_ElasticStaleClose",
+      "name": "ElasticStaleClose",
+      "observed_accepted": false,
+      "owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "refusal_reason": "ErrStaleGeneration",
+      "rocq_verified": true,
+      "unchanged_inputs": true
+    },
+    {
+      "accepted": true,
+      "errors": [
+        "ElasticReaderBlocksWrite: slot 0 still has readers or references"
+      ],
+      "expected_accepted": false,
+      "memory": {
+        "budget_bytes": 211,
+        "final_bytes": {
+          "live_payload": 5,
+          "occupied_backing": 32,
+          "pool_payload": 2,
+          "quarantined_backing": 0
+        },
+        "metadata_bytes": 176,
+        "owned_capacity_bytes": 3,
+        "peak_bytes": {
+          "live_payload": 6,
+          "occupied_backing": 32,
+          "pool_payload": 3,
+          "quarantined_backing": 16
+        },
+        "pool_backing_bytes": 32,
+        "reservation_bytes": 211
+      },
+      "module_name": "BoundedPoolTrace_ElasticReaderBlocksWrite",
+      "name": "ElasticReaderBlocksWrite",
+      "observed_accepted": false,
+      "owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "refusal_reason": "ErrNotQuiescent",
+      "rocq_verified": true,
+      "unchanged_inputs": true
+    },
+    {
+      "accepted": true,
+      "errors": [],
+      "expected_accepted": true,
+      "memory": {
+        "budget_bytes": 211,
+        "final_bytes": {
+          "live_payload": 4,
+          "occupied_backing": 16,
+          "pool_payload": 1,
+          "quarantined_backing": 0
+        },
+        "metadata_bytes": 176,
+        "owned_capacity_bytes": 3,
+        "peak_bytes": {
+          "live_payload": 6,
+          "occupied_backing": 32,
+          "pool_payload": 3,
+          "quarantined_backing": 16
+        },
+        "pool_backing_bytes": 32,
+        "reservation_bytes": 211
+      },
+      "module_name": "BoundedPoolTrace_ElasticSecondDrain",
+      "name": "ElasticSecondDrain",
+      "observed_accepted": true,
+      "owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "refusal_reason": null,
+      "rocq_verified": true,
+      "unchanged_inputs": true
+    },
+    {
+      "accepted": true,
+      "errors": [
+        "ElasticSameHolderWrite: slot 0 still has readers or references"
+      ],
+      "expected_accepted": false,
+      "memory": {
+        "budget_bytes": 211,
+        "final_bytes": {
+          "live_payload": 5,
+          "occupied_backing": 32,
+          "pool_payload": 2,
+          "quarantined_backing": 0
+        },
+        "metadata_bytes": 176,
+        "owned_capacity_bytes": 3,
+        "peak_bytes": {
+          "live_payload": 6,
+          "occupied_backing": 32,
+          "pool_payload": 3,
+          "quarantined_backing": 16
+        },
+        "pool_backing_bytes": 32,
+        "reservation_bytes": 211
+      },
+      "module_name": "BoundedPoolTrace_ElasticSameHolderWrite",
+      "name": "ElasticSameHolderWrite",
+      "observed_accepted": false,
+      "owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "refusal_reason": "ErrNotQuiescent",
+      "rocq_verified": true,
+      "unchanged_inputs": true
+    },
+    {
+      "accepted": true,
+      "errors": [
+        "ElasticSameHolderReclaim: quiescence gate blocked reclaim of slot 0 (readers=1, has_ref=False)"
+      ],
+      "expected_accepted": false,
+      "memory": {
+        "budget_bytes": 211,
+        "final_bytes": {
+          "live_payload": 4,
+          "occupied_backing": 32,
+          "pool_payload": 1,
+          "quarantined_backing": 16
+        },
+        "metadata_bytes": 176,
+        "owned_capacity_bytes": 3,
+        "peak_bytes": {
+          "live_payload": 6,
+          "occupied_backing": 32,
+          "pool_payload": 3,
+          "quarantined_backing": 16
+        },
+        "pool_backing_bytes": 32,
+        "reservation_bytes": 211
+      },
+      "module_name": "BoundedPoolTrace_ElasticSameHolderReclaim",
+      "name": "ElasticSameHolderReclaim",
+      "observed_accepted": false,
+      "owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "refusal_reason": "ErrNotQuiescent",
+      "rocq_verified": true,
+      "unchanged_inputs": true
+    },
+    {
+      "accepted": true,
+      "errors": [],
+      "expected_accepted": true,
+      "memory": {
+        "budget_bytes": 211,
+        "final_bytes": {
+          "live_payload": 4,
+          "occupied_backing": 16,
+          "pool_payload": 1,
+          "quarantined_backing": 0
+        },
+        "metadata_bytes": 176,
+        "owned_capacity_bytes": 3,
+        "peak_bytes": {
+          "live_payload": 6,
+          "occupied_backing": 32,
+          "pool_payload": 3,
+          "quarantined_backing": 16
+        },
+        "pool_backing_bytes": 32,
+        "reservation_bytes": 211
+      },
+      "module_name": "BoundedPoolTrace_ElasticSameHolderDrained",
+      "name": "ElasticSameHolderDrained",
+      "observed_accepted": true,
+      "owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "refusal_reason": null,
+      "rocq_verified": true,
+      "unchanged_inputs": true
+    }
+  ],
+  "pool_specs": [
+    {
+      "expected_accepted": false,
+      "expected_owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "expected_refusal": "ErrCapacityExhausted",
+      "manifests": [
+        {
+          "capacity": 2,
+          "name": "elastic",
+          "pool_id": 0,
+          "slot_bytes": 16
+        }
+      ],
+      "memory_budget_bytes": 211,
+      "name": "ElasticQuarantineFull",
+      "owned_capacity_bytes": 3,
+      "steps": [
+        {
+          "data": [
+            7,
+            8,
+            9
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "alice"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "bob"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "copy_to_owned"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "release"
+        },
+        {
+          "data": [
+            11
+          ],
+          "kind": "alloc"
+        },
+        {
+          "data": [
+            12
+          ],
+          "kind": "alloc",
+          "label": "ElasticQuarantineFull"
+        }
+      ]
+    },
+    {
+      "expected_accepted": false,
+      "expected_owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "expected_refusal": "ErrInvalidSlot",
+      "manifests": [
+        {
+          "capacity": 2,
+          "name": "elastic",
+          "pool_id": 0,
+          "slot_bytes": 16
+        }
+      ],
+      "memory_budget_bytes": 211,
+      "name": "ElasticRetiredBorrow",
+      "owned_capacity_bytes": 3,
+      "steps": [
+        {
+          "data": [
+            7,
+            8,
+            9
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "alice"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "bob"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "copy_to_owned"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "release"
+        },
+        {
+          "data": [
+            11
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "ElasticRetiredBorrow"
+        }
+      ]
+    },
+    {
+      "expected_accepted": false,
+      "expected_owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "expected_refusal": "ErrNotQuiescent",
+      "manifests": [
+        {
+          "capacity": 2,
+          "name": "elastic",
+          "pool_id": 0,
+          "slot_bytes": 16
+        }
+      ],
+      "memory_budget_bytes": 211,
+      "name": "ElasticReaderBlocks",
+      "owned_capacity_bytes": 3,
+      "steps": [
+        {
+          "data": [
+            7,
+            8,
+            9
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "alice"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "bob"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "copy_to_owned"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "release"
+        },
+        {
+          "data": [
+            11
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "bob_close"
+        },
+        {
+          "kind": "reclaim",
+          "label": "ElasticReaderBlocks",
+          "slot_idx": 0
+        }
+      ]
+    },
+    {
+      "expected_accepted": false,
+      "expected_owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "expected_refusal": "ErrNoActiveReader",
+      "manifests": [
+        {
+          "capacity": 2,
+          "name": "elastic",
+          "pool_id": 0,
+          "slot_bytes": 16
+        }
+      ],
+      "memory_budget_bytes": 211,
+      "name": "ElasticDoubleClose",
+      "owned_capacity_bytes": 3,
+      "steps": [
+        {
+          "data": [
+            7,
+            8,
+            9
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "alice"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "bob"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "copy_to_owned"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "release"
+        },
+        {
+          "data": [
+            11
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "bob_close"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "alice_close"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "ElasticDoubleClose"
+        }
+      ]
+    },
+    {
+      "expected_accepted": true,
+      "expected_owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "expected_refusal": null,
+      "manifests": [
+        {
+          "capacity": 2,
+          "name": "elastic",
+          "pool_id": 0,
+          "slot_bytes": 16
+        }
+      ],
+      "memory_budget_bytes": 211,
+      "name": "ElasticDrained",
+      "owned_capacity_bytes": 3,
+      "steps": [
+        {
+          "data": [
+            7,
+            8,
+            9
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "alice"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "bob"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "copy_to_owned"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "release"
+        },
+        {
+          "data": [
+            11
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "bob_close"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "alice_close"
+        },
+        {
+          "kind": "reclaim",
+          "slot_idx": 0
+        }
+      ]
+    },
+    {
+      "expected_accepted": true,
+      "expected_owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "expected_refusal": null,
+      "manifests": [
+        {
+          "capacity": 2,
+          "name": "elastic",
+          "pool_id": 0,
+          "slot_bytes": 16
+        }
+      ],
+      "memory_budget_bytes": 211,
+      "name": "ElasticReused",
+      "owned_capacity_bytes": 3,
+      "steps": [
+        {
+          "data": [
+            7,
+            8,
+            9
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "alice"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "bob"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "copy_to_owned"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "release"
+        },
+        {
+          "data": [
+            11
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "bob_close"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "alice_close"
+        },
+        {
+          "kind": "reclaim",
+          "slot_idx": 0
+        },
+        {
+          "data": [
+            12
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "read"
+        }
+      ]
+    },
+    {
+      "expected_accepted": false,
+      "expected_owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "expected_refusal": "ErrStaleGeneration",
+      "manifests": [
+        {
+          "capacity": 2,
+          "name": "elastic",
+          "pool_id": 0,
+          "slot_bytes": 16
+        }
+      ],
+      "memory_budget_bytes": 211,
+      "name": "ElasticStaleRelease",
+      "owned_capacity_bytes": 3,
+      "steps": [
+        {
+          "data": [
+            7,
+            8,
+            9
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "alice"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "bob"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "copy_to_owned"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "release"
+        },
+        {
+          "data": [
+            11
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "bob_close"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "alice_close"
+        },
+        {
+          "kind": "reclaim",
+          "slot_idx": 0
+        },
+        {
+          "data": [
+            12
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "read"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "release",
+          "label": "ElasticStaleRelease"
+        }
+      ]
+    },
+    {
+      "expected_accepted": false,
+      "expected_owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "expected_refusal": "ErrStaleGeneration",
+      "manifests": [
+        {
+          "capacity": 2,
+          "name": "elastic",
+          "pool_id": 0,
+          "slot_bytes": 16
+        }
+      ],
+      "memory_budget_bytes": 211,
+      "name": "ElasticStaleClose",
+      "owned_capacity_bytes": 3,
+      "steps": [
+        {
+          "data": [
+            7,
+            8,
+            9
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "alice"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "bob"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "copy_to_owned"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "release"
+        },
+        {
+          "data": [
+            11
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "bob_close"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "alice_close"
+        },
+        {
+          "kind": "reclaim",
+          "slot_idx": 0
+        },
+        {
+          "data": [
+            12
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "read"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "borrow_reader",
+          "label": "alice_again"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "ElasticStaleClose"
+        }
+      ]
+    },
+    {
+      "expected_accepted": false,
+      "expected_owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "expected_refusal": "ErrNotQuiescent",
+      "manifests": [
+        {
+          "capacity": 2,
+          "name": "elastic",
+          "pool_id": 0,
+          "slot_bytes": 16
+        }
+      ],
+      "memory_budget_bytes": 211,
+      "name": "ElasticReaderBlocksWrite",
+      "owned_capacity_bytes": 3,
+      "steps": [
+        {
+          "data": [
+            7,
+            8,
+            9
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "alice"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "bob"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "copy_to_owned"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "release"
+        },
+        {
+          "data": [
+            11
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "bob_close"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "alice_close"
+        },
+        {
+          "kind": "reclaim",
+          "slot_idx": 0
+        },
+        {
+          "data": [
+            12
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "read"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "borrow_reader",
+          "label": "alice_again"
+        },
+        {
+          "data": [
+            13
+          ],
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "write",
+          "label": "ElasticReaderBlocksWrite"
+        }
+      ]
+    },
+    {
+      "expected_accepted": true,
+      "expected_owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "expected_refusal": null,
+      "manifests": [
+        {
+          "capacity": 2,
+          "name": "elastic",
+          "pool_id": 0,
+          "slot_bytes": 16
+        }
+      ],
+      "memory_budget_bytes": 211,
+      "name": "ElasticSecondDrain",
+      "owned_capacity_bytes": 3,
+      "steps": [
+        {
+          "data": [
+            7,
+            8,
+            9
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "alice"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "bob"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "copy_to_owned"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "release"
+        },
+        {
+          "data": [
+            11
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "bob_close"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "alice_close"
+        },
+        {
+          "kind": "reclaim",
+          "slot_idx": 0
+        },
+        {
+          "data": [
+            12
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "read"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "borrow_reader",
+          "label": "alice_again"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "end_reader",
+          "label": "alice_again_close"
+        },
+        {
+          "data": [
+            13
+          ],
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "write"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "release"
+        },
+        {
+          "kind": "reclaim",
+          "slot_idx": 0
+        }
+      ]
+    },
+    {
+      "expected_accepted": false,
+      "expected_owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "expected_refusal": "ErrNotQuiescent",
+      "manifests": [
+        {
+          "capacity": 2,
+          "name": "elastic",
+          "pool_id": 0,
+          "slot_bytes": 16
+        }
+      ],
+      "memory_budget_bytes": 211,
+      "name": "ElasticSameHolderWrite",
+      "owned_capacity_bytes": 3,
+      "steps": [
+        {
+          "data": [
+            7,
+            8,
+            9
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "alice"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "bob"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "copy_to_owned"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "release"
+        },
+        {
+          "data": [
+            11
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "bob_close"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "alice_close"
+        },
+        {
+          "kind": "reclaim",
+          "slot_idx": 0
+        },
+        {
+          "data": [
+            12
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "read"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "borrow_reader",
+          "label": "alice_again"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "end_reader",
+          "label": "alice_again_close"
+        },
+        {
+          "data": [
+            13
+          ],
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "write"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "release"
+        },
+        {
+          "kind": "reclaim",
+          "slot_idx": 0
+        },
+        {
+          "data": [
+            14
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            2
+          ],
+          "kind": "borrow_reader",
+          "label": "alice_first"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            2
+          ],
+          "kind": "borrow_reader",
+          "label": "alice_second"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            2
+          ],
+          "kind": "end_reader",
+          "label": "alice_first_close"
+        },
+        {
+          "data": [
+            15
+          ],
+          "handle": [
+            0,
+            0,
+            2
+          ],
+          "kind": "write",
+          "label": "ElasticSameHolderWrite"
+        }
+      ]
+    },
+    {
+      "expected_accepted": false,
+      "expected_owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "expected_refusal": "ErrNotQuiescent",
+      "manifests": [
+        {
+          "capacity": 2,
+          "name": "elastic",
+          "pool_id": 0,
+          "slot_bytes": 16
+        }
+      ],
+      "memory_budget_bytes": 211,
+      "name": "ElasticSameHolderReclaim",
+      "owned_capacity_bytes": 3,
+      "steps": [
+        {
+          "data": [
+            7,
+            8,
+            9
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "alice"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "bob"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "copy_to_owned"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "release"
+        },
+        {
+          "data": [
+            11
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "bob_close"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "alice_close"
+        },
+        {
+          "kind": "reclaim",
+          "slot_idx": 0
+        },
+        {
+          "data": [
+            12
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "read"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "borrow_reader",
+          "label": "alice_again"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "end_reader",
+          "label": "alice_again_close"
+        },
+        {
+          "data": [
+            13
+          ],
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "write"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "release"
+        },
+        {
+          "kind": "reclaim",
+          "slot_idx": 0
+        },
+        {
+          "data": [
+            14
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            2
+          ],
+          "kind": "borrow_reader",
+          "label": "alice_first"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            2
+          ],
+          "kind": "borrow_reader",
+          "label": "alice_second"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            2
+          ],
+          "kind": "end_reader",
+          "label": "alice_first_close"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            2
+          ],
+          "kind": "release"
+        },
+        {
+          "kind": "reclaim",
+          "label": "ElasticSameHolderReclaim",
+          "slot_idx": 0
+        }
+      ]
+    },
+    {
+      "expected_accepted": true,
+      "expected_owned_bytes": [
+        7,
+        8,
+        9
+      ],
+      "expected_refusal": null,
+      "manifests": [
+        {
+          "capacity": 2,
+          "name": "elastic",
+          "pool_id": 0,
+          "slot_bytes": 16
+        }
+      ],
+      "memory_budget_bytes": 211,
+      "name": "ElasticSameHolderDrained",
+      "owned_capacity_bytes": 3,
+      "steps": [
+        {
+          "data": [
+            7,
+            8,
+            9
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "alice"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "borrow_reader",
+          "label": "bob"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "copy_to_owned"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "release"
+        },
+        {
+          "data": [
+            11
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "bob_close"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            0
+          ],
+          "kind": "end_reader",
+          "label": "alice_close"
+        },
+        {
+          "kind": "reclaim",
+          "slot_idx": 0
+        },
+        {
+          "data": [
+            12
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "read"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "borrow_reader",
+          "label": "alice_again"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "end_reader",
+          "label": "alice_again_close"
+        },
+        {
+          "data": [
+            13
+          ],
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "write"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            1
+          ],
+          "kind": "release"
+        },
+        {
+          "kind": "reclaim",
+          "slot_idx": 0
+        },
+        {
+          "data": [
+            14
+          ],
+          "kind": "alloc"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            2
+          ],
+          "kind": "borrow_reader",
+          "label": "alice_first"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            2
+          ],
+          "kind": "borrow_reader",
+          "label": "alice_second"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            2
+          ],
+          "kind": "end_reader",
+          "label": "alice_first_close"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            2
+          ],
+          "kind": "release"
+        },
+        {
+          "handle": [
+            0,
+            0,
+            2
+          ],
+          "kind": "end_reader",
+          "label": "alice_second_close"
+        },
+        {
+          "kind": "reclaim",
+          "slot_idx": 0
+        }
+      ]
+    }
+  ],
+  "revision": "4396493280e7a85b9b16ce11cc636bf7fb37e1dd",
+  "stage_index": {
+    "controls": [
+      {
+        "expression": [
+          {
+            "children": [],
+            "kind": "name",
+            "span": [
+              399,
+              403
+            ]
+          },
+          {
+            "children": [
+              0
+            ],
+            "kind": "unary",
+            "span": [
+              398,
+              403
+            ],
+            "token": [
+              398,
+              399
+            ]
+          }
+        ],
+        "kind": "if",
+        "operand": [
+          398,
+          403
+        ],
+        "span": [
+          394,
+          404
+        ]
+      },
+      {
+        "expression": [
+          {
+            "children": [],
+            "kind": "bool",
+            "span": [
+              426,
+              431
+            ]
+          }
+        ],
+        "kind": "return",
+        "operand": [
+          426,
+          431
+        ],
+        "span": [
+          419,
+          432
+        ]
+      },
+      {
+        "expression": [
+          {
+            "children": [],
+            "kind": "name",
+            "span": [
+              494,
+              495
+            ]
+          },
+          {
+            "children": [],
+            "kind": "name",
+            "span": [
+              499,
+              504
+            ]
+          },
+          {
+            "children": [
+              0,
+              1
+            ],
+            "kind": "binary",
+            "span": [
+              494,
+              504
+            ],
+            "token": [
+              496,
+              498
+            ]
+          }
+        ],
+        "kind": "if",
+        "operand": [
+          494,
+          504
+        ],
+        "span": [
+          490,
+          505
+        ]
+      },
+      {
+        "kind": "break",
+        "operand": null,
+        "span": [
+          528,
+          534
+        ]
+      },
+      {
+        "expression": [
+          {
+            "children": [],
+            "kind": "bool",
+            "span": [
+              585,
+              589
+            ]
+          }
+        ],
+        "kind": "return",
+        "operand": [
+          585,
+          589
+        ],
+        "span": [
+          578,
+          590
+        ]
+      }
+    ],
+    "declarations": [
+      {
+        "body": [
+          265,
+          592
+        ],
+        "contracts": [
+          {
+            "role": "effects",
+            "span": [
+              141,
+              167
+            ]
+          },
+          {
+            "role": "requires",
+            "span": [
+              172,
+              208
+            ]
+          },
+          {
+            "role": "requires",
+            "span": [
+              213,
+              233
+            ]
+          },
+          {
+            "role": "requires",
+            "span": [
+              238,
+              264
+            ]
+          }
+        ],
+        "generics": [],
+        "kind": "function",
+        "modifiers": [
+          "public"
+        ],
+        "name": [
+          75,
+          84
+        ],
+        "parameters": [
+          {
+            "name": [
+              100,
+              103
+            ],
+            "span": [
+              85,
+              103
+            ],
+            "type": [
+              85,
+              99
+            ],
+            "type_kind": "modified_type"
+          },
+          {
+            "name": [
+              119,
+              122
+            ],
+            "span": [
+              105,
+              122
+            ],
+            "type": [
+              105,
+              118
+            ],
+            "type_kind": "modified_type"
+          },
+          {
+            "name": [
+              130,
+              135
+            ],
+            "span": [
+              124,
+              135
+            ],
+            "type": [
+              124,
+              129
+            ],
+            "type_kind": "type"
+          }
+        ],
+        "parent": null,
+        "span": [
+          63,
+          592
+        ],
+        "type": [
+          70,
+          74
+        ]
+      }
+    ],
+    "layout": [
+      [
+        0,
+        38
+      ],
+      [
+        39,
+        45
+      ],
+      [
+        46,
+        54
+      ],
+      [
+        54,
+        55
+      ],
+      [
+        55,
+        60
+      ],
+      [
+        60,
+        61
+      ],
+      [
+        63,
+        69
+      ],
+      [
+        70,
+        74
+      ],
+      [
+        75,
+        84
+      ],
+      [
+        84,
+        85
+      ],
+      [
+        85,
+        88
+      ],
+      [
+        89,
+        93
+      ],
+      [
+        93,
+        94
+      ],
+      [
+        94,
+        98
+      ],
+      [
+        98,
+        99
+      ],
+      [
+        100,
+        103
+      ],
+      [
+        103,
+        104
+      ],
+      [
+        105,
+        107
+      ],
+      [
+        108,
+        112
+      ],
+      [
+        112,
+        113
+      ],
+      [
+        113,
+        117
+      ],
+      [
+        117,
+        118
+      ],
+      [
+        119,
+        122
+      ],
+      [
+        122,
+        123
+      ],
+      [
+        124,
+        129
+      ],
+      [
+        130,
+        135
+      ],
+      [
+        135,
+        136
+      ],
+      [
+        141,
+        143
+      ],
+      [
+        144,
+        149
+      ],
+      [
+        149,
+        150
+      ],
+      [
+        150,
+        153
+      ],
+      [
+        153,
+        154
+      ],
+      [
+        154,
+        155
+      ],
+      [
+        156,
+        162
+      ],
+      [
+        162,
+        163
+      ],
+      [
+        163,
+        166
+      ],
+      [
+        166,
+        167
+      ],
+      [
+        172,
+        180
+      ],
+      [
+        181,
+        184
+      ],
+      [
+        184,
+        185
+      ],
+      [
+        185,
+        192
+      ],
+      [
+        193,
+        195
+      ],
+      [
+        196,
+        199
+      ],
+      [
+        199,
+        200
+      ],
+      [
+        200,
+        208
+      ],
+      [
+        213,
+        221
+      ],
+      [
+        222,
+        225
+      ],
+      [
+        225,
+        226
+      ],
+      [
+        226,
+        233
+      ],
+      [
+        238,
+        246
+      ],
+      [
+        247,
+        250
+      ],
+      [
+        250,
+        251
+      ],
+      [
+        251,
+        259
+      ],
+      [
+        259,
+        260
+      ],
+      [
+        260,
+        263
+      ],
+      [
+        263,
+        264
+      ],
+      [
+        265,
+        266
+      ],
+      [
+        271,
+        274
+      ],
+      [
+        275,
+        279
+      ],
+      [
+        280,
+        281
+      ],
+      [
+        282,
+        287
+      ],
+      [
+        288,
+        290
+      ],
+      [
+        291,
+        294
+      ],
+      [
+        294,
+        295
+      ],
+      [
+        295,
+        301
+      ],
+      [
+        302,
+        304
+      ],
+      [
+        305,
+        310
+      ],
+      [
+        311,
+        313
+      ],
+      [
+        314,
+        317
+      ],
+      [
+        317,
+        318
+      ],
+      [
+        318,
+        324
+      ],
+      [
+        324,
+        325
+      ],
+      [
+        330,
+        337
+      ],
+      [
+        338,
+        339
+      ],
+      [
+        339,
+        342
+      ],
+      [
+        343,
+        348
+      ],
+      [
+        349,
+        351
+      ],
+      [
+        352,
+        355
+      ],
+      [
+        355,
+        356
+      ],
+      [
+        361,
+        362
+      ],
+      [
+        371,
+        376
+      ],
+      [
+        377,
+        378
+      ],
+      [
+        379,
+        382
+      ],
+      [
+        382,
+        383
+      ],
+      [
+        388,
+        389
+      ],
+      [
+        394,
+        396
+      ],
+      [
+        397,
+        398
+      ],
+      [
+        398,
+        399
+      ],
+      [
+        399,
+        403
+      ],
+      [
+        403,
+        404
+      ],
+      [
+        409,
+        410
+      ],
+      [
+        419,
+        425
+      ],
+      [
+        426,
+        431
+      ],
+      [
+        431,
+        432
+      ],
+      [
+        437,
+        438
+      ],
+      [
+        443,
+        450
+      ],
+      [
+        451,
+        452
+      ],
+      [
+        452,
+        455
+      ],
+      [
+        456,
+        460
+      ],
+      [
+        460,
+        461
+      ],
+      [
+        462,
+        465
+      ],
+      [
+        466,
+        467
+      ],
+      [
+        468,
+        470
+      ],
+      [
+        471,
+        474
+      ],
+      [
+        474,
+        475
+      ],
+      [
+        480,
+        481
+      ],
+      [
+        490,
+        492
+      ],
+      [
+        493,
+        494
+      ],
+      [
+        494,
+        495
+      ],
+      [
+        496,
+        498
+      ],
+      [
+        499,
+        504
+      ],
+      [
+        504,
+        505
+      ],
+      [
+        514,
+        515
+      ],
+      [
+        528,
+        533
+      ],
+      [
+        533,
+        534
+      ],
+      [
+        543,
+        544
+      ],
+      [
+        553,
+        557
+      ],
+      [
+        558,
+        559
+      ],
+      [
+        560,
+        563
+      ],
+      [
+        563,
+        564
+      ],
+      [
+        564,
+        565
+      ],
+      [
+        565,
+        566
+      ],
+      [
+        566,
+        567
+      ],
+      [
+        572,
+        573
+      ],
+      [
+        578,
+        584
+      ],
+      [
+        585,
+        589
+      ],
+      [
+        589,
+        590
+      ],
+      [
+        591,
+        592
+      ]
+    ],
+    "names": [
+      {
+        "role": "module",
+        "span": [
+          46,
+          60
+        ],
+        "text": "FreeHold.Stage"
+      }
+    ],
+    "native": {
+      "compiler_sha256": "5b06a5b85cab901e2af3e8f351a6d4e8e6a93af24797bd8c01e5391ac6b4e63b",
+      "declaration_lowering_sha256": "8ce60b994791742ed99efdf82c15c8f60879c3a221dfcfc77d86e351ad944567",
+      "declaration_source_sha256": "89c86a3dc43255b514fcb3a0a60be4192980e192f55c0d3ae4cc0cbffde8d90f",
+      "driver_sha256": "1e862adb74b090c6383e304828852dbb987b4fa7a5c7ee2b9af2fcbe35ae1771",
+      "executable_sha256": "508dc54fd22c5b854238fc73059c537f69b33629d86f9b9d07d25c16b8cc9841",
+      "expression_driver_sha256": "5daaa53ca2188d2bfea006ed2eec1dea7723ed894380eda0cda0274c9413cd69",
+      "expression_lowering_sha256": "b439e513e660b4ecc2b10b9f56d04d6246ead59a34a5bfb9ed59cb608a5ae5a3",
+      "expression_source_sha256": "26d82c85a9ae00ff3a927e0387c816a64817fc82d95bf3426ced66fab3f120e5",
+      "flags": [
+        "-std=c11",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "link_sha256": "0cae900291b4cc9034eede22e5c4be51258ac74899e5974f295b528057e662a2",
+      "lowered_c_sha256": "4cd5b8e62db9331a99ebe9e419d700fa85871f97c9b9e2ac3d50f3cab90048ce",
+      "lowering_sha256": "a666eb5d2bada79a44dea5570eccf966b7c5727a763821ce577c5ce60f484925",
+      "source_sha256": "635cec5aeaff3c3d040aa34c9f5f1162fcd0aa7059915de44492998ad18d55ad",
+      "syntax_sha256": "f42a327114a038eb55f63fc927eedfac58f6673e725ae3f99418181c37a93453",
+      "type_driver_sha256": "4a895875763f055ac396d7b25100cf645afee9a9ba4619a181882b1e860c6de8",
+      "type_lowering_sha256": "bdf9344de5ba900fa46f6c8e7395f9a583f71f35f30b383505507c95e1939718",
+      "type_source_sha256": "dc4a4fbe4d98cc963db6b2927be0a008316007a886f4fd8b4565ec9677a15606"
+    },
+    "pairs": [
+      {
+        "follower": "ordinary",
+        "span": [
+          84,
+          136
+        ]
+      },
+      {
+        "follower": "ordinary",
+        "span": [
+          149,
+          154
+        ]
+      },
+      {
+        "follower": "probe",
+        "span": [
+          162,
+          167
+        ]
+      },
+      {
+        "follower": "ordinary",
+        "span": [
+          259,
+          264
+        ]
+      },
+      {
+        "follower": "ordinary",
+        "span": [
+          338,
+          356
+        ]
+      },
+      {
+        "follower": "ordinary",
+        "span": [
+          397,
+          404
+        ]
+      },
+      {
+        "follower": "ordinary",
+        "span": [
+          451,
+          475
+        ]
+      },
+      {
+        "follower": "ordinary",
+        "span": [
+          493,
+          505
+        ]
+      }
+    ],
+    "schema": 1,
+    "scope": "holdfast-surface-index-host-c11",
+    "source_sha256": "d62d320b831f588d67e56d0f7bcac2f03af44f6cb4c465098ac26c940d0f089c",
+    "templates": [],
+    "types": [
+      {
+        "kind": "type",
+        "parent": null,
+        "span": [
+          70,
+          74
+        ]
+      },
+      {
+        "kind": "modified_type",
+        "parent": null,
+        "span": [
+          85,
+          99
+        ]
+      },
+      {
+        "kind": "type",
+        "parent": 1,
+        "span": [
+          89,
+          99
+        ]
+      },
+      {
+        "kind": "type",
+        "parent": 2,
+        "span": [
+          94,
+          98
+        ]
+      },
+      {
+        "kind": "modified_type",
+        "parent": null,
+        "span": [
+          105,
+          118
+        ]
+      },
+      {
+        "kind": "type",
+        "parent": 4,
+        "span": [
+          108,
+          118
+        ]
+      },
+      {
+        "kind": "type",
+        "parent": 5,
+        "span": [
+          113,
+          117
+        ]
+      },
+      {
+        "kind": "type",
+        "parent": null,
+        "span": [
+          124,
+          129
+        ]
+      },
+      {
+        "kind": "iteration_binding",
+        "parent": null,
+        "span": [
+          330,
+          348
+        ]
+      },
+      {
+        "kind": "iteration_ref",
+        "parent": 8,
+        "span": [
+          339,
+          342
+        ]
+      },
+      {
+        "kind": "iteration_name",
+        "parent": 8,
+        "span": [
+          343,
+          348
+        ]
+      },
+      {
+        "kind": "iteration_binding",
+        "parent": null,
+        "span": [
+          443,
+          467
+        ]
+      },
+      {
+        "kind": "iteration_ref",
+        "parent": 11,
+        "span": [
+          452,
+          455
+        ]
+      },
+      {
+        "kind": "iteration_name",
+        "parent": 11,
+        "span": [
+          456,
+          460
+        ]
+      },
+      {
+        "kind": "iteration_index",
+        "parent": 11,
+        "span": [
+          466,
+          467
+        ]
+      }
+    ]
+  },
+  "stage_transcripts_sha256": {
+    "plain": "dbae607f3c5f1e17eb3b4d84f491903e675337d98ed150a3b1b115be9a9d5ed4",
+    "repeat_read": "f98b8654e98560a5f07e3e95639856b0d143e1625d2e1b27743b09273f55d35d",
+    "skip_fill": "745c2079f0ba2e0a6b1df1e7093180fa2927c70d783dfc1825d09d2bd3ffc99e",
+    "trace": "56ee6a76db964b7d4d2b404bf63720ae85e7e8d9290844d9379fd64240a0c1c3",
+    "wrong_byte": "0c3008db61969566ad87bcf3b4af18bca61252b657f36d52c9bb1887ed4718f2"
+  }
+}

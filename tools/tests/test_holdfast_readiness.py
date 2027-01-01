@@ -343,6 +343,19 @@ def _staging_index(pin: dict[str, Any]) -> None:
         )
 
     ensure(verify(clients)["staging"]["surface"] == {"bindings": 2, "controls": 5}, "native staging index")
+    if holdfast_handoff_census.requires_control_expressions(revision):
+        for fault in ("lost negation", "swapped operands", "shifted operator", "extra operand"):
+            changed = deepcopy(clients)
+            controls = changed["stage_index"]["controls"]
+            if fault == "lost negation":
+                controls[0]["expression"].pop()
+            elif fault == "swapped operands":
+                controls[2]["expression"][-1]["children"].reverse()
+            elif fault == "shifted operator":
+                controls[2]["expression"][-1]["token"][0] += 1
+            else:
+                controls[3]["expression"] = []
+            _expect_readiness_error("surface controls", lambda record=changed: verify(record), fault)
     missing = dict(clients)
     del missing["stage_index"]
     _expect_readiness_error("client inputs differ", lambda: verify(missing), "missing staging index")

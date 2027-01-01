@@ -3,12 +3,13 @@
 
 import json
 import tempfile
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
 from tests.harness import Case, ensure
-from vos import copy_q25bb_client, holdfast_pilot
+from vos import copy_q25bb_client, holdfast_copy, holdfast_pilot
 from vos import holdfast_native_ir as ir
 
 INDEPENDENT_CASES = True
@@ -200,6 +201,100 @@ def _prepared() -> None:
         check(index | {"review_sha256": ir._sha(other)})
 
 
+def _combined_bundle() -> None:
+    review, files, previous = _fixture()
+    base, target = previous["git_revision"], review["git_revision"]
+    manifest = json.loads(files["handoff/handoff.json"])
+    closure: dict[str, str] = defaultdict(lambda: "d" * 64, manifest["source_closure"])
+    inputs = holdfast_copy.frontend_inputs(target, closure)
+    del manifest["manifest_sha256"]
+    manifest = _signed(manifest | {"source_closure": closure})
+    files["handoff/handoff.json"] = ir._canonical(manifest)
+    review["files_sha256"]["handoff/handoff.json"] = ir._sha(files["handoff/handoff.json"])
+    review["manifest_sha256"] = manifest["manifest_sha256"]
+    review["source_closure_sha256"] = ir._sha(ir._canonical(closure))
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        (root / "review/handoff").mkdir(parents=True)
+        (root / "review/handoff/handoff.json").write_bytes(files["handoff/handoff.json"])
+        (root / "review/review.json").write_bytes(ir._canonical(review))
+        (root / "replays.json").write_bytes(b"index")
+        groups: Row = {}
+        for group, names in (
+            ("clight", ("packet-caller.json", "packet-clight.json", "packet-loop.json", "packet-read.json",
+                        "packet-representation.json")),
+            ("native", ("copy-ir.json", "copy_service-frames.v", "first_slice-frames.v", "native-opt.json",
+                        "native-packet.json", "native-payload.json", "native-service.json", "native-stage0-ir.json",
+                        "packet-ir.json")),
+        ):
+            inventory = target + "\n"
+            members = {}
+            for name in names:
+                data = files.get(name, name.encode())
+                if group == "clight":
+                    kind = name[7:-5]
+                    data = ir._canonical({
+                        **json.loads(files["packet-decision.json"]), "source_closure_sha256": review["source_closure_sha256"],
+                        "scope": "holdfast-packet-clight-" + ("additions" if kind == "clight" else kind),
+                    })
+                (root / name).write_bytes(data)
+                members[name] = ir._sha(data)
+                inventory += f"{members[name]}  {name}\n"
+            groups[group] = {"files_sha256": members, "inventory_sha256": ir._sha(inventory.encode())}
+        bundle: Row = {
+            **{name: review[name] for name in ("schema", "git_revision", "base_revision", "source_closure_sha256",
+                                               "manifest_sha256", "receipt_sha256", "deployed_claims")},
+            "scope": "holdfast-freehold-replay-bundle", "sections": groups,
+            "production_admission": False, "artifact_accepted": False, "full_machine_refinement_closed": False,
+            "ccomp_sha256": copy_q25bb_client.Q39_COMPILER_SHA256, "prepared_replays_sha256": ir._sha(b"index"),
+            "package_frontend": {"inputs_sha256": inputs, "frontend_sha256": ir._sha(ir._canonical(inputs))},
+        }
+
+        def check(index: Row, *, accept: bool = False) -> None:
+            raw = ir._canonical(index)
+            (root / "bundle.json").write_bytes(raw)
+            try:
+                bound = holdfast_pilot.prepared_bundle(root, ir._sha(raw), base=base, target=target)
+            except ValueError:
+                if accept:
+                    raise
+            else:
+                ensure(accept and bound == {"replays": ir._sha(b"index"),
+                       **{key: group["inventory_sha256"] for key, group in index["sections"].items()}},
+                       "incorrect combined pilot verdict")
+
+        check(bundle, accept=True)
+        for group in groups:
+            check(bundle | {"sections": {group: groups[group]}}, accept=True)
+        for key in ("ccomp_sha256", "source_closure_sha256", "receipt_sha256", "manifest_sha256",
+                    "prepared_replays_sha256", "git_revision", "base_revision"):
+            check(bundle | {key: "0" * len(bundle[key])})
+        for key, value in (("production_admission", 0), ("artifact_accepted", True), ("deployed_claims", {}),
+                           ("sections", {}), ("sections", groups | {"other": {}})):
+            check(bundle | {key: value})
+        for key in ("toolchain/loan_saturation.py", "toolchain/../rocq/paired_sort.v"):
+            stale = inputs.copy()
+            del stale[key]
+            check(bundle | {"package_frontend": {"inputs_sha256": stale, "frontend_sha256": ir._sha(ir._canonical(stale))}})
+        for group in groups.values():
+            for name in group["files_sha256"]:
+                path = root / name
+                raw = path.read_bytes()
+                path.write_bytes(b"swapped")
+                check(bundle)
+                path.write_bytes(raw)
+        for name, other in (("packet-read.json", "packet-loop.json"), ("packet-ir.json", "copy-ir.json")):
+            path = root / name
+            original = path.read_bytes()
+            path.write_bytes((root / other).read_bytes())
+            group = "native" if name == "packet-ir.json" else "clight"
+            members = groups[group]["files_sha256"] | {name: ir._sha(path.read_bytes())}
+            inventory = target + "\n" + "".join(f"{members[key]}  {key}\n" for key in sorted(members))
+            changed = {"files_sha256": members, "inventory_sha256": ir._sha(inventory.encode())}
+            check(bundle | {"sections": groups | {group: changed}})
+            path.write_bytes(original)
+
+
 def _clight_reports() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
@@ -238,5 +333,6 @@ def cases() -> list[Case]:
         Case("holdfast-pilot-portable-inputs", _portable),
         Case("holdfast-pilot-prepared-replays", _prepared),
         Case("holdfast-pilot-prepared-clight", _clight_reports),
+        Case("holdfast-pilot-combined-bundle", _combined_bundle),
         Case("holdfast-pilot-simulator-profile", _profile),
     ]

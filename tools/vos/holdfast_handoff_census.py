@@ -1097,6 +1097,46 @@ INSPECTION_SOURCES: Final = {
 }
 
 
+BUNDLE_REVISION: Final = "4396493280e7a85b9b16ce11cc636bf7fb37e1dd"
+
+# The combined pilot adds a package input for region replay and a separate expression parser.
+BUNDLE_SOURCES: Final = {
+    **INSPECTION_SOURCES,
+    "tools/pyproject.toml": "a86db73504357a99693f275cc0467ffb6b45d6e8488c6ade984f708cc2a538a6",
+    "tools/rocq/handler_campaign.v": "1fa985d292a4ccacde1f7ea924a4d28f7c0db326fc882a048928b93fd2aed90d",
+    "tools/rocq/handler_drain.v": "519d059108dc474e3b3a04322936c8816245720fbe054baca17bb4c011b67edd",
+    "tools/rocq/handler_turnover.v": "9e11678a57f5339871abb8d40ebddc731462d2302f3d2dfcbdb3eb3a664e36c9",
+    "tools/rocq/loan_region_review.v": "d25c8baa5c26998cee646aa7d644772214a0e60d58e9a2ab728a0f6e1a75a534",
+    "tools/toolchain/cli/holdfast_parser.py": "aa788974b2bfae7614cc967a59b3003a2be230e2194b33ea7c05e00e2e8f8814",
+    "tools/toolchain/cli/holdfast_test.py": "e48ba1cf5c6140d5acf2a2d89a617594befeb2728e4a821d8129f7d258d02b4d",
+    "tools/toolchain/commands.py": "88dee698369ae93ce17f425675da3433fe5230a573dd467f757abbd141728c05",
+    "tools/toolchain/elaborate.py": "225adb99d4e2c61e2d4e23a3dcf480f4ca4a709426be3cf02ed5c6c33bdd3016",
+    "tools/toolchain/freehold_pilot.py": "0f1e72113f1d0bc78930d5187a66317db7c0e407c8119e2b5d33cd2fd26a7be4",
+    "tools/toolchain/handler_dispatch.c": "dad552e1d5ecdbe8cc4175243ce3daaa7195f673f6772a365875da69c75a3813",
+    "tools/toolchain/handler_dispatch_oracle.c": "c0f0cea5602e042362aea49d11dc8245cbc7429968a83e957800021af17eadb2",
+    "tools/toolchain/handler_request.py": "57621a6bbc24c033dbb87529e6b599b6466354f2f6b272341a68654c36c5499b",
+    "tools/toolchain/handler_request_native.py": "417378f07d4e19b11e517557b1fca3c4953d05a2e10f49796ff9445bd0a111da",
+    "tools/toolchain/loan_saturation.py": "3976ca2f0a30bce0e78671010cd7dba99f3dbec98e1b793381d0e1c8f2db1847",
+    "tools/toolchain/loans.py": "feb108b99c7ef741df769139f7db6d42df3667d3070c04388001ae65bfd2eef7",
+    "tools/toolchain/native_parser.py": "d80edb6e41758d23cd01db5bfd42e650606fdc330b6f1a460d18e16f431bb3db",
+    "tools/toolchain/package_cases.py": "0eb535f7e4ccd61d87ccf06024b35957eae3f3aa8f080302e580553e319924a7",
+    "tools/toolchain/package_selection.py": "d41becfdd35e32222a794a3426e6f3b3f71ef7855895c23bd5aa7228caae6cd3",
+    "tools/toolchain/parser/Declarations.hf": "89c86a3dc43255b514fcb3a0a60be4192980e192f55c0d3ae4cc0cbffde8d90f",
+    "tools/toolchain/parser/Expressions.hf": "26d82c85a9ae00ff3a927e0387c816a64817fc82d95bf3426ced66fab3f120e5",
+    "tools/toolchain/parser/Types.hf": "dc4a4fbe4d98cc963db6b2927be0a008316007a886f4fd8b4565ec9677a15606",
+    "tools/toolchain/parser/expressions_driver.c": "5daaa53ca2188d2bfea006ed2eec1dea7723ed894380eda0cda0274c9413cd69",
+    "tools/toolchain/parser/pure_driver.c": "1e862adb74b090c6383e304828852dbb987b4fa7a5c7ee2b9af2fcbe35ae1771",
+    "tools/toolchain/regions.py": "c5abd3fcf791f5ecdcea813f0a3a20c283de742a5a5be3a2099c4de5da63e59e",
+    "tools/toolchain/release_closure.py": "189e4f9c59444c64e669576496608ecaf39c9b2d824dc7769731ca0f588ba5b9",
+    "tools/toolchain/source_theory.py": "47960b97247e302be32ba958cd893b13e4121e355a7f782854ddefe682e03250",
+    "tools/toolchain/suite_mutation.py": "5a44006f65130e530837a82035cdac2a77ab3c6f5d5240ac05fa6483545c3e4d",
+    "tools/toolchain/suite_properties.py": "7fa68315781fa26ea1dfbd7065dc4c04eac4122d5de0c08a4d15641cc343d1e6",
+    "tools/toolchain/sync_lowering.py": "8304014b3e23579e6a897be935c60854667b401199d0cfe98aba1497eadb4a8b",
+    "tools/toolchain/testing.py": "86c75b4c214463bfe155925dd08ee9ff7eabc8c67262277180300c0ebda7e6a4",
+    "tools/uv.lock": "b269dd85b2f14b56bfc27441e55c0ac3e8ae251cae334ae95fbac3e33b8786dc",
+}
+
+
 def reviewed_sources(revision: str) -> Mapping[str, str]:
     """Use the latest reviewed inventory unless a historical replay names its own."""
     return {
@@ -1124,7 +1164,8 @@ def reviewed_sources(revision: str) -> Mapping[str, str]:
         VERDICT_REVISION: VERDICT_SOURCES,
         STORAGE_REVISION: STORAGE_SOURCES,
         OWNER_REVISION: OWNER_SOURCES,
-    }.get(revision, INSPECTION_SOURCES)
+        INSPECTION_REVISION: INSPECTION_SOURCES,
+    }.get(revision, BUNDLE_SOURCES)
 
 
 def requires_clight(revision: str) -> bool:
@@ -1225,6 +1266,16 @@ def requires_packet_storage(revision: str) -> bool:
 def requires_packet_owner(revision: str) -> bool:
     """Require the packed call, reader and owner proofs after the initial storage replay."""
     return requires_packet_storage(revision) and revision != STORAGE_REVISION
+
+
+def requires_control_expressions(revision: str) -> bool:
+    """The combined pilot adds native expression nodes to each control operand."""
+    return requires_packet_owner(revision) and revision not in (OWNER_REVISION, INSPECTION_REVISION)
+
+
+def uses_loan_saturation(revision: str) -> bool:
+    """Include the region replay module in package fingerprints from the combined pilot onward."""
+    return requires_packet_owner(revision) and revision not in (OWNER_REVISION, INSPECTION_REVISION)
 
 
 def uses_mapped_frontend(revision: str) -> bool:

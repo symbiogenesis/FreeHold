@@ -1,6 +1,24 @@
 {
   "historical_replays": [
     {
+      "kind": "q25bb",
+      "path": "holdfast-q25bb-pin-4004a2d-20261231/manifest.json",
+      "revision": "4004a2db1b62cf91a9bc4ffb67f2a288636a03b5",
+      "sha256": "773bd4b2a31e50c18d8b1bbc931274ddf55c7647f5656466b1f560d083910a92"
+    },
+    {
+      "kind": "q35",
+      "path": "holdfast-q35-4004a2d-20261231/manifest.json",
+      "revision": "4004a2db1b62cf91a9bc4ffb67f2a288636a03b5",
+      "sha256": "ba1720c60e4736ee04dbab81075bcd38283e7fda6c7df9b68deeade197e7035f"
+    },
+    {
+      "kind": "q25ba",
+      "path": "holdfast-q25ba-4004a2d-20261231/manifest.json",
+      "revision": "4004a2db1b62cf91a9bc4ffb67f2a288636a03b5",
+      "sha256": "2f06f5a1fd70bfa8078bc3d822a6c4aff818b4f68f4579e464d928073edd7c51"
+    },
+    {
       "kind": "q35",
       "path": "holdfast-q35-a756d08-20261231/manifest.json",
       "revision": "a756d08a58d04b60e839158827aafd24e3a46233",
@@ -232,24 +250,24 @@
     "docs/implementation/comparisons/resident-backend-distribution.md",
     "docs/implementation/portable-memory-planner.md"
   ],
-  "previous_revision": "a756d08a58d04b60e839158827aafd24e3a46233",
+  "previous_revision": "4004a2db1b62cf91a9bc4ffb67f2a288636a03b5",
   "replays": {
     "q25ba": {
-      "path": "holdfast-q25ba-4004a2d-20261231/manifest.json",
-      "sha256": "2f06f5a1fd70bfa8078bc3d822a6c4aff818b4f68f4579e464d928073edd7c51"
+      "path": "holdfast-q25ba-4396493-20270101/manifest.json",
+      "sha256": "748fb36a2c8eacab025bfb2c33cd20fc1f794aa0b57aa57743ce5fc94067c550"
     },
     "q25bb": {
-      "path": "holdfast-q25bb-pin-4004a2d-20261231/manifest.json",
-      "sha256": "773bd4b2a31e50c18d8b1bbc931274ddf55c7647f5656466b1f560d083910a92"
+      "path": "holdfast-q25bb-pin-4396493-20270101/manifest.json",
+      "sha256": "e4257c842646d88d0208fa73833ce64b01374fd435d791aa5a00b80cb40a1f4a"
     },
     "q35": {
-      "path": "holdfast-q35-4004a2d-20261231/manifest.json",
-      "sha256": "ba1720c60e4736ee04dbab81075bcd38283e7fda6c7df9b68deeade197e7035f"
+      "path": "holdfast-q35-4396493-20270101/manifest.json",
+      "sha256": "5f8fd58a2198e7665ac126e6186865ed3b16dcd8c8ad5e2c55727694c8b0dadd"
     }
   },
   "repository_url": "https://github.com/symbiogenesis/HoldFast",
-  "reuse_toml_sha256": "dacc04e94b747de7ecaa7047b3dbbd548647719eea4d039bd91d7ca9491e61b1",
-  "revision": "4004a2db1b62cf91a9bc4ffb67f2a288636a03b5",
+  "reuse_toml_sha256": "a686efb74e046ac214424eab7719e676bfdb800297b6662ae2dcb6888b5061a7",
+  "revision": "4396493280e7a85b9b16ce11cc636bf7fb37e1dd",
   "route_replays": {
     "native_execution": {
       "path": "holdfast-native-execution-4004a2d-20261231/manifest.json",
