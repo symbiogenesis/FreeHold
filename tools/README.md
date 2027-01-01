@@ -1060,6 +1060,12 @@ within the supplied records. The fresh export matched the prepared client
 and copy source under the selected producer.
 [HoldFast interface and producer comparison at `d1c0dda`](../docs/implementation/retained-evidence/holdfast-interfaces-d1c0dda-20261231/manifest.json), SHA256 `5ef509332beaed3bb70d1d3de0c4c9000026ed3ab0a074b3c85f7d1af57a9098`.
 
+The [producer controls](tests/test_holdfast_interfaces.py#_reviewed_sources)
+reject the previous frontend even when the parser inputs agree and the
+report carries the recomputed lock digest. The linked client and copy
+locations matched the fresh export at the reviewed revision.
+[HoldFast interface and linked client comparison at `a756d08`](../docs/implementation/retained-evidence/holdfast-interfaces-a756d08-20261231/manifest.json), SHA256 `e1f70abea8933284ccb4701c02b6595f7be8627abb8dace5722de8f66c0fa165`.
+
 The [linked comparison](tests/test_holdfast_interfaces.py#_linked_comparison)
 checks the proofs of `Slot` and `Boundaries` and the definitions of
 `ReadsStatus` and `ContainsPermission` against the linked unit. The live
