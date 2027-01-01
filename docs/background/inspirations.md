@@ -2,6 +2,34 @@
 
 This record names the design precedents and what carries into FreeHold. Reusing code or proofs requires separate provenance and correspondence evidence. [Specification](../spec.md) · [Proof reuse](../assurance/proof-reuse.md) · [Evaluated alternatives](architectural-alternatives.md)
 
+## Linux kernel releases in 2026
+
+The useful precedents here are failure cases and ways to check them.
+FreeHold keeps its signed schedule, static reservations and existing
+interfaces. These comparisons incorporate no Linux code.
+
+* [Btrfs in 6.19](https://lkml.rescloud.iu.edu/2511.3/05744.html) tracks scrub progress when suspend cancels work.
+  FreeHold's [patrol](../implementation/storage-recovery-policy.md#patrol-across-short-sessions)
+  has to reach the end even across repeated measured boots.
+* The [XFS health monitor in 7.0](https://man7.org/linux/man-pages/man2/ioctl_xfs_health_monitor.2.html) reports lost events.
+  The [7.2.7 correction](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.2.7) covers losing the loss notification itself.
+  The [sentinel](../implementation/contracts/replay-record.md#detecting-lost-health-reports)
+  must detect that gap even if the producer never sends again.
+* [7.1 deadline monitors](https://docs.kernel.org/7.1/trace/rv/monitor_deadline.html) follow individual scheduling entities.
+  [Offline request checks](../assurance/proof-reuse/systems.md#checking-each-scheduled-request)
+  separate the service's actions from the schedule it actually received.
+* [7.2 receive notifications](https://lore.gnuweeb.org/io-uring/8829b16a-4247-4e07-aa35-c3a185780731@kernel.dk/) use completion entries for buffer pressure.
+  [7.4 ring release](https://lore.gnuweeb.org/io-uring/8bbd8607-bc13-4070-8791-07cdfa31b45c@kernel.dk/) starts cancellation earlier.
+  Together they motivate testing [the last completion slot](../implementation/contracts/service-authoring.md#completion-capacity-at-saturation)
+  across refusal, cancellation and restart.
+* [7.3 graphics memory protection](https://github.com/torvalds/linux/blob/v7.3/drivers/gpu/drm/ttm/ttm_bo.c#L521-L547)
+  considers reservations when allocating. The [desktop campaign](../implementation/contracts/product-gate.md#launch-order-under-pool-pressure)
+  checks that a late launch still has its full reservation after a peer fills its pool.
+* [7.4 BPF scalar evolution](https://github.com/torvalds/linux/blob/v7.4/kernel/bpf/scev.c#L37-L42)
+  represents a linear recurrence by its initial value and step.
+  The [copy checker](../implementation/contracts/production-admission.md#affine-loop-certificates-at-installation)
+  can use one checked recurrence for both the byte range and the visit count.
+
 ## seL4: a precedent for the minimal capability kernel
 
 seL4 supplies endpoint, notification and information-flow designs. Its static
