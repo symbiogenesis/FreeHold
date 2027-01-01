@@ -4,15 +4,12 @@
 import hashlib
 import hmac
 import re
-import shutil
 import sys
-import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from tests.harness import Case, ensure
-from tests.host_c import SANITIZER_FLAGS, check_c17_controls, supports_flags
-from vos import toolenv
+from tests.host_c import c17_workspace, check_c17_controls, replacement_mutants
 from vos import witness as w
 from vos.proofs import strip_comments
 
@@ -247,212 +244,163 @@ def _surface_and_proof_contract() -> None:
 
 
 def _mutants(source: str) -> list[tuple[str, str, str]]:
-    def replaced(before: str, after: str, label: str) -> str:
-        ensure(source.count(before) == 1, f"mutant anchor missing or non-unique ({label}): {before!r}")
-        return source.replace(before, after, 1)
-
-    return [
+    return replacement_mutants(source, [
         (
             "drop-2k-gt-n-plus-f",
-            replaced(
-                "    return (uint64_t)2u * policy->k > (uint64_t)policy->n + policy->f\n"
-                "        ? VOS_WV_OK : VOS_WV_ERR_UNSAFE_POLICY;",
-                "    return VOS_WV_OK;",
-                "drop-2k-gt-n-plus-f",
-            ),
+            "    return (uint64_t)2u * policy->k > (uint64_t)policy->n + policy->f\n"
+            "        ? VOS_WV_OK : VOS_WV_ERR_UNSAFE_POLICY;",
+            "    return VOS_WV_OK;",
             "1-of-2",
         ),
         (
             "allow-duplicate-signer",
-            replaced(
-                "        if (seen_signers[enrolled_idx] != 0u) {\n"
-                "            return VOS_WV_ERR_DUPLICATE_SIGNER;\n"
-                "        }",
-                "        if (0 && seen_signers[enrolled_idx] != 0u) {\n"
-                "            return VOS_WV_ERR_DUPLICATE_SIGNER;\n"
-                "        }",
-                "allow-duplicate-signer",
-            ),
+            "        if (seen_signers[enrolled_idx] != 0u) {\n"
+            "            return VOS_WV_ERR_DUPLICATE_SIGNER;\n"
+            "        }",
+            "        if (0 && seen_signers[enrolled_idx] != 0u) {\n"
+            "            return VOS_WV_ERR_DUPLICATE_SIGNER;\n"
+            "        }",
             "duplicate signer",
         ),
         (
             "skip-key-id-binding",
-            replaced(
-                "        if (!equal_bytes_ct(sig->signer_key,\n"
-                "                            policy->witnesses[enrolled_idx].verify_key,\n"
-                "                            VOS_WV_KEY_BYTES)) {\n"
-                "            return VOS_WV_ERR_KEY_MISMATCH;\n"
-                "        }",
-                "        if (0 && !equal_bytes_ct(sig->signer_key,\n"
-                "                                 policy->witnesses[enrolled_idx].verify_key,\n"
-                "                                 VOS_WV_KEY_BYTES)) {\n"
-                "            return VOS_WV_ERR_KEY_MISMATCH;\n"
-                "        }",
-                "skip-key-id-binding",
-            ),
+            "        if (!equal_bytes_ct(sig->signer_key,\n"
+            "                            policy->witnesses[enrolled_idx].verify_key,\n"
+            "                            VOS_WV_KEY_BYTES)) {\n"
+            "            return VOS_WV_ERR_KEY_MISMATCH;\n"
+            "        }",
+            "        if (0 && !equal_bytes_ct(sig->signer_key,\n"
+            "                                 policy->witnesses[enrolled_idx].verify_key,\n"
+            "                                 VOS_WV_KEY_BYTES)) {\n"
+            "            return VOS_WV_ERR_KEY_MISMATCH;\n"
+            "        }",
             "wrong signer key",
         ),
         (
             "skip-policy-binding",
-            replaced(
-                "            !equal_hashes(&sig->policy_digest, expected_policy_dig) ||",
-                "            (0 && !equal_hashes(&sig->policy_digest, expected_policy_dig)) ||",
-                "skip-policy-binding",
-            ),
+            "            !equal_hashes(&sig->policy_digest, expected_policy_dig) ||",
+            "            (0 && !equal_hashes(&sig->policy_digest, expected_policy_dig)) ||",
             "different policy parameters",
         ),
         (
             "skip-hmac-check",
-            replaced(
-                "        if (!equal_bytes_ct(sig->mac, expected_mac, VOS_WV_DIGEST_BYTES)) {\n"
-                "            return VOS_WV_ERR_FORGED_MAC;\n"
-                "        }",
-                "        if (0 && !equal_bytes_ct(sig->mac, expected_mac, VOS_WV_DIGEST_BYTES)) {\n"
-                "            return VOS_WV_ERR_FORGED_MAC;\n"
-                "        }",
-                "skip-hmac-check",
-            ),
+            "        if (!equal_bytes_ct(sig->mac, expected_mac, VOS_WV_DIGEST_BYTES)) {\n"
+            "            return VOS_WV_ERR_FORGED_MAC;\n"
+            "        }",
+            "        if (0 && !equal_bytes_ct(sig->mac, expected_mac, VOS_WV_DIGEST_BYTES)) {\n"
+            "            return VOS_WV_ERR_FORGED_MAC;\n"
+            "        }",
             "forged HMAC",
         ),
         (
             "accept-padded-bad-sig",
-            replaced(
-                "        seen_signers[enrolled_idx] = 1u;\n"
-                "        valid_count += 1u;",
-                "        seen_signers[enrolled_idx] = 1u;\n"
-                "        valid_count += 1u;\n"
-                "        if (valid_count >= policy->k) {\n"
-                "            return VOS_WV_OK;\n"
-                "        }",
-                "accept-padded-bad-sig",
-            ),
+            "        seen_signers[enrolled_idx] = 1u;\n"
+            "        valid_count += 1u;",
+            "        seen_signers[enrolled_idx] = 1u;\n"
+            "        valid_count += 1u;\n"
+            "        if (valid_count >= policy->k) {\n"
+            "            return VOS_WV_OK;\n"
+            "        }",
             "padded",
         ),
         (
             "skip-pin-prefix-check",
-            replaced(
-                "    if (!vos_wv_checkpoint_extends(checkpoint, &client->pinned)) {\n"
-                "        return VOS_WV_ERR_CHECKPOINT_STALE;\n"
-                "    }",
-                "    if (0 && !vos_wv_checkpoint_extends(checkpoint, &client->pinned)) {\n"
-                "        return VOS_WV_ERR_CHECKPOINT_STALE;\n"
-                "    }",
-                "skip-pin-prefix-check",
-            ),
+            "    if (!vos_wv_checkpoint_extends(checkpoint, &client->pinned)) {\n"
+            "        return VOS_WV_ERR_CHECKPOINT_STALE;\n"
+            "    }",
+            "    if (0 && !vos_wv_checkpoint_extends(checkpoint, &client->pinned)) {\n"
+            "        return VOS_WV_ERR_CHECKPOINT_STALE;\n"
+            "    }",
             "forked checkpoint",
         ),
         (
             "skip-base-inclusion",
-            replaced(
-                "    if (!vos_wv_checkpoint_contains(checkpoint, base_image_root)) {\n"
-                "        return VOS_WV_ERR_MISSING_BASE;\n"
-                "    }",
-                "    if (0 && !vos_wv_checkpoint_contains(checkpoint, base_image_root)) {\n"
-                "        return VOS_WV_ERR_MISSING_BASE;\n"
-                "    }",
-                "skip-base-inclusion",
-            ),
+            "    if (!vos_wv_checkpoint_contains(checkpoint, base_image_root)) {\n"
+            "        return VOS_WV_ERR_MISSING_BASE;\n"
+            "    }",
+            "    if (0 && !vos_wv_checkpoint_contains(checkpoint, base_image_root)) {\n"
+            "        return VOS_WV_ERR_MISSING_BASE;\n"
+            "    }",
             "missing base_image_root",
         ),
         (
             "skip-package-inclusion",
-            replaced(
-                "    for (size_t i = 0u; i < package_count; ++i) {\n"
-                "        if (!vos_wv_checkpoint_contains(checkpoint, &package_ids[i])) {\n"
-                "            return VOS_WV_ERR_MISSING_PACKAGE;\n"
-                "        }\n"
-                "    }",
-                "    (void)package_ids;\n"
-                "    (void)package_count;",
-                "skip-package-inclusion",
-            ),
+            "    for (size_t i = 0u; i < package_count; ++i) {\n"
+            "        if (!vos_wv_checkpoint_contains(checkpoint, &package_ids[i])) {\n"
+            "            return VOS_WV_ERR_MISSING_PACKAGE;\n"
+            "        }\n"
+            "    }",
+            "    (void)package_ids;\n"
+            "    (void)package_count;",
             "missing package identity",
         ),
         (
             "mutate-pin-before-refusal",
-            replaced(
-                "    for (size_t i = 0u; i < package_count; ++i) {\n"
-                "        if (!vos_wv_checkpoint_contains(checkpoint, &package_ids[i])) {\n"
-                "            return VOS_WV_ERR_MISSING_PACKAGE;\n"
-                "        }\n"
-                "    }\n\n"
-                "    client->pinned = *checkpoint;",
-                "    client->pinned = *checkpoint;\n"
-                "    for (size_t i = 0u; i < package_count; ++i) {\n"
-                "        if (!vos_wv_checkpoint_contains(checkpoint, &package_ids[i])) {\n"
-                "            return VOS_WV_ERR_MISSING_PACKAGE;\n"
-                "        }\n"
-                "    }",
-                "mutate-pin-before-refusal",
-            ),
+            "    for (size_t i = 0u; i < package_count; ++i) {\n"
+            "        if (!vos_wv_checkpoint_contains(checkpoint, &package_ids[i])) {\n"
+            "            return VOS_WV_ERR_MISSING_PACKAGE;\n"
+            "        }\n"
+            "    }\n\n"
+            "    client->pinned = *checkpoint;",
+            "    client->pinned = *checkpoint;\n"
+            "    for (size_t i = 0u; i < package_count; ++i) {\n"
+            "        if (!vos_wv_checkpoint_contains(checkpoint, &package_ids[i])) {\n"
+            "            return VOS_WV_ERR_MISSING_PACKAGE;\n"
+            "        }\n"
+            "    }",
             "missing package refusal preserved client",
         ),
         (
             "skip-old-terminal-quorum",
-            replaced(
-                "    return verify_signatures(&tr->old_policy, VOS_WV_STMT_TERMINAL, &digests->old_policy,\n"
-                "                             &digests->anchor, &terminal, seals, count);",
-                "    (void)seals;\n"
-                "    (void)count;\n"
-                "    return VOS_WV_OK;",
-                "skip-old-terminal-quorum",
-            ),
+            "    return verify_signatures(&tr->old_policy, VOS_WV_STMT_TERMINAL, &digests->old_policy,\n"
+            "                             &digests->anchor, &terminal, seals, count);",
+            "    (void)seals;\n"
+            "    (void)count;\n"
+            "    return VOS_WV_OK;",
             "prefix-only transition",
         ),
         (
             "allow-nonconsecutive-epoch",
-            replaced(
-                "    if (tr->old_policy.epoch == UINT64_MAX ||\n"
-                "        tr->new_policy.epoch != tr->old_policy.epoch + 1u) {\n"
-                "        return 0;\n"
-                "    }",
-                "    if (tr->new_policy.epoch <= tr->old_policy.epoch) {\n"
-                "        return 0;\n"
-                "    }",
-                "allow-nonconsecutive-epoch",
-            ),
+            "    if (tr->old_policy.epoch == UINT64_MAX ||\n"
+            "        tr->new_policy.epoch != tr->old_policy.epoch + 1u) {\n"
+            "        return 0;\n"
+            "    }",
+            "    if (tr->new_policy.epoch <= tr->old_policy.epoch) {\n"
+            "        return 0;\n"
+            "    }",
             "nonconsecutive epoch",
         ),
         (
             "skip-rebootstrap-auth",
-            replaced(
-                "    if (!equal_bytes_ct(rb->auth_mac, expected_mac, VOS_WV_DIGEST_BYTES)) {\n"
-                "        return VOS_WV_ERR_UNAUTHENTICATED;\n"
-                "    }",
-                "    if (0 && !equal_bytes_ct(rb->auth_mac, expected_mac, VOS_WV_DIGEST_BYTES)) {\n"
-                "        return VOS_WV_ERR_UNAUTHENTICATED;\n"
-                "    }",
-                "skip-rebootstrap-auth",
-            ),
+            "    if (!equal_bytes_ct(rb->auth_mac, expected_mac, VOS_WV_DIGEST_BYTES)) {\n"
+            "        return VOS_WV_ERR_UNAUTHENTICATED;\n"
+            "    }",
+            "    if (0 && !equal_bytes_ct(rb->auth_mac, expected_mac, VOS_WV_DIGEST_BYTES)) {\n"
+            "        return VOS_WV_ERR_UNAUTHENTICATED;\n"
+            "    }",
             "unauthenticated rebootstrap",
         ),
         (
             "allow-reused-trust-scope",
-            replaced(
-                "    if (scope_already_seen(client, rb->new_policy.trust_scope)) {\n"
-                "        return VOS_WV_ERR_SCOPE_REUSED;\n"
-                "    }",
-                "    if (0 && scope_already_seen(client, rb->new_policy.trust_scope)) {\n"
-                "        return VOS_WV_ERR_SCOPE_REUSED;\n"
-                "    }",
-                "allow-reused-trust-scope",
-            ),
+            "    if (scope_already_seen(client, rb->new_policy.trust_scope)) {\n"
+            "        return VOS_WV_ERR_SCOPE_REUSED;\n"
+            "    }",
+            "    if (0 && scope_already_seen(client, rb->new_policy.trust_scope)) {\n"
+            "        return VOS_WV_ERR_SCOPE_REUSED;\n"
+            "    }",
             "scope",
         ),
         (
             "ignore-trailing-wire-bytes",
-            replaced(
-                "    if (len > VOS_WV_SIGNATURE_WIRE_BYTES) {\n"
-                "        return VOS_WV_ERR_TRAILING_BYTES;\n"
-                "    }",
-                "    if (0 && len > VOS_WV_SIGNATURE_WIRE_BYTES) {\n"
-                "        return VOS_WV_ERR_TRAILING_BYTES;\n"
-                "    }",
-                "ignore-trailing-wire-bytes",
-            ),
+            "    if (len > VOS_WV_SIGNATURE_WIRE_BYTES) {\n"
+            "        return VOS_WV_ERR_TRAILING_BYTES;\n"
+            "    }",
+            "    if (0 && len > VOS_WV_SIGNATURE_WIRE_BYTES) {\n"
+            "        return VOS_WV_ERR_TRAILING_BYTES;\n"
+            "    }",
             "trailing wire bytes in signature",
         ),
-    ]
+    ])
 
 
 def _native_c_and_mutation_controls() -> None:
@@ -460,19 +408,7 @@ def _native_c_and_mutation_controls() -> None:
     if sys.platform == "win32":
         return
 
-    clang = shutil.which("clang")
-    gcc = shutil.which("gcc")
-    ensure(clang is not None, "clang is required in Linux guest")
-    ensure(gcc is not None, "gcc is required in Linux guest")
-    if clang is None or gcc is None:
-        return
-
-    work = toolenv.environment(ROOT, sys.platform).parent / "witness-validator-c-tests"
-    work.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="wv-", dir=work) as td:
-        tmp = Path(td)
-        ensure(supports_flags(gcc, SANITIZER_FLAGS, tmp),
-               "gcc ASan/UBSan runtime required")
+    with c17_workspace(prefix="wv-", directory="witness-validator-c-tests") as (tmp, clang, gcc):
         check_c17_controls(
             tmp, clang, gcc, source=WV_C, include_dirs=(WV_H.parent, CRYPTO_INCLUDE),
             supporting_sources=(CRYPTO_SOURCE, WV_TEST_C),

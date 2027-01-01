@@ -89,6 +89,21 @@ def _ensure_raises() -> None:
     raise AssertionError("ensure(False, ...) must raise")
 
 
+def _replacement_mutants() -> None:
+    specs = [("first", "A", "B", "bad first"), ("second", "B", "C", "bad second")]
+    ensure(host_c.replacement_mutants("AB", specs) == [
+        ("first", "BB", "bad first"), ("second", "AC", "bad second"),
+    ], "each edit must start from the original and keep its label and diagnostic in order")
+    for source in ("B", "AAB"):
+        try:
+            host_c.replacement_mutants(source, specs)
+        except AssertionError as error:
+            ensure(str(error) == "mutant anchor missing or non-unique (first): 'A'",
+                   "a failed edit must identify the label and anchor")
+        else:
+            raise AssertionError(f"accepted a missing or ambiguous anchor in {source!r}")
+
+
 def _sanitized_controls_reuse_support_objects() -> None:
     builds: list[list[str]] = []
     runs: list[str] = []
@@ -139,5 +154,6 @@ def cases() -> list[Case]:
         Case("administrative-directory-is-what-init-writes",
              _administrative_directory_is_what_init_writes),
         Case("ensure-raises", _ensure_raises),
+        Case("replacement-mutants", _replacement_mutants),
         Case("sanitized-controls-reuse-support-objects", _sanitized_controls_reuse_support_objects),
     ]

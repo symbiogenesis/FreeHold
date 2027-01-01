@@ -4,15 +4,12 @@
 import hashlib
 import hmac
 import re
-import shutil
 import sys
-import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from tests.harness import Case, ensure
-from tests.host_c import SANITIZER_FLAGS, check_c17_controls, supports_flags
-from vos import toolenv
+from tests.host_c import c17_workspace, check_c17_controls, replacement_mutants
 from vos.proofs import strip_comments
 
 INDEPENDENT_CASES = True
@@ -883,260 +880,208 @@ def _surface_and_proof_contract() -> None:
 
 
 def _mutants(source: str) -> list[tuple[str, str, str]]:
-    def replaced(before: str, after: str, label: str) -> str:
-        ensure(source.count(before) == 1, f"mutant anchor missing or non-unique ({label}): {before!r}")
-        return source.replace(before, after, 1)
-
-    return [
+    return replacement_mutants(source, [
         (
             "close-ignores-activation",
-            replaced(" || target.act_id != slot->act_id", "", "close-ignores-activation"),
+            " || target.act_id != slot->act_id",
+            "",
             "close accepted another slot at the same epoch",
         ),
         (
             "close-ignores-epoch",
-            replaced("target.epoch != slot->epoch || ", "", "close-ignores-epoch"),
+            "target.epoch != slot->epoch || ",
+            "",
             "close ignored stale epoch",
         ),
         (
             "unauthorized-close",
-            replaced("if (request.authorized != 1u)", "if (0)", "unauthorized-close"),
+            "if (request.authorized != 1u)",
+            "if (0)",
             "unauthorized close accepted",
         ),
         (
             "allow-forged-closure",
-            replaced(
-                "    if (!equal_hashes(&expected_cl, &bundle->closure_digest)) {\n"
-                "        return VOS_WHOST_ERR_FORGED_CLOSURE;\n"
-                "    }",
-                "    if (0 && !equal_hashes(&expected_cl, &bundle->closure_digest)) {\n"
-                "        return VOS_WHOST_ERR_FORGED_CLOSURE;\n"
-                "    }",
-                "allow-forged-closure",
-            ),
+            "    if (!equal_hashes(&expected_cl, &bundle->closure_digest)) {\n"
+            "        return VOS_WHOST_ERR_FORGED_CLOSURE;\n"
+            "    }",
+            "    if (0 && !equal_hashes(&expected_cl, &bundle->closure_digest)) {\n"
+            "        return VOS_WHOST_ERR_FORGED_CLOSURE;\n"
+            "    }",
             "forged closure",
         ),
         (
             "allow-bad-abi",
-            replaced(
-                "    if (bundle->abi_version != pool->policy.abi_version) {\n"
-                "        return VOS_WHOST_ERR_INCOMPATIBLE_ABI;\n"
-                "    }",
-                "    if (0 && bundle->abi_version != pool->policy.abi_version) {\n"
-                "        return VOS_WHOST_ERR_INCOMPATIBLE_ABI;\n"
-                "    }",
-                "allow-bad-abi",
-            ),
+            "    if (bundle->abi_version != pool->policy.abi_version) {\n"
+            "        return VOS_WHOST_ERR_INCOMPATIBLE_ABI;\n"
+            "    }",
+            "    if (0 && bundle->abi_version != pool->policy.abi_version) {\n"
+            "        return VOS_WHOST_ERR_INCOMPATIBLE_ABI;\n"
+            "    }",
             "incompatible ABI",
         ),
         (
             "allow-oversized-reservation",
-            replaced(
-                "        bundle->stack_limit > pool->policy.stack_ceiling) {\n"
-                "        return VOS_WHOST_ERR_OVERSIZED_RESERVATION;\n"
-                "    }",
-                "        bundle->stack_limit > pool->policy.stack_ceiling) {\n"
-                "        /* mutant: allow oversized */\n"
-                "    }",
-                "allow-oversized-reservation",
-            ),
+            "        bundle->stack_limit > pool->policy.stack_ceiling) {\n"
+            "        return VOS_WHOST_ERR_OVERSIZED_RESERVATION;\n"
+            "    }",
+            "        bundle->stack_limit > pool->policy.stack_ceiling) {\n"
+            "        /* mutant: allow oversized */\n"
+            "    }",
             "oversized reservation",
         ),
         (
             "allow-fs-path-prepare",
-            replaced(
-                "    if (bundle->uses_fs_path_authority != 0u) {\n"
-                "        return VOS_WHOST_ERR_FS_PATH_AUTHORITY;\n"
-                "    }",
-                "    if (0 && bundle->uses_fs_path_authority != 0u) {\n"
-                "        return VOS_WHOST_ERR_FS_PATH_AUTHORITY;\n"
-                "    }",
-                "allow-fs-path-prepare",
-            ),
+            "    if (bundle->uses_fs_path_authority != 0u) {\n"
+            "        return VOS_WHOST_ERR_FS_PATH_AUTHORITY;\n"
+            "    }",
+            "    if (0 && bundle->uses_fs_path_authority != 0u) {\n"
+            "        return VOS_WHOST_ERR_FS_PATH_AUTHORITY;\n"
+            "    }",
             "fs path authority accepted in prepare",
         ),
         (
             "allow-ui-label-spoof",
-            replaced(
-                "    if (!equal_hashes(&consent->trusted_digest, &bundle->bundle_digest)) {\n"
-                "        return VOS_WHOST_ERR_CONSENT_DIGEST_MISMATCH;\n"
-                "    }",
-                "    if (0 && !equal_hashes(&consent->trusted_digest, &bundle->bundle_digest)) {\n"
-                "        return VOS_WHOST_ERR_CONSENT_DIGEST_MISMATCH;\n"
-                "    }",
-                "allow-ui-label-spoof",
-            ),
+            "    if (!equal_hashes(&consent->trusted_digest, &bundle->bundle_digest)) {\n"
+            "        return VOS_WHOST_ERR_CONSENT_DIGEST_MISMATCH;\n"
+            "    }",
+            "    if (0 && !equal_hashes(&consent->trusted_digest, &bundle->bundle_digest)) {\n"
+            "        return VOS_WHOST_ERR_CONSENT_DIGEST_MISMATCH;\n"
+            "    }",
             "UI label spoof",
         ),
         (
             "allow-group-collision",
-            replaced(
-                "    if (group_collision(pool, slot_id)) {\n"
-                "        return VOS_WHOST_ERR_GROUP_COLLISION;\n"
-                "    }\n"
-                "\n"
-                "    const struct vos_whost_bundle *bd = &slot->prepared;",
-                "    if (0 && group_collision(pool, slot_id)) {\n"
-                "        return VOS_WHOST_ERR_GROUP_COLLISION;\n"
-                "    }\n"
-                "\n"
-                "    const struct vos_whost_bundle *bd = &slot->prepared;",
-                "allow-group-collision",
-            ),
+            "    if (group_collision(pool, slot_id)) {\n"
+            "        return VOS_WHOST_ERR_GROUP_COLLISION;\n"
+            "    }\n"
+            "\n"
+            "    const struct vos_whost_bundle *bd = &slot->prepared;",
+            "    if (0 && group_collision(pool, slot_id)) {\n"
+            "        return VOS_WHOST_ERR_GROUP_COLLISION;\n"
+            "    }\n"
+            "\n"
+            "    const struct vos_whost_bundle *bd = &slot->prepared;",
             "clear-group collision",
         ),
         (
             "allow-cross-instance-handle",
-            replaced(
-                "    if (call->handle.act_id != slot->act_id ||\n"
-                "        call->handle.epoch != slot->epoch ||\n"
-                "        call->handle.group_id != slot->group_id ||\n"
-                "        call->handle.scope_ok == 0u) {\n"
-                "        return VOS_WHOST_ERR_HANDLE_SCOPE;\n"
-                "    }",
-                "    if (call->handle.act_id != slot->act_id ||\n"
-                "        call->handle.epoch != slot->epoch ||\n"
-                "        call->handle.scope_ok == 0u) {\n"
-                "        return VOS_WHOST_ERR_HANDLE_SCOPE;\n"
-                "    }",
-                "allow-cross-instance-handle",
-            ),
+            "    if (call->handle.act_id != slot->act_id ||\n"
+            "        call->handle.epoch != slot->epoch ||\n"
+            "        call->handle.group_id != slot->group_id ||\n"
+            "        call->handle.scope_ok == 0u) {\n"
+            "        return VOS_WHOST_ERR_HANDLE_SCOPE;\n"
+            "    }",
+            "    if (call->handle.act_id != slot->act_id ||\n"
+            "        call->handle.epoch != slot->epoch ||\n"
+            "        call->handle.scope_ok == 0u) {\n"
+            "        return VOS_WHOST_ERR_HANDLE_SCOPE;\n"
+            "    }",
             "cross-instance handle",
         ),
         (
             "allow-pool-cap-export",
-            replaced(
-                "    if (call->exports_pool_cap != 0u) {\n"
-                "        return VOS_WHOST_ERR_POOL_CAP_EXPORT;\n"
-                "    }",
-                "    if (0 && call->exports_pool_cap != 0u) {\n"
-                "        return VOS_WHOST_ERR_POOL_CAP_EXPORT;\n"
-                "    }",
-                "allow-pool-cap-export",
-            ),
+            "    if (call->exports_pool_cap != 0u) {\n"
+            "        return VOS_WHOST_ERR_POOL_CAP_EXPORT;\n"
+            "    }",
+            "    if (0 && call->exports_pool_cap != 0u) {\n"
+            "        return VOS_WHOST_ERR_POOL_CAP_EXPORT;\n"
+            "    }",
             "pool-cap export",
         ),
         (
             "allow-tagged-transport",
-            replaced(
-                "    if (call->tagged_transport != 0u) {\n"
-                "        return VOS_WHOST_ERR_TAGGED_TRANSPORT;\n"
-                "    }",
-                "    if (0 && call->tagged_transport != 0u) {\n"
-                "        return VOS_WHOST_ERR_TAGGED_TRANSPORT;\n"
-                "    }",
-                "allow-tagged-transport",
-            ),
+            "    if (call->tagged_transport != 0u) {\n"
+            "        return VOS_WHOST_ERR_TAGGED_TRANSPORT;\n"
+            "    }",
+            "    if (0 && call->tagged_transport != 0u) {\n"
+            "        return VOS_WHOST_ERR_TAGGED_TRANSPORT;\n"
+            "    }",
             "tagged transport",
         ),
         (
             "allow-stale-reply-epoch",
-            replaced(
-                "    if (call->reply_epoch != slot->epoch) {\n"
-                "        return VOS_WHOST_ERR_EPOCH_MISMATCH;\n"
-                "    }",
-                "    if (0 && call->reply_epoch != slot->epoch) {\n"
-                "        return VOS_WHOST_ERR_EPOCH_MISMATCH;\n"
-                "    }",
-                "allow-stale-reply-epoch",
-            ),
+            "    if (call->reply_epoch != slot->epoch) {\n"
+            "        return VOS_WHOST_ERR_EPOCH_MISMATCH;\n"
+            "    }",
+            "    if (0 && call->reply_epoch != slot->epoch) {\n"
+            "        return VOS_WHOST_ERR_EPOCH_MISMATCH;\n"
+            "    }",
             "stale reply epoch",
         ),
         (
             "allow-previous-reply",
-            replaced(
-                "if (call->reply_epoch != slot->epoch)",
-                "if (call->reply_epoch == 0u || call->reply_epoch > slot->epoch)",
-                "allow-previous-reply",
-            ),
+            "if (call->reply_epoch != slot->epoch)",
+            "if (call->reply_epoch == 0u || call->reply_epoch > slot->epoch)",
             "retired reply accepted after restore",
         ),
         (
             "ignore-activation",
-            replaced(
-                "if (call->handle.act_id != slot->act_id ||",
-                "if (",
-                "ignore-activation",
-            ),
+            "if (call->handle.act_id != slot->act_id ||",
+            "if (",
             "retired activation accepted after restore",
         ),
         (
             "ignore-handle-epoch",
-            replaced(
-                "        call->handle.epoch != slot->epoch ||\n",
-                "",
-                "ignore-handle-epoch",
-            ),
+            "        call->handle.epoch != slot->epoch ||\n",
+            "",
             "retired handle epoch accepted after restore",
         ),
         (
             "allow-reuse-before-sanitize",
-            replaced(
-                "    if (slot->phase != VOS_WHOST_PHASE_SANITIZED ||\n"
-                "        slot->sweep_done == 0u ||\n"
-                "        slot->zeroized == 0u) {\n"
-                "        return VOS_WHOST_ERR_NOT_SANITIZED;\n"
-                "    }",
-                "    if (0 && (slot->phase != VOS_WHOST_PHASE_SANITIZED ||\n"
-                "              slot->sweep_done == 0u ||\n"
-                "              slot->zeroized == 0u)) {\n"
-                "        return VOS_WHOST_ERR_NOT_SANITIZED;\n"
-                "    }",
-                "allow-reuse-before-sanitize",
-            ),
+            "    if (slot->phase != VOS_WHOST_PHASE_SANITIZED ||\n"
+            "        slot->sweep_done == 0u ||\n"
+            "        slot->zeroized == 0u) {\n"
+            "        return VOS_WHOST_ERR_NOT_SANITIZED;\n"
+            "    }",
+            "    if (0 && (slot->phase != VOS_WHOST_PHASE_SANITIZED ||\n"
+            "              slot->sweep_done == 0u ||\n"
+            "              slot->zeroized == 0u)) {\n"
+            "        return VOS_WHOST_ERR_NOT_SANITIZED;\n"
+            "    }",
             "reuse allowed before sweep/sanitize",
         ),
         (
             "allow-unauth-checkpoint",
-            replaced(
-                "    if (!auth_ok) {\n"
-                "        return VOS_WHOST_ERR_UNAUTH_CHECKPOINT;\n"
-                "    }",
-                "    if (0 && !auth_ok) {\n"
-                "        return VOS_WHOST_ERR_UNAUTH_CHECKPOINT;\n"
-                "    }",
-                "allow-unauth-checkpoint",
-            ),
+            "    if (!auth_ok) {\n"
+            "        return VOS_WHOST_ERR_UNAUTH_CHECKPOINT;\n"
+            "    }",
+            "    if (0 && !auth_ok) {\n"
+            "        return VOS_WHOST_ERR_UNAUTH_CHECKPOINT;\n"
+            "    }",
             "unauthenticated checkpoint",
         ),
         (
             "allow-stale-schema-restore",
-            replaced(
-                "    if (ckpt->schema_id != bundle->schema_id) {\n"
-                "        return VOS_WHOST_ERR_STALE_SCHEMA;\n"
-                "    }",
-                "    if (0 && ckpt->schema_id != bundle->schema_id) {\n"
-                "        return VOS_WHOST_ERR_STALE_SCHEMA;\n"
-                "    }",
-                "allow-stale-schema-restore",
-            ),
+            "    if (ckpt->schema_id != bundle->schema_id) {\n"
+            "        return VOS_WHOST_ERR_STALE_SCHEMA;\n"
+            "    }",
+            "    if (0 && ckpt->schema_id != bundle->schema_id) {\n"
+            "        return VOS_WHOST_ERR_STALE_SCHEMA;\n"
+            "    }",
             "stale schema checkpoint",
         ),
         (
             "wrap-exhausted-epoch",
-            replaced(
-                "    if (slot->epoch_retired != 0u || slot->epoch >= pool->policy.max_epoch) {\n"
-                "        slot->epoch_retired = 1u;\n"
-                "        return VOS_WHOST_ERR_EPOCH_EXHAUSTED;\n"
-                "    }\n"
-                "    if (group_collision(pool, slot_id)) {\n"
-                "        return VOS_WHOST_ERR_GROUP_COLLISION;\n"
-                "    }\n"
-                "\n"
-                "    const struct vos_whost_bundle *bd = &slot->prepared;",
-                "    if (slot->epoch_retired != 0u || slot->epoch >= pool->policy.max_epoch) {\n"
-                "        slot->epoch = 0u;\n"
-                "    }\n"
-                "    if (group_collision(pool, slot_id)) {\n"
-                "        return VOS_WHOST_ERR_GROUP_COLLISION;\n"
-                "    }\n"
-                "\n"
-                "    const struct vos_whost_bundle *bd = &slot->prepared;",
-                "wrap-exhausted-epoch",
-            ),
+            "    if (slot->epoch_retired != 0u || slot->epoch >= pool->policy.max_epoch) {\n"
+            "        slot->epoch_retired = 1u;\n"
+            "        return VOS_WHOST_ERR_EPOCH_EXHAUSTED;\n"
+            "    }\n"
+            "    if (group_collision(pool, slot_id)) {\n"
+            "        return VOS_WHOST_ERR_GROUP_COLLISION;\n"
+            "    }\n"
+            "\n"
+            "    const struct vos_whost_bundle *bd = &slot->prepared;",
+            "    if (slot->epoch_retired != 0u || slot->epoch >= pool->policy.max_epoch) {\n"
+            "        slot->epoch = 0u;\n"
+            "    }\n"
+            "    if (group_collision(pool, slot_id)) {\n"
+            "        return VOS_WHOST_ERR_GROUP_COLLISION;\n"
+            "    }\n"
+            "\n"
+            "    const struct vos_whost_bundle *bd = &slot->prepared;",
             "epoch exhaustion",
         ),
-    ]
+    ])
 
 
 def _native_c_and_mutation_controls() -> None:
@@ -1144,19 +1089,7 @@ def _native_c_and_mutation_controls() -> None:
     if sys.platform == "win32":
         return
 
-    clang = shutil.which("clang")
-    gcc = shutil.which("gcc")
-    ensure(clang is not None, "clang is required in Linux guest")
-    ensure(gcc is not None, "gcc is required in Linux guest")
-    if clang is None or gcc is None:
-        return
-
-    lane_c_tests = toolenv.environment(ROOT, sys.platform).parent / "c-tests"
-    lane_c_tests.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="whost-", dir=lane_c_tests) as td:
-        tmp = Path(td)
-        ensure(supports_flags(gcc, SANITIZER_FLAGS, tmp),
-               "gcc ASan/UBSan runtime required")
+    with c17_workspace(prefix="whost-") as (tmp, clang, gcc):
         check_c17_controls(
             tmp, clang, gcc, source=WHOST_C, include_dirs=(WHOST_H.parent, CRYPTO_INCLUDE),
             supporting_sources=(CRYPTO_SOURCE, WHOST_TEST_C),

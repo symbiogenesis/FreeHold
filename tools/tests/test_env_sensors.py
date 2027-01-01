@@ -2,15 +2,12 @@
 """Independent Python oracle and native C17 ASan/UBSan + Clang + mutation controls for env-sensors/."""
 
 import re
-import shutil
 import sys
-import tempfile
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from tests.harness import Case, ensure
-from tests.host_c import SANITIZER_FLAGS, check_c17_controls, supports_flags
-from vos import toolenv
+from tests.host_c import c17_workspace, check_c17_controls, replacement_mutants
 from vos.proofs import strip_comments
 
 INDEPENDENT_CASES = True
@@ -677,228 +674,179 @@ def _surface_and_proof_contract() -> None:
 
 
 def _mutants(source: str) -> list[tuple[str, str, str]]:
-    def replaced(before: str, after: str, label: str) -> str:
-        ensure(source.count(before) == 1, f"mutant anchor missing or non-unique ({label}): {before!r}")
-        return source.replace(before, after, 1)
-
-    return [
+    return replacement_mutants(source, [
         (
             "allow-pending-field",
-            replaced(
-                "    if (sensor->has_pending != 0u) {\n"
-                "        return VOS_ES_ERR_PENDING_FIELD;\n"
-                "    }",
-                "    if (0 && sensor->has_pending != 0u) {\n"
-                "        return VOS_ES_ERR_PENDING_FIELD;\n"
-                "    }",
-                "allow-pending-field",
-            ),
+            "    if (sensor->has_pending != 0u) {\n"
+            "        return VOS_ES_ERR_PENDING_FIELD;\n"
+            "    }",
+            "    if (0 && sensor->has_pending != 0u) {\n"
+            "        return VOS_ES_ERR_PENDING_FIELD;\n"
+            "    }",
             "pending field accepted",
         ),
         (
             "allow-sw-writable-threshold",
-            replaced(
-                "    if (sensor->enable_constant == 0u || sensor->sw_writable_threshold != 0u ||\n"
-                "        sensor->sw_writable_disable != 0u || sensor->dynamic_calibration != 0u ||\n"
-                "        sensor->adds_isa_or_csr != 0u) {\n"
-                "        return VOS_ES_ERR_MUTABLE_POLICY;\n"
-                "    }",
-                "    if (sensor->enable_constant == 0u ||\n"
-                "        sensor->sw_writable_disable != 0u || sensor->dynamic_calibration != 0u ||\n"
-                "        sensor->adds_isa_or_csr != 0u) {\n"
-                "        return VOS_ES_ERR_MUTABLE_POLICY;\n"
-                "    }",
-                "allow-sw-writable-threshold",
-            ),
+            "    if (sensor->enable_constant == 0u || sensor->sw_writable_threshold != 0u ||\n"
+            "        sensor->sw_writable_disable != 0u || sensor->dynamic_calibration != 0u ||\n"
+            "        sensor->adds_isa_or_csr != 0u) {\n"
+            "        return VOS_ES_ERR_MUTABLE_POLICY;\n"
+            "    }",
+            "    if (sensor->enable_constant == 0u ||\n"
+            "        sensor->sw_writable_disable != 0u || sensor->dynamic_calibration != 0u ||\n"
+            "        sensor->adds_isa_or_csr != 0u) {\n"
+            "        return VOS_ES_ERR_MUTABLE_POLICY;\n"
+            "    }",
             "sw writable threshold accepted",
         ),
         (
             "allow-inconsistent-clock-duty",
-            replaced(
-                "    if (!pulse_reaches(clock, clock->high_max_ps, clock->low_min_ps, clock->duty_min_permille) ||",
-                "    if (0 ||",
-                "allow-inconsistent-clock-duty",
-            ),
+            "    if (!pulse_reaches(clock, clock->high_max_ps, clock->low_min_ps, clock->duty_min_permille) ||",
+            "    if (0 ||",
             "inconsistent clock duty accepted",
         ),
         (
             "allow-backside-occlusion",
-            replaced(
-                "    if (optical->occludes_backside != 0u) {\n"
-                "        return VOS_ES_ERR_BACKSIDE_OCCLUSION;\n"
-                "    }",
-                "    if (0 && optical->occludes_backside != 0u) {\n"
-                "        return VOS_ES_ERR_BACKSIDE_OCCLUSION;\n"
-                "    }",
-                "allow-backside-occlusion",
-            ),
+            "    if (optical->occludes_backside != 0u) {\n"
+            "        return VOS_ES_ERR_BACKSIDE_OCCLUSION;\n"
+            "    }",
+            "    if (0 && optical->occludes_backside != 0u) {\n"
+            "        return VOS_ES_ERR_BACKSIDE_OCCLUSION;\n"
+            "    }",
             "backside occlusion accepted",
         ),
         (
             "skip-dependency-cycle-check",
-            replaced(
-                "                if (color[dependency_index] == 1u) {\n"
-                "                    return VOS_ES_ERR_DEPENDENCY_CYCLE;\n"
-                "                }",
-                "                if (0 && color[dependency_index] == 1u) {\n"
-                "                    return VOS_ES_ERR_DEPENDENCY_CYCLE;\n"
-                "                }",
-                "skip-dependency-cycle-check",
-            ),
+            "                if (color[dependency_index] == 1u) {\n"
+            "                    return VOS_ES_ERR_DEPENDENCY_CYCLE;\n"
+            "                }",
+            "                if (0 && color[dependency_index] == 1u) {\n"
+            "                    return VOS_ES_ERR_DEPENDENCY_CYCLE;\n"
+            "                }",
             "dependency cycle accepted",
         ),
         (
             "allow-slow-clock-self-observation",
-            replaced(
-                "        if (sensor->family == VOS_ES_FAM_CLOCK && sensor->clock.is_rot_slow_clock != 0u &&\n"
-                "            sensor->clock.observer_clock_id == sensor->resource_id) {\n"
-                "            return VOS_ES_ERR_SELF_OBSERVATION;\n"
-                "        }",
-                "        if (0 && sensor->family == VOS_ES_FAM_CLOCK && sensor->clock.is_rot_slow_clock != 0u &&\n"
-                "            sensor->clock.observer_clock_id == sensor->resource_id) {\n"
-                "            return VOS_ES_ERR_SELF_OBSERVATION;\n"
-                "        }",
-                "allow-slow-clock-self-observation",
-            ),
+            "        if (sensor->family == VOS_ES_FAM_CLOCK && sensor->clock.is_rot_slow_clock != 0u &&\n"
+            "            sensor->clock.observer_clock_id == sensor->resource_id) {\n"
+            "            return VOS_ES_ERR_SELF_OBSERVATION;\n"
+            "        }",
+            "        if (0 && sensor->family == VOS_ES_FAM_CLOCK && sensor->clock.is_rot_slow_clock != 0u &&\n"
+            "            sensor->clock.observer_clock_id == sensor->resource_id) {\n"
+            "            return VOS_ES_ERR_SELF_OBSERVATION;\n"
+            "        }",
             "rot slow clock self-observation accepted",
         ),
         (
             "allow-missing-s1-block",
-            replaced(
-                "    if (topology->has_rot == 0u || topology->has_s0 == 0u || topology->has_s1 == 0u) {\n"
-                "        return VOS_ES_ERR_MISSING_BLOCK;\n"
-                "    }",
-                "    if (topology->has_rot == 0u || topology->has_s0 == 0u) {\n"
-                "        return VOS_ES_ERR_MISSING_BLOCK;\n"
-                "    }",
-                "allow-missing-s1-block",
-            ),
+            "    if (topology->has_rot == 0u || topology->has_s0 == 0u || topology->has_s1 == 0u) {\n"
+            "        return VOS_ES_ERR_MISSING_BLOCK;\n"
+            "    }",
+            "    if (topology->has_rot == 0u || topology->has_s0 == 0u) {\n"
+            "        return VOS_ES_ERR_MISSING_BLOCK;\n"
+            "    }",
             "missing s1 accepted",
         ),
         (
             "allow-uncovered-clock-leaf",
-            replaced(
-                "            if (!covered) {\n"
-                "                return VOS_ES_ERR_UNCOVERED_CLOCK;\n"
-                "            }",
-                "            if (0 && !covered) {\n"
-                "                return VOS_ES_ERR_UNCOVERED_CLOCK;\n"
-                "            }",
-                "allow-uncovered-clock-leaf",
-            ),
+            "            if (!covered) {\n"
+            "                return VOS_ES_ERR_UNCOVERED_CLOCK;\n"
+            "            }",
+            "            if (0 && !covered) {\n"
+            "                return VOS_ES_ERR_UNCOVERED_CLOCK;\n"
+            "            }",
             "uncovered clock leaf accepted",
         ),
         (
             "allow-optical-pitch-exceeded",
-            replaced(
-                "                if (sensor->optical.site_pitch_um > region->declared_pitch_um) {\n"
-                "                    pitch_exceeded = 1;\n"
-                "                } else {\n"
-                "                    covered = 1;\n"
-                "                    break;\n"
-                "                }",
-                "                if (0 && sensor->optical.site_pitch_um > region->declared_pitch_um) {\n"
-                "                    pitch_exceeded = 1;\n"
-                "                } else {\n"
-                "                    covered = 1;\n"
-                "                    break;\n"
-                "                }",
-                "allow-optical-pitch-exceeded",
-            ),
+            "                if (sensor->optical.site_pitch_um > region->declared_pitch_um) {\n"
+            "                    pitch_exceeded = 1;\n"
+            "                } else {\n"
+            "                    covered = 1;\n"
+            "                    break;\n"
+            "                }",
+            "                if (0 && sensor->optical.site_pitch_um > region->declared_pitch_um) {\n"
+            "                    pitch_exceeded = 1;\n"
+            "                } else {\n"
+            "                    covered = 1;\n"
+            "                    break;\n"
+            "                }",
             "optical pitch violation accepted",
         ),
         (
             "disarm-on-sensor-fault",
-            replaced(
-                "    if (sample->sensor_disabled != 0u || sample->corrupt_constants != 0u ||\n"
-                "        sample->open_or_stuck_line != 0u || sample->stopped_reference != 0u ||\n"
-                "        sample->broken_transducer != 0u || sample->health_timeout != 0u) {\n"
-                "        return VOS_ES_TRIP_SENSOR_FAULT;\n"
-                "    }",
-                "    if (sample->corrupt_constants != 0u ||\n"
-                "        sample->open_or_stuck_line != 0u || sample->stopped_reference != 0u ||\n"
-                "        sample->broken_transducer != 0u || sample->health_timeout != 0u) {\n"
-                "        return VOS_ES_TRIP_SENSOR_FAULT;\n"
-                "    }",
-                "disarm-on-sensor-fault",
-            ),
+            "    if (sample->sensor_disabled != 0u || sample->corrupt_constants != 0u ||\n"
+            "        sample->open_or_stuck_line != 0u || sample->stopped_reference != 0u ||\n"
+            "        sample->broken_transducer != 0u || sample->health_timeout != 0u) {\n"
+            "        return VOS_ES_TRIP_SENSOR_FAULT;\n"
+            "    }",
+            "    if (sample->corrupt_constants != 0u ||\n"
+            "        sample->open_or_stuck_line != 0u || sample->stopped_reference != 0u ||\n"
+            "        sample->broken_transducer != 0u || sample->health_timeout != 0u) {\n"
+            "        return VOS_ES_TRIP_SENSOR_FAULT;\n"
+            "    }",
             "disabled sensor disarmed",
         ),
         (
             "allow-unexpected-deactivation",
-            replaced(
-                "        if (sensor->always_on == 0u && sample->table_off_authorized != 0u &&\n"
-                "            sample->consumer_reset_isolated != 0u) {\n"
-                "            return VOS_ES_TRIP_NONE;\n"
-                "        }",
-                "        if (sensor->always_on == 0u && sample->table_off_authorized != 0u) {\n"
-                "            return VOS_ES_TRIP_NONE;\n"
-                "        }",
-                "allow-unexpected-deactivation",
-            ),
+            "        if (sensor->always_on == 0u && sample->table_off_authorized != 0u &&\n"
+            "            sample->consumer_reset_isolated != 0u) {\n"
+            "            return VOS_ES_TRIP_NONE;\n"
+            "        }",
+            "        if (sensor->always_on == 0u && sample->table_off_authorized != 0u) {\n"
+            "            return VOS_ES_TRIP_NONE;\n"
+            "        }",
             "unexpected deactivation accepted",
         ),
         (
             "skip-rot-watchdog-bite",
-            replaced(
-                "            if (sensor->rot_self_fault != 0u) {\n"
-                "                rot_bite = 1;\n"
-                "                ctrl->rot_watchdog_bite = 1u;\n"
-                "                ctrl->reset_hold = 1u;\n"
-                "            } else {\n"
-                "                ctrl->frozen_island_mask |= sensor->affected_island_mask;\n"
-                "            }",
-                "            if (0 && sensor->rot_self_fault != 0u) {\n"
-                "                rot_bite = 1;\n"
-                "                ctrl->rot_watchdog_bite = 1u;\n"
-                "                ctrl->reset_hold = 1u;\n"
-                "            } else {\n"
-                "                ctrl->frozen_island_mask |= sensor->affected_island_mask;\n"
-                "            }",
-                "skip-rot-watchdog-bite",
-            ),
+            "            if (sensor->rot_self_fault != 0u) {\n"
+            "                rot_bite = 1;\n"
+            "                ctrl->rot_watchdog_bite = 1u;\n"
+            "                ctrl->reset_hold = 1u;\n"
+            "            } else {\n"
+            "                ctrl->frozen_island_mask |= sensor->affected_island_mask;\n"
+            "            }",
+            "            if (0 && sensor->rot_self_fault != 0u) {\n"
+            "                rot_bite = 1;\n"
+            "                ctrl->rot_watchdog_bite = 1u;\n"
+            "                ctrl->reset_hold = 1u;\n"
+            "            } else {\n"
+            "                ctrl->frozen_island_mask |= sensor->affected_island_mask;\n"
+            "            }",
             "rot self-fault did not bite",
         ),
         (
             "clear-latch-on-transport-ack",
-            replaced(
-                "    if (ctrl->rot_latch != 0u) {\n"
-                "        return VOS_ES_ERR_TRIP_LATCHED;\n"
-                "    }",
-                "    ctrl->rot_latch = 0u;\n"
-                "    ctrl->frozen_island_mask = 0u;",
-                "clear-latch-on-transport-ack",
-            ),
+            "    if (ctrl->rot_latch != 0u) {\n"
+            "        return VOS_ES_ERR_TRIP_LATCHED;\n"
+            "    }",
+            "    ctrl->rot_latch = 0u;\n"
+            "    ctrl->frozen_island_mask = 0u;",
             "transport ack cleared latch",
         ),
         (
             "release-before-reset-recovery",
-            replaced(
-                "    if (boundary_healthy == 0u || reset_table_done == 0u || ctrl->rot_latch != 0u) {\n"
-                "        return VOS_ES_ERR_RESET_HELD;\n"
-                "    }",
-                "    (void)reset_table_done;\n"
-                "    if (boundary_healthy == 0u || ctrl->rot_latch != 0u) {\n"
-                "        return VOS_ES_ERR_RESET_HELD;\n"
-                "    }",
-                "release-before-reset-recovery",
-            ),
+            "    if (boundary_healthy == 0u || reset_table_done == 0u || ctrl->rot_latch != 0u) {\n"
+            "        return VOS_ES_ERR_RESET_HELD;\n"
+            "    }",
+            "    (void)reset_table_done;\n"
+            "    if (boundary_healthy == 0u || ctrl->rot_latch != 0u) {\n"
+            "        return VOS_ES_ERR_RESET_HELD;\n"
+            "    }",
             "release before reset table recovery",
         ),
         (
             "consume-without-hw-stop",
-            replaced(
-                "    if (ctrl->pending_firmware_consume == 0u || hw_stopped == 0u) {\n"
-                "        return VOS_ES_ERR_NO_HW_STOP;\n"
-                "    }",
-                "    if (0 && (ctrl->pending_firmware_consume == 0u || hw_stopped == 0u)) {\n"
-                "        return VOS_ES_ERR_NO_HW_STOP;\n"
-                "    }",
-                "consume-without-hw-stop",
-            ),
+            "    if (ctrl->pending_firmware_consume == 0u || hw_stopped == 0u) {\n"
+            "        return VOS_ES_ERR_NO_HW_STOP;\n"
+            "    }",
+            "    if (0 && (ctrl->pending_firmware_consume == 0u || hw_stopped == 0u)) {\n"
+            "        return VOS_ES_ERR_NO_HW_STOP;\n"
+            "    }",
             "firmware consumed without hw stop",
         ),
-    ]
+    ])
 
 
 def _native_c_and_mutation_controls() -> None:
@@ -906,19 +854,7 @@ def _native_c_and_mutation_controls() -> None:
     if sys.platform == "win32":
         return
 
-    clang = shutil.which("clang")
-    gcc = shutil.which("gcc")
-    ensure(clang is not None, "clang is required in Linux guest")
-    ensure(gcc is not None, "gcc is required in Linux guest")
-    if clang is None or gcc is None:
-        return
-
-    work = toolenv.environment(ROOT, sys.platform).parent / "c-tests"
-    work.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="es-", dir=work) as td:
-        tmp = Path(td)
-        ensure(supports_flags(gcc, SANITIZER_FLAGS, tmp),
-               "gcc ASan/UBSan runtime required")
+    with c17_workspace(prefix="es-") as (tmp, clang, gcc):
         check_c17_controls(
             tmp, clang, gcc, source=ES_C, include_dirs=(ES_H.parent,),
             supporting_sources=(ES_TEST_C,),

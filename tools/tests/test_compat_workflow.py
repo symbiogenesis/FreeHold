@@ -4,15 +4,12 @@
 import hashlib
 import hmac
 import re
-import shutil
 import sys
-import tempfile
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from tests.harness import Case, ensure
-from tests.host_c import SANITIZER_FLAGS, check_c17_controls, supports_flags
-from vos import toolenv
+from tests.host_c import c17_workspace, check_c17_controls, replacement_mutants
 from vos.proofs import strip_comments
 
 INDEPENDENT_CASES = True
@@ -764,201 +761,149 @@ def _surface_and_proof_contract() -> None:
 
 
 def _mutants(source: str) -> list[tuple[str, str, str]]:
-    def replaced(before: str, after: str, label: str) -> str:
-        ensure(source.count(before) == 1, f"mutant anchor missing or non-unique ({label}): {before!r}")
-        return source.replace(before, after, 1)
-
-    return [
+    return replacement_mutants(source, [
         (
             "authority-editor-signing",
-            replaced(
-                "editor->holds_exec_staged != 0u || editor->holds_signing_key != 0u ||",
-                "editor->holds_exec_staged != 0u || (0u && editor->holds_signing_key != 0u) ||",
-                "authority-editor-signing",
-            ),
+            "editor->holds_exec_staged != 0u || editor->holds_signing_key != 0u ||",
+            "editor->holds_exec_staged != 0u || (0u && editor->holds_signing_key != 0u) ||",
             "editor holding signing key accepted",
         ),
         (
             "authority-builder-exec",
-            replaced(
-                "builder->diagnostics_ep_ok == 0u || builder->holds_exec_staged != 0u ||",
-                "builder->diagnostics_ep_ok == 0u || (0u && builder->holds_exec_staged != 0u) ||",
-                "authority-builder-exec",
-            ),
+            "builder->diagnostics_ep_ok == 0u || builder->holds_exec_staged != 0u ||",
+            "builder->diagnostics_ep_ok == 0u || (0u && builder->holds_exec_staged != 0u) ||",
             "builder holding execute authority accepted",
         ),
         (
             "profile-missing-recovery",
-            replaced(
-                "pool->has_recovery_reserve == 0u || pool->has_confidentiality == 0u ||",
-                "(0u && pool->has_recovery_reserve == 0u) || pool->has_confidentiality == 0u ||",
-                "profile-missing-recovery",
-            ),
+            "pool->has_recovery_reserve == 0u || pool->has_confidentiality == 0u ||",
+            "(0u && pool->has_recovery_reserve == 0u) || pool->has_confidentiality == 0u ||",
             "profile missing R-08-046 recovery reserve accepted",
         ),
         (
             "profile-ordinary-borrowing",
-            replaced(
-                "profile->step_budget == 0u || profile->ordinary_borrows_comp != 0u) {",
-                "profile->step_budget == 0u || (0u && profile->ordinary_borrows_comp != 0u)) {",
-                "profile-ordinary-borrowing",
-            ),
+            "profile->step_budget == 0u || profile->ordinary_borrows_comp != 0u) {",
+            "profile->step_budget == 0u || (0u && profile->ordinary_borrows_comp != 0u)) {",
             "ordinary mode borrowing composition slots accepted",
         ),
         (
             "read-slice-wrong-version",
-            replaced(
-                "if (req_obj_id != src->obj_id || req_version != src->version) {",
-                "if (req_obj_id != src->obj_id || (0u && req_version != src->version)) {",
-                "read-slice-wrong-version",
-            ),
+            "if (req_obj_id != src->obj_id || req_version != src->version) {",
+            "if (req_obj_id != src->obj_id || (0u && req_version != src->version)) {",
             "wrong source version accepted",
         ),
         (
             "stage-digest-mismatch",
-            replaced(
-                "    if (!equal_hashes(&actual_digest, expected_digest)) {\n"
-                "        clear_partial_stage(partial);\n"
-                "        return VOS_COMPAT_ERR_STAGING_DIGEST;\n"
-                "    }",
-                "    if (0 && !equal_hashes(&actual_digest, expected_digest)) {\n"
-                "        clear_partial_stage(partial);\n"
-                "        return VOS_COMPAT_ERR_STAGING_DIGEST;\n"
-                "    }",
-                "stage-digest-mismatch",
-            ),
+            "    if (!equal_hashes(&actual_digest, expected_digest)) {\n"
+            "        clear_partial_stage(partial);\n"
+            "        return VOS_COMPAT_ERR_STAGING_DIGEST;\n"
+            "    }",
+            "    if (0 && !equal_hashes(&actual_digest, expected_digest)) {\n"
+            "        clear_partial_stage(partial);\n"
+            "        return VOS_COMPAT_ERR_STAGING_DIGEST;\n"
+            "    }",
             "mismatched digest staging accepted",
         ),
         (
             "stage-mark-executable",
-            replaced(
-                "    staged->executable = 0u;",
-                "    staged->executable = 1u;",
-                "stage-mark-executable",
-            ),
+            "    staged->executable = 0u;",
+            "    staged->executable = 1u;",
             "staged object executable or digest mismatch",
         ),
         (
             "epoch-wrap-instead-of-retire",
-            replaced(
-                "    if (svc->epoch_retired != 0u || svc->next_job_epoch >= requested_profile->epoch_limit) {\n"
-                "        svc->epoch_retired = 1u;\n"
-                "        return VOS_COMPAT_ERR_EPOCH_EXHAUSTED;\n"
-                "    }",
-                "    if (0u && (svc->epoch_retired != 0u || svc->next_job_epoch >= requested_profile->epoch_limit)) {\n"
-                "        svc->epoch_retired = 1u;\n"
-                "        return VOS_COMPAT_ERR_EPOCH_EXHAUSTED;\n"
-                "    }",
-                "epoch-wrap-instead-of-retire",
-            ),
+            "    if (svc->epoch_retired != 0u || svc->next_job_epoch >= requested_profile->epoch_limit) {\n"
+            "        svc->epoch_retired = 1u;\n"
+            "        return VOS_COMPAT_ERR_EPOCH_EXHAUSTED;\n"
+            "    }",
+            "    if (0u && (svc->epoch_retired != 0u || svc->next_job_epoch >= requested_profile->epoch_limit)) {\n"
+            "        svc->epoch_retired = 1u;\n"
+            "        return VOS_COMPAT_ERR_EPOCH_EXHAUSTED;\n"
+            "    }",
             "epoch exhaustion wrapped or failed to retire",
         ),
         (
             "advance-budget-expansion",
-            replaced(
-                "    if (requested_steps > job->step_budget || job->steps_used > job->step_budget - requested_steps) {\n"
-                "        return VOS_COMPAT_ERR_BUDGET_EXPANSION;\n"
-                "    }",
-                "    if (0u && (requested_steps > job->step_budget || job->steps_used > job->step_budget - requested_steps)) {\n"
-                "        return VOS_COMPAT_ERR_BUDGET_EXPANSION;\n"
-                "    }",
-                "advance-budget-expansion",
-            ),
+            "    if (requested_steps > job->step_budget || job->steps_used > job->step_budget - requested_steps) {\n"
+            "        return VOS_COMPAT_ERR_BUDGET_EXPANSION;\n"
+            "    }",
+            "    if (0u && (requested_steps > job->step_budget || job->steps_used > job->step_budget - requested_steps)) {\n"
+            "        return VOS_COMPAT_ERR_BUDGET_EXPANSION;\n"
+            "    }",
             "budget expansion accepted",
         ),
         (
             "advance-pass-arena-exhaustion",
-            replaced(
-                "    if (workset_bytes > arena_cap) {\n"
-                "        job->stage = VOS_COMPAT_JOB_FAILED;\n"
-                "        memset(&job->output_digest, 0, sizeof(job->output_digest));\n"
-                "        job->output_executable = 0u;\n"
-                "        return VOS_COMPAT_ERR_PASS_ARENA_EXHAUSTED;\n"
-                "    }",
-                "    if (0u && workset_bytes > arena_cap) {\n"
-                "        job->stage = VOS_COMPAT_JOB_FAILED;\n"
-                "        memset(&job->output_digest, 0, sizeof(job->output_digest));\n"
-                "        job->output_executable = 0u;\n"
-                "        return VOS_COMPAT_ERR_PASS_ARENA_EXHAUSTED;\n"
-                "    }",
-                "advance-pass-arena-exhaustion",
-            ),
+            "    if (workset_bytes > arena_cap) {\n"
+            "        job->stage = VOS_COMPAT_JOB_FAILED;\n"
+            "        memset(&job->output_digest, 0, sizeof(job->output_digest));\n"
+            "        job->output_executable = 0u;\n"
+            "        return VOS_COMPAT_ERR_PASS_ARENA_EXHAUSTED;\n"
+            "    }",
+            "    if (0u && workset_bytes > arena_cap) {\n"
+            "        job->stage = VOS_COMPAT_JOB_FAILED;\n"
+            "        memset(&job->output_digest, 0, sizeof(job->output_digest));\n"
+            "        job->output_executable = 0u;\n"
+            "        return VOS_COMPAT_ERR_PASS_ARENA_EXHAUSTED;\n"
+            "    }",
             "pass arena exhaustion accepted",
         ),
         (
             "diag-drop-truncation-marker",
-            replaced(
-                "        out_view->marker_code = VOS_COMPAT_DIAG_TRUNCATED_MARKER;",
-                "        out_view->marker_code = 0u;",
-                "diag-drop-truncation-marker",
-            ),
+            "        out_view->marker_code = VOS_COMPAT_DIAG_TRUNCATED_MARKER;",
+            "        out_view->marker_code = 0u;",
             "diagnostics overflow missing truncation marker",
         ),
         (
             "cancel-interrupt-early-reusable",
-            replaced(
-                "    if (interrupt_mid_sweep != 0u) {\n"
-                "        (void)vos_compat_lifecycle_step(lifecycle, VOS_COMPAT_ACT_INTERRUPT, &lifecycle);\n"
-                "        job->lifecycle = lifecycle;\n"
-                "        return VOS_COMPAT_ERR_LIFECYCLE_INTERRUPTED;\n"
-                "    }",
-                "    if (interrupt_mid_sweep != 0u) {\n"
-                "        job->lifecycle = VOS_COMPAT_LC_REUSABLE;\n"
-                "        return VOS_COMPAT_ERR_LIFECYCLE_INTERRUPTED;\n"
-                "    }",
-                "cancel-interrupt-early-reusable",
-            ),
+            "    if (interrupt_mid_sweep != 0u) {\n"
+            "        (void)vos_compat_lifecycle_step(lifecycle, VOS_COMPAT_ACT_INTERRUPT, &lifecycle);\n"
+            "        job->lifecycle = lifecycle;\n"
+            "        return VOS_COMPAT_ERR_LIFECYCLE_INTERRUPTED;\n"
+            "    }",
+            "    if (interrupt_mid_sweep != 0u) {\n"
+            "        job->lifecycle = VOS_COMPAT_LC_REUSABLE;\n"
+            "        return VOS_COMPAT_ERR_LIFECYCLE_INTERRUPTED;\n"
+            "    }",
             "interrupted cancel became reusable early",
         ),
         (
             "cache-bypass-tal-check",
-            replaced(
-                "    if (pkg->tal_ok == 0u || pkg->source_corr_ok == 0u) {\n"
-                "        return VOS_COMPAT_ERR_TAL_OR_CORR;\n"
-                "    }",
-                "    if (pkg->cache_hit_used == 0u && (pkg->tal_ok == 0u || pkg->source_corr_ok == 0u)) {\n"
-                "        return VOS_COMPAT_ERR_TAL_OR_CORR;\n"
-                "    }",
-                "cache-bypass-tal-check",
-            ),
+            "    if (pkg->tal_ok == 0u || pkg->source_corr_ok == 0u) {\n"
+            "        return VOS_COMPAT_ERR_TAL_OR_CORR;\n"
+            "    }",
+            "    if (pkg->cache_hit_used == 0u && (pkg->tal_ok == 0u || pkg->source_corr_ok == 0u)) {\n"
+            "        return VOS_COMPAT_ERR_TAL_OR_CORR;\n"
+            "    }",
             "cache hit bypassed TAL check",
         ),
         (
             "consent-allow-external-roaming",
-            replaced(
-                "    if (req->external_roaming_key != 0u) {\n"
-                "        return VOS_COMPAT_ERR_EXTERNAL_AUTH_DECLINED;\n"
-                "    }",
-                "    if (0u && req->external_roaming_key != 0u) {\n"
-                "        return VOS_COMPAT_ERR_EXTERNAL_AUTH_DECLINED;\n"
-                "    }",
-                "consent-allow-external-roaming",
-            ),
+            "    if (req->external_roaming_key != 0u) {\n"
+            "        return VOS_COMPAT_ERR_EXTERNAL_AUTH_DECLINED;\n"
+            "    }",
+            "    if (0u && req->external_roaming_key != 0u) {\n"
+            "        return VOS_COMPAT_ERR_EXTERNAL_AUTH_DECLINED;\n"
+            "    }",
             "external roaming authenticator accepted",
         ),
         (
             "test-result-ignore-boot-epoch",
-            replaced(
-                "        res->test_id != expected_test_id ||\n"
-                "        res->boot_epoch != svc->boot_epoch) {",
-                "        res->test_id != expected_test_id ||\n"
-                "        (0u && res->boot_epoch != svc->boot_epoch)) {",
-                "test-result-ignore-boot-epoch",
-            ),
+            "        res->test_id != expected_test_id ||\n"
+            "        res->boot_epoch != svc->boot_epoch) {",
+            "        res->test_id != expected_test_id ||\n"
+            "        (0u && res->boot_epoch != svc->boot_epoch)) {",
             "old boot epoch test result accepted",
         ),
         (
             "forbid-allow-same-gen-native-exec",
-            replaced(
-                "    case VOS_COMPAT_FORBID_WASM_NATIVE_ESCAPE:\n"
-                "        return VOS_COMPAT_ERR_SAME_GEN_NATIVE_EXEC;",
-                "    case VOS_COMPAT_FORBID_WASM_NATIVE_ESCAPE:\n"
-                "        return VOS_COMPAT_OK;",
-                "forbid-allow-same-gen-native-exec",
-            ),
+            "    case VOS_COMPAT_FORBID_WASM_NATIVE_ESCAPE:\n"
+            "        return VOS_COMPAT_ERR_SAME_GEN_NATIVE_EXEC;",
+            "    case VOS_COMPAT_FORBID_WASM_NATIVE_ESCAPE:\n"
+            "        return VOS_COMPAT_OK;",
             "same-gen native execution allowed",
         ),
-    ]
+    ])
 
 
 def _native_c_and_mutation_controls() -> None:
@@ -966,19 +911,7 @@ def _native_c_and_mutation_controls() -> None:
     if sys.platform != "linux":
         return
 
-    clang = shutil.which("clang")
-    gcc = shutil.which("gcc")
-    ensure(clang is not None, "clang is required in Linux guest")
-    ensure(gcc is not None, "gcc is required in Linux guest")
-    if clang is None or gcc is None:
-        return
-
-    work = toolenv.environment(ROOT, sys.platform).parent / "c-tests"
-    work.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="compatwf-", dir=work) as td:
-        tmp = Path(td)
-        ensure(supports_flags(gcc, SANITIZER_FLAGS, tmp),
-               "gcc ASan/UBSan runtime required")
+    with c17_workspace(prefix="compatwf-") as (tmp, clang, gcc):
         check_c17_controls(
             tmp, clang, gcc, source=COMPAT_C, include_dirs=(COMPAT_H.parent, CRYPTO_INCLUDE),
             supporting_sources=(CRYPTO_SOURCE, COMPAT_TEST_C),
