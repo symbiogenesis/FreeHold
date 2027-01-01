@@ -128,6 +128,10 @@ def _cli_evidence() -> None:
         name: result["sources_sha256"][name] for name in cli.storage_layout.HEADER_PATHS
     }, "layout must use the recorded typed declarations")
     repair = result["repair_placement"]
+    patrol = result["patrol"]
+    ensure(patrol["histories"] > 0 and patrol["maximum_sessions"] == patrol["copies"] + 2
+           and "tools/vos/storage_patrol.py" in result["sources_sha256"],
+           "patrol evidence must cover interruption and the remapped copy")
     ensure(repair["balanced"]["peak_survivor_reads"] < repair["consecutive"]["peak_survivor_reads"]
            and repair["rejected_shared_loss"], "placement comparison or fault control missing")
     ensure(any(row["cases"].get("buffered-only", 0) for row in result["budget_dispositions"]),
