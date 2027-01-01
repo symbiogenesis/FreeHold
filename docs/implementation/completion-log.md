@@ -2529,6 +2529,30 @@ neither resumability nor safe reuse. The lifetime comparison takes
 
 Landed: Tier A.
 
+<a id="q49b-ix-walk-privileged-authority-and-check-residual-storage-references-at-signed-scalar-stops"></a>
+
+### Q49b-ix · Walk privileged authority and check residual storage references at signed scalar stops
+
+**Archived estimate** · Q · 0.36 h actual · agent-parallel
+
+On 2026-12-31 at `89be4cfb3`, the [privileged walks](../assurance/proof-reuse/hardware.md#reachability-at-privileged-stops)
+used Q49b-iv's signed development capture. The comparison covered 59
+slots at each of 27 stops, including 436 occupied observations, all
+26 transitions and 21 privileged walks. The kernel cleared its last
+exact old grant. A wider write grant remained. At both switcher entries
+c1 still allowed loads of the saved supervisor PC and sealed restore
+entry. The 28 newly tagged words at copy entry matched the 14 pointers
+in each storage bank.
+
+All three focused cases passed, including changed captures of the
+registers, slots, effects and bank pointers. The command passed with
+the integrated bindings at `5335339d3`. The bank walks start at
+surviving references. Active clients, decisions to resume a context
+and device liveness remain open. The installed slot, privileged and
+bank comparisons take 0.75–2.25 h of Q49b-ii's prior range.
+
+Landed: Tier A.
+
 <a id="q49c-compare-device-transitions-and-independent-address-routes"></a>
 
 ### Q49c · Compare device transitions and independent address routes
@@ -4913,6 +4937,29 @@ prior estimate.
 
 Landed: Tier A.
 
+<a id="m71b-ii-g-compare-supervisor-decisions-across-scheduled-recovery-and-the-signed-scalar-image"></a>
+
+#### M7.1b-ii-g · Compare supervisor decisions across scheduled recovery and the signed scalar image
+
+**Archived estimate** · M7 · 0.32 h actual · agent-parallel
+
+On 2026-12-31 at `c1ebfa30b`, the [lifecycle comparison](contracts/roster-measurement.md#comparing-supervisor-decisions-across-images)
+matched start, retirement, restart, 13 static grants and one tick of
+backoff. Five installed returns met the padded boundary. The retirement
+refresh at instruction 3,272,282 and tick 3,896,849 consumed no request.
+Only the scheduled client record showed reuse of request 7 and refusal
+of the old delayed reply.
+
+Both command output modes and 12 focused cases passed. Controls checked
+all 448 installed context words, grant sites, clocks and observations,
+including malformed entries after an earlier timeline difference.
+The command passed again on the integrated manifest at `5335339d3`.
+The comparison reuses retained evidence. Authenticated roster boot and
+installed recovery with an independent peer remain open.
+No separate prior estimate.
+
+Landed: Tier A.
+
 <a id="m71d-i-emit-the-scalar-package-graph-and-qualified-standalone-copy-product"></a>
 
 #### M7.1d-i · Emit the scalar package graph and qualified standalone copy product
@@ -5690,6 +5737,48 @@ Seven schedule and three wire cases passed. They detected seven changed
 instructions, nine output pair aliases and a guard overlap. The fixture
 supplies quiescence and separate grants. Fault delivery, old holder
 erasure, client outcomes and multicore ordering remain open.
+No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="m71aa-check-decoded-copy-batches-and-interrupt-adapters"></a>
+
+#### M7.1aa · Check decoded copy batches and interrupt adapters
+
+**Archived estimate** · M7 · 0.09 h actual · agent-parallel
+
+On 2026-12-31 at `5c0c264eb`, the [adapter checks](contracts/production-admission.md#batches-and-interrupt-requests-in-the-installed-copy-service)
+followed the batch limit, individual arguments, results and signal
+slots at both placements. They checked the default generation,
+arm and recheck, interrupt guards, barriers and pending bit selection.
+Detached replay binds the device declarations and reader sources.
+
+All 11 origin cases passed. Seventeen changed instructions in test
+copies failed the new checks even after certificate regeneration.
+General instruction soundness and actual interrupt delivery remain
+open. No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="m71ab-replay-concurrent-batch-submission-and-interrupt-requests-at-wrap"></a>
+
+#### M7.1ab · Replay concurrent batch submission and interrupt requests at wrap
+
+**Archived estimate** · M7 · 0.14 h actual · agent-parallel
+
+On 2026-12-31 at `1a793ed45`, [overlapping batch replay](contracts/production-admission.md#batches-and-interrupt-requests-in-the-installed-copy-service)
+checked 15,974 feasible orders in 160 groups at each placement. All
+2,430 orders with a late publication after an empty recheck required
+a wake signal. An independent count agreed on the four pairs of batch
+outcomes. Direct replay of 924 orders in one fixture agreed with
+grouped replay on memory, delivery, signals and multiplicities.
+
+Five adapter cases passed, including refusals of five changed
+instructions. All three signed wire cases passed at `5335339d3`, including
+detached replay and refusal of a changed interrupt layout. The test
+supplies tagged inputs, sequentially
+consistent header operations and a serialized device model. Multicore
+ordering, installed delivery and production admission remain open.
 No separate prior estimate.
 
 Landed: Tier A.
@@ -7246,6 +7335,29 @@ typed-device case passed. The native writer supplies commands to the
 modeled controller. Protected installed repair, host-image reboot,
 general trees and freshness remain with Q44-ii and M5.3d. The shared
 campaign time is divided between the two items. No separate prior estimate.
+
+Landed: Tier A.
+
+<a id="q44-xix-repair-authenticated-replacements-on-both-modeled-volumes"></a>
+
+### Q44-xix · Repair authenticated replacements on both modeled volumes
+
+**Archived estimate** · Q · 0.28 h actual · agent-parallel
+
+On 2026-12-31 at `df1d8bf5e`, the [purecap writer](../../components/storage/resident-reads.md#target-repair-after-protected-reads)
+derived the repair from protected reads on the modeled device. The
+focused Sail build at `bbe0483c7` and Q39 `qual-v2-1` passed 16
+selection and six redo cases. Every readback after the 14 writes and
+two flushes matched native repair. Cold reopen recovered both versions.
+A refusal preserved the affected volume while its peer completed repair.
+Paired refusals issued no writes.
+[Purecap replacement repair and refusal on the modeled block device](retained-evidence/q44-target-repair-20261231/manifest.json), SHA256 `904d50f03f206766522a93a59c9cc0d9287637996691a0bf27faae3c703c4fec`.
+
+At `d3a3d71ef` all 19 guest resident cases passed. Of 32 changed copies,
+16 recovered and 16 refused as expected on either side of journal
+release. The single-leaf volumes use public test keys and a supplied
+generation. Installed recovery, Fresh seals and service reactivation
+remain with Q44-ii and M5.3d. No separate prior estimate.
 
 Landed: Tier A.
 

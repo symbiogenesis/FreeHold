@@ -521,12 +521,13 @@ For the first-release MLME, join the [saved Wi-Fi credential policy](docs/spec.m
 
 ### Current summary
 
-The signed development replay now checks supervisor grants against
-[stopped Sail state](docs/assurance/proof-reuse/hardware.md#stopped-scalar-authority-on-the-signed-development-image)
-through interruption and restart. The [copy tests](docs/implementation/contracts/production-admission.md#restart-during-a-copy-take)
-follow interrupted delivery through release. On the two modeled storage
-volumes, [an authentication failure](components/storage/resident-reads.md#isolating-a-failed-redo-read)
-withheld the affected reply while the other volume delivered its bytes.
+The [supervisor comparison](docs/implementation/contracts/roster-measurement.md#comparing-supervisor-decisions-across-images)
+matches start, retirement and restart across two development images.
+The [privileged register and memory checks](docs/assurance/proof-reuse/hardware.md#reachability-at-privileged-stops)
+show which grants remain usable after retirement. The [copy replay](docs/implementation/contracts/production-admission.md#batches-and-interrupt-requests-in-the-installed-copy-service)
+checks batch results and wake signals during delivery. On the modeled
+storage device the [purecap writer](components/storage/resident-reads.md#target-repair-after-protected-reads)
+repairs each volume independently after a successful protected read.
 Full roster boot and the [MVP gates](#m8m10-and-later) remain open.
 
 The estimates cover priced reference builds, assessments and hardening, including
@@ -541,22 +542,22 @@ that enter the totals only when priced.
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 4,864.5 |
-| Total estimate range h | 3,375.2–6,353.8 |
-| Completed scope h | 1,518 |
+| Total estimate midpoint h | 4,864.2 |
+| Total estimate range h | 3,375.7–6,352.8 |
+| Completed scope h | 1,519.2 |
 | Complete by estimate % | 31.2 |
-| Remaining h | 3,346.5 |
+| Remaining h | 3,345 |
 | Committed remaining h | 1,889 |
 | Open class I h | 498.6 |
-| Open class X h | 2,847.9 |
+| Open class X h | 2,846.4 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
-| Calibrated total h | 5,916 |
+| Calibrated total h | 5,915.1 |
 | Committed M8a open h | 45.8 |
 | Committed M8b open h | 33.8 |
 | Other committed open h | 1,809.4 |
 | Conditional open h | 998 |
-| Unfunded option open h | 459.5 |
+| Unfunded option open h | 458 |
 | Committed M8a open class X h | 11.5 |
 | Committed M8a open range h | 29.4–62.2 |
 <!-- estimate-summary:end -->
@@ -1766,6 +1767,7 @@ The standalone [Q25 series](https://github.com/symbiogenesis/HoldFast/blob/d1c0d
   * [Q44-xvi](docs/implementation/completion-log.md#q44-xvi-read-committed-redo-before-home-installation-on-both-sail-volumes) checks authenticated redo on both volumes before the home leaf is installed.
   * [Q44-xvii](docs/implementation/completion-log.md#q44-xvii-isolate-a-failed-redo-read-on-either-sail-volume) checks that a failed protected read leaves the peer volume able to deliver its replacement.
   * [Q44-xviii](docs/implementation/completion-log.md#q44-xviii-replay-cold-repair-on-both-volumes-at-every-repair-cut) checks native restart and retry after each repair write and flush on the modeled controller.
+  * [Q44-xix](docs/implementation/completion-log.md#q44-xix-repair-authenticated-replacements-on-both-modeled-volumes) checks purecap writes and peer isolation against the native repair after protected reads.
   * [ ] **Q44-ii · Complete purecap target resident-read and two-instance storage join** · 1.4 h, range 1–1.8 · I
     * The [purecap resident clients](components/storage/resident-reads.md#protected-calls-during-purecap-resident-completion) completed both domains through protected imports in the [single-image replay](tools/composer/README.md#single-image-scalar-replay). Neither read window wrote common owner state. The compiled reacquisition control wrote twice in the system window and four times in the user window despite returning the correct bytes. Native successor lookup, public test keys and the post-compilation import adaptation limit this evidence.
     * **Live protected-call checkpoint:** [Live protected storage and crypto-core join](components/storage/README.md#live-protected-storage-and-crypto-core-join) ran Q39 `qual-v2-1` compiled `crypto_core.c` and switcher calls on the shared focused Sail simulator across both `slot 0` and `slot 1` (8 cases: 2 passing at `162,352` retired instructions with `1,552` scrubbed granules zeroed; 6 wrong-slot/length+1/output-substitution refusals at HTIF `91` with `512` granules zeroed and no reply digest). [Live protected storage and crypto-core Sail join](docs/implementation/retained-evidence/m53d-q44-live-protected-join-20261225/manifest.json), SHA256 `59f5ededa3855fc1f6ec2f626a94392a4d17fc0db3e7bda295ad0b35926118e3`.
@@ -1844,12 +1846,13 @@ No assessment completion automatically increases a performance estimate. For an 
     * [Q49b-vi](docs/implementation/completion-log.md#q49b-vi-locate-every-exact-old-and-fresh-root-at-scalar-stops) separates exact tagged register copies from loadable and filtered memory copies.
     * [Q49b-vii](docs/implementation/completion-log.md#q49b-vii-observe-refused-supervisor-stores-through-trap-save-and-scrub) matches both sides of each refused supervisor store and the kernel save and scrub.
     * [Q49b-viii](docs/implementation/completion-log.md#q49b-viii-follow-supervisor-frames-and-stack-tags-through-privileged-transfers) distinguishes frame, stack and trap-register cleanup across retirement and transfer.
-    * [ ] **Q49b-ii · Qualify complete stopped captures against the installed composition** · 5 h, range 2.5–7.5 · X
-      * **Remaining estimate basis.** Reuse the scalar producer, supervisor walks, exact root comparison and fault captures. Extend the installed comparison to the other principals and their indirect effects (1–3 h), join saved-continuation and device liveness with wider authority paths (1–3 h), then replay changed installations and review the handoff verdicts (0.5–1.5 h). The estimates assume the device, schedule and composition owners have supplied their inputs.
+    * [Q49b-ix](docs/implementation/completion-log.md#q49b-ix-walk-privileged-authority-and-check-residual-storage-references-at-signed-scalar-stops) matches the installed slots, privileged register grants and references in both storage banks to the stopped machine.
+    * [ ] **Q49b-ii · Qualify complete stopped captures against the installed composition** · 3.5 h, range 1.8–5.2 · X
+      * **Remaining estimate basis.** Reuse the stopped slot and privileged comparisons alongside the supervisor walks and fault captures. Check active clients and their indirect effects (0.5–1.5 h), join actual resumption decisions and device holdings to the observed wider paths (0.75–2.25 h), then replay changed installations and review the handoff verdicts (0.5–1.5 h). These ranges assume the device, schedule and composition owners supply their inputs.
       * Apply the [reverse range queries](docs/assurance/proof-reuse/hardware.md#who-can-reach-a-range) to independent inventories at both installed stops. The [signed replay](docs/assurance/proof-reuse/hardware.md#old-and-fresh-grants-in-the-signed-replay) follows two kernel registers through retirement. Filtering a reload leaves the old grant in the other register until the kernel clears it.
-      * Reuse the [call reader](docs/assurance/proof-reuse/hardware.md#authority-and-effects-of-the-private-copy-calls) for observed service effects. The [privileged transfers](docs/assurance/proof-reuse/hardware.md#supervisor-state-at-privileged-transfers) retain tagged supervisor words after the last timer visit. Determine which can be used or resumed. Include device holdings before any whole-machine conclusion.
+      * Reuse the [call reader](docs/assurance/proof-reuse/hardware.md#authority-and-effects-of-the-private-copy-calls) for observed service effects. The [privileged walks](docs/assurance/proof-reuse/hardware.md#reachability-at-privileged-stops) show that both switchers can load the saved supervisor PC and sealed entry. Check actual resume decisions and include device holdings before any whole-machine conclusion.
       * Run [paired isolation checks](docs/assurance/proof-reuse/hardware.md#installed-authority-and-isolation-probes) on the same FreeHold development image and epochs as M7.1d. For example, the supervisor must read its manifest, and a store through the same grant must trap without changing a byte. Match each deliberate change in the test source to an independent capture of the stopped machine. For any excess permission, reproduce the shortest chain of capability grants and loads that accounts for it.
-    * **Fixture checkpoint:** the [bounded reader](tools/vos/capability_reachability.py) checks root and RAM completeness, permission attenuation, cycles, revocation and surviving CPU, saved-context and device use. [Synthetic controls](tools/tests/test_capability_reachability.py) check [individual slots](docs/assurance/proof-reuse/hardware.md#checking-individual-slots) at both stops, including exchanged grants that leave effective rights unchanged. The installed comparison still needs independent observations of those slots.
+    * **Fixture checkpoint:** the [bounded reader](tools/vos/capability_reachability.py) checks root and RAM completeness, permission attenuation, cycles, revocation and surviving CPU, saved-context and device use. [Synthetic controls](tools/tests/test_capability_reachability.py) check [individual slots](docs/assurance/proof-reuse/hardware.md#checking-individual-slots) at both stops, including exchanged grants that leave effective rights unchanged. Extend the stopped development comparison to device slots and the complete installed schedule.
     * **Start:** [the snapshot qualification](docs/assurance/proof-reuse/hardware.md#capability-reachability-from-a-development-snapshot). **Owns:** actual stopped development captures once the root, tag, effective-load and revocation producers exist. **Check:** compare observed permissions and paths with the composition and refuse handoff completion in the presence of surviving CPU, saved-context or device use. For a captured sealed endpoint, bind any claimed indirect effect to the named call and its concrete observation under the [switcher comparison](docs/assurance/proof-reuse/hardware.md#hw-20-griotte-callreturn-and-relational-compartment-reasoning). An unobserved effect stays open. **Join:** M7.1's exact composition, Q22a/M4.4's holder inventory and R2's [handoff controls](docs/assurance/proof-reuse/hardware.md#hardware-enforced-handoff-as-a-negative-control).
   * [Q49c's bounded block protocol and route comparison](docs/implementation/completion-log.md#q49c-compare-device-transitions-and-independent-address-routes) has landed. R1c-ii and R2 own the integrated device, map and transport.
   * [Q49d's actual-source concurrency campaign](docs/implementation/completion-log.md#q49d-exercise-real-shared-ring-c-against-bounded-concurrency-schedules) has landed. Q49e-ii consumes the diagnostics alongside executable machine and schedule evidence.
@@ -1943,7 +1946,7 @@ No assessment completion automatically increases a performance estimate. For an 
     * **Reuse** the [SEC-ic3-sim and Certifaiger witness interface](docs/assurance/proof-reuse/hardware.md#sequential-equivalence-witnesses) on the selected commit. The [LRAT comparison](docs/implementation/upstream-prs.md#upstream-59) determines which proof inputs need separate capture. Replay initial states, transition closure and output agreement independently. Reject an unsupported reset or omitted constraint before comparison. Changing the recipient must defeat the witness. Extraction, cell correspondence and kernel checking remain local obligations.
     * **Start:** [digital equivalence at tapeout](docs/spec.md#r-18-013a), Q50a's reviewed manifest, Q50d's selected commit and reset boundary, and a frozen library and routed block. **Owns:** first independently extracted digital netlist and replayable certificate for a stateful authority commit across RTL, synthesized gates and routed layout. **Check:** accept the correct block, detect a changed recipient or reset behavior and refuse an unmodeled cell or mismatched extraction. **Join:** all reachable production logic, characterized cells and physical assumptions, layout identity and separate fabrication qualification. Price full-chip extraction and proof engineering against the selected flow before dispatch.
 
-**Q subtotal:** 3,100.1 h · 64% · 635.4 h complete · open range 1,385.5–3,543.9 h.
+**Q subtotal:** 3,099.3 h · 64% · 636.1 h complete · open range 1,384.8–3,541.7 h.
 
 ### M0 · Hardware reference
 
@@ -2334,6 +2337,8 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
   * [M7.1w](docs/implementation/completion-log.md#m71w-check-overlapping-copy-publication-consumption-and-sleep) checks publication against an overlapping take and sleep decision. [M7.1x](docs/implementation/completion-log.md#m71x-restart-the-decoded-copy-service-after-partial-publication) checks quiescent restart at each visible memory instruction. Installed fault handling and multicore ordering remain open.
   * [M7.1y](docs/implementation/completion-log.md#m71y-check-concurrent-copy-scans-and-identifier-reuse-at-every-partial-occupancy) checks duplicate refusal and reuse during delivery at every partial occupancy.
   * [M7.1z](docs/implementation/completion-log.md#m71z-check-interrupted-copy-takes-through-release-and-isolate-fresh-replies) checks interruption during a take and separation of old and fresh outputs.
+  * [M7.1aa](docs/implementation/completion-log.md#m71aa-check-decoded-copy-batches-and-interrupt-adapters) checks the decoded batch loop, startup, sleep and interrupt file accesses.
+  * [M7.1ab](docs/implementation/completion-log.md#m71ab-replay-concurrent-batch-submission-and-interrupt-requests-at-wrap) checks overlapping two-item submissions, delivery, rearming and pending interrupt bits at wrap.
   * [ ] **M7.1a · Compose and boot the roster through the harness**
     * [M7.1a-iii](docs/implementation/completion-log.md#m71a-iii-qualify-the-staged-signed-fixture-handoff) accepts observed-byte transport across the qualified signed fixture chain and the bounded stage refusals.
     * [M7.1a-iv](docs/implementation/completion-log.md#m71a-iv-clear-the-standalone-copy-caller-on-a-terminal-service-fault) accepts standalone terminal cleanup after a synchronous service fault on the retained Sail path.
@@ -2361,6 +2366,7 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
       * [M7.1b-ii-e](docs/implementation/completion-log.md#m71b-ii-e-observe-copy-recovery-from-a-separate-target-client) checks retirement, delayed reply refusal and exactly one fresh delivery in a separate target client.
       * [ ] **M7.1b-ii-b · Authenticate and verify the complete installed supervisor lifecycle** · 2.1 h, range 1.2–3 · I
         * [M7.1b-ii-f](docs/implementation/completion-log.md#m71b-ii-f-exercise-kernel-refusal-of-malformed-installed-supervisor-policies) checks kernel refusal and cleanup before dispatch on the rebuilt development image. Authenticated startup remains open.
+        * [M7.1b-ii-g](docs/implementation/completion-log.md#m71b-ii-g-compare-supervisor-decisions-across-scheduled-recovery-and-the-signed-scalar-image) matches the supervisor decisions and grant sites in scheduled recovery and the signed scalar image.
         * The [single-image replay](tools/composer/README.md#single-image-scalar-replay) ran the compiled kernel consumer and non-ASR supervisor against the installed policy. The timer-driven start, retirement and restart completed before the storage and copy workloads. [Signed scalar image controls](components/supervisor/README.md#signed-scalar-image-handoff) cover changed installed bytes and the manifest store trap. Actual service fault delivery and recovery across the complete roster remain open.
         * The [installed scalar manifest](components/supervisor/README.md#interrupted-copy-with-the-installed-scalar-manifest) governed recovery from a fault after request 7 published and before notification. The kernel retired the grants, cleared 524,288 bytes and acknowledged epoch two. Only the fresh publication signaled and delivered byte 124. Explicit reset and colocated endpoints leave independent submission, delayed replies across the full roster, peer behavior and elapsed deadlines open.
         * **Start:** M7.1b-ii-a and the parent's inputs. **Owns:** remaining authenticated boot and full-roster lifecycle. **Check:** the complete parent predicate below. **Join:** the parent's real composition and target dependencies.
@@ -2423,7 +2429,7 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
       * [M7.1d-ii-n](docs/implementation/completion-log.md#m71d-ii-n-track-privileged-roots-across-the-storage-and-copy-handoffs) locates the privileged data root and sentry slots and identifies two incomplete clears.
       * [M7.1d-ii-p](docs/implementation/completion-log.md#m71d-ii-p-observe-installed-grants-and-revocation-through-restart) matches grant stores, register writes, clears and reloads on the signed development image.
       * [ ] **M7.1d-ii-b · Bind the actual roster products and final composition handoff** · 1.7 h, range 1.2–2.2 · I
-        * [M7.1d-ii-o](docs/implementation/completion-log.md#m71d-ii-o-clear-privileged-copies-at-scalar-dispatch-and-refusal) checks the private slots and refusal registers on the development image. Compare the installed grants with Q49b-ii's independent snapshots of the stopped machine.
+        * [M7.1d-ii-o](docs/implementation/completion-log.md#m71d-ii-o-clear-privileged-copies-at-scalar-dispatch-and-refusal) checks the private slots and refusal registers on the development image. The [stopped comparison](docs/assurance/proof-reuse/hardware.md#reachability-at-privileged-stops) matches slot contents to installed stores and clears. Repeat it with the final grants and include devices and saved continuations.
         * The [physical candidate](tools/vos/composition_roster_image.py#validate_roster_elf) checks exact loads, entries, grant declarations, policy and computed graph. The [joined development image](tools/composer/README.md#single-image-scalar-replay) also binds the copy service's complete installed code, public ABI and observed sentries. Storage uses adapted imports and an internal crypto function entry. The rebuilt inventory includes the kernel body and checks both boot wrappers against the retained payload. Production descriptors, role wiring, correspondence and generation acceptance remain open.
         * The [copy member producer](tools/composer/README.md#copy-service-roster-entry) binds one physical executable member in a six-slot image, including the leading jump, complete guarded service, ABI addresses and kernel import. [Shared target checks](docs/implementation/contracts/roster-measurement.md#shared-target-evidence) compare the service with both timed layouts and the executed recovery policy with the current projection.
         * **Start:** M7.1d-ii-a for projection preparation. Bind each actual product as M7.1a supplies its real package descriptors and installed layout. **Owns:** the remaining actual product, handler, initializer, authority, image, graph, immutable manifest, boot record and admission-request bindings. **Check:** the parent's installed compositions and actual final byte/derivation predicate. **Join:** M7.1a-ii and M7.1c.
@@ -2470,7 +2476,7 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
   * **Dispatch. Start:** the [roster measurement contract](docs/implementation/contracts/roster-measurement.md#ring-parameters) and existing ring declaration fix the analyzer's inputs and limits. **Owns:** ring capture analysis and per-operation accounting tests. **Check:** `run.py test --only ring_measurement` for host instrumentation, then the measurement below over the accepted capture. **Join:** M7.1's accepted roster and its executable queue/notification producer. Abstract declaration costs supply no target WCET or progress proof.
   * Queue depths, batch sizes, notification cadence, and slot budgets read off the composed system against the [§12](docs/spec.md#12-system-servers-contained-outside-the-tcb) per-operation accounting.
 
-**M7 subtotal:** 75.3 h · 2% · 46.3 h complete · open range 19.3–38.7 h.
+**M7 subtotal:** 75.9 h · 2% · 46.9 h complete · open range 19.3–38.7 h.
 
 ### RTL track
 
@@ -2747,8 +2753,8 @@ against the first real clients before widening scope.
 | attended | All | 63 | 323.9 | 238.4 | 0.74 |
 | agent-parallel | I | 69 | 440.8 | 135.2 | 0.31 |
 | agent-parallel | X-read | 11 | 107.5 | 36.9 | 0.34 |
-| agent-parallel | X-authored | 52 | 382.9 | 47.5 | 0.12 |
-| agent-parallel | All | 132 | 931.2 | 219.6 | 0.24 |
+| agent-parallel | X-authored | 53 | 384.4 | 47.9 | 0.12 |
+| agent-parallel | All | 133 | 932.7 | 219.9 | 0.24 |
 <!-- calibration-results:end -->
 
 ### Calibration record
@@ -3166,6 +3172,11 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | M7.1a-vii | I | 0.3 |
 | R2g | I | 1 |
 | R3b | I | 2 |
+| Q44-xix | n/a | n/a |
+| M7.1b-ii-g | n/a | n/a |
+| M7.1aa | n/a | n/a |
+| M7.1ab | n/a | n/a |
+| Q49b-ix | X-authored | 1.5 |
 
 ## Static-memory research
 
