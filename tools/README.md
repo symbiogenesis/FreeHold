@@ -232,8 +232,9 @@ on either host. The Linux ARM64
 runs separately with `testrig bmc-frontend --yosys PATH` in the guest.
 
 `model simulator --out PATH` requires a fresh absolute native lane directory.
-It configures the model, builds only `sail_riscv_sim` and validates the frozen
-profile against the generated schema. Pass `--no-gdb` to omit the debugger,
+It skips the profile sweep's `riscv-tests` download and extraction, builds only
+`sail_riscv_sim` and validates the frozen profile against the generated schema.
+Pass `--no-gdb` to omit the debugger,
 target XML and Asio download. This build refuses GDB options before execution.
 The default retains the debugger. The receipt binds the selection to both
 the configure command and CMake cache. It also binds sources, tools, commands,
@@ -1138,9 +1139,16 @@ both the interactive and root non-interactive WSL PATH. Ubuntu 26.04's
 distribution-managed interpreter can coexist with the project interpreter.
 Put uv on those paths too. Normal commands keep `python-downloads = "never"`.
 
-The runner selects an installed matching interpreter and synchronizes the locked
-environment. Each checkout has separate native environments and shares only the
-manifest, lock and per-OS uv download cache. For WSL on a Windows checkout,
+The runner selects an installed matching interpreter. Ordinary commands,
+including `check` and `gate --docs`, install the locked runtime packages.
+The full gate, tests, typecheck, Python preparation, provisioning and fanout
+completion also need the `dev` group. They use a sibling environment so an
+exact runtime sync cannot remove tools from an active development command.
+Children can reuse a settled development environment for the same checkout,
+manifest and lock. [Launcher](run.py#main) · [Environment selection](vos/toolenv.py#bootstrap)
+
+Each checkout shares only the manifest, lock and per-OS uv download cache
+with other checkouts. For WSL on a Windows checkout,
 `PYTHONPYCACHEPREFIX` sends bytecode to the guest lane's `pycache`; the outer
 bootstrap uses `-B` to avoid competing over `__pycache__` across 9p.
 [Environment paths](#where-a-file-lives-and-which-lane-touches-it)
@@ -1327,7 +1335,7 @@ and filesystems with `run.py model lane`.
 | What | Where it sits | Who touches it, and from which side |
 | --- | --- | --- |
 | The checkout and worktrees under `.worktrees/` | The Windows filesystem, at the path the editor opens | The editor and host gates use native paths. WSL reads sources across `/mnt/<drive>` |
-| The Python environment | Windows: `out/venv-win32`; native Linux checkout: `out/venv-linux`; WSL reading a Windows checkout: `<lane_root>/venv-linux` (and `<lane_root>/pycache` via `PYTHONPYCACHEPREFIX`) | That checkout's `run.py` bootstrap, on the filesystem native to its interpreter |
+| Python environments | Windows uses `out/venv-win32`, native Linux uses `out/venv-linux` and WSL reading a Windows checkout uses `<lane_root>/venv-linux` with `<lane_root>/pycache`. Add `-dev` to the environment name for development tools. | That checkout's `run.py` bootstrap, on the filesystem native to its interpreter |
 | Build trees, fast trees, SMT memo caches, and the work directories of the bundle, oracle, seed, QuickChick, RTL and evidence loops | `/root/build`, in a `lane-<name>` directory per linked worktree | Guest loops only; no host tool opens them |
 | Logs | `/root/logs`, the lane in the file name | Guest loops write them; a person reads them through `run.py model wait`, `run.py rtl wait` or `wsl -e cat`, never through a host tool pointed at the share |
 | The opam switches, the pinned solver, ccache | `/root/.opam`, `/root/z3-<version>`, `/root/.ccache` | The guest toolchain |
@@ -1524,9 +1532,10 @@ python tools/run.py model dependencies --offline
 
 `model dependencies` acquires missing pinned inputs and materializes them on the
 guest's native filesystem without configuring or compiling the model. `--fast`
-selects the iterate tree. Emulator builds and focused simulator targets prepare
-the native dependency archive and test populations automatically. The
-`model emit` and `model rocq` commands configure a sibling `-source` tree for
+selects the iterate tree. Full emulator builds and `model dependencies` prepare
+the emulator sources and the `riscv-tests` suite. The focused `model simulator`
+build disables the sweep in CMake and needs only the selected emulator sources.
+The `model emit` and `model rocq` commands configure a sibling `-source` tree for
 source generation with Sail and its installed libraries and plugins.
 They can run offline without preparing emulator archives or the test corpus.
 `model emit --emulator-graph` prepares the regular build graph for subsequent native
@@ -1598,7 +1607,10 @@ selected bytes.
 
 Set `CHERIASM_REPO` to a local Git clone to select it explicitly. Set
 `CHERIASM_OFFLINE=1` to disable remote fetching. With either setting, the
-Windows runner prepares the shared cache before dispatching into WSL.
+Windows runner prepares the shared cache before dispatching into WSL, except
+for `prepare model`. Reading the [guest installation recipe](ci/bootstrap_guest.py#recipe)
+also works without the assembler. RTL operations that consume assembly load
+the checked binding on first use.
 A populated cache works offline. If its files differ from the pin, investigate the changes before
 removing that cache and rerunning the command.
 
@@ -1977,8 +1989,9 @@ groups are installed, so a non-default group without one platform's wheel is
 refused on that platform alone and the default synchronization is unaffected.
 
 The optional `model` group pins the `prek` runner used by the curated model's
-hook configuration. Set `UV_PROJECT_ENVIRONMENT` to the environment in the placement
-table above, then run `uv run --project tools --locked --group model prek --version`.
+hook configuration. In Linux set `UV_PROJECT_ENVIRONMENT` to
+`<lane_root>/model-hooks/venv-model`, then run
+`uv run --project tools --locked --exact --only-group model prek --version`.
 For a WSL-mounted checkout, `run.py model lane` supplies the guest lane root.
 The gate step itself synchronizes only the default dependency groups, and
 [uv.lock](uv.lock) is one resolution covering every group, so each `run.py`
@@ -1986,7 +1999,7 @@ bootstrap's `uv run --locked` refuses a lockfile the manifest would change. Host
 model-hooks job synchronizes the group alone and runs it, as
 [the model's hooks](#model-hooks) describe, which checks that it installs and runs on
 Linux x86_64; no gate installs it on Windows or on either ARM64 platform.
-`uv sync --project tools --locked --group model --dry-run` lists what a
+`uv sync --project tools --locked --only-group model --dry-run` lists what a
 synchronization would install without installing it.
 
 The optional `workflows` group pins zizmor and Pyflakes. Host CI syncs this group
@@ -1996,7 +2009,9 @@ into a separate environment on Ubuntu for [workflow analysis](#workflow-analysis
 [Host CI](../.github/workflows/host-gates.yml) runs the
 [hook configuration](../model/.pre-commit-config.yaml) across the checkout.
 Use `python tools/run.py prepare model --path model/README.md` for selected
-authored files. The shared filters cover `model/` except `model/dependencies/`.
+authored files. The launcher checks those paths with the standard library
+and synchronizes only the model group. The shared filters cover `model/`
+except `model/dependencies/`.
 Inspect `git diff -- model` after preparation because formatters can edit bytes.
 Do not run `prek install` or `pre-commit install`. They install a shared hook
 across worktrees, binding every checkout to one operating system.
