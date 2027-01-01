@@ -721,6 +721,26 @@ def _redo_observations(keys: bytes, rows: tuple[bytes, ...], trees: tuple[bytes,
             _refuses(seen.finish, "incomplete")
 
 
+def _native_repair_sources(binary: Path, repairs: list[publication.Cut]) -> None:
+    """After each repair command, independently damage each candidate leaf in turn."""
+    ensure(len(repairs) == 16, "missing repair cuts")
+    for index, cut in enumerate(repairs):
+        slot, step = divmod(index, 8)
+        start = slot * 4096
+        released = step >= 3
+        ensure(cut.medium[start + 128 + 12] == int(released), "wrong journal handoff point")
+        for frame, last in ((False, 15 * 128 + 319), (True, 20 * 128 + 96 + 319)):
+            damaged = bytearray(cut.medium)
+            damaged[start + last] ^= 1
+            if frame == released:
+                publication.recover(binary, bytes(damaged), (3, 3), 3)
+            else:
+                result = subprocess.run([binary, "replacement-recover"], cwd=binary.parent, input=bytes(damaged),
+                                        capture_output=True, timeout=15, check=False)
+                ensure(result.returncode == 1 and b"vos_storage_typed_reopen_device_store(" in result.stderr and
+                       result.stdout == b"3 3\n" * slot, "wrong recovery source or failure site")
+
+
 def _native_successor() -> None:
     """Challenge the actual two-store export, expected MAC and observed verdict."""
     with tempfile.TemporaryDirectory() as directory:
@@ -734,6 +754,7 @@ def _native_successor() -> None:
         interrupted, published, deleted = (probes[name][0] for name in ("before-home", "published", "deleted"))
         repairs = publication.repair(work / "publisher", interrupted, published, deleted)
         ensure(len(repairs) == 16 and repairs[-1].medium == published, "incomplete repair")
+        _native_repair_sources(work / "publisher", repairs)
         isolated = publication.home_only(repairs[-1].medium)
         publication.recover(work / "publisher", isolated, (3, 3), 3)
         for start in (0, 4096):
