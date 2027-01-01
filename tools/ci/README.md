@@ -231,9 +231,11 @@ guest evidence requires passing model, RTL and proof results for one revision.
 
 With `--install-system`, bootstrap installs missing Ubuntu packages as root
 or through passwordless sudo. `BASE_PACKAGES` and `PACKAGES` select the base and
-toolchain-specific dependencies, including opam prerequisites for switch
-installation. One package-database query checks the full selection. Query
-errors stop installation. Bootstrap checks the exact Python and uv releases
+toolchain-specific dependencies. Guest, [QuickChick](bootstrap_instrument.py)
+and [Wasm](wasm_oracle_qualification.py) installations share the native
+compiler and opam prerequisites. The [package query](../vos/opam_client.py#missing_packages)
+checks the full selection once and requires a single installed status per
+package. Query errors stop installation. Bootstrap checks the exact Python and uv releases
 before installing tools.
 [Bootstrap](bootstrap_guest.py) · [Python and uv pins](../pyproject.toml) · [Opam prerequisites](../vos/opam_client.py)
 

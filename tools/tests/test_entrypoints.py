@@ -60,7 +60,7 @@ def _locked_bootstrap() -> None:
 
 
 def _settled_children_do_not_sync() -> None:
-    token = toolenv.identity(_ROOT, sys.platform)
+    token = toolenv.identity(_ROOT, toolenv.environment(_ROOT, sys.platform))
     launch = Mock()
     with patch.object(toolenv, "sys", SimpleNamespace(
             platform=sys.platform, prefix=str(toolenv.environment(_ROOT, sys.platform)))), \
@@ -88,6 +88,9 @@ def _wsl_environments_follow_native_lanes() -> None:
                              "9p" if path == checkout else "ext4"):
             ensure(toolenv.environment(root, "linux") == native / "lane-python-a" / "venv-linux",
                    "WSL bootstrap must keep its environment in the Git-derived native lane")
+            ensure(toolenv.environment(root, "linux", development=True)
+                   == native / "lane-python-a" / "venv-linux-dev",
+                   "development tools use a separate environment on the same native filesystem")
             ensure(toolenv.environment(root, "win32") == root / "out" / "venv-win32",
                    "Windows bootstrap must remain on the host filesystem")
             (root / ".git").write_text("gitdir: C:/repo/.git/worktrees/python-b\n", encoding="utf-8")
@@ -211,12 +214,13 @@ def _bootstrap_prerequisites() -> None:
         (project / "pyproject.toml").write_text(
             (_ROOT / pyversion.PROJECT).read_text(encoding="utf-8"), encoding="utf-8")
         (project / "uv.lock").write_text("initial", encoding="utf-8")
-        token = toolenv.identity(root, sys.platform)
+        target = toolenv.environment(root, sys.platform)
+        token = toolenv.identity(root, target)
         # A file left at the old location must neither select dependencies nor
         # hide the loss of the tools project's lockfile.
         for name in ("pyproject.toml", "uv.lock"):
             (root / name).write_text("unrelated root metadata", encoding="utf-8")
-        ensure(toolenv.identity(root, sys.platform) == token,
+        ensure(toolenv.identity(root, target) == token,
                "only the tools project's files determine environment freshness")
         launch = Mock(return_value=SimpleNamespace(returncode=7))
         errors = StringIO()

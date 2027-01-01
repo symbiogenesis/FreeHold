@@ -43,7 +43,7 @@ def identity() -> dict[str, str]:
                 and w["url"].endswith(f"_{machine}.whl"))
     spec = importlib.util.find_spec("wasmtime")
     if spec is None or spec.origin is None or importlib.metadata.version("wasmtime") != release["version"]:
-        raise ValueError("run the oracle with uv run --project tools --locked --group wasm")
+        raise ValueError("run the oracle with uv run --project tools --locked --exact --only-group wasm")
     package = Path(spec.origin).parent
     digest = wasm_oracle.binding_digest(package)
     if Path(spec.origin) != package / "__init__.py" or digest != _BINDINGS[machine]:

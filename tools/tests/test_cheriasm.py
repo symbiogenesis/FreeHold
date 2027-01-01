@@ -4,6 +4,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -65,6 +66,23 @@ def _prepare() -> None:
             _refused(tools)
 
 
+def _guest_recipes() -> None:
+    """Verilator metadata must be readable before installing any tools or assembler."""
+    probe = """
+import sys
+sys.path.insert(0, sys.argv[1])
+sys.modules["vos.assembly_sources"] = None
+from ci import bootstrap_guest
+print(bootstrap_guest.recipe_identity(bootstrap_guest.TOOLCHAINS))
+"""
+    from ci import bootstrap_guest
+
+    identity = subprocess.check_output([sys.executable, "-I", "-S", "-B", "-c", probe, str(TOOLS)],
+                                       text=True, timeout=30)
+    ensure(identity.strip() == bootstrap_guest.recipe_identity(bootstrap_guest.TOOLCHAINS),
+           "an assembler-free bootstrap must derive the same recipe identity")
+
+
 def _consumer() -> None:
     unit = local_asm.Assembler("start: call start", "unit.s")
     ensure(isinstance(unit, asm.Assembler) and unit.isa is local_dialect.ISA
@@ -87,5 +105,6 @@ def _consumer() -> None:
 
 def cases() -> list[Case]:
     return [Case("offline CheriAsm source identity", _source_inventory),
+            Case("guest recipes require no assembler", _guest_recipes),
             Case("preparing ignored CheriAsm from a local Git pin", _prepare),
             Case("shared assembler, local table and shared ELF", _consumer)]
