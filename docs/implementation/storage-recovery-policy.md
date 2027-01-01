@@ -156,6 +156,51 @@ when qualifying the
   bytes written through deferred cleanup. Check the declared service bound
   separately. A measured percentile cannot establish a worst case.
 
+### Patrol across short sessions
+
+[Linux 6.19 Btrfs](https://github.com/torvalds/linux/blob/v6.19/fs/btrfs/scrub.c#L1951-L1972)
+interrupts scrub for suspend. On the laptop each lid close locks the machine
+and wake repeats [measured boot](../spec.md#r-09-010). The safe Rust FTL
+must reach the last physical page even when no session lasts a full
+[patrol](../spec.md#r-12-029).
+
+* **Define the round.** Independently enumerate the physical copies that
+  need retention protection, including metadata, parity and retained roots.
+  Identify each by physical location and allocation generation. Count a
+  page only after a check and durable verification of any required rewrite,
+  or after independent evidence establishes retirement.
+  Carry unsatisfied work through remapping. Give new allocations a bounded
+  first visit. Neither hot pages nor continuous allocation may starve the tail.
+* **Persist progress.** Bound the work to quiesce at lid close. Publish
+  an authenticated checkpoint of the medium, geometry, round, position,
+  mapping identities and outstanding repairs. Advance only past accounted
+  work. On wake validate freshness independently and reconcile with the
+  recovered mapping before taking credit. Repeat uncertain work. A missing,
+  torn, replayed, mismatched or exhausted checkpoint cannot skip a page.
+  Recheck [repairs](#repair-placement-and-stale-repairs) at publication.
+  Keep keys and execution state out of the checkpoint. Progress grants no
+  read authority, freshness of user data or permission to reuse a range.
+* **Bound the gap.** Derive a maximum number of scheduled patrol visits
+  per round from the geometry, minimum work per visit and bounded retry,
+  repair, checkpoint and restart costs. Reserve service for both urgent
+  ECC work and the round. Charge foreground load and checkpoint wear.
+  Declare a minimum uninterrupted interval for durable work and the maximum
+  admissible interruptions per round. Compare the worst revisit and rewrite
+  delay, including declared time without power, with the measured retention
+  and read-disturb margins. Unknown age, repeated cuts outside those limits
+  or insufficient service require a conservative recheck or an availability
+  failure. The laptop has [no persistent clock](../spec.md#r-09-012).
+
+Generate short sessions with cuts around each read, rewrite, mapping switch
+and checkpoint write. Include one durable unit per session, a weak final
+page, hot early pages and a remap behind the cursor. At the bound compare
+actual physical reads and durable repairs to the independent inventory.
+Check the prefix one visit earlier and a control that restarts at page zero
+on every wake. Neither earns credit for an untouched tail. Reopen at each
+cut and retain the [scrub and load checks](#scrub-and-space-recovery-under-load).
+Finite histories test accounting. The selected device and measured boot path
+still owe the [physical qualification](../../interfaces/block-device-contract.md#physical-nand-refinement-boundary).
+
 ## Predecessor interpretation
 
 [3FS issue 368](https://github.com/deepseek-ai/3FS/issues/368) records different
