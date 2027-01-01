@@ -3,6 +3,9 @@
 
 import dataclasses
 import subprocess
+from collections.abc import MutableMapping
+from contextlib import suppress
+from typing import cast
 
 from tests.harness import Case, ensure
 from tests.test_memplan import _TOY
@@ -84,6 +87,22 @@ def _solver_failures_are_unknown() -> None:
            "a false contradiction core must fail finite-table replay")
 
 
+def _core_replay_uses_the_submitted_table() -> None:
+    plan = _plan()
+    table = placement_smt.build_table(plan, 0, 100)
+
+    def solver(script: str, timeout: float) -> str:
+        if "get-unsat-core" not in script:
+            return "unsat"
+        with suppress(TypeError):
+            cast(MutableMapping[str, tuple[int, ...]], table.admitted)["colouring_ok"] = ()
+        return "unsat\n(R-08-014.colouring_ok)"
+
+    result = placement_smt.decide(plan, table, 1, solver)
+    ensure(result.verdict == "unknown" and "replay" in result.reason,
+           "a solver callback changed the submitted table and made a false core pass replay")
+
+
 def _limits_are_validated() -> None:
     plan = _plan()
     try:
@@ -120,6 +139,7 @@ def cases() -> list[Case]:
         Case("sat-witness-replayed", _sat_witness_is_replayed),
         Case("unsat-needs-complete-grid", _unsat_requires_a_complete_grid),
         Case("solver-failures-unknown", _solver_failures_are_unknown),
+        Case("core-replay-uses-the-submitted-table", _core_replay_uses_the_submitted_table),
         Case("limits-validated", _limits_are_validated),
         Case("pinned-z3-sat-and-unsat", _pinned_z3_decides_both_cases, lane="toolchain"),
     ]
