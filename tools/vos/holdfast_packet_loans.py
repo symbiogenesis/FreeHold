@@ -131,6 +131,12 @@ def _deny(state: _Execution, op: str, reg: int, offset: int, base: int = 14) -> 
     state.pc = pc
 
 
+def _check_progress(state: _Execution, retired: int) -> None:
+    """Read the live program counter after each straight-line lookup or wipe instruction."""
+    if state.pc != asm.TEXT_BASE + 4 * retired:
+        raise ValueError("packet reader instruction progress differs")
+
+
 def _lookup(issued: _Execution, address: int, payload: bytes) -> None:
     """Run the packed two-word lookup with an independent grant and index at each offset."""
     advance, load = ("cincoffset", [8, 14, 9]), ("lbu", [7, 0, 8])
@@ -141,16 +147,17 @@ def _lookup(issued: _Execution, address: int, payload: bytes) -> None:
         probe = _install(issued, {14: grant, 9: (0, index)})
         effects = _readonly(probe, *advance)
         pointer = grant[1] + index
-        if (effects != [caller._write(8, pointer, tagged=True)] or probe.registers.get(8) != (1, pointer)
-                or probe.pc != asm.TEXT_BASE + 4):
+        _check_progress(probe, 1)
+        if effects != [caller._write(8, pointer, tagged=True)] or probe.registers.get(8) != (1, pointer):
             raise ValueError("packet lookup cursor differs")
         if index == len(payload):
             _deny(probe, "lbu", 7, 0, 8)
             continue
         byte = payload[index]
         effects = _readonly(probe, *load)
+        _check_progress(probe, 2)
         if (effects != [f"R {address + index:016X} 1 0 {byte:02X}", caller._write(7, byte)]
-                or probe.registers.get(7) != (0, byte) or probe.pc != asm.TEXT_BASE + 8):
+                or probe.registers.get(7) != (0, byte)):
             raise ValueError("packet lookup observed the wrong payload")
 
 
@@ -188,10 +195,9 @@ def _close(state: _Execution) -> None:
     for register in range(1, 32):
         if _readonly(state, "addi", [register, 0, 0]) != [caller._write(register, 0)]:
             raise ValueError("packet reader close effects differ")
+        _check_progress(state, register)
     if state.registers != dict.fromkeys(range(32), (0, 0)):
         raise ValueError("packet reader retained authority after close")
-    if state.pc != asm.TEXT_BASE + 31 * 4:
-        raise ValueError("packet reader wipe did not retire all instructions")
 
 
 def _write(selected: _Execution, destination: int, size: int, index: int) -> None:

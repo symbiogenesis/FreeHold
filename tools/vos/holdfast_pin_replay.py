@@ -1724,7 +1724,8 @@ def _q25ba_reuse_check(
                      holdfast_handoff_census.requires_packet_handoff,
                      holdfast_handoff_census.requires_packet_schedule,
                      holdfast_handoff_census.requires_packet_verdict,
-                     holdfast_handoff_census.requires_packet_storage):
+                     holdfast_handoff_census.requires_packet_storage,
+                     holdfast_handoff_census.requires_packet_owner):
         if requires(target_revision) and not requires(baseline_rev):
             return None
     if not _git_is_ancestor(source, baseline_rev, target_revision):
@@ -1868,12 +1869,16 @@ def _development_clients(
             _require(path.read_bytes() == original, "pool specification changed during replay")
             return holdfast_readiness._json_object(path, result, None)
 
+        surface = {}
+        if holdfast_handoff_census.requires_packet_owner(revision):
+            index = run("parse-native", "--surface-index", str(root / holdfast_stage.SOURCE))
+            surface["stage_index"] = holdfast_readiness._json_object(Path("stage-index.json"), index, None)
         specs = holdfast_pool.specs(revision=revision)
         with ThreadPoolExecutor(max_workers=2) as pool:
             reports = list(pool.map(replay, specs))
         return receipt, _write_json(work / "clients.json", {
             "revision": revision, "stage_transcripts_sha256": observations,
-            "pool_specs": specs, "pool_reports": reports,
+            "pool_specs": specs, "pool_reports": reports, **surface,
         })
 
 
@@ -2123,6 +2128,7 @@ def replay_q25ba(
     focused_modules = (
         *_Q25BA_FOCUSED_MODULES,
         f"test_holdfast_{project}",
+        *(["test_holdfast_native_parser"] if holdfast_handoff_census.requires_packet_owner(target_revision) else []),
         *(mod for mod in _Q25BA_OPTIONAL_FOCUSED_MODULES if (source / "tools" / "tests" / f"{mod}.py").is_file()),
     )
     ordered_mods = [

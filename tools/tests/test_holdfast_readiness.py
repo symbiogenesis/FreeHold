@@ -231,6 +231,12 @@ def _live_pin_readiness_passes() -> None:
         if holdfast_handoff_census.requires_packet_verdict(pin["revision"]):
             ensure({"q25ba_physical_stack", "q25ba_protected_verdicts"} <= set(scorecard["ready_locally"]),
                    "missing physical stack or protected verdict checks")
+        if holdfast_handoff_census.requires_packet_owner(pin["revision"]):
+            ensure({"q25ba_packed_packet_ownership", "indexed_staging_source_ranges"}
+                   <= set(scorecard["ready_locally"]), "missing packed packet ownership or staging source ranges")
+            _staging_index(pin)
+            ensure(audits["development_clients"]["staging"]["surface"] == {"bindings": 2, "controls": 5},
+                   "staging source ranges do not cover both loops and all controls")
         if holdfast_handoff_census.requires_packet_storage(pin["revision"]):
             branches = audits["Q25ap_entry_audit"]["guard_branches"]
             ensure({"q25ba_guard_branches", "q25ba_packet_storage"} <= set(scorecard["ready_locally"])
@@ -319,6 +325,47 @@ def _development_client_bindings() -> None:
         other.parent.mkdir(parents=True)
         other.write_bytes((ROOT / holdfast_stage.SOURCE).read_bytes() + b"\n")
         _expect_readiness_error("staging source", lambda: verify(clients, root=Path(temp)), "changed staging source")
+
+
+def _staging_index(pin: dict[str, Any]) -> None:
+    evidence = ROOT / holdfast_pin.EVIDENCE_REL
+    active = (evidence / pin["replays"]["q25ba"]["path"]).parent
+    bundle, revision = holdfast_readiness._resolve_artifact_bundle(
+        evidence, active, json.loads(read_record(active / "comparison.json")), "q25ba", pin["revision"],
+    )
+    clients = json.loads(read_record(bundle / "development-clients.json"))
+    receipt = read_record(bundle / "stage-lowering.json")
+
+    def verify(record: dict[str, Any]) -> dict[str, Any]:
+        return holdfast_readiness.verify_development_clients(
+            ROOT, revision, receipt, json.dumps(record).encode(),
+        )
+
+    ensure(verify(clients)["staging"]["surface"] == {"bindings": 2, "controls": 5}, "native staging index")
+    missing = dict(clients)
+    del missing["stage_index"]
+    _expect_readiness_error("client inputs differ", lambda: verify(missing), "missing staging index")
+    for label, diagnostic in (
+        ("source", "index or source"), ("parser", "native parser inputs"), ("loop", "surface types"),
+        ("index", "surface types"), ("condition", "surface controls"), ("exit", "surface controls"),
+    ):
+        changed = deepcopy(clients)
+        surface = changed["stage_index"]
+        if label == "source":
+            surface["source_sha256"] = "0" * 64
+        elif label == "parser":
+            surface["native"]["type_source_sha256"] = holdfast_handoff_census.STORAGE_SOURCES[
+                "tools/toolchain/parser/Types.hf"
+            ]
+        elif label == "loop":
+            surface["types"][-3]["kind"] = "iteration_move"
+        elif label == "index":
+            surface["types"][-1]["parent"] = surface["types"][-5]["parent"]
+        elif label == "condition":
+            surface["controls"][0]["operand"][0] += 1
+        else:
+            surface["controls"].pop(-2)
+        _expect_readiness_error(diagnostic, lambda record=changed: verify(record), label)
 
 
 def _refuses_tampered_handoff_manifest_digest() -> None:
@@ -774,6 +821,12 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         schedule_required = holdfast_handoff_census.requires_packet_schedule
         verdict_required = holdfast_handoff_census.requires_packet_verdict
         storage_required = holdfast_handoff_census.requires_packet_storage
+        owner_required = holdfast_handoff_census.requires_packet_owner
+        if orig_rev == holdfast_handoff_census.STORAGE_REVISION:
+            _expect_readiness_error(
+                "active pin requires packed packet ownership",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused storage without packed caller and owner",
+            )
         if orig_rev == holdfast_handoff_census.VERDICT_REVISION:
             _expect_readiness_error(
                 "active pin requires packet storage",
@@ -864,7 +917,8 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
             return lambda rev: check(orig_rev if rev == active_rev else rev)
 
         requirements = (
-            storage_required, verdict_required, schedule_required, handoff_required, roundtrip_required, sentry_required,
+            owner_required, storage_required, verdict_required, schedule_required, handoff_required,
+            roundtrip_required, sentry_required,
             execution_required,
             instance_required, success_required, coverage_required, rejection_required, header_required,
             decision_required, loop_required, read_required, representation_required, clight_required,

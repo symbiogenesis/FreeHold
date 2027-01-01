@@ -103,6 +103,65 @@ def _receipt(root: Path, raw: bytes, revision: str) -> dict[str, Any]:
     return report
 
 
+def verify_index(root: Path, revision: str, index: object) -> dict[str, int]:
+    """Compare the native parser's types and control operands with the reviewed staging source."""
+    source = (root / SOURCE).read_bytes()
+    if (not isinstance(index, dict) or type(index.get("schema")) is not int or index["schema"] != 1
+            or index.get("scope") != "holdfast-surface-index-host-c11"
+            or index.get("source_sha256") != receipts.digest_bytes(source)):
+        raise ValueError("staging surface index or source differs")
+    inputs = {
+        "source_sha256": "Pure.hf", "declaration_source_sha256": "Declarations.hf",
+        "type_source_sha256": "Types.hf", "driver_sha256": "pure_driver.c",
+        "link_sha256": "declarations_driver.c", "type_driver_sha256": "types_driver.c",
+    }
+    native = index.get("native")
+    reviewed = holdfast_handoff_census.reviewed_sources(revision)
+    if not isinstance(native, dict) or any(
+        native.get(key) != reviewed[f"tools/toolchain/parser/{path}"] for key, path in inputs.items()
+    ):
+        raise ValueError("staging native parser inputs differ")
+
+    def span(text: bytes, start: int = 0) -> list[int]:
+        offset = source.index(text, start)
+        return [offset, offset + len(text)]
+
+    types: list[dict[str, Any]] = []
+
+    def add(kind: str, text: bytes, parent: int | None = None, *, prefix: bytes = b"") -> int:
+        start = 0 if parent is None else types[parent]["span"][0]
+        position = span(prefix + text, start)
+        position[0] += len(prefix)
+        types.append({"kind": kind, "parent": parent, "span": position})
+        return len(types) - 1
+
+    add("type", b"bool")
+    for mode in (b"ref", b"in"):
+        parameter = add("modified_type", mode + b" Span<byte>")
+        container = add("type", b"Span<byte>", parameter)
+        add("type", b"byte", container)
+    add("type", b"usize")
+    for name, suffix in ((b"octet", b""), (b"item", b", let i")):
+        binding = add("iteration_binding", b"foreach (ref " + name + suffix)
+        add("iteration_ref", b"ref", binding)
+        add("iteration_name", name, binding)
+        if suffix:
+            add("iteration_index", b"i", binding, prefix=b"let ")
+
+    controls = []
+    for kind, statement, operand in (
+        ("if", b"if (!fits)", b"!fits"), ("return", b"return false;", b"false"),
+        ("if", b"if (i >= count)", b"i >= count"), ("break", b"break;", None),
+        ("return", b"return true;", b"true"),
+    ):
+        extent = span(statement)
+        controls.append({"kind": kind, "span": extent, "operand": span(operand, extent[0]) if operand else None})
+    for key, expected in (("types", types), ("controls", controls)):
+        if json.dumps(index.get(key), sort_keys=True) != json.dumps(expected, sort_keys=True):
+            raise ValueError(f"staging surface {key} differ")
+    return {"bindings": sum(t["kind"] == "iteration_binding" for t in types), "controls": len(controls)}
+
+
 def checked_lowering(root: Path, raw: bytes, lowered: bytes, *, revision: str) -> str:
     """Bind the exact bytes to the staging source and its reviewed lowering receipt."""
     report = _receipt(root, raw, revision)

@@ -416,9 +416,13 @@ def reader_sources() -> None:
             _report_variant(root, pin, manifest,
                             lambda r: r.update(driver_sha256=holdfast_q35._SCHEDULE_DRIVER),
                             "verdict handoff or its driver")
-        elif holdfast_handoff_census.requires_packet_storage(pin["revision"]):
+        elif pin["revision"] == holdfast_handoff_census.STORAGE_REVISION:
             _report_variant(root, pin, manifest,
                             lambda r: r.update(driver_sha256=holdfast_q35._VERDICT_DRIVER),
+                            "storage handoff or its driver")
+        elif holdfast_handoff_census.requires_packet_owner(pin["revision"]):
+            _report_variant(root, pin, manifest,
+                            lambda r: r.update(driver_sha256=holdfast_q35._STORAGE_DRIVER),
                             "recorded current readers differ from the live driver")
         if pin["revision"] == holdfast_q35._COFIX_HANDOFF_REVISION:
             _report_variant(root, pin, manifest,

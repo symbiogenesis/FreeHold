@@ -678,7 +678,14 @@ the [schedule theorem](vos/holdfast_packet_execution.py#_schedule_subject)
 for each exit against the caller's trace. The
 [stack monitor](vos/holdfast_packet_stack.py#PhysicalStack) follows the same
 retirements, checking live parent and link capabilities, restoration and
-the final host store. The [verdict reader](vos/holdfast_packet_execution.py#_verdict_subjects)
+the final host store. The [packed packet reader](vos/holdfast_packet_execution.py#_owner_source)
+reconstructs the entry and return proofs for each caller and the truncated
+descriptor refusal. The [consumer replay](vos/holdfast_packet_loans.py#exercise)
+checks an indexed load for each payload byte and refusal at the end of a
+nonempty payload. Reading and clearing registers must preserve every byte
+and tag. The writer receives the memory left after cleanup. While any reader
+is still active the caller must withhold the writer's destination capability,
+even on an empty success. The [verdict reader](vos/holdfast_packet_execution.py#_verdict_subjects)
 binds the progress, control, stack and verdict laws to each exit, including
 guard refusal. External call premises remain open.
 
@@ -820,7 +827,10 @@ Offline readiness regenerates the expected histories from the frame
 sequences and compares their digest with the execution receipt. The
 [guard controls](vos/holdfast_native_history.py#guard_controls) deny a
 late access on a caller loan or at the physical memory boundary and
-check the preceding access sequence and the entire private arena. Offline readiness
+check the preceding access sequence and the entire private arena. For
+mixed loans, allow shared readers to overlap. Refuse writes into a shared
+range and both reads and writes into an exclusively borrowed range.
+Restore earlier loans on success and refusal. Offline readiness
 reconstructs the expected histories from the retained inputs. The generated
 proof units and raw exports stay in the native work directory.
 
@@ -1049,6 +1059,12 @@ from the same sources. Without the option the comparison checks agreement
 within the supplied records. The fresh export matched the prepared client
 and copy source under the selected producer.
 [HoldFast interface and producer comparison at `d1c0dda`](../docs/implementation/retained-evidence/holdfast-interfaces-d1c0dda-20261231/manifest.json), SHA256 `5ef509332beaed3bb70d1d3de0c4c9000026ed3ab0a074b3c85f7d1af57a9098`.
+
+The [producer controls](tests/test_holdfast_interfaces.py#_reviewed_sources)
+reject the previous frontend even when the parser inputs agree and the
+report carries the recomputed lock digest. The linked client and copy
+locations matched the fresh export at the reviewed revision.
+[HoldFast interface and linked client comparison at `a756d08`](../docs/implementation/retained-evidence/holdfast-interfaces-a756d08-20261231/manifest.json), SHA256 `e1f70abea8933284ccb4701c02b6595f7be8627abb8dace5722de8f66c0fa165`.
 
 The [linked comparison](tests/test_holdfast_interfaces.py#_linked_comparison)
 checks the proofs of `Slot` and `Boundaries` and the definitions of
