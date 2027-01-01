@@ -102,6 +102,47 @@ declared window. The consumer rejects exhaustion before a required event and
 leftover events after the declared window. A structurally valid prefix does not
 establish complete capture; completeness needs the actual execution adapter.
 
+## Detecting lost health reports
+
+The [XFS health monitor](https://man7.org/linux/man-pages/man2/ioctl_xfs_health_monitor.2.html)
+reports lost events. The [Linux 7.2.7 correction](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.2.7)
+covers loss of that report itself. For S6-ii exercise the sentinel producer
+with a full ordinary queue and **no subsequent producer activity**.
+
+* **Reserve independent state.** For each producer and confidentiality
+  label, preallocate a producer-owned loss sequence and a sentinel-owned
+  acknowledgement bound to the same generation. Publish loss on every
+  failed enqueue, including failure to enqueue a loss notice. Use ordered
+  atomic accesses. Neither operation waits for queue space, allocates from
+  the exhausted pool or uses the [reserved terminal record](../../spec.md#r-16-023).
+  Preserve each [required capacity record](../../spec.md#r-16-028). Prove
+  the reserved capacity and drain schedule cover the admitted burst.
+* **Check without a wakeup.** At the next scheduled sample for that source,
+  an unmatched sequence makes health unknown. Bound detection from the
+  failed publication using the signed schedule. Recheck authoritative
+  state within a separate reserved budget. Acknowledge only the generation
+  and sequence sampled before a successful recheck. A racing loss stays pending. On
+  saturation, restart or an interrupted publication, treat uncertain state
+  as lost until a fresh generation has a checked baseline. Never wrap,
+  accept an old acknowledgement or wait indefinitely for a quiet interval.
+  When rechecking cannot finish within its bound, apply the declared
+  [recovery policy](../../spec.md#r-12-087) without delaying containment.
+* **Keep the gap visible.** A successful recheck establishes current
+  state only. Refuse to finalize a capture missing any required event,
+  even after recovery. Loss bookkeeping stays local to the label and
+  supplies neither a fifth replay source nor an export permission.
+
+Generate the [capacity campaign](../../spec.md#r-18-036) with the pool
+and all nonreserved queues full. Drop an ordinary health report and its
+loss notice, stop the producer and verify scheduled detection. Race a
+second loss with acknowledgement, restart either side at every transition
+and exercise sequence exhaustion. Check recovery deadlines, the intact
+terminal record and unchanged observations for an unrelated label. Compare
+with a complete capture and a control that relies on the next queued event.
+The latter must miss the silent producer's deadline. Use host fixtures for
+these transitions. Qualification needs the installed producer, schedule,
+independent event history and replay of every complete detector/action trace.
+
 ## Host fixture producer interface
 
 `FixtureRecorder` fixes a single-caller callback interface for bounded synthetic
