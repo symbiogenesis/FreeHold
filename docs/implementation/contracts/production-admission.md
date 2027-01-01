@@ -692,6 +692,38 @@ becomes complete when both the length and request number have also
 arrived. The [controls](../../../tools/tests/test_tal_copy_schedule.py#_reply_grants)
 check all pairings of fresh and retired output grants.
 
+### Batches and interrupt requests in the installed copy service
+
+M7.1aa extends the [live window check](#the-live-request-window-at-submission)
+to the other public adapters of the same decoded body. Check the declared
+batch limit before any access, the arguments and signal scratch for each
+call, the result and signal written to the matching elements on every
+iteration, cursor steps and both exits. Check the default generation and
+the arm, fence and recheck sequence. Compare the notification and poll
+guards, word accesses, barriers, bit selection and return values with the
+[interrupt file](../../../components/copy-service/README.md#notification-device-adapter).
+Bind the device inputs in detached replay. Refuse changes to those
+decisions even with new block and cost certificates.
+
+M7.1ab compares a two-item batch against a take and rearm at cursor wrap.
+Use the [overlap assumptions](#overlapping-publication-consumption-and-sleep).
+Start empty, partially occupied and full. Include stale generation, duplicate
+and released identifiers, a refusal followed by a success and the reverse.
+Enumerate every feasible sequentially consistent order of the shared header
+operations. Keep the order of conflicting accesses when sharing a replay.
+Compare the grouped result with direct enumeration on a small case.
+
+Check each result, signal, delivered byte and remaining request against
+an independent queue. A pending request after an empty recheck requires
+a signal. Run both results through the decoded notification adapter and
+poll the corresponding modeled pending bit. Require ordered device accesses
+and preservation of unrelated pending bits. Test changes to the second
+result, wake request, recheck and notification instructions. Run both
+placements and the signed detached replay. The fixture supplies disjoint
+arrays, tagged source pointers, a serialized interrupt file and delivery
+of every returned signal. It supplies no device execution, scheduling
+guarantee, weak-memory refinement or production admission.
+
 ## Offline CIC consumer
 
 Select **the bounded Gallina PCUIC checker evaluated at composition time**

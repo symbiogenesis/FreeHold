@@ -1,15 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 """Serial [copy adapter controls](../admission/README.md#payload-flow-on-installed-calls) using synthetic grants."""
 
+from collections import Counter
 from dataclasses import replace
 from functools import partial
-from itertools import pairwise
-from typing import override
+from itertools import combinations, product
+from math import comb
 
 from tests.harness import TOOLS, Case, ensure
 from tests.test_composition_copy import _refused
 from tests.test_tal_copy_flow import _inputs
-from vos import copy_activation, copy_envelope, copy_notification, copy_replay, dialect
+from vos import (
+    copy_activation,
+    copy_envelope,
+    copy_notification,
+    copy_replay,
+    dialect,
+    tal_copy_decode,
+    tal_copy_schedule,
+)
+from vos import tal_copy_batch as batch_replay
 from vos import tal_copy_flow as flow
 
 _INIT, _SUBMIT, _TAKE = copy_activation.CALLS
@@ -18,57 +28,18 @@ _SLEEP = "vos_copy_prepare_sleep"
 _BATCH = "vos_copy_submit_batch"
 _NOTIFY = "vos_copy_notify"
 _POLL = "vos_copy_poll"
-_EXTRA = {_DEFAULT: {10: "ring"}, _SLEEP: {10: "ring"},
-          _BATCH: {10: "ring", 11: "inputs", 13: "results", 14: "signals"},
-          _NOTIFY: {10: "send"}, _POLL: {10: "pending"}}
-
-
-class _Adapters(flow.Machine):
-    """Only this test fixture can load a tagged pointer outside the stack."""
-
-    @override
-    def _parameters(self, name: str) -> dict[int, str]:
-        return _EXTRA[name] if name in _EXTRA else super()._parameters(name)
-
-    @override
-    def _external(self, name: str, role: str, offset: int, op: str, width: int) -> bool:
-        if name == _SLEEP:
-            if role != "ring" or {0: "lbu", 1: "lbu", 4: "sw"}.get(offset) != op:
-                raise ValueError("unexpected arm or recheck")
-            return False
-        if name in (_NOTIFY, _POLL):
-            if offset or (role, op) != (("send", "sd") if name == _NOTIFY else ("pending", "ld")):
-                raise ValueError("unexpected device access")
-            return False
-        if name == _BATCH:
-            if role == "inputs":
-                if {0: "lwu", 4: "lwu", 8: "lwu", 16: "lc", 24: "ld", 32: "ld"}.get(offset % 40) != op:
-                    raise ValueError("unexpected request field")
-                return False
-            if role in ("results", "signals") and op == "sw":
-                return False
-            name = _SUBMIT
-        return super()._external(_INIT if name == _DEFAULT else name, role, offset, op, width)
 
 
 class _Fixture:
     def __init__(self, product: copy_replay._Product, placement: str, text: bytes) -> None:
-        template, self.entries, self.bounds = _inputs(product, placement, text)
-        ensure(set(self.entries) == set(copy_envelope.PUBLIC_ENTRIES) == set(_EXTRA) | set(copy_activation.CALLS),
-               "unexpected public copy entry set")
-        self.config = config = product.config
-        send, pending, self.identities = copy_notification.layout(TOOLS.parent)
-        grants = template.grants.copy()
-        for role, base, size, permission in (
-            ("inputs", 1 << 20, config.batch * 40, 9), ("results", 2 << 20, config.batch * 4, 2),
-            ("signals", 3 << 20, config.batch * 4, 2), ("payload", 4 << 20, config.batch, 1),
-            ("send", send, 8, 2), ("pending", pending, 8, 1),
-        ):
-            grants[role] = replace(grants["payload"], cursor=base, base=base, size=size, permissions=permission)
-        regions = sorted((g.base, g.base + g.size) for g in grants.values())
-        ensure(all(a[1] <= b[0] for a, b in pairwise(regions)), "aliased adapter grants")
-        self.machine = _Adapters(template.code, grants, config.maximum, config.capacity)
-        self.base = {k: g.base for k, g in grants.items()}
+        trial = tal_copy_schedule.Trial(*_inputs(product, placement, text), product.config)
+        self.entries, self.bounds, self.config = trial.entries, trial.bounds, trial.config
+        ensure(set(self.entries) == set(copy_envelope.PUBLIC_ENTRIES)
+               == set(batch_replay._EXTRA) | set(copy_activation.CALLS), "unexpected public copy entry set")
+        device = copy_notification.layout(TOOLS.parent)
+        self.identities = device[2]
+        self.machine = batch_replay.adapters(trial, device).machine
+        self.base = {k: g.base for k, g in self.machine.grants.items()}
 
     def call(self, name: str, args: dict[int, int]) -> flow.Run:
         limit = self.bounds[name]
@@ -185,6 +156,108 @@ def _controls() -> None:
             _refused(partial(fixture.notify, 2, 1), reason)
 
 
+def coverage(report: dict[str, int]) -> None:
+    """Independently choose the consumer positions in each possible pair of paths.
+
+    Positions below count producer accesses completed before each consumer
+    step. For each initial condition the release position alone decides
+    whether an identifier and space are available at a producer's tail read.
+    """
+    totals: Counter[str] = Counter()
+    for first, second, take in product((0, 1), repeat=3):
+        producer = 4 + 2 * (first + second)
+        consumer = 5 + take
+        published = ([3] if first else []) + ([5 + 2 * first] if second else [])
+        for positions in combinations(range(producer + consumer), consumer):
+            sampled = positions[0]
+            released = positions[2] - 2 if take else producer
+            arm = positions[-3] - (consumer - 3)
+            recheck = positions[-2] - (consumer - 2)
+            before_first = released < 2
+            before_second = released < 4 + 2 * first
+            # Empty with two fresh, repeated, stale-first and stale-last IDs.
+            # Then one reused ID twice, a live duplicate and a fresh ID,
+            # one remaining space, and a full ring.
+            decisions = ((1, 1), (1, before_second), (0, 1), (1, 0),
+                         (before_first, before_second and not first), (0, 1),
+                         (1, before_second), (before_first, before_second and not first))
+            for i, decision in enumerate(decisions):
+                if (first, second) != decision:
+                    continue
+                if take != (i >= 4 or any(n <= sampled for n in published)):
+                    continue
+                # The last three fixtures cannot empty in one take.
+                waiting = i <= 4 and int(i == 4) + sum(n <= recheck for n in published) == take
+                late = any(n > recheck for n in published)
+                exchanges = [n + 1 for n in published]
+                for armed in (0, 1):
+                    signals = int(any(n > arm for n in exchanges)) + int(armed and any(n <= arm for n in exchanges))
+                    totals["orders"] += 1
+                    totals["delivered"] += take
+                    totals["pending_at_sleep"] += waiting and late
+                    totals["notification_stores"] += signals
+                    totals["both_signalled"] += signals == 2
+                    totals["_then_".join("success" if ok else "refusal" for ok in decision)] += 1
+    ensure(totals == {k: v for k, v in report.items() if k != "representatives"}
+           and 0 < report["representatives"] < report["orders"], f"lost batch orders or decisions: {report}")
+
+
+def _concurrent() -> None:
+    product = copy_replay._load(TOOLS.parent, {})
+    device = copy_notification.layout(TOOLS.parent)
+    reports = []
+    for placement in ("lower", "upper"):
+        trial = tal_copy_schedule.Trial(*_inputs(product, placement, product.body), product.config)
+        report = batch_replay.compare(trial, device)
+        coverage(report)
+        ensure(not trial.machine.cells, "overlap changed the caller's memory")
+        reports.append(report)
+    ensure(reports[0] == reports[1], "different batch decisions after translation")
+
+
+def _reduction() -> None:
+    product = copy_replay._load(TOOLS.parent, {})
+    trial = tal_copy_schedule.Trial(*_inputs(product, "upper", product.body), product.config)
+    device = copy_notification.layout(TOOLS.parent)
+    producer, consumer = batch_replay._actors(trial, device)
+    first = tal_copy_schedule._ID
+    requests = (first + 1, first + 2)
+    initial, queue = batch_replay._prepare(producer, 2, 0, requests)
+    orders = list(batch_replay._orders(product.config.capacity, (first, first + 1), requests))
+    # The second identifier stays live, and the fresh request always succeeds.
+    ensure(len(set(orders)) == len(orders) == comb(12, 6), "missing or duplicate batch orders")
+    outcomes: Counter[tuple[object, ...]] = Counter()
+    for groups, sign in ((batch_replay._groups(iter(orders)), 1), (((o, 1) for o in orders), -1)):
+        for order, weight in groups:
+            cells = initial.copy()
+            producer.machine.cells = consumer.machine.cells = cells
+            verdict = batch_replay._replay(producer, consumer, order, queue, requests, 0, device[2] - 1)
+            outcomes[verdict, tuple(sorted(cells.items()))] += sign * weight
+    ensure(not any(outcomes.values()), "reduction changed final memory, delivery, wake or multiplicity")
+
+
+def _mutations() -> None:
+    product = copy_replay._load(TOOLS.parent, {})
+    trial = tal_copy_schedule.Trial(*_inputs(product, "lower", product.body), product.config)
+    device = copy_notification.layout(TOOLS.parent)
+    base = min(trial.machine.code)
+    for name, offset, op, args, reason in (
+        (_BATCH, 112, "cincoffsetimm", [5, 5, 0], "per-item batch result"),
+        (_BATCH, 128, "sw", [10, 0, 5], "per-item batch result"),
+        (_SLEEP, 28, "sub", [10, 5, 5], "recheck decision"),
+        (_NOTIFY, 28, "sd", [12, 0, 10], "notification store"),
+        (_POLL, 24, "srl", [5, 5, 0], "pending bit"),
+    ):
+        text = bytearray(product.body)
+        pc = trial.entries[name] + offset
+        text[pc - base:pc - base + 4] = dialect.encode(op, args, pc).to_bytes(4, "little")
+        changed = replace(trial.machine, code=tal_copy_decode.extent(bytes(text), base))
+        _refused(partial(batch_replay.compare, replace(trial, machine=changed), device), reason)
+
+
 def cases() -> list[Case]:
     return [Case("partial and mixed batches, arm and ordered device effects", _placements),
+            Case("concurrent batch outcomes and pending bits after rearm", _concurrent),
+            Case("grouped and direct batch interleavings agree", _reduction),
+            Case("changed second outcome, wake and interrupt instructions", _mutations),
             Case("weakened fences and misdirected adapter accesses", _controls)]

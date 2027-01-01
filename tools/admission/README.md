@@ -337,7 +337,7 @@ grants. The [adapter controls](../tests/test_tal_copy_adapters.py) supply
 separate request arrays with tagged sources and distinct result and signal
 cells. They check delivery after mixed refusals, arm and recheck on empty
 and occupied rings, and ordered device accesses across the identity space.
-Only the test adapter permits tagged request loads outside the stack.
+Only the synthetic batch adapter permits tagged request loads outside the stack.
 These synthetic cases have no target verdict. Neither this serial replay nor
 the static cost bound establishes all-path safety or constant time.
 
@@ -427,6 +427,37 @@ case checks the ordered reads, writes, result and fences. The
 each operation. Only `payload_flow.calls` compares the three recorded
 calls with the signed installation.
 [Scope and assumptions](../../docs/implementation/contracts/production-admission.md#publication-and-consumption-at-wrap)
+
+## Public copy adapters
+
+The [batch check](../vos/tal_copy_window.py#_batch) matches the unsigned
+entry limit against the ring declaration and follows each result and
+signal from the nested submit to its own output array. The private
+signal word starts at zero on every iteration, including after a
+successful request. A failed submission still advances all three array
+cursors. The [activation check](../vos/tal_copy_window.py#_activation)
+checks the default generation, refusal before reset, header writes,
+slot initializer entry and the fenced arm and empty recheck.
+
+Both [certificate commands](#signed-copy-certificate-replay) bind the
+device declarations, model configuration and resolved interrupt words.
+The [interrupt check](../vos/tal_copy_window.py#interrupts) requires a
+nonzero identity below the device limit. It checks the signal guard,
+both barriers, exact store operand, pending bit selection and refusal
+values. The report gives the checked limits in `adapter_limits`.
+The [altered instructions](../tests/test_tal_copy_origins.py#_decisions)
+get fresh structural certificates. This check recognizes the reviewed
+scalar lowering and assumes the caller supplies the declared grants.
+
+The [batch comparison](../vos/tal_copy_batch.py#compare) reports
+`synthetic_batch_schedules` for two submissions overlapping one take
+and rearm. It counts each combination of successes and refusals, including
+two signals when the consumer arms between exchanges. Each representative
+executes both notifications and polls a modeled pending word. The
+[reduction test](../tests/test_tal_copy_adapters.py#_reduction) compares
+complete memory and outcome counts with direct enumeration for a live
+duplicate followed by a fresh identifier. The [trial conditions](../../docs/implementation/contracts/production-admission.md#batches-and-interrupt-requests-in-the-installed-copy-service)
+keep these effects separate from the signed target observations.
 
 ## Detached argument records
 

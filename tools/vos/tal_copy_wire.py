@@ -8,7 +8,17 @@ authority, trip policy or installed address is accepted from the sender.
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any, Final
 
-from vos import composer, copy_service, ring, tal_copy_flow, tal_copy_origins, tal_copy_schedule
+from vos import (
+    composer,
+    copy_notification,
+    copy_service,
+    ring,
+    tal_copy_batch,
+    tal_copy_flow,
+    tal_copy_origins,
+    tal_copy_schedule,
+    tal_copy_window,
+)
 from vos import tal_copy_certificate as cert
 from vos import tal_copy_cost as cost
 from vos.receipts import digest, digest_bytes, file_digests
@@ -25,7 +35,9 @@ _MAGIC: Final = b"FH-COPY\x03"
 _KINDS: Final = ("next", "branch", "jump", "call", "return", "guard")
 _ARITY: Final = (1, 2, 1, 2, 0, 0)
 _DECODER: Final = "canonical-rv64-copy-v1"
-_PROFILE: Final = "copy-frames-instructions-and-payload-v12"
+_PROFILE: Final = "copy-frames-instructions-and-payload-v14"
+_DEVICE = ("interfaces/device-registers.json", "interfaces/device-registers.schema.json",
+           "model/config/verifiedos.json")
 
 
 def _hash(value: object) -> str:
@@ -63,7 +75,7 @@ def installation(root: Path, record: dict[str, Any]) -> Installation:
     return _inputs(root, record)[0]
 
 
-def _inputs(root: Path, record: dict[str, Any]) -> tuple[Installation, copy_service.Config]:
+def _inputs(root: Path, record: dict[str, Any]) -> tuple[Installation, copy_service.Config, tuple[int, int, int]]:
     regions = record["regions"]
     service = regions[".text.copy-service"]
     text = bytes.fromhex(record["text_hex"])
@@ -80,23 +92,28 @@ def _inputs(root: Path, record: dict[str, Any]) -> tuple[Installation, copy_serv
     config = copy_service.configuration(root)
     if digest(root / ring.DECLARATION) != declaration:
         raise ValueError("copy declaration changed while binding")
+    devices = file_digests(root, _DEVICE)
+    interrupt_file = copy_notification.layout(root)
+    if devices != file_digests(root, _DEVICE):
+        raise ValueError("interrupt-file declaration changed while binding")
     reader = file_digests(root, ("tools/vos/tal_copy_certificate.py", "tools/vos/tal_copy_cost.py",
                                  "tools/vos/tal_copy_wire.py", "tools/vos/copy_returns.py",
                                  "tools/vos/tal_copy_flow.py", "tools/vos/copy_authority.py",
                                  "tools/vos/tal_copy_origins.py", "tools/vos/copy_envelope.py",
                                  "tools/vos/tal_copy_induction.py", "tools/vos/tal_copy_stack.py",
                                  "tools/vos/tal_copy_window.py", "tools/vos/tal_copy_schedule.py",
-                                 "tools/vos/copy_service.py",
+                                 "tools/vos/copy_service.py", "tools/vos/copy_notification.py",
+                                 "tools/vos/device_registers.py", "tools/vos/tal_copy_batch.py",
                                  "tools/vos/composition_copy_activation.py", "tools/vos/copy_activation.py"))
     home = Installation(
         text, service["address"], tuple(sorted(entries.items())), tuple(cost.premises(config).items()), stacks[0],
         _hash([record["payload_sha256"], record["image_sha256"], regions]),
         _hash([record["member_initializer"], regions[".copy.data"]["sha256"]]),
-        _hash([record["capture_tables"], record["current_tables"], declaration]),
+        _hash([record["capture_tables"], record["current_tables"], declaration, devices, interrupt_file]),
         _hash(wiring), _hash([_DECODER, digest(root / "tools/vos/tal_copy_decode.py")]),
         _hash([_PROFILE, record["profile_sha256"], reader]),
     )
-    return home, config
+    return home, config, interrupt_file
 
 
 def _number(value: int) -> bytes:
@@ -265,7 +282,7 @@ def _checked(home: Installation, proof: cert.Certificate, plan: cost.Plan,
 
 def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str, Any]:
     """Emit and self-check, or replay a separate bounded binary certificate."""
-    home, config = _inputs(root, record)
+    home, config, interrupt_file = _inputs(root, record)
     if source is None:
         raw = produce(home)
     else:
@@ -308,11 +325,15 @@ def replay(root: Path, record: dict[str, Any], source: Path | None) -> dict[str,
     if origins.keys() != expected.keys() or any(
             row["sites"] != expected[name]["reachable_instructions"] for name, row in origins.items()):
         raise ValueError("copy argument coverage differs from the installed instruction inventory")
+    tal_copy_window.interrupts(checked.code, proof, interrupt_file[2])
+    result["adapter_limits"] = {"batch": config.batch, "generation": config.generation,
+                                "interrupt_identities": interrupt_file[2]}
     result["argument_origins"] = origins
     result["payload_flow"], machine = tal_copy_flow.installed(record, config, result["entry_bounds"], checked.code)
     trial = tal_copy_schedule.Trial(machine, dict(home.entries), result["entry_bounds"], config)
     result["synthetic_sc_schedules"] = tal_copy_schedule.schedules(trial)
     result["synthetic_partial_windows"] = tal_copy_schedule.partial_windows(trial)
+    result["synthetic_batch_schedules"] = tal_copy_batch.compare(trial, interrupt_file)
     result["synthetic_restart_cuts"], result["synthetic_take_cuts"] = tal_copy_schedule.restarts(trial)
     if source is None:
         result["certificate_hex"] = raw.hex()
