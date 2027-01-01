@@ -49,6 +49,36 @@ The workload comprises R-18-004a's seven active members, cited by clause (plus o
 
 The first five transitions are the ones [the critique](../../background/critique.md) names as what comfort wants beyond the floor, restated for the laptop: a call while other work runs, a large incoming object during sustained bulk use, lost connectivity, a full pool, and an update with durable work pending. T-6 is the re-execution of the measured chain a user meets most, the case the boot and wake ceilings of [§2](#2-the-limits) are read over. T-7 is the app iteration R-18-004e requires. None adds a member to the seven-active-member workload floor.
 
+### Launch order under pool pressure
+
+Pair T-1 and T-4 on one frozen roster. Reserve the interactive principal's
+floor in each memory class, quarantine allowance, queue cells, service
+opportunities, core, bank and fabric grants even while it is dormant.
+At a fixed launch instant vary only the build principal's private history.
+Run it idle, full with live allocations, full with space awaiting reuse,
+and repeatedly requesting one allocation beyond capacity. Move that
+pressure across launch and repeat across close and restore. Exercise each
+class separately and both together. Keep public inputs, focus, schedule
+phase and authorized disclosures matched in each pair.
+
+Record the per-class reservations, live and quarantined spans, refusal
+and ladder actions, queue occupancy and service instants through the
+first response and reuse barrier. With its own floor available the
+interactive principal must launch in every run. With its own floor short,
+it must refuse atomically, even beside an idle build. Check the derived
+dispatch and measured response limits separately. Compare the joint
+observations permitted to the other principals under
+[R-14-011d](../../spec.md#r-14-011d), including prior occupants. A changed
+deterministic service instant fails even when both responses meet the
+deadline. For randomized observations the distribution proof remains
+necessary. Keep the build's private diagnostics off peer interfaces.
+
+Generate controls that lend a dormant slot, count a quarantined slot as
+free, leave a partial reservation after refusal or delay a peer through
+a shared queue. The host pool fixture can check allocation and reuse
+histories. The installed queue, timing and observation evidence belongs
+to the target campaign.
+
 ## 2. The limits
 
 One row per limit. *Stated against* is the clause or row the limit reads, by id; *pass* and *fail* are in the user's units and copy no figure the cited clause owns; *decided by* is the rung of R-18-004c's ladder whose instrument can reach the row, and a row is not deemed met at any earlier rung; *what would change it* names the artifact whose arrival moves the row. Where a value is this document's own, the cell names the declared parameter that carries it.
@@ -161,6 +191,7 @@ Stated as predicates over the record of [§3](#3-the-record), so that a rejectio
 | PG-11 | a `verdict` of `pass` or `fail` stands on a limit whose declared parameter is `proposed` without `against_proposed` set, a reading against an unratified value being a reading and not a verdict | this contract, [§2](#2-the-limits) |
 | PG-12 | a `memory` block lacks a class's resident bytes, its τ, the rung, or a rostered domain's pool extent and occupancy by class, the demand side of R-18-004b's comparisons being what the record exists to make falsifiable early | R-18-004b, R-08-047a |
 | PG-13 | PL-11 claims a complete result without the `app_iteration` identities, cold/reused phase timings, explicit consent wait, concurrent load or transition-memory peaks; or its lifecycle verdict is used to claim its timing side without target evidence | R-14-013h; this contract, PL-11 |
+| PG-14 | T-1 and T-4 claim desktop isolation without the [paired launch histories](#launch-order-under-pool-pressure), or build pressure changes another principal's reservations, permitted observations or launch decision | R-14-011d, R-18-036 |
 
 PG-2 prevents a host measurement from supporting a target claim. PG-11 requires readings against proposed envelopes to remain explicitly provisional until the product owner ratifies their parameters.
 
