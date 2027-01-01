@@ -144,6 +144,29 @@ def native_results() -> Document:
                   "observation_counts": dict.fromkeys(NATIVE_OBSERVATIONS, 1)} for opt in ("-O0", "-O2")}
 
 
+def frontend_digest(revision: str, closure: Mapping[str, Any]) -> str:
+    """Rebuild the package frontend fingerprint for the copy and interface locks."""
+    frontend = _FRONTEND
+    if holdfast_handoff_census.handoff_project(revision) == "freehold":
+        frontend += ("toolchain/elaborate_ranges.py",)
+        if revision != _RENAME_REVISION:
+            frontend += ("toolchain/elaborate_search.py",)
+        if holdfast_handoff_census.requires_native_v2(revision):
+            frontend += ("toolchain/elaborate_quantifiers.py", "toolchain/elaborate_existentials.py", "toolchain/nat_laws.py")
+        if holdfast_handoff_census.uses_mapped_frontend(revision):
+            frontend += ("toolchain/content_mapping.py", "toolchain/freehold_inputs.py")
+        if holdfast_handoff_census.requires_operation_coverage(revision):
+            frontend += ("toolchain/import_reads.py",)
+    ordered_lowering = holdfast_handoff_census.requires_packet_success(revision)
+    if ordered_lowering:
+        frontend += ("toolchain/elaborate_pairs.py", "toolchain/paired_network.v")
+    sources = {name: _digest(closure["tools/" + name], name) for name in frontend}
+    if ordered_lowering:
+        # Keep the lock producer's literal fingerprint key and use the committed path in the handoff.
+        sources["toolchain/../rocq/paired_sort.v"] = _digest(closure["tools/rocq/paired_sort.v"], "paired sort")
+    return _sha(_encoded(sources))
+
+
 def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> Document:
     parser = packet["parser"]
     tools = parser["toolchain"]
@@ -158,24 +181,7 @@ def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> D
     if (not path.is_absolute() or ".." in path.parts or path.parts[-3:] != expected.parts[-3:]
             or path.name != "menhir"):
         raise ValueError("q25bb provider Menhir executable location differs")
-    frontend = _FRONTEND
-    if holdfast_handoff_census.handoff_project(packet["producer_revision"]) == "freehold":
-        frontend += ("toolchain/elaborate_ranges.py",)
-        if packet["producer_revision"] != _RENAME_REVISION:
-            frontend += ("toolchain/elaborate_search.py",)
-        if holdfast_handoff_census.requires_native_v2(packet["producer_revision"]):
-            frontend += ("toolchain/elaborate_quantifiers.py", "toolchain/elaborate_existentials.py", "toolchain/nat_laws.py")
-        if holdfast_handoff_census.uses_mapped_frontend(packet["producer_revision"]):
-            frontend += ("toolchain/content_mapping.py", "toolchain/freehold_inputs.py")
-        if holdfast_handoff_census.requires_operation_coverage(packet["producer_revision"]):
-            frontend += ("toolchain/import_reads.py",)
-    ordered_lowering = holdfast_handoff_census.requires_packet_success(packet["producer_revision"])
-    if ordered_lowering:
-        frontend += ("toolchain/elaborate_pairs.py", "toolchain/paired_network.v")
-    sources = {name: _digest(closure["tools/" + name], name) for name in frontend}
-    if ordered_lowering:
-        # Keep the lock producer's literal fingerprint key and use the committed path in the handoff.
-        sources["toolchain/../rocq/paired_sort.v"] = _digest(closure["tools/rocq/paired_sort.v"], "paired sort")
+    frontend = frontend_digest(packet["producer_revision"], closure)
     # Match independently built generators only for the reviewed handoffs.
     # The generated parser, runtime and remaining toolchain inputs must still match.
     separate = {
@@ -186,7 +192,7 @@ def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> D
         label, (packet_menhir, copy_menhir) = separate
         _equal(binary["menhir"], packet_menhir, f"{label} packet Menhir identity")
         binary = binary | {"menhir": copy_menhir}
-    return {"frontend_sha256": _sha(_encoded(sources)), "parser_inputs": parser["inputs"],
+    return {"frontend_sha256": frontend, "parser_inputs": parser["inputs"],
             "parser_toolchain": tools | {"menhir_executable": str(path), "binary_sha256": binary}, "parser_sha256": parser_sha,
             f"{runtime}_sha256": digest, "python": execution["python_version"],
             "python_sha256": _digest(execution["files"]["python"]["sha256"], "Python")}
