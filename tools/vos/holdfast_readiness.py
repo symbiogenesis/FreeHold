@@ -1996,14 +1996,20 @@ def verify_development_clients(root: Path, revision: str, receipt: bytes, raw: b
     from vos import holdfast_pool, holdfast_stage
 
     record = _json_object(Path("development-clients.json"), raw, None)
-    if (record.keys() != {"revision", "stage_transcripts_sha256", "pool_specs", "pool_reports"}
+    fields = {"revision", "stage_transcripts_sha256", "pool_specs", "pool_reports"}
+    if holdfast_handoff_census.requires_packet_owner(revision):
+        fields.add("stage_index")
+    if (record.keys() != fields
             or record["revision"] != revision
             or _canonical_json({"specs": record["pool_specs"]}) != _canonical_json(
                 {"specs": holdfast_pool.specs(revision=revision)})):
         raise ReadinessError("HoldFast development client inputs differ")
     try:
+        staging = holdfast_stage.verify(root, receipt, record["stage_transcripts_sha256"], revision=revision)
+        if "stage_index" in fields:
+            staging["surface"] = holdfast_stage.verify_index(root, revision, record["stage_index"])
         return {
-            "staging": holdfast_stage.verify(root, receipt, record["stage_transcripts_sha256"], revision=revision),
+            "staging": staging,
             "pools": holdfast_pool.verify(record["pool_reports"], revision=revision),
         }
     except ValueError as error:
@@ -2943,6 +2949,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if (holdfast_handoff_census.requires_packet_storage(revision)
             and not holdfast_handoff_census.requires_packet_storage(q25ba_rev)):
         raise ReadinessError("q25ba: the active pin requires packet storage and guard branch coverage")
+    if (holdfast_handoff_census.requires_packet_owner(revision)
+            and not holdfast_handoff_census.requires_packet_owner(q25ba_rev)):
+        raise ReadinessError("q25ba: the active pin requires packed packet ownership and staging source ranges")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -3303,8 +3312,12 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.extend(("q25ba_physical_stack", "q25ba_protected_verdicts"))
             if holdfast_handoff_census.requires_packet_storage(q25ba_rev):
                 ready_locally.extend(("q25ba_packet_storage", "q25ba_guard_branches"))
+            if holdfast_handoff_census.requires_packet_owner(q25ba_rev):
+                ready_locally.append("q25ba_packed_packet_ownership")
         if "development_clients" in readiness_audits:
             ready_locally.extend(("indexed_staging_host_accesses", "q25bx_elastic_pool_histories"))
+            if holdfast_handoff_census.requires_packet_owner(q25ba_rev):
+                ready_locally.append("indexed_staging_source_ranges")
             if holdfast_handoff_census.requires_packet_sentry(q25ba_rev):
                 ready_locally.append("q25bx_reader_close_authority")
         if "Q25fe_smt_trial" in readiness_audits:
