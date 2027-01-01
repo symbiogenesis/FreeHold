@@ -18,6 +18,8 @@ import re
 from bisect import bisect_left
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from itertools import accumulate
+from operator import mul
 from pathlib import Path
 from typing import Any
 
@@ -979,7 +981,9 @@ def enumerate_island(plan: Plan, island: int,
     regions, quantum, steps, positions = candidate_grid(plan, island)
     lo, hi = plan.island_base(island), plan.island_base(island) + plan.island_span(island)
     counts = tuple(len(domain) for domain in positions)
-    grid = math.prod(counts) if regions else 0
+    # A prefix of length d has completions[d] assignments of the remaining bases.
+    completions = tuple(accumulate(reversed(counts), mul, initial=1))[::-1]
+    grid = completions[0] if regions else 0
     granule_grid = math.prod(
         len(_positions(lo, hi, plan.length_of(r), granule_of(plan, r)))
         for r in regions) if regions else 0
@@ -994,9 +998,6 @@ def enumerate_island(plan: Plan, island: int,
     truncated = False
     best: Candidate | None = None
     chosen: list[int] = [0] * depth_count
-
-    def below(depth: int) -> int:
-        return math.prod(counts[depth:]) if depth < depth_count else 1
 
     def walk(depth: int) -> None:
         nonlocal leaves, pruned, feasible, truncated, best
@@ -1027,7 +1028,7 @@ def enumerate_island(plan: Plan, island: int,
                         ok = False
                         break
             if not ok:
-                pruned += below(depth + 1)
+                pruned += completions[depth + 1]
                 continue
             chosen[depth] = base
             walk(depth + 1)
