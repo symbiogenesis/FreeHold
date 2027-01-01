@@ -106,7 +106,7 @@ def _round_trip() -> None:
             ensure(dependencies.prepare(model, build, offline=True) == arguments,
                    "verified offline inputs changed their configure arguments")
         ensure("-DFETCHCONTENT_FULLY_DISCONNECTED=ON" in arguments
-               and "-DVOS_MODEL_OFFLINE=ON" in arguments,
+               and "-DVOS_MODEL_OFFLINE=ON" in arguments and "-DENABLE_RISCV_TESTS=TRUE" in arguments,
                "configuration was not disconnected from acquisition")
         ensure(sum(argument.startswith("-DFETCHCONTENT_SOURCE_DIR_") for argument in arguments) == 3,
                "not every source dependency has a verified override")
@@ -135,6 +135,21 @@ def _without_debugger() -> None:
         ensure(arguments == dependencies.prepare(model, build, offline=True, gdb=False),
                "debugger-free offline input selection changed")
         _refuses(model, build, "the debugger build reused an incomplete dependency set")
+
+
+def _without_sweep() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-no-sweep-") as name:
+        model, build, assets = _fixture(Path(name))
+        del assets["riscv-tests"]
+        with patch.object(dependencies, "_download", side_effect=lambda item, path: _download(assets, item, path)):
+            arguments = dependencies.prepare(model, build, riscv_tests=False)
+        ensure("-DENABLE_RISCV_TESTS=FALSE" in arguments and "-DVOS_MODEL_GDB=ON" in arguments
+               and not (build / "test").exists(), "focused preparation selected the sweep or lost GDB")
+        with patch.object(dependencies, "_download", side_effect=AssertionError("offline fetched")):
+            fresh = build.parent / "focused"
+            ensure(arguments == dependencies.prepare(model, fresh, offline=True, riscv_tests=False),
+                   "fresh offline simulator required the sweep archive")
+        _refuses(model, build, "the full build accepted a missing sweep archive")
 
 
 def _offline_refusals() -> None:
@@ -377,6 +392,7 @@ def _cmake_offline_refusal() -> None:
 def cases() -> list[Case]:
     return [Case("verified acquisition supports a fully offline configure", _round_trip),
             Case("a debugger-free build omits Asio only", _without_debugger),
+            Case("only focused builds can prepare offline without the sweep archive", _without_sweep),
             Case("offline archive and population substitutions refuse without repair", _offline_refusals),
             Case("dependency extraction rejects unsafe archive members", _unsafe_archives),
             Case("internal directory aliases become bounded ordinary copies", _directory_aliases),

@@ -27,7 +27,7 @@ def _acquisition_precedes_configuration() -> None:
         flags = ["-DVOS_MODEL_OFFLINE=ON", "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"]
 
         def prepare(*_: object, **kw: object) -> list[str]:
-            ensure(kw == {"offline": True, "gdb": True,
+            ensure(kw == {"offline": True, "gdb": True, "riscv_tests": True,
                           "cache_root": e.build_root / "shared-cache" / "model-dependencies"},
                    "offline policy and shared dependency cache must reach acquisition")
             events.append("prepare")
