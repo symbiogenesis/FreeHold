@@ -542,7 +542,7 @@ class Linked:
             raise ValueError(f"{key} packet schedule projection differs")
         if self.verdict and any(source.count(s.encode("ascii")) != 1 for s in _verdict_subjects(key)):
             raise ValueError(f"{key} packet progress, control, stack or verdict projection differs")
-        if self.storage and (not visits or any(
+        if self.storage and (visits is None or len(visits) == 0 or any(
                 source.count(s.encode("ascii")) != 1 for s in _storage_subjects(key, visits))):
             raise ValueError(f"{key} packet disclosure, storage or observation projection differs")
 

@@ -326,6 +326,13 @@ def _translated_histories() -> None:
     case = report["cases"]["full"]
     source = trace.normalize_commit(logs["full"].decode().splitlines())
     translated = hp._translate(source, case, size, bases[0])
+    for address in ({"resume_pc": float(case["resume_pc"])}, {"guard_pc": case["guard_pc"] + 2}):
+        try:
+            hp._translate(source, case | address, size, bases[0])
+        except ValueError as error:
+            ensure("entry derivation addresses" in str(error), str(error))
+        else:
+            raise AssertionError("accepted a fractional or unaligned entry address")
     ensure(package_artifacts.digest("\n".join(translated).encode()) ==
            selected["cases"]["full"]["traces_sha256"][hex(bases[0])], "wrong translated digest")
     paired = list(zip(source, translated, strict=True))

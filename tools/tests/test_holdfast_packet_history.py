@@ -432,6 +432,13 @@ def _storage() -> None:
         subjects = "".join(execution._storage_subjects(name, counts)).encode("ascii")
         linked.units["ExecutedPacket.v"] = base + subjects
         linked.check_transcript(name, records, counts)
+        for missing in (None, []):
+            try:
+                linked.check_transcript(name, records, missing)
+            except ValueError as error:
+                ensure("observation projection" in str(error), str(error))
+            else:
+                raise AssertionError(f"accepted {name} without per-word counts")
         for field in ("image", "checked_sentry", "independent", "transcript", "visits"):
             linked.units["ExecutedPacket.v"] = base + subjects.replace(f"{field}_{name}".encode(), b"other")
             try:

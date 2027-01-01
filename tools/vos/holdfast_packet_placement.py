@@ -40,16 +40,18 @@ def _entry(first: int, target: int, register: int) -> tuple[int, int, int]:
 
 def _derivations(case: Record, base: int, sealed: int | None) -> dict[int, tuple[int, int, int, int, int]]:
     """Locate the optional sealed argument and the final c14 sentry in caller order."""
-    guard = case["guard_pc"]
-    first = case["resume_pc"] - 16
-    sites = {}
+    guard, resume = case["guard_pc"], case["resume_pc"]
+    if type(guard) is not int or type(resume) is not int or guard % 4 or resume % 4:
+        raise ValueError("invalid entry derivation addresses")
+    first = resume - 16
+    sites: dict[int, int] = {}
     if sealed is not None:
         # The sealed argument adds three instructions. Each later grant takes five words.
         registers = [reg for _, reg, _, _ in composition_packet._GUARD_SPECS]
         remaining = len(registers) - 1 - registers.index(sealed)
         sites[first - 4 * (3 + 5 * remaining)] = sealed
     sites[first] = 14
-    changes = {}
+    changes: dict[int, tuple[int, int, int, int, int]] = {}
     for pc, reg in sites.items():
         old_high, old_low, old_cursor = _entry(pc, guard, reg)
         high, low, cursor = _entry(pc, base, reg)
