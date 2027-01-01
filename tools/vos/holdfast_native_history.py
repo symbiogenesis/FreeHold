@@ -102,23 +102,79 @@ def exercise(programs: Mapping[str, Mapping[str, Node]] | None) -> dict[str, lis
     return histories
 
 
-def guard_controls(programs: Mapping[str, Mapping[str, Node]] | None) -> dict[str, dict[str, object]]:
+def _mixed_loans(program: Mapping[str, Node] | None) -> dict[str, dict[str, object]]:
+    """Project RangeReview's two shared readers, exclusive tail, scratch and prior loan onto byte copies."""
+    before = bytes(range(20, 28))
+    prior = Span(7, 1, False)
+    batch = (Span(1, 2, False), Span(2, 2, False), Span(4, 2, True), Span(2, 0, True))
+    results: dict[str, dict[str, object]] = {}
+    for label, src, dst, count, calls in (
+        ("shared", 2, 6, 1, 2),
+        ("exclusive-read", 3, 0, 2, 1),
+        ("exclusive-write", 2, 4, 1, 1),
+        ("shared-write", 6, 2, 1, 1),
+        ("prior-write", 2, 6, 2, 1),
+    ):
+        # Predict the first conflict from the reserved cells, independently of the interpreter's range checks.
+        destination = Span(dst, count, True)
+        source = Span(src, count, False)
+        prefix: list[ByteEvent] = [("R", 7, before[7])]
+        denied = None
+        for i in list(range(count)) * calls:
+            if src + i in (4, 5):
+                denied = "read", src + i
+                break
+            prefix.append(("R", src + i, before[src + i]))
+            if dst + i in (1, 2, 3, 4, 5, 7):
+                denied = "write", dst + i
+                break
+            prefix.append(("W", dst + i, before[src + i]))
+        after = _record(before, prefix, destination)
+        if program is not None:
+            machine = Machine(program, bytearray(before))
+            with machine.reserve(prior):
+                machine._load(7)
+                try:
+                    with machine.reserve(*batch):
+                        for _ in range(calls):
+                            if machine.call("CopyStagedPrefix", destination, source, 0, count) is not None:
+                                raise ValueError("mixed caller loan changed the copy result")
+                except PolicyRefusalError as error:
+                    if denied is None or str(error) != (
+                        f"Stage 0 {denied[0]} conflicts with a caller loan at offset {denied[1]}"
+                    ):
+                        raise
+                else:
+                    if denied is not None:
+                        raise ValueError(f"mixed caller loan did not refuse {label}")
+                if machine.loans != (prior,):
+                    raise ValueError("mixed caller loan did not restore the prior loan")
+            if machine.loans or machine.events != prefix or machine.arena != after or machine.field_writes:
+                raise ValueError(f"mixed caller loan {label} changed the access prefix or caller frame")
+        results[f"CopyStagedPrefix.{label}"] = {"denied": denied, "events": prefix, "after": after.hex()}
+    return results
+
+
+def guard_controls(
+    programs: Mapping[str, Mapping[str, Node]] | None, *, mixed: bool = False,
+) -> dict[str, dict[str, object]]:
     """Deny one byte before access and check the private prefix preceding each refusal."""
     probes = {p.function: p for p in _probes() if not p.trap and p.function in ("WritePacket8", "CopyStagedPrefix")}
     results: dict[str, dict[str, object]] = {}
-    for client, function, loaned, origin, reason, index in (
-        ("first_slice", "WritePacket8", range(9, 10), 4096, "caller loan", 7),
-        ("first_slice", "WritePacket8", range(0), (1 << 36) - 9, "write leaves physical memory", 7),
-        ("copy_service", "CopyStagedPrefix", range(1, 2), 4096, "caller loan", 3),
-        ("copy_service", "CopyStagedPrefix", range(0), (1 << 36) - 4, "read leaves physical memory", 2),
+    for client, function, loans, origin, reason, index in (
+        ("first_slice", "WritePacket8", (Span(9, 1, False),), 4096, "caller loan", 7),
+        ("first_slice", "WritePacket8", (), (1 << 36) - 9, "write leaves physical memory", 7),
+        ("copy_service", "CopyStagedPrefix", (Span(1, 1, False),), 4096, "caller loan", 3),
+        ("copy_service", "CopyStagedPrefix", (), (1 << 36) - 4, "read leaves physical memory", 2),
     ):
         probe = probes[function]
         prefix = probe.events[:index]
         after = _record(probe.before, prefix, probe.destination, origin=origin)
         if programs is not None:
-            private = Machine(programs[client], bytearray(probe.before), origin=origin, loaned=loaned)
+            private = Machine(programs[client], bytearray(probe.before), origin=origin)
             try:
-                private.call(function, probe.destination, *probe.args)
+                with private.reserve(*loans):
+                    private.call(function, probe.destination, *probe.args)
             except PolicyRefusalError as error:
                 if reason not in str(error):
                     raise
@@ -127,7 +183,9 @@ def guard_controls(programs: Mapping[str, Mapping[str, Node]] | None) -> dict[st
             if private.events != prefix or private.arena != after or private.field_writes:
                 raise ValueError(f"{function} guard stopped at the wrong access")
         op, offset, _ = probe.events[index]
-        results[f"{function}.{'loan' if loaned else 'physical'}"] = {
+        results[f"{function}.{'loan' if loans else 'physical'}"] = {
             "denied_operation": op, "denied_offset": offset, "prior_accesses": index,
         }
+    if mixed:
+        results.update(_mixed_loans(programs["copy_service"] if programs is not None else None))
     return results

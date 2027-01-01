@@ -5,7 +5,7 @@ from collections.abc import Callable
 
 from tests.harness import Case, ensure
 from vos import holdfast_native_execution as execution
-from vos.holdfast_native_execution import Machine, Node, Ref
+from vos.holdfast_native_execution import Machine, Node, PolicyRefusalError, Ref, Span
 
 INDEPENDENT_CASES = True
 
@@ -139,10 +139,51 @@ def _entry_guards() -> None:
     _reject(lambda: execution.copy_entry_checks(functions, schema2=True), "unbound")
 
 
+def _loan_ranges() -> None:
+    """Compare half-open intervals with the sets of bytes they cover, including empty interior slices."""
+    machine = Machine({}, bytearray(range(4)))
+    spans = [(Span(start, end - start, writable), set(range(start, end)))
+             for start in range(5) for end in range(start, 5) for writable in (False, True)]
+    for first, left in spans:
+        with machine.reserve(first):
+            prior = machine.loans
+            for second, right in spans:
+                conflict = bool(left & right) and (first.writable or second.writable)
+                try:
+                    with machine.reserve(second):
+                        ensure(not conflict, "overlapping exclusive loan was granted")
+                        expected = tuple(span for span in (second, first) if span.length)
+                        ensure(machine.loans == expected, "loan order, empties or multiplicity changed")
+                except PolicyRefusalError:
+                    ensure(conflict, "denied compatible loans")
+                ensure(machine.loans == prior, "nested loan changed its caller")
+    ensure(not machine.loans and not machine.events, "range acquisition affected execution")
+
+    def acquire(*batch: Span) -> None:
+        with machine.reserve(*batch):
+            raise AssertionError("accepted invalid batch")
+
+    with machine.reserve(Span(3, 1, False)):
+        saved = machine.loans
+        _reject(lambda: acquire(Span(0, 2, False), Span(1, 2, True)), "overlapping")
+        _reject(lambda: acquire(Span(0, 2, False), Span(3, 1, True)), "overlapping")
+        _reject(lambda: acquire(Span(0, 2, True), Span(4, 1, False)), "leaves the arena")
+        ensure(machine.loans == saved, "failed batch left a partial loan")
+        with machine.reserve(Span(1, 2, True)):
+            _reject(lambda: machine._load(1), "read conflicts")
+            _reject(lambda: machine._store(2, 99), "write conflicts")
+        _reject(lambda: machine._store(3, 99), "write conflicts")
+        machine._store(2, 99)
+    machine._store(3, 88)
+    ensure(machine.events == [("W", 2, 99), ("W", 3, 88)] and machine.arena == bytes((0, 1, 99, 88)),
+           "post-release stores or denied access history differ")
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-native-execution-conversion-arms", _conversion_arms),
         Case("holdfast-native-execution-slot-arms", _slot_arms),
         Case("holdfast-native-execution-scalar-effects", _scalar_effects),
         Case("holdfast-native-execution-metadata-rights", _entry_guards),
+        Case("holdfast-native-execution-mixed-loan-ranges", _loan_ranges),
     ]

@@ -9,7 +9,8 @@ There is no source evaluator, target instruction model or admission judgment.
 import json
 import operator
 from collections import Counter
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Any, Final
@@ -96,13 +97,11 @@ class PolicyRefusalError(ValueError):
 class Machine:
     """Execute only the operations needed for the bounded comparisons."""
 
-    def __init__(
-        self, functions: Mapping[str, Node], arena: bytearray, *, origin: int = 4096, loaned: range = range(0),
-    ) -> None:
+    def __init__(self, functions: Mapping[str, Node], arena: bytearray, *, origin: int = 4096) -> None:
         self.functions = functions
         self.arena = arena
         self.origin = _uint(origin, 36)
-        self.loaned = loaned
+        self.loans: tuple[Span, ...] = ()
         self.events: list[ByteEvent] = []
         self.descriptor_reads: list[tuple[Span, str]] = []
         self.field_writes: list[str] = []
@@ -136,18 +135,39 @@ class Machine:
             raise ValueError("Stage 0 read through unreadable span")
         return range(span.base, span.base + span.length)
 
-    def _load(self, offset: int) -> int:
+    @contextmanager
+    def reserve(self, *batch: Span) -> Generator[None]:
+        """Reserve caller ranges together. Writable loans require exclusive access."""
+        prior = held = self.loans
+        for span in batch:
+            self.bounds(span)
+            if not span.length:
+                continue
+            if any((span.writable or other.writable) and not span.disjoint(other) for other in held):
+                raise PolicyRefusalError("Stage 0 overlapping caller loans require shared access")
+            held = (span, *held)
+        self.loans = held
+        try:
+            yield
+        finally:
+            self.loans = prior
+
+    def _guard(self, offset: int, *, write: bool) -> None:
+        operation = "write" if write else "read"
         if self.origin + offset >= 1 << 36:
-            raise PolicyRefusalError("Stage 0 read leaves physical memory")
+            raise PolicyRefusalError(f"Stage 0 {operation} leaves physical memory")
+        for loan in self.loans:
+            if (write or loan.writable) and 0 <= offset - loan.base < loan.length:
+                raise PolicyRefusalError(f"Stage 0 {operation} conflicts with a caller loan at offset {offset}")
+
+    def _load(self, offset: int) -> int:
+        self._guard(offset, write=False)
         byte = self.arena[offset]
         self.events.append(("R", offset, byte))
         return byte
 
     def _store(self, offset: int, byte: int) -> None:
-        if self.origin + offset >= 1 << 36:
-            raise PolicyRefusalError("Stage 0 write leaves physical memory")
-        if offset in self.loaned:
-            raise PolicyRefusalError("Stage 0 write conflicts with a caller loan")
+        self._guard(offset, write=True)
         self.arena[offset] = byte
         self.events.append(("W", offset, byte))
 
@@ -402,13 +422,14 @@ def _packet_case(
     dst = Span(64, len(before), True)
     packet = Span(68 if name == "overlap" else 128, len(data), False)
     arena = bytearray(136)
-    machine = Machine(functions, arena, loaned=range(packet.base, packet.base + packet.length))
+    machine = Machine(functions, arena)
     dst_slice = machine.bounds(dst)
     pkt_slice = machine.bounds(packet)
     arena[dst_slice], arena[pkt_slice] = before, data
     if arena[dst_slice] != before:
         raise ValueError("inconsistent overlapping packet inputs")
-    result = machine.call("PrepareAndValidatePacket", dst, packet)
+    with machine.reserve(packet):
+        result = machine.call("PrepareAndValidatePacket", dst, packet)
     error, copied, view = _packet_result(result, dst)
     mismatches = []
     if expected_difference is not None:
