@@ -136,17 +136,7 @@ def _controller(device: int, size: int, cuts: list[Cut]) -> tuple[bytes, bytes]:
         lines += ["cmove c10, c14", "li x11, 0", f"li x12, {_COUNT}", "cjal c17, read_span"]
     lines += [
         "li x5, 1", "j exit", "refuse:", "li x5, 3", "exit:", "sd x5, 0(c15)", "halt:", "j halt",
-        "write_block:", "fence iorw, iorw", "sd x11, 40(c9)", "fence iorw, iorw",
-        "cincoffsetimm c13, c9, 256", f"li x7, {SECTOR // 8}", "stage:", "ld x6, 0(c8)",
-        "fence iorw, iorw", "sd x6, 0(c13)", "fence iorw, iorw", "cincoffsetimm c8, c8, 8",
-        "cincoffsetimm c13, c13, 8", "addi x7, x7, -1", "bnez x7, stage", "li x5, 2",
-        "issue:", "fence iorw, iorw", "sd x5, 48(c9)", "fence iorw, iorw",
-        f"li x7, {pio.POLL_LIMIT}", "poll:", "fence iorw, iorw", "ld x6, 24(c9)", "fence iorw, iorw",
-        "li x5, 2", "beq x6, x5, done", "li x5, 1", "bne x6, x5, refuse",
-        "addi x7, x7, -1", "bnez x7, poll", "j refuse", "done:",
-        "fence iorw, iorw", "ld x6, 32(c9)", "fence iorw, iorw", "bnez x6, refuse",
-        "li x5, 1", "fence iorw, iorw", "sd x5, 56(c9)", "fence iorw, iorw", "cjr c17",
-        *pio.reader(),
+        *pio.writer(), *pio.reader(),
     ]
     return resident._assemble("\n".join(lines) + "\n", _BASE).text, data
 
@@ -193,14 +183,16 @@ def _effects(log: Path, text: bytes, device: int, size: int, digest: trace.Commi
         raise ValueError("incomplete publication trace")
 
 
-def verify(events: Iterator[pio.Effect], device: int, cuts: list[Cut]) -> list[bytes]:
+def verify(events: Iterator[pio.Effect], device: int, cuts: list[Cut], *, repair_buffer: int | None = None) -> list[bytes]:
     """Read the returned medium from retired stores and compare it to the native prefixes."""
     def expect(kind: str, addr: int, value: int) -> None:
         if next(events, None) != (kind, addr, value):
             raise ValueError(f"unexpected publication effect at {addr:#x}")
 
-    for offset, value in ((0, 1), (8, SECTOR), (16, _COUNT), (24, 0)):
-        expect("R", device + offset, value)
+    if repair_buffer is None:
+        for offset, value in ((0, 1), (8, SECTOR), (16, _COUNT), (24, 0)):
+            expect("R", device + offset, value)
+    back = _BACK if repair_buffer is None else repair_buffer
     data = _DATA
     result = []
     for cut in cuts:
@@ -209,8 +201,9 @@ def verify(events: Iterator[pio.Effect], device: int, cuts: list[Cut]) -> list[b
                 block, payload = op
                 expect("W", device + 40, block)
                 for i, (value,) in enumerate(struct.iter_unpack("<Q", payload)):
-                    expect("R", data, value)
-                    data += 8
+                    if repair_buffer is None:
+                        expect("R", data, value)
+                        data += 8
                     expect("W", device + 256 + 8 * i, value)
             expect("W", device + 48, 3 if op is None else 2)
             pio.completion(events, device)
@@ -224,14 +217,15 @@ def verify(events: Iterator[pio.Effect], device: int, cuts: list[Cut]) -> list[b
                 read = next(events, None)
                 store = next(events, None)
                 if (read is None or read[:2] != ("R", device + 256 + offset) or
-                        store != ("W", _BACK + len(medium), read[2])):
+                        store != ("W", back + len(medium), read[2])):
                     raise ValueError("wrong publication readback transfer")
                 medium.extend(store[2].to_bytes(8, "little"))
             expect("W", device + 56, 1)
         if medium != cut.medium:
             raise ValueError("publication readback disagrees with native medium")
         result.append(bytes(medium))
-    expect("W", _REPORT, 1)
+    if repair_buffer is None:
+        expect("W", _REPORT, 1)
     if next(events, None) is not None:
         raise ValueError("surplus publication effects")
     return result
@@ -350,8 +344,32 @@ def home_only(medium: bytes) -> bytes:
     return bytes(source)
 
 
+def target_repair(events: list[pio.Effect], device: int, back: int, native: list[Cut],
+                  volumes: tuple[bytes, ...], delivered: tuple[int, ...]) -> tuple[list[dict[str, Any]], bytes | None]:
+    """Match the protected writer to each independent native prefix, preserving a refused peer."""
+    steps = len(_REPLACE[-1]) + 1
+    if (len(native) != 2 * steps or len(volumes) != 2 or any(len(v) != VOLUME for v in volumes) or
+            len(delivered) != 2 or any(length not in (0, 39) for length in delivered)):
+        raise ValueError("wrong protected repair population")
+    expected = []
+    medium = bytearray(b"".join(volumes))
+    commands: list[int | str] = []
+    for index, cut in enumerate(native):
+        slot = index // steps
+        if not delivered[slot]:
+            continue
+        start = slot * VOLUME
+        medium[start:start + VOLUME] = cut.medium[start:start + VOLUME]
+        op, = cut.commands
+        commands.append("flush" if op is None else op[0])
+        expected.append(Cut(cut.commands, bytes(medium), cut.generations, cut.reservation))
+    images = verify(iter(events), device, expected, repair_buffer=back)
+    return ([{"command": op, "readback_sha256": receipts.digest_bytes(data)}
+             for op, data in zip(commands, images, strict=True)], images[-1] if images else None)
+
+
 def _repair(work: Path, simulator: Path, profile: Path, binary: Path,
-            probes: dict[str, tuple[bytes, tuple[int, int]]]) -> dict[str, Any]:
+            probes: dict[str, tuple[bytes, tuple[int, int]]]) -> tuple[dict[str, Any], list[Cut]]:
     initial, published, deleted = (probes[name][0] for name in ("before-home", "published", "deleted"))
     cuts = repair(binary, initial, published, deleted)
     if len(cuts) != 2 * (len(_REPLACE[-1]) + 1):
@@ -371,11 +389,11 @@ def _repair(work: Path, simulator: Path, profile: Path, binary: Path,
     return {**report, "prefixes": prefixes, "native_pio_writer": True,
             "home_only_sha256": receipts.digest_bytes(isolated),
             "initial_sha256": receipts.digest_bytes(initial), "published_sha256": receipts.digest_bytes(published),
-            "reused_deletion_sha256": receipts.digest_bytes(deleted)}
+            "reused_deletion_sha256": receipts.digest_bytes(deleted)}, cuts
 
 
 def run(work: Path, simulator: Path, profile: Path, trees: tuple[bytes, ...],
-        producer: str) -> tuple[dict[str, Any], dict[str, tuple[bytes, tuple[int, int]]]]:
+        producer: str) -> tuple[dict[str, Any], dict[str, tuple[bytes, tuple[int, int]]], list[Cut]]:
     """Reuse one controller execution for all prefixes, reopening each from cold state."""
     exports = ((work / "system.bin").read_bytes(), (work / "user.bin").read_bytes())
     cuts = plan(exports, trees)
@@ -391,8 +409,8 @@ def run(work: Path, simulator: Path, profile: Path, trees: tuple[bytes, ...],
                          "readback_sha256": receipts.digest_bytes(medium)})
     probes = _probes(cuts, images)
     recover(binary, *probes["mirrored-deletions"], 4)
-    report["repair"] = _repair(work / "repair", simulator, profile, binary, probes)
+    report["repair"], repairs = _repair(work / "repair", simulator, profile, binary, probes)
     if receipts.digest(binary) != producer:
         raise ValueError("changed native recovery executable")
     return {**report, "native_reopen": True,
-            "native_export_sha256": [receipts.digest_bytes(raw) for raw in exports], "prefixes": prefixes}, probes
+            "native_export_sha256": [receipts.digest_bytes(raw) for raw in exports], "prefixes": prefixes}, probes, repairs

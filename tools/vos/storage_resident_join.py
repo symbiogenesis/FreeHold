@@ -275,6 +275,12 @@ def _kernel(base: int, client: copy_activation.Controller, core: copy_activation
         lines += [f"sc c7, {offset}(c31)"]
     if device:
         grant(9, device[0], device[1], 6)
+        if redo:
+            lines += ["sc c9, 216(c31)"]
+            grant(7, base + _READBACK, 2 * pio.VOLUME, 6)
+            lines += ["sc c7, 224(c31)"]
+            grant(7, base + _READBACK + 2 * pio.VOLUME, pio.SECTOR, 6)
+            lines += ["sc c7, 232(c31)"]
         for slot in range(2):
             grant(10, base + _BANK * (slot + 1) + _ROWS + 768, pio.REDO_SNAPSHOT if redo else pio.SNAPSHOT, 6)
             lines += pio.bootstrap(slot, redo=redo)
@@ -334,8 +340,13 @@ def _kernel(base: int, client: copy_activation.Controller, core: copy_activation
               "lc c2, 0(c30)", "lc c1, 8(c30)", "ld x10, 72(c30)",
               *copy_switch._scrub("pop", 30, 256), "li x5, 1", "sd x5, 8(c31)", "sd x0, 0(c31)",
               "cclear 0, 0xfbf9", "cclear 1, 0xffff", "restore:", "ret",
-              "done:", *_check_caller(client, "stop"), "bnez x10, finish", "ld x11, 16(c31)",
-              "bnez x11, finish", "li x11, 1", "j dispatch", "trap:", "li x10, 111", "j finish",
+              "done:", *_check_caller(client, "stop")]
+    if redo:
+        lines += ["cgettag x7, c10", "bnez x7, refuse", "ld x11, 16(c31)", "bnez x11, second_result",
+                  "sd x10, 200(c31)", "li x11, 1", "j dispatch", "second_result:", "sd x10, 208(c31)", "j repair"]
+    else:
+        lines += ["bnez x10, finish", "ld x11, 16(c31)", "bnez x11, finish", "li x11, 1", "j dispatch"]
+    lines += ["trap:", "li x10, 111", "j finish",
               "refuse:", "li x10, 91", "finish:", "cspecialrw c31, mtdc, cnull",
               "lc c7, 40(c31)", "lc c1, 80(c31)", "lc c6, 88(c31)",
               "lc c2, 24(c31)", *copy_switch._scrub("discard", 2, _SERVICE_STACK)]
@@ -351,6 +362,8 @@ def _kernel(base: int, client: copy_activation.Controller, core: copy_activation
     lines += ["report:", "slli x10, x10, 1", "ori x10, x10, 1", "sd x10, 0(c7)", "halt:", "j halt"]
     if device:
         lines += pio.reader()
+    if redo:
+        lines += pio.repair()
     result = _assemble("\n".join(lines) + "\n", base)
     if len(result.text) > span:
         raise ValueError("storage switcher exceeds reservation")
@@ -364,6 +377,7 @@ _CLIENT = 0x20000
 _PRIVATE = 0x30000
 _CRYPTO_STACK = 0x31000
 _KEYS = 0x32000
+_READBACK = 0x34000
 _BANK = 0x100000
 _SERVICES = 0xc0000
 _ROWS = 0xc2000
@@ -503,7 +517,8 @@ def _build(root: Path, work: Path, compiler: Path, *, lock: Path, base: int, suc
         # The observer reads each actual selector result before the switcher
         # advances to the other volume, including on a refusal.
         probe = "resident_redo_probe" if redo else "resident_checkpoint_probe"
-        imports = imports.replace("call resident_entry", f"call {probe}\ncheckpoint_result:\n    li x10, 0")
+        imports = imports.replace("call resident_entry", f"call {probe}\ncheckpoint_result:" +
+                                  ("" if redo else "\n    li x10, 0"))
     if control in ("slot", "length", "output"):
         site = "lc c5, 8(c2)"
         if imports.count(site) != 1:
@@ -545,6 +560,10 @@ def _build(root: Path, work: Path, compiler: Path, *, lock: Path, base: int, suc
             sections.append(image.FixedSection(f".storage.{slot}.{index}", address, data.ljust(size, b"\0"),
                                                writable=mask != 2 or device is not None))
     symbols: dict[str, tuple[str, int]] = {}
+    if redo:
+        sections.append(image.FixedSection(".storage.readback", base + _READBACK,
+                                           bytes(2 * pio.VOLUME + pio.SECTOR), writable=True))
+        symbols["storage.switch.repair"] = (".storage.switch", kernel.symbols["repair"][1])
     if recovery:
         symbols["storage.client.checkpoint_result"] = (".storage.client", client.symbols["checkpoint_result"][1])
     if trees:
@@ -955,6 +974,8 @@ class PairedObserver(Observer):
         self.open_writes: list[tuple[int, ...]] = []
         self.published = False
         self.device_events: list[pio.Effect] = []
+        self.repair_events: list[pio.Effect] = []
+        self.repairing = False
         self.device_blocks: list[int] = []
         self.copies: list[bool] = []
         self.snapshot_addresses = (self.base + _BANK + _ROWS + 768, self.base + 2 * _BANK + _ROWS + 768)
@@ -993,7 +1014,7 @@ class PairedObserver(Observer):
     def feed(self, kind: str, order: int | None, fields: tuple[int, ...]) -> None:
         if kind == "I" and self.expected_write is not None:
             raise ValueError("missing retired resident store")
-        if kind == "I" and self.slot < 0:
+        if kind == "I" and (self.slot < 0 or self.repairing):
             self.last_pc = self.pc
             if self.fence_after is not None and fields != (self.fence_after, pio.FENCE):
                 raise ValueError("missing device trailing fence")
@@ -1018,15 +1039,23 @@ class PairedObserver(Observer):
             device, size, _ = self.product.device
             address, width, tag, value = fields
             mmio = device < address + width and address < device + size
+            readback = self.base + _READBACK
+            capture = (self.product.redo and kind == "W" and
+                       readback < address + width and address < readback + 2 * pio.VOLUME)
             snapshot = pio.REDO_SNAPSHOT if self.product.redo else pio.SNAPSHOT
-            if mmio or (kind == "W" and any(start - 768 < address + width and address < start + snapshot
-                                            for start in self.snapshot_addresses)):
-                if self.slot >= 0 or tag or width != 8:
+            if mmio or capture:
+                if (((self.slot >= 0 or capture) and not self.repairing) or tag or width != 8 or
+                        not self.base <= self.pc < self.base + _DEVICE_SWITCH_BYTES):
                     raise ValueError("unexpected storage device access or snapshot change")
                 if mmio:
                     if self.pc != self.last_pc + 4 or self.words[self.last_pc] != pio.FENCE:
                         raise ValueError("missing device leading fence")
                     self.fence_after = self.pc + 4
+                (self.repair_events if self.repairing else self.device_events).append((kind, address, value))
+            elif kind == "W" and any(start - 768 < address + width and address < start + snapshot
+                                     for start in self.snapshot_addresses):
+                if self.slot >= 0 or tag or width != 8:
+                    raise ValueError("unexpected storage device access or snapshot change")
                 self.device_events.append((kind, address, value))
         if self.open_output is not None and kind == "W":
             out, length = self.open_output
@@ -1403,9 +1432,13 @@ class RedoObserver(PairedObserver):
             self.output.clear()
             self.deliverable = False
         elif name == "done":
-            if self.registers[10] != (0, 0) or len(self.results) != self.slot + 1:
+            if len(self.results) != self.slot + 1 or self.registers[10] != (0, self.results[self.slot]["payload_bytes"]):
                 raise ValueError("incomplete redo return")
             self.counts[name] += 1
+        elif name == "repair":
+            if self.repairing or self.counts["done"] != 2 or self.edge or self.kind:
+                raise ValueError("premature or repeated redo repair")
+            self.repairing = True
         elif name == "vos_storage_typed_read_extent":
             if (self.node_opens != [True] or self.registers[15][1] & 0xffffffff != self.service or
                     not self.registers[15][0] or self.registers[16] != (0, 39)):
@@ -1428,10 +1461,10 @@ class RedoObserver(PairedObserver):
         expected = {_VERIFY: checks + 2 * reads, _OPEN: 2 * reads, _DIGEST: reads + self.failures.count(None),
                     "vos_crypto_core_open": 2 * reads, "vos_storage_typed_read_extent": reads,
                     "vos_storage_typed_lookup": reads, "vos_typed_tree_lookup": reads}
-        if (len(self.results) != 2 or not self.device_blocks or
+        if (len(self.results) != 2 or not self.device_blocks or not self.repairing or self.fence_after is not None or
                 any(self.counts[key] != count for key, count in expected.items())):
             raise ValueError("incomplete protected redo replay")
-        return {"device_blocks": self.device_blocks, "redo": self.results}
+        return {"device_blocks": self.device_blocks, "redo": self.results, "repair_events": self.repair_events}
 
 
 class SweepObserver(PairedObserver):

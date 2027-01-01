@@ -31,6 +31,7 @@ from vos.storage_target_join import EXCHANGE, PLACEMENT, PROFILE
 
 def _control(work: Path, case: str, product: resident.Product, simulator: Path, profile: Path,
              *, traffic: bool = False, reclaim_root: Path | None = None,
+             repairs: list[storage_resident_publication.Cut] | None = None,
              selection: tuple[int, int] | None = None) -> dict[str, Any]:
     elf = work / "control.elf"
     image.write_elf(elf, product.sections, product.symbols, product.entry)
@@ -96,6 +97,19 @@ def _control(work: Path, case: str, product: resident.Product, simulator: Path, 
         checked = observer.finish()
         if product.redo:
             extra["redo"] = checked["redo"]
+            if repairs is None or product.device is None:
+                raise ValueError("missing repair reference")
+            volumes = tuple(tree[-storage_resident_tree.VOLUME:] for tree in product.trees)
+            delivered = tuple(row["payload_bytes"] for row in checked["redo"])
+            steps, final = storage_resident_publication.target_repair(
+                checked["repair_events"], product.device[0], product.entry + resident._READBACK, repairs,
+                volumes, delivered)
+            extra["target_repair"] = steps
+            if case == "redo":
+                if final is None or final != repairs[-1].medium:
+                    raise ValueError("target repair differs from uninterrupted publication")
+                storage_resident_publication.recover(work.parent / "publisher", final, (3, 3), 3)
+                extra["cold_reopen"] = True
         if selection is not None:
             extra["selections"] = checked["selections"]
         if product.device:
@@ -323,7 +337,7 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
     if reclaim:
         names = ("delayed", "clean")
     if recovery:
-        publication, probes = storage_resident_publication.run(
+        publication, probes, repairs = storage_resident_publication.run(
             work, simulator, root / PROFILE, trees, extra["native"]["publisher_sha256"])
         extra["publication"] = publication
         redo = resident._build(root, work / "transaction", compiler, lock=lock, base=0x80600000,
@@ -336,7 +350,8 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
             for name, variant in _redo_cases(redo, root / PROFILE, probes["before-home"]).items():
                 directory = work / name
                 directory.mkdir()
-                redo_jobs.append(pool.submit(_control, directory, name, variant, simulator, root / PROFILE))
+                redo_jobs.append(pool.submit(_control, directory, name, variant, simulator, root / PROFILE,
+                                             repairs=repairs))
             pending = []
             for name, variant, expected in _readback_cases(target, root / PROFILE, probes):
                 directory = work / name
@@ -353,9 +368,10 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
                 raise ValueError("wrong redo control population")
             extra["redo_cases"] = recovered
         names = ()
-        # The protected reader still makes no repair writes. Report native PIO replay separately.
+        if receipts.digest(work / "publisher") != extra["native"]["publisher_sha256"]:
+            raise ValueError("changed cold recovery executable")
         extra.update({"checkpoint_selection_only": False, "native_repair_replayed": True,
-                      "durable_redo_repair": False})
+                      "durable_redo_repair": True, "installed_writer": False})
 
     def build_case(name: str) -> resident.Product:
         return resident._build(root, work / name, compiler, lock=lock, base=0x80600000,
@@ -394,7 +410,7 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
         scope += " with device reads, protected checkpoint, root and extent opening and target typed lookup"
     if recovery:
         scope = ("two-volume publication, cold native repair replay, protected checkpoint selection "
-                 "and reads from committed redo")
+                 "and on-device repair after protected reads from committed redo")
     return {**extra, "scope": scope, "inputs": bound,
             "compiler": producer[0], "simulator_sha256": sim, "build_receipt_sha256": build,
             "cases": cases, "native_successor_lookup": not authenticated, "production_admission": False}

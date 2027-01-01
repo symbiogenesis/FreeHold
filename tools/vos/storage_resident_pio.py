@@ -6,7 +6,17 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from vos import jsonc
-from vos.storage_resident_tree import READS, REDO_READS, SECTOR, VOLUME
+from vos.storage_resident_tree import (
+    BLOCK,
+    CHECKPOINT_SECTOR,
+    CHECKPOINT_SPAN,
+    FRAME_BYTES,
+    READS,
+    REDO_READS,
+    ROOT_SECTOR,
+    SECTOR,
+    VOLUME,
+)
 
 SECTORS = VOLUME // SECTOR
 SNAPSHOT = sum(count for _, count in READS) * SECTOR
@@ -58,6 +68,57 @@ def reader() -> list[str]:
         "li x5, 1", "fence iorw, iorw", "sd x5, 56(c9)", "fence iorw, iorw",
         "addi x11, x11, 1", "addi x12, x12, -1", "bnez x12, read_span", "cjr c17",
     ]
+
+
+def writer() -> list[str]:
+    """Write a sector from c8 or issue a flush. Both paths return after acknowledgment."""
+    return [
+        "write_block:", "fence iorw, iorw", "sd x11, 40(c9)", "fence iorw, iorw",
+        "cincoffsetimm c13, c9, 256", f"li x7, {SECTOR // 8}", "stage:", "ld x6, 0(c8)",
+        "fence iorw, iorw", "sd x6, 0(c13)", "fence iorw, iorw", "cincoffsetimm c8, c8, 8",
+        "cincoffsetimm c13, c13, 8", "addi x7, x7, -1", "bnez x7, stage", "li x5, 2",
+        "issue:", "fence iorw, iorw", "sd x5, 48(c9)", "fence iorw, iorw",
+        f"li x7, {POLL_LIMIT}", "write_poll:", "fence iorw, iorw", "ld x6, 24(c9)", "fence iorw, iorw",
+        "li x5, 2", "beq x6, x5, write_done", "li x5, 1", "bne x6, x5, refuse",
+        "addi x7, x7, -1", "bnez x7, write_poll", "j refuse", "write_done:",
+        "fence iorw, iorw", "ld x6, 32(c9)", "fence iorw, iorw", "bnez x6, refuse",
+        "li x5, 1", "fence iorw, iorw", "sd x5, 56(c9)", "fence iorw, iorw", "cjr c17",
+    ]
+
+
+def repair() -> list[str]:
+    """Install only successful single-frame reads, keeping PIO inside the serialized switcher."""
+    lines = ["repair:", "lc c9, 216(c31)", "lc c14, 224(c31)", "lc c15, 232(c31)"]
+    readback = ["cmove c10, c14", "li x11, 0", f"li x12, {2 * SECTORS}", "cjal c17, read_span"]
+    journal = 2 * CHECKPOINT_SPAN
+    leaf = journal + SECTOR + FRAME_BYTES - BLOCK
+    mirror = CHECKPOINT_SECTOR + CHECKPOINT_SPAN // SECTOR
+    for slot in range(2):
+        first = slot * SECTORS
+        lines += [f"ld x5, {200 + slot * 8}(c31)", f"beqz x5, skip_{slot}",
+                  "li x6, 39", "bne x5, x6, refuse",
+                  f"lc c20, {96 + slot * 40}(c31)", "cincoffsetimm c20, c20, 768",
+                  f"li x5, {leaf}", "cincoffset c8, c20, x5"]
+        for i in range(BLOCK // SECTOR):
+            lines += [f"li x11, {first + ROOT_SECTOR + i}", "cjal c17, write_block", *readback]
+        # The last sector also holds the first bytes of the next leaf.
+        last = first + ROOT_SECTOR + BLOCK // SECTOR
+        lines += [f"li x5, {last * SECTOR}", "cincoffset c19, c14, x5"]
+        for i in range(0, SECTOR, 8):
+            source = 8 if i < BLOCK % SECTOR else 19
+            lines += [f"ld x6, {i}(c{source})", f"sd x6, {i}(c15)"]
+        lines += ["cmove c8, c15", f"li x11, {last}", "cjal c17, write_block", *readback]
+        # Set reusable in the checked single-frame journal header.
+        lines += [f"li x5, {journal}", "cincoffset c8, c20, x5"]
+        for i in range(0, SECTOR, 8):
+            lines += [f"ld x6, {i}(c8)", f"sd x6, {i}(c15)"]
+        lines += ["li x6, 1", "sw x6, 12(c15)", "cmove c8, c15", f"li x11, {first + 1}",
+                  "cjal c17, write_block", *readback, "cmove c8, c20"]
+        # The fourth mirror sector is unchanged padding in both generations.
+        for i in range(3):
+            lines += [f"li x11, {first + mirror + i}", "cjal c17, write_block", *readback]
+        lines += ["li x5, 3", "cjal c17, issue", *readback, f"skip_{slot}:"]
+    return [*lines, "li x10, 0", "j finish", *writer()]
 
 
 type Effect = tuple[str, int, int]

@@ -78,7 +78,14 @@ resident_entry:
     _refuses(lambda: resident._client_stream(bypass, imports, authenticated=True), "call sites")
     calls = " cjal cra, vos_crypto_core_verify_commit_mac\n"
     redo = checked.replace(calls, calls * 3)
-    resident._client_stream(redo, imports, authenticated=True, redo=True)
+    stream = resident._client_stream(redo, imports, authenticated=True, redo=True)
+    protected = resident._assemble(stream, 0x80640000)
+    entries = "\n".join(f"{name}:\n ret" for name in
+                        (resident._BIND, resident._DIGEST, resident._VERIFY, resident._OPEN))
+    core = resident._assemble(f".text\n_start:\n{entries}\n", 0x80610000)
+    kernel = resident._kernel(0x80600000, protected, core, 0x80630220, None, 7,
+                              authenticated=True, device=(0x40000000, 4096, b""), redo=True)
+    ensure("repair" in kernel.symbols and "write_block" in kernel.symbols, "missing target repair")
     _refuses(lambda: resident._client_stream(redo, imports, authenticated=True), "call sites")
     for count in (1, 2, 4):
         changed = checked.replace(calls, calls * count)
@@ -493,6 +500,70 @@ def _repair_plan() -> None:
     _refuses(lambda: publication.home_only(initial), "before journal reuse")
 
 
+def _target_repair() -> None:
+    """Generate device effects independently for every subset of two successful reads."""
+    device, back = 0x40000000, 0x80634000
+    completed = [("R", device + 24, 2), ("R", device + 32, 0), ("W", device + 56, 1)]
+    initial = (b"s" * 4096, b"u" * 4096)
+    image_bytes = bytearray(b"".join(initial))
+    native = []
+    for slot in range(2):
+        for sector in (15, 16, 17, 1, 6, 7, 8):
+            block = sector + slot * 32
+            payload = bytes([block]) * 128
+            image_bytes[block * 128:(block + 1) * 128] = payload
+            native.append(publication.Cut(((block, payload),), bytes(image_bytes), (3, 3), 3))
+        native.append(publication.Cut((None,), bytes(image_bytes), (3, 3), 3))
+
+    def exercise(lengths: tuple[int, int]) -> None:
+        medium = bytearray(b"".join(initial))
+        events: list[pio.Effect] = []
+        starts = []
+        for index, cut in enumerate(native):
+            if lengths[index // 8] == 0:
+                continue
+            starts.append(len(events))
+            op, = cut.commands
+            if op is not None:
+                block, data = op
+                events.append(("W", device + 40, block))
+                events.extend(("W", device + 256 + i, int.from_bytes(data[i:i + 8], "little"))
+                              for i in range(0, 128, 8))
+                medium[block * 128:(block + 1) * 128] = data
+            events.extend([("W", device + 48, 3 if op is None else 2), *completed])
+            for block in range(64):
+                events.extend([("W", device + 40, block), ("W", device + 48, 1), *completed[:2]])
+                for offset in range(0, 128, 8):
+                    at = 128 * block + offset
+                    value = int.from_bytes(medium[at:at + 8], "little")
+                    events.extend([("R", device + 256 + offset, value), ("W", back + at, value)])
+                events.append(completed[-1])
+
+        def check(effects: list[pio.Effect], selected: tuple[int, ...] = lengths) -> bytes | None:
+            results, readback = publication.target_repair(effects, device, back, native, initial, selected)
+            ensure(len(results) == selected.count(39) * 8, "wrong number of repair commands")
+            return readback
+
+        ensure(check(events) == (medium if starts else None), "wrong isolated repair")
+        _refuses(lambda: check([*events, completed[-1]]), "surplus")
+        _refuses(lambda: check(events, (39, 38)), "population")
+        if not starts:
+            return
+        for index in (0, 1, starts[3], starts[-1], -2):
+            altered = events.copy()
+            kind, addr, value = altered[index]
+            altered[index] = (kind, addr, value ^ 1)
+            _refuses(lambda seq=altered: check(seq), "publication")
+        early = events[starts[3]:starts[4]] + events[:starts[3]] + events[starts[4]:]
+        _refuses(lambda: check(early), "publication")
+        _refuses(lambda: check(events[:starts[-1]]), "publication")
+        if lengths.count(39) == 1:
+            _refuses(lambda: check(events, lengths[::-1]), "publication")
+
+    for lengths in ((0, 0), (0, 39), (39, 0), (39, 39)):
+        exercise(lengths)
+
+
 def _redo_delivery() -> None:
     """The protected reader must return every expected byte after the digest, once."""
     base = 0x80600000
@@ -578,6 +649,13 @@ def _redo_isolation() -> None:
             _refuses(lambda obs=seen: obs._visit("checkpoint_result", 2), "wrong redo")
             seen.macs = expected
             seen._visit("checkpoint_result", slot + 1)
+            _refuses(lambda obs=seen: obs._visit("repair", 3), "premature")
+            seen.registers[10] = (0, 39 if slot == failed else 0)
+            _refuses(lambda obs=seen: obs._visit("done", 3), "incomplete redo return")
+            seen.registers[10] = (0, 0 if slot == failed else 39)
+            seen._visit("done", 3)
+        seen._visit("repair", 4)
+        _refuses(lambda obs=seen: obs._visit("repair", 5), "repeated")
         ensure([row["payload_bytes"] for row in seen.results] == ([39, 0] if failed else [0, 39]),
                "mixed recovery must preserve the healthy volume")
 
@@ -869,6 +947,7 @@ def cases() -> list[Case]:
             Case("resident_publication_trace", _publication_trace),
             Case("resident_publication_readback", _publication),
             Case("resident_cold_repair_plan", _repair_plan),
+            Case("resident_target_repair", _target_repair),
             Case("resident_device_grants", _device_grants),
             Case("resident_checkpoint_selection", _checkpoint_selection),
             Case("resident_checkpoint_lengths", _checkpoint_lengths),
