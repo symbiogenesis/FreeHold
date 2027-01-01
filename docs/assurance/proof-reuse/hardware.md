@@ -952,6 +952,15 @@ tag and report shortest paths relative to the service reference. This
 conditional walk describes the remaining data structure after the call.
 It supplies no active client register observation.
 
+Compare those tags individually against the
+[resident client's assignments](../../../components/storage/test/resident_pio_target.c)
+and the target layout of the [typed store](../../../components/storage/include/vos_storage_publish.h),
+[PIO binding and two receipts](../../../components/storage/include/vos_storage_typed_pio.h).
+Require each pointer in the expected field with the exact grant and
+cursor. Test every missing and added alias, a changed field cursor and
+exchanges that preserve the set of reachable grants. The comparison
+covers both banks through their private stacks at the transfer.
+
 ### Snapshot comparison
 
 The synthetic composition schema selects the comparison. Version 1 checks
