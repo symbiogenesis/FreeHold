@@ -1448,7 +1448,7 @@ reviewed on 2026-12-31 retain the CC0-1.0 and MIT terms respectively.
 Both instruments match the previously selected files byte for byte. The
 reviewed archives supply metadata to private Guest CI switches.
 
-The [CertiRocq trial](tools/opam/README.md#rocq-dependency-refresh) selects
+The [CertiRocq and QuickChick trials](tools/opam/README.md#rocq-dependency-refresh) select
 [Elpi 4.1.4](https://github.com/LPCIC/elpi/releases/tag/v4.1.4), archive SHA-256
 `c9083b98e5d22cd3f467547b27cb4f7e1ac7a338ac6286ebca2bb2b5b0772bff`.
 On 2026-12-31 the archive matched its opam checksum. Its LGPL-2.1-or-later

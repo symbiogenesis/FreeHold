@@ -206,7 +206,7 @@ The hosted recipe selects
 and [Simple IO 1.12.0](https://github.com/rocq-prover/opam/blob/39ff49be3a18fbb4e1b482004f793b3d7c026a0d/released/packages/rocq-simple-io/rocq-simple-io.1.12.0/opam)
 in `verifiedos-quickchick-9.3.1-ocaml-5.4.1-recipe`. Simple IO needs Dune 3.23
 or later and QuickChick needs Dune below 3.24. The solver accepted Dune
-3.23.1, Rocq 9.3.1, Stdlib 9.2.0 and the updated library versions in
+3.23.1, Rocq 9.3.1, Stdlib 9.2.0, Elpi 4.1.4 and the other library versions in
 [the recipe](../vos/cli/quickchick.py). QuickChick 2.2.1 changes extraction of `Nat.sub`,
 `Hexadecimal.int`, `Number.int` and random draws over large ranges.
 Simple IO propagates the universe state returned by
