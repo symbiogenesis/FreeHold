@@ -5,7 +5,7 @@ import copy
 from unittest.mock import patch
 
 from tests.harness import Case, ensure
-from vos.planner import _packing, _pool_bounds, core
+from vos.planner import _packing, _pool_bounds, _search, core
 
 
 def _fixed_views() -> None:
@@ -28,6 +28,39 @@ def _fixed_views() -> None:
         changed = copy.deepcopy(rows)
         changed[index].update(delta)
         ensure(bool(core.check_placement(instance, changed)), "discarded alias, reservation or location")
+
+
+def _cached_conflicts() -> None:
+    instance = core.parse_instance({
+        "name": "moving backing",
+        "pools": [{"id": "a", "capacity": 3, "reserved": [[0, 1]]},
+                  {"id": "b", "capacity": 3}, {"id": "c", "capacity": 2}],
+        "buffers": [
+            {"id": "fixed", "size": 2, "allowed_pools": ["a", "c"], "fixed_pool": "c", "fixed_offset": 0},
+            {"id": "backing", "size": 2, "allowed_pools": ["a", "b"], "intervals": [[0, 1]]},
+            {"id": "view", "size": 1, "allowed_pools": ["a", "b"], "intervals": [[1, 2]],
+             "alias_of": "backing", "alias_offset": 1},
+            {"id": "reuse", "size": 2, "allowed_pools": ["b", "c"], "intervals": [[1, 2]]},
+        ],
+        "conflicts": [["fixed", "reuse"]],
+    })
+    limits = {p.id: p.capacity for p in instance.pools}
+    with patch.object(_search, "_blocked", wraps=_search._blocked) as blocked:
+        short = _search.exact(instance, limits, None, 1)
+        ensure(not short.complete and not blocked.called,
+               "the first two families cannot share a pool and the third is unreached")
+        full = _search.exact(instance, limits, None, 100)
+        ensure(blocked.call_count == 2, "each possible predecessor of reuse needs one conflict calculation")
+    ensure(full.complete and full.placement is not None and not core.check_placement(instance, full.placement),
+           "the checked layout must respect the live view and the explicit conflict")
+    ensure([(row["pool"], row["offset"]) for row in full.placement or []]
+           == [("c", 0), ("b", 1), ("b", 2), ("b", 0)],
+           "moving the backing from a to b must shift its live view past the reused bytes")
+    for budget in range(full.work + 2):
+        with patch.object(_search, "_OBSTACLE_LIMIT", 0):
+            expected = _search.exact(instance, limits, None, budget)
+        ensure(_search.exact(instance, limits, None, budget) == expected,
+               f"conflict caching changed bounded search at budget {budget}")
 
 
 def _component_guard() -> None:
@@ -96,6 +129,7 @@ def _pool_bound() -> None:
 def cases() -> list[Case]:
     return [
         Case("fixed views, substituted lifetimes and reservations", _fixed_views),
+        Case("cached conflicts across pool and offset changes", _cached_conflicts),
         Case("componentwise non-regression and replay", _component_guard),
         Case("bounded search and exact finite exclusion", _exhaustion),
         Case("aligned extent witness replay", _aligned_bound),

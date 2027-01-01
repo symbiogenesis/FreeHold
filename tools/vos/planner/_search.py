@@ -22,6 +22,7 @@ from vos.planner.core import (
 )
 
 _INTERVAL_LIMIT = 512
+_OBSTACLE_LIMIT = 128
 
 type _Location = tuple[str, int]
 type _Edges = set[tuple[str, str]]
@@ -124,19 +125,22 @@ def _blocked(family: _Family, other: _Family, base: int, edges: _Edges) -> Itera
                 yield relative - left.size + 1, relative + right.size
 
 
-def _obstacles(families: dict[str, _Family], edges: _Edges) -> _Obstacles:
-    """Cache relative blocking spans between distinct families for translation."""
-    return {k: [(other, lo, hi) for other, g in families.items() if other != k
-                for lo, hi in _blocked(f, g, 0, edges)] for k, f in families.items()}
-
-
 def _offsets(family: _Family, pool: Pool, placed: dict[str, _Location],
              families: dict[str, _Family], edges: _Edges, obstacles: _Obstacles | None = None) -> Iterator[int]:
     blocked = _reserved(pool, family.root.size)
     if obstacles is not None:
+        # Exact search always reaches this family with the same predecessors.
+        # Backtracking can change their pools and offsets, so cache only relative spans.
+        if family.root.id not in obstacles:
+            obstacles[family.root.id] = [
+                (name, left, right) for name in placed
+                if not family.domains.keys().isdisjoint(families[name].domains)
+                for left, right in _blocked(family, families[name], 0, edges)
+            ]
         for name, left, right in obstacles[family.root.id]:
-            if (location := placed.get(name)) and location[0] == pool.id:
-                blocked.append((left + location[1], right + location[1]))
+            other_pool, base = placed[name]
+            if other_pool == pool.id:
+                blocked.append((left + base, right + base))
     else:
         for name, (other_pool, base) in placed.items():
             if other_pool == pool.id:
@@ -263,7 +267,7 @@ def exact(instance: Instance, limits: dict[str, int], incumbent: Placement | Non
         by_id = {r["id"]: (r["pool"], r["offset"]) for r in incumbent}
         best = (sum(_extents(instance, incumbent).values()), tuple(by_id[k] for k in first))
     edges = set(instance.conflicts)
-    obstacles = _obstacles(families, edges) if len(instance.buffers) <= 128 else None
+    obstacles: _Obstacles | None = {} if len(instance.buffers) <= _OBSTACLE_LIMIT else None
     placed: dict[str, _Location] = {}
 
     def choices(family: _Family) -> Iterator[_Location]:
