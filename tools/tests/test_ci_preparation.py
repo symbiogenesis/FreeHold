@@ -119,7 +119,7 @@ def _qualification_groups() -> None:
         "boot-crypto-target": {"plan": ("boot_target_plan",)},
         "dependency-qualification": {"join": ("dependency_qualification",)},
         "model-snapshot": {"snapshot": ("sail_runtime_model", "model_debugger_comparison")},
-        "sail-support-qualification": {job: ("sail_support_route",) for job in ("build", "import", "join")},
+        "sail-support-qualification": dict.fromkeys(("build", "import", "join"), ("sail_support_route",)),
     }
     flags = ["--project", "tools", "--locked", "--exact", "--no-dev", "--no-python-downloads", "python"]
     for name, consumers in expected.items():

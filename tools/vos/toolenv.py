@@ -81,7 +81,7 @@ def bootstrap(root: Path, argv: list[str], *, development: bool = False) -> int 
         target = environment(root, sys.platform, development=development)
         active = Path(sys.prefix)
         ready = os.environ.get(READY)
-        if (not development and ready and active != target
+        if (not development and ready is not None and active != target
                 and active == environment(root, sys.platform, development=True)
                 and ready == identity(root, active)):
             return None
