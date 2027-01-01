@@ -543,6 +543,13 @@ def _check_q25bb_client_closure(
     elif (baseline_revision, target_revision) == holdfast_copy.POSTCONDITION_REVISIONS:
         path = _DIAGNOSTIC_ELABORATOR_PATH
         changes = {path: (holdfast_handoff_census.HANDOFF_SOURCES[path], holdfast_handoff_census.SCHEDULE_SOURCES[path])}
+    elif (baseline_revision, target_revision) == (
+        holdfast_handoff_census.OWNER_REVISION, holdfast_handoff_census.INSPECTION_REVISION,
+    ):
+        changes = {
+            path: (holdfast_handoff_census.OWNER_SOURCES[path], holdfast_handoff_census.INSPECTION_SOURCES[path])
+            for path in ("tools/toolchain/__init__.py", _Q25BB_HASHING_PATH)
+        }
     elif previous == current:
         return {}
     else:
