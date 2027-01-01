@@ -5,6 +5,7 @@ recipe each build runs, the closure it records and the refusals before any build
 import argparse
 import hashlib
 import os
+import subprocess
 import sys
 import tempfile
 from collections.abc import Sequence
@@ -12,6 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
+from ci import bootstrap_guest
 from ci import bootstrap_instrument as bootstrap
 from ci import instrument_route as route
 from tests.harness import Case, ensure
@@ -44,10 +46,20 @@ def _decl(**changes: object) -> dict[str, object]:
 
 
 def _prerequisites() -> None:
-    ensure(set(opam_client.ROOT_PREREQUISITES) <= set(bootstrap.PACKAGES)
-           and {"build-essential", "git", "libgmp-dev", "rsync"} <= set(bootstrap.PACKAGES)
-           and len(set(bootstrap.PACKAGES)) == len(bootstrap.PACKAGES),
-           f"the prerequisites are the root's and the build's, once each: {bootstrap.PACKAGES}")
+    expected = [name for name in bootstrap_guest.packages(("rocq",)) if name != "time"]
+    ensure(list(bootstrap.PACKAGES) == expected, "the instrument needs only the native switch packages")
+    installed = "".join(f"{name}\tinstall ok installed\n" for name in expected)
+    for output in (installed, installed + "m4\tinstall ok installed\n"):
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout=output)) as query:
+            try:
+                record = bootstrap.system_packages(False)
+            except ValueError as error:
+                ensure(output != installed and "m4" in str(error), str(error))
+            else:
+                ensure(output == installed and record == {"required": expected, "missing": [], "installed": []},
+                       "only an unambiguous installation may publish the instrument prerequisite receipt")
+            ensure(query.call_count == 1 and query.call_args.kwargs["stdin"] == subprocess.DEVNULL,
+                   "the instrument must query packages once without reading stdin")
 
 
 def _builds_choose_their_recipe() -> None:

@@ -34,16 +34,9 @@ sys.path.insert(0, str(TOOLS))
 
 from ci import instrument_route as route  # noqa: E402  (bootstrap precedes the locked env)
 from vos import env, opam_client, receipts  # noqa: E402
+from vos.opam_client import missing_packages  # noqa: E402
 
-# The distribution packages the route installs: the opam root's own prerequisites, from
-# the client's owner, which states why `opam init` needs each, then the QuickChick
-# build's: a C toolchain for the OCaml compiler, GMP and pkg-config for zarith, which
-# Rocq requires, m4 for ocamlfind's configure, patch for packages that patch their
-# sources, and git for a commit-pinned recipe's sources and an export carrying its pins.
-PACKAGES: tuple[str, ...] = tuple(dict.fromkeys((
-    *opam_client.ROOT_PREREQUISITES, "build-essential", "git", "libgmp-dev", "m4",
-    "patch", "pkg-config", "rsync",
-)))
+PACKAGES: tuple[str, ...] = (*opam_client.NATIVE_PACKAGES, *opam_client.SWITCH_PACKAGES)
 # The repositories a QuickChick switch resolves from, as the owner's recipes name them,
 # which the create-and-import form names too.
 REPOS = "--repos=rocq-released,default"
@@ -151,22 +144,6 @@ def plan_build(decl: dict[str, object], build: str,
         form.append(["opam", "switch", "set-invariant", f"--switch={switch}",
                      "--no-action", compilers[0], "-y"])
     return f"import into {name}'s switch", form, switch, flag
-
-
-def missing_packages(packages: Sequence[str]) -> list[str]:
-    """Read the package database once; exit 1 means some requested names are absent."""
-    done = subprocess.run(("dpkg-query", "-W", "-f=${Package}\t${Status}\n", *packages),
-                          capture_output=True, text=True, check=False, timeout=60,
-                          stdin=subprocess.DEVNULL)
-    if done.returncode not in (0, 1):
-        done.check_returncode()
-    statuses: dict[str, list[str]] = {}
-    for line in done.stdout.splitlines():
-        name, separator, status = line.partition("\t")
-        if not separator:
-            raise ValueError(f"unrecognized dpkg-query output: {line!r}")
-        statuses.setdefault(name, []).append(status)
-    return [name for name in packages if statuses.get(name) != ["install ok installed"]]
 
 
 def _run(argv: Sequence[str], environment: dict[str, str]) -> int:

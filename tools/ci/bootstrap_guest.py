@@ -37,17 +37,14 @@ from vos import (  # noqa: E402  (standalone bootstrap precedes the locked envir
     receipts,
 )
 from vos.cli import rtl  # noqa: E402
+from vos.opam_client import SWITCH_PACKAGES, missing_packages  # noqa: E402
 
 MARKER = ".freehold-guest-root"
 # Installation order; the Sail entry includes its solver.
 TOOLCHAINS: tuple[str, ...] = ("sail", "rocq", "rtl")
 
 # Every toolchain compiles native code and the gates use Git and GNU time.
-BASE_PACKAGES: tuple[str, ...] = ("build-essential", "git", "time")
-# Private switches need opam's root prerequisites, rsync for the local metadata source,
-# GNU patch, m4 for findlib, and the locked pkg-config and GMP build inputs.
-SWITCH_PACKAGES: tuple[str, ...] = (
-    *opam_client.ROOT_PREREQUISITES, "rsync", "patch", "pkg-config", "m4", "libgmp-dev")
+BASE_PACKAGES: tuple[str, ...] = (*opam_client.NATIVE_PACKAGES, "time")
 # What each toolchain's installation and its gates add. The Sail entry serves the model
 # build and evidence sweep too: cmake and ninja configure and drive the build, clang
 # compiles it through ccache's launchers, and the device-tree check runs dtc. Verilator's
@@ -215,23 +212,6 @@ def run(argv: tuple[str, ...], log: IO[str], *, declining: bool = False) -> None
     log.write(f"exit={done.returncode}, seconds={time.monotonic() - started:.1f}\n")
     log.flush()
     done.check_returncode()
-
-
-def missing_packages(wanted: tuple[str, ...]) -> list[str]:
-    """Read the package database once; exit 1 means some requested names are absent."""
-    done = subprocess.run(
-        ("dpkg-query", "-W", "-f=${Package}\t${Status}\n", *wanted),
-        capture_output=True, text=True, check=False, timeout=60)
-    if done.returncode not in (0, 1):
-        done.check_returncode()
-    statuses: dict[str, list[str]] = {}
-    for line in done.stdout.splitlines():
-        name, separator, status = line.partition("\t")
-        if not separator:
-            raise ValueError(f"unrecognized dpkg-query output: {line!r}")
-        statuses.setdefault(name, []).append(status)
-    # Preserve the individual query's refusal of ambiguous multiarch results.
-    return [name for name in wanted if statuses.get(name) != ["install ok installed"]]
 
 
 def system_packages(install: bool, log: IO[str], wanted: tuple[str, ...]) -> None:
