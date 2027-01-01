@@ -1,0 +1,79 @@
+{
+  "artifact_accepted": false,
+  "base_revision": "d1c0ddacc2057ce7b7300ac8ae6684fb57e77412",
+  "changed_sources": {
+    "PLAN.md": "aa32816d1e61e4c9af7cdd9b0f879467355fd568de69163379276b2805c41226",
+    "docs/assurance/completion-log.md": "1a03d4ffe33cf9b047097c261c003583d0fa1f39eca4a6b0f082355d6e077069",
+    "docs/assurance/source-theory.md": "447dbee154c4f83008c8d98c2871c9850c7bfaaf100c98aaf70902a4a9bc4164",
+    "docs/extensions/quotients-relational-sessions.md": "7c66eb6bff64141594bf2986093938a52f2abb6ce663157093753aa9aef8ba42",
+    "docs/language/application-profile.md": "40bd3f938c256024edcbd3c8171682fcae12eeb71ba42b2a40a0d0e0afc55c0b",
+    "docs/tooling/model-checking.md": "330b84559c6454b4fa6e7ede13d8a32f3629e227a23f8170dae9a530761858c5",
+    "docs/tooling/parser.md": "62ae9363cdd74d8d25dfd610aafb90e2cf9190a0d656387eda59aaf32e50257d",
+    "tools/README.md": "dbada1fc9aa3a4a205b1107526c74981b5b779418d4b282a0a22fb30a6f2a8ff",
+    "tools/rocq/append_ledger.v": "bbf5ea5c87ef319a5742be588ef432c052b844806d2fe944695c1dca2c35b9c5",
+    "tools/rocq/packet_storage_call.v": "29ab270c23022f3db0e7626eba876ebefc2c5c742c67ed6361f723de6abeb801",
+    "tools/rocq/packet_storage_owner.v": "b1763118d7bf80b2626dc06eea1f76689964eca9e58c0903fb9321522c623344",
+    "tools/rocq/packet_storage_reader.v": "5d3a98b56b5cfdde187d35e438858f6b121d8df78758176c3093eebc61d705d0",
+    "tools/rocq/session_relay.v": "5e48669d61811e2f959e6a802c418cd9ddddcad9d91891d59d74557d43d10028",
+    "tools/rocq/source_machine_observation_review.v": "e103e07a3c81c20db2380e2ddf55dfa866982acf3be5c26fc631dbe30eec7089",
+    "tools/rocq/source_safety_protected.v": "247faa39ca30dbb731ed33e21ea9580d07a634178f4b4e563c73b0000d7b8715",
+    "tools/rocq/source_safety_range_call.v": "aef844e2a0e53ee10666e71ba344eeea1d81e3d75102ed2706f6acdc6ca429d3",
+    "tools/rocq/source_safety_ranges.v": "fe20429c3abab04feae0b1353087fefcdf62e65c854dcea02501f70439a1cf52",
+    "tools/rocq/source_safety_ranges_review.v": "6d48397656220dd05de7ba49c27e9e80667b2a924f703027542a38a0babdd778",
+    "tools/tests/fixtures/append_nodes.hf": "e238a2de4301553c9b72f3ffee8106639302ac7aef61a6c37263426324649a5b",
+    "tools/tests/fixtures/append_nodes.py": "7f91663c52ecee05d7545ead4021f6409138dfab92734cd25a6e316319290d39",
+    "tools/tests/fixtures/append_relay.py": "665d8be06b2ab798ce444749ef4f94af57115ba3cda927565fc7fef94739d4db",
+    "tools/tests/fixtures/append_stores.py": "d0529376819128467aae1120228352c32d9a9b0b5c21b7521fd48fcd056513b7",
+    "tools/tests/test_holdfast_append_ledger.py": "ea0d1d16942a4098b57b06fb7ecb1b2b7012dc43cc2191c4c71824fe3a660159",
+    "tools/tests/test_holdfast_append_nodes.py": "34a5468c743d46c90512733a7aff58a9895708c9f215d56f31b110728f4286d6",
+    "tools/tests/test_holdfast_model_check.py": "d621c0f4848ce2edf3483ff141d2fd513a4f4e9f1e91071c986f0390d531d291",
+    "tools/tests/test_holdfast_model_replay.py": "0ebbab08ad347ea796d06bfec4b69dfb1d8c20b57a22229005150361d04f2b42",
+    "tools/tests/test_holdfast_native_parser.py": "2fb38ec8fd1c62ffb43e0c228a7d0d38000c827e937aaf41a88cb95dc2fe17bb",
+    "tools/tests/test_holdfast_packet_execution.py": "8a8277daad9de67f44649299db217be9a5b4b267f9773cdcbcbc9e4a4111834b",
+    "tools/tests/test_holdfast_session_relay.py": "d6c27b835aa41ee8ba8c187b7871b2989c100cad7640590e1e4a9a739125bdd1",
+    "tools/toolchain/cli/holdfast_parser.py": "bb3cd55fecf6f4d394c8e1d5d0ee453c0771d2accf80a0d3dad2c656d304bbb5",
+    "tools/toolchain/model_check.py": "fcb63ef4d24b6d920de8326c4d2cadfda412226c9e9c0209b478049070e5c9a0",
+    "tools/toolchain/model_replay.py": "74bdc4ad55f200c9423415c1e2f6f8579b7768a46894094df3159fe18da9ad5e",
+    "tools/toolchain/native_parser.py": "f5bfa55604b1a8b4cedf4d359186a634d6e02f589ba0b237695b8d6145715336",
+    "tools/toolchain/packet_execution.py": "939d1255b1f5ad37bd86cc612c2f448972ac1875691acaeadf6b0ff830140c63",
+    "tools/toolchain/packet_protected.py": "9b4d9391be052e5faade966169a389da1b3913cbc08e6151a4d2e697fc22c3a0",
+    "tools/toolchain/parser/Declarations.hf": "edc418be064c912a46175544bf8a070cd1dfae32fb6c6ba5feda90f6247d56d1",
+    "tools/toolchain/parser/Pure.hf": "635cec5aeaff3c3d040aa34c9f5f1162fcd0aa7059915de44492998ad18d55ad",
+    "tools/toolchain/parser/Types.hf": "a2b6224002e992e0084f82939a441b9e4444361bd13908db1c8704e071585128",
+    "tools/toolchain/session_relay.py": "e12ce948117de257dfb5e5e0d1fbd79f51367d55b3622a2baa3a2bdbe80474e1",
+    "tools/toolchain/source_theory.py": "d7dd365d98f4a4961a067883e1e17556a66c8568dd59240623fa66435b51d1f5"
+  },
+  "deployed_claims": {
+    "Q25ba": {
+      "entry_descriptor_validity": false,
+      "packet_functional_result": false,
+      "returned_view_authority": false
+    },
+    "Q25bb": {
+      "copy_service_exact_image_admission": false,
+      "copy_service_installed_wiring": false,
+      "copy_service_target_envelopes": false
+    }
+  },
+  "files_sha256": {
+    "copy-ir.json": "a19e47b799c6d4fa5eaa64a1a54d4182c0528d2adfb19a48c40665398b37eb91",
+    "copy-slots.json": "5c7918ee7324a7d0b1b11c2db9bb27015622e82f934d6a92fbc954a0966ca7fc",
+    "emitted_slots.v": "213831061757b95123ae516b7e41d4a3b924c4be7a015f9025f3d92323dbbd60",
+    "handoff/handoff.json": "382187ebe4776caabe3e23e815fd0ab7788dc53cda859abb3fefea518cfc288d",
+    "packet-decision.json": "1fcabe056a090439737ba7fd30097b13338b62bbf6ef67f3631a4d7e07b4a72a",
+    "packet-ir.json": "54e608fe8020be60d6fd4f4ab2c2fe9014a0646507e695ae2e3ba83676546ead"
+  },
+  "full_machine_refinement_closed": false,
+  "git_revision": "a756d08a58d04b60e839158827aafd24e3a46233",
+  "manifest_sha256": "c31e3fa9bc824f1d57ee1040a59b38a5833ed2fd0044dd44beb72d8bbfb36b8b",
+  "production_admission": false,
+  "protected_entry": {
+    "report": "/root/build/lane-fh-a756-replay/build/holdfast-first-slice/protected-entry-iwqrt41i/report.json",
+    "report_sha256": "82c74d157782fa589767132d3e94995965b568b06c2684784d8b4231a7a1aa5c"
+  },
+  "receipt_sha256": "81c945a06af00d94234cef03b9cc97a0f4bfbe4f0d788570afd1cfe216da1967",
+  "schema": 1,
+  "scope": "holdfast-freehold-pilot-review",
+  "slot_projection_sha256": "213831061757b95123ae516b7e41d4a3b924c4be7a015f9025f3d92323dbbd60",
+  "source_closure_sha256": "02cb679e17314613ed7a64a959445000fe61ae3b7eff76d3d5577f616a8bac27"
+}
