@@ -11,9 +11,9 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from tests import host_c
 from tests import test_package_admission as packages
 from tests.harness import Case, ensure
-from tests.host_c import check_replacement_mutants, compile_support_objects
 from vos import checked_state_tx, package_admission
 from vos.proofs import strip_comments
 
@@ -324,30 +324,6 @@ def _surface_and_proof_contract() -> None:
         )
 
 
-def _select_sanitizer_compiler(tmp_path: Path) -> tuple[str, list[str]]:
-    """Select a C17 compiler supporting ASan/UBSan on Linux, checking clang as well."""
-    cflags = ["-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wstrict-prototypes"]
-    san_flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
-
-    # Probe compilers in preference order (`clang` first, then `cc`/`gcc`) for ASan/UBSan runtime support.
-    probe_src = tmp_path / "probe.c"
-    probe_src.write_text("int main(void) { return 0; }\n", encoding="utf-8")
-    probe_bin = tmp_path / "probe"
-
-    for name in ("clang", "cc", "gcc"):
-        compiler = shutil.which(name)
-        if compiler is None:
-            continue
-        res = subprocess.run(
-            [compiler, *cflags, *san_flags, str(probe_src), "-o", str(probe_bin)],
-            capture_output=True, text=True, check=False, timeout=30,
-        )
-        if res.returncode == 0:
-            return compiler, [*cflags, *san_flags]
-
-    raise AssertionError("no C17 compiler with ASan/UBSan runtime available in Linux guest")
-
-
 def _write_proposal(root: Path) -> Path:
     artifacts = (packages._artifact(root, "left"), packages._artifact(root, "right"))
     contexts = tuple(packages._context(artifact) for artifact in artifacts)
@@ -371,10 +347,10 @@ def _native_c_and_mutation_controls() -> None:
 
     with tempfile.TemporaryDirectory(prefix="vos-transactor-c-") as td:
         tmp = Path(td)
-        compiler, flags = _select_sanitizer_compiler(tmp)
+        compiler, flags = host_c.select_sanitizer_compiler(tmp, ("clang", "cc", "gcc"))
         binary = tmp / "test_transactor"
         compile_args = [compiler, *flags, f"-I{TRANSACTOR_H.parent}", f"-I{CRYPTO_INCLUDE}"]
-        support_objects = compile_support_objects(tmp, compile_args, (CRYPTO_SOURCE, TRANSACTOR_TEST_C))
+        support_objects = host_c.compile_support_objects(tmp, compile_args, (CRYPTO_SOURCE, TRANSACTOR_TEST_C))
         cmd = [*compile_args, str(TRANSACTOR_C), *support_objects, "-o", str(binary)]
         built = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=60)
         ensure(built.returncode == 0, f"transactor C build failed: {built.stderr}")
@@ -389,7 +365,7 @@ def _native_c_and_mutation_controls() -> None:
             clang_bin = tmp / "test_transactor_clang"
             clang_built = subprocess.run(
                 [
-                    clang, "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wstrict-prototypes",
+                    clang, *host_c.C17_BASE_FLAGS,
                     f"-I{TRANSACTOR_H.parent}", f"-I{CRYPTO_INCLUDE}",
                     str(TRANSACTOR_C), str(CRYPTO_SOURCE), str(TRANSACTOR_TEST_C),
                     "-o", str(clang_bin),
@@ -467,7 +443,7 @@ def _native_c_and_mutation_controls() -> None:
             ),
         ]
 
-        check_replacement_mutants(tmp, compile_args, support_objects, source, mutants)
+        host_c.check_replacement_mutants(tmp, compile_args, support_objects, source, mutants)
 
 
 def cases() -> list[Case]:

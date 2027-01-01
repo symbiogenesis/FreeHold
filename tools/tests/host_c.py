@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 """Compiler and mutation-test mechanics shared by the native C17 suites."""
 
+import shutil
 import subprocess
-from collections.abc import Callable, Sequence
+import sys
+import tempfile
+from collections.abc import Callable, Generator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 
-from tests.harness import ensure
+from tests.harness import TOOLS, ensure
+from vos import toolenv
 
-_C17_FLAGS = (
-    "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wstrict-prototypes", "-pedantic",
-)
-SANITIZER_FLAGS = (*_C17_FLAGS, "-fsanitize=address,undefined", "-fno-omit-frame-pointer")
+C17_BASE_FLAGS = ("-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wstrict-prototypes")
+_C17_FLAGS = (*C17_BASE_FLAGS, "-pedantic")
+_SANITIZERS = ("-fsanitize=address,undefined", "-fno-omit-frame-pointer")
+SANITIZER_FLAGS = (*_C17_FLAGS, *_SANITIZERS)
 
 
 def _run(argv: list[str], timeout: int = 60) -> subprocess.CompletedProcess[str]:
@@ -25,6 +30,34 @@ def supports_flags(compiler: str, flags: Sequence[str], scratch: Path, *,
     source.write_text("int main(void) { return 0; }\n", encoding="utf-8", newline="\n")
     built = _run([compiler, *flags, str(source), "-o", str(binary)], timeout=30)
     return built.returncode == 0 and (not run or _run([str(binary)], timeout=30).returncode == 0)
+
+
+def select_sanitizer_compiler(scratch: Path, preference: Sequence[str]) -> tuple[str, list[str]]:
+    """Choose the first compiler that can link the suite's sanitizer probe."""
+    flags = [*C17_BASE_FLAGS, *_SANITIZERS]
+    for name in preference:
+        compiler = shutil.which(name)
+        if compiler is not None and supports_flags(compiler, flags, scratch, name="probe", run=False):
+            return compiler, flags
+    raise AssertionError("no C17 compiler with ASan/UBSan runtime available in Linux guest")
+
+
+@contextmanager
+def c17_workspace(*, prefix: str, directory: str = "c-tests") -> Generator[tuple[Path, str, str]]:
+    """Provide a private build directory, Clang and GCC with working sanitizers."""
+    clang = shutil.which("clang")
+    gcc = shutil.which("gcc")
+    if clang is None:
+        raise AssertionError("clang is required in Linux guest")
+    if gcc is None:
+        raise AssertionError("gcc is required in Linux guest")
+
+    work = toolenv.environment(TOOLS.parent, sys.platform).parent / directory
+    work.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=prefix, dir=work) as td:
+        scratch = Path(td)
+        ensure(supports_flags(gcc, SANITIZER_FLAGS, scratch), "gcc ASan/UBSan runtime required")
+        yield scratch, clang, gcc
 
 
 def compile_support_objects(scratch: Path, compile_args: Sequence[str],
@@ -92,6 +125,17 @@ def check_replacement_mutants(
     for label, target, replacement in mutants:
         ensure(source.count(target) == 1, f"mutant target missing or non-unique: {label}")
         _check_mutant(scratch, compile_args, support_objects, label, source.replace(target, replacement, 1))
+
+
+def replacement_mutants(
+    source: str, specs: Sequence[tuple[str, str, str, str]],
+) -> list[tuple[str, str, str]]:
+    """Apply each named edit independently and retain its expected diagnostic."""
+    controls: list[tuple[str, str, str]] = []
+    for label, before, after, expected_diag in specs:
+        ensure(source.count(before) == 1, f"mutant anchor missing or non-unique ({label}): {before!r}")
+        controls.append((label, source.replace(before, after, 1), expected_diag))
+    return controls
 
 
 def check_c17_controls(

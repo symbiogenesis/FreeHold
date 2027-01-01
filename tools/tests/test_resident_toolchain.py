@@ -4,15 +4,12 @@
 import hashlib
 import hmac
 import re
-import shutil
 import sys
-import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from tests.harness import Case, ensure
-from tests.host_c import SANITIZER_FLAGS, check_c17_controls, supports_flags
-from vos import toolenv
+from tests.host_c import c17_workspace, check_c17_controls, replacement_mutants
 from vos.proofs import strip_comments
 
 INDEPENDENT_CASES = True
@@ -604,216 +601,170 @@ def _surface_and_proof_contract() -> None:
 
 
 def _mutants(source: str) -> list[tuple[str, str, str]]:
-    def replaced(before: str, after: str, label: str) -> str:
-        ensure(source.count(before) == 1, f"mutant anchor missing or non-unique ({label}): {before!r}")
-        return source.replace(before, after, 1)
-
-    return [
+    return replacement_mutants(source, [
         (
             "accept-unread-license",
-            replaced(
-                "    if (lic->read_at_incorporation == 0u) {\n"
-                "        return VOS_RTC_ERR_LICENSE_UNREAD;\n"
-                "    }",
-                "    if (0 && lic->read_at_incorporation == 0u) {\n"
-                "        return VOS_RTC_ERR_LICENSE_UNREAD;\n"
-                "    }",
-                "accept-unread-license",
-            ),
+            "    if (lic->read_at_incorporation == 0u) {\n"
+            "        return VOS_RTC_ERR_LICENSE_UNREAD;\n"
+            "    }",
+            "    if (0 && lic->read_at_incorporation == 0u) {\n"
+            "        return VOS_RTC_ERR_LICENSE_UNREAD;\n"
+            "    }",
             "unread license accepted",
         ),
         (
             "accept-noncommercial-no-grant",
-            replaced(
-                "    if (lic->route == VOS_RTC_ROUTE_NONCOMMERCIAL_ONLY) {\n"
-                "        return VOS_RTC_ERR_NONCOMMERCIAL_NO_GRANT;\n"
-                "    }",
-                "    if (lic->route == VOS_RTC_ROUTE_NONCOMMERCIAL_ONLY) {\n"
-                "        return VOS_RTC_OK;\n"
-                "    }",
-                "accept-noncommercial-no-grant",
-            ),
+            "    if (lic->route == VOS_RTC_ROUTE_NONCOMMERCIAL_ONLY) {\n"
+            "        return VOS_RTC_ERR_NONCOMMERCIAL_NO_GRANT;\n"
+            "    }",
+            "    if (lic->route == VOS_RTC_ROUTE_NONCOMMERCIAL_ONLY) {\n"
+            "        return VOS_RTC_OK;\n"
+            "    }",
             "noncommercial pass without grant accepted",
         ),
         (
             "accept-outside-dual-subset",
-            replaced(
-                "        if (lic->dual_subset_only == 0u ||\n"
-                "            lic->has_noncommercial_pass != 0u ||\n"
-                "            lic->provides_required_backend != 0u) {\n"
-                "            return VOS_RTC_ERR_OUTSIDE_DUAL_SUBSET;\n"
-                "        }",
-                "        if (0 && (lic->dual_subset_only == 0u ||\n"
-                "                  lic->has_noncommercial_pass != 0u ||\n"
-                "                  lic->provides_required_backend != 0u)) {\n"
-                "            return VOS_RTC_ERR_OUTSIDE_DUAL_SUBSET;\n"
-                "        }",
-                "accept-outside-dual-subset",
-            ),
+            "        if (lic->dual_subset_only == 0u ||\n"
+            "            lic->has_noncommercial_pass != 0u ||\n"
+            "            lic->provides_required_backend != 0u) {\n"
+            "            return VOS_RTC_ERR_OUTSIDE_DUAL_SUBSET;\n"
+            "        }",
+            "        if (0 && (lic->dual_subset_only == 0u ||\n"
+            "                  lic->has_noncommercial_pass != 0u ||\n"
+            "                  lic->provides_required_backend != 0u)) {\n"
+            "            return VOS_RTC_ERR_OUTSIDE_DUAL_SUBSET;\n"
+            "        }",
             "outside dual-licensed subset accepted",
         ),
         (
             "accept-unsafe-exception",
-            replaced(
-                "    if (unit->disposition == VOS_RTC_DISP_UNSAFE_EXCEPTION) {\n"
-                "        return VOS_RTC_ERR_UNSAFE_EXCEPTION;\n"
-                "    }",
-                "    if (unit->disposition == VOS_RTC_DISP_UNSAFE_EXCEPTION) {\n"
-                "        return VOS_RTC_OK;\n"
-                "    }",
-                "accept-unsafe-exception",
-            ),
+            "    if (unit->disposition == VOS_RTC_DISP_UNSAFE_EXCEPTION) {\n"
+            "        return VOS_RTC_ERR_UNSAFE_EXCEPTION;\n"
+            "    }",
+            "    if (unit->disposition == VOS_RTC_DISP_UNSAFE_EXCEPTION) {\n"
+            "        return VOS_RTC_OK;\n"
+            "    }",
             "unsafe exception accepted",
         ),
         (
             "accept-ambient-authority",
-            replaced(
-                "    if (unit->ambient_authority != 0u) {\n"
-                "        return VOS_RTC_ERR_AMBIENT_AUTHORITY;\n"
-                "    }",
-                "    if (0 && unit->ambient_authority != 0u) {\n"
-                "        return VOS_RTC_ERR_AMBIENT_AUTHORITY;\n"
-                "    }",
-                "accept-ambient-authority",
-            ),
+            "    if (unit->ambient_authority != 0u) {\n"
+            "        return VOS_RTC_ERR_AMBIENT_AUTHORITY;\n"
+            "    }",
+            "    if (0 && unit->ambient_authority != 0u) {\n"
+            "        return VOS_RTC_ERR_AMBIENT_AUTHORITY;\n"
+            "    }",
             "ambient authority accepted",
         ),
         (
             "accept-unresolved-host-assumption",
-            replaced(
-                "        if (unit_has_host_assumption(unit)) {\n"
-                "            return VOS_RTC_ERR_UNRESOLVED_HOST_ASSUMP;\n"
-                "        }\n"
-                "        return VOS_RTC_OK;\n"
-                "    }\n"
-                "    if (unit->disposition == VOS_RTC_DISP_DELETED)",
-                "        if (0 && unit_has_host_assumption(unit)) {\n"
-                "            return VOS_RTC_ERR_UNRESOLVED_HOST_ASSUMP;\n"
-                "        }\n"
-                "        return VOS_RTC_OK;\n"
-                "    }\n"
-                "    if (unit->disposition == VOS_RTC_DISP_DELETED)",
-                "accept-unresolved-host-assumption",
-            ),
+            "        if (unit_has_host_assumption(unit)) {\n"
+            "            return VOS_RTC_ERR_UNRESOLVED_HOST_ASSUMP;\n"
+            "        }\n"
+            "        return VOS_RTC_OK;\n"
+            "    }\n"
+            "    if (unit->disposition == VOS_RTC_DISP_DELETED)",
+            "        if (0 && unit_has_host_assumption(unit)) {\n"
+            "            return VOS_RTC_ERR_UNRESOLVED_HOST_ASSUMP;\n"
+            "        }\n"
+            "        return VOS_RTC_OK;\n"
+            "    }\n"
+            "    if (unit->disposition == VOS_RTC_DISP_DELETED)",
             "unresolved host assumption accepted",
         ),
         (
             "accept-exec-own-output",
-            replaced(
-                "    if (caps->exec_over_own_output != 0u) {\n"
-                "        return VOS_RTC_ERR_EXEC_OWN_OUTPUT;\n"
-                "    }",
-                "    if (0 && caps->exec_over_own_output != 0u) {\n"
-                "        return VOS_RTC_ERR_EXEC_OWN_OUTPUT;\n"
-                "    }",
-                "accept-exec-own-output",
-            ),
+            "    if (caps->exec_over_own_output != 0u) {\n"
+            "        return VOS_RTC_ERR_EXEC_OWN_OUTPUT;\n"
+            "    }",
+            "    if (0 && caps->exec_over_own_output != 0u) {\n"
+            "        return VOS_RTC_ERR_EXEC_OWN_OUTPUT;\n"
+            "    }",
             "execute over own output accepted",
         ),
         (
             "accept-compiler-before-checker",
-            replaced(
-                "        if (role < min_rank) {\n"
-                "            return VOS_RTC_ERR_ORDER_VIOLATION;\n"
-                "        }",
-                "        if (0 && role < min_rank) {\n"
-                "            return VOS_RTC_ERR_ORDER_VIOLATION;\n"
-                "        }",
-                "accept-compiler-before-checker",
-            ),
+            "        if (role < min_rank) {\n"
+            "            return VOS_RTC_ERR_ORDER_VIOLATION;\n"
+            "        }",
+            "        if (0 && role < min_rank) {\n"
+            "            return VOS_RTC_ERR_ORDER_VIOLATION;\n"
+            "        }",
             "compiler before type-checker accepted",
         ),
         (
             "share-on-assumed-correlation",
-            replaced(
-                "    if (proof->disjoint_live_ranges == 0u ||\n"
-                "        proof->frame_or_region_proven == 0u ||\n"
-                "        proof->assumed_correlation_only != 0u ||\n"
-                "        proof->temporal_barrier_ok == 0u) {",
-                "    if (proof->disjoint_live_ranges == 0u ||\n"
-                "        proof->frame_or_region_proven == 0u ||\n"
-                "        proof->temporal_barrier_ok == 0u) {",
-                "share-on-assumed-correlation",
-            ),
+            "    if (proof->disjoint_live_ranges == 0u ||\n"
+            "        proof->frame_or_region_proven == 0u ||\n"
+            "        proof->assumed_correlation_only != 0u ||\n"
+            "        proof->temporal_barrier_ok == 0u) {",
+            "    if (proof->disjoint_live_ranges == 0u ||\n"
+            "        proof->frame_or_region_proven == 0u ||\n"
+            "        proof->temporal_barrier_ok == 0u) {",
             "assumed correlation allowed pool sharing",
         ),
         (
             "reading-b-drops-ordinary-bytes",
-            replaced(
-                "    if (spec->reading == VOS_RTC_READING_B) {\n"
-                "        if (spec->ordinary_bytes > UINT32_MAX - pool_charge) {\n"
-                "            return VOS_RTC_ERR_RESIDENCY_EXCEEDED;\n"
-                "        }\n"
-                "        total_charge = spec->ordinary_bytes + pool_charge;\n"
-                "    }",
-                "    if (spec->reading == VOS_RTC_READING_B) {\n"
-                "        total_charge = pool_charge;\n"
-                "    }",
-                "reading-b-drops-ordinary-bytes",
-            ),
+            "    if (spec->reading == VOS_RTC_READING_B) {\n"
+            "        if (spec->ordinary_bytes > UINT32_MAX - pool_charge) {\n"
+            "            return VOS_RTC_ERR_RESIDENCY_EXCEEDED;\n"
+            "        }\n"
+            "        total_charge = spec->ordinary_bytes + pool_charge;\n"
+            "    }",
+            "    if (spec->reading == VOS_RTC_READING_B) {\n"
+            "        total_charge = pool_charge;\n"
+            "    }",
             "ReadingB ignored ordinary bytes",
         ),
         (
             "accept-pool-exhaustion",
-            replaced(
-                "    if (cand_peak > pool->exhausted_threshold) {\n"
-                "        return VOS_RTC_ERR_CAPACITY_EXHAUSTED;\n"
-                "    }",
-                "    if (0 && cand_peak > pool->exhausted_threshold) {\n"
-                "        return VOS_RTC_ERR_CAPACITY_EXHAUSTED;\n"
-                "    }",
-                "accept-pool-exhaustion",
-            ),
+            "    if (cand_peak > pool->exhausted_threshold) {\n"
+            "        return VOS_RTC_ERR_CAPACITY_EXHAUSTED;\n"
+            "    }",
+            "    if (0 && cand_peak > pool->exhausted_threshold) {\n"
+            "        return VOS_RTC_ERR_CAPACITY_EXHAUSTED;\n"
+            "    }",
             "pool exhaustion accepted",
         ),
         (
             "accept-step-budget-exceeded",
-            replaced(
-                "    if (act->steps_used > act->step_budget) {\n"
-                "        return VOS_RTC_ERR_STEP_BUDGET_EXCEEDED;\n"
-                "    }",
-                "    if (0 && act->steps_used > act->step_budget) {\n"
-                "        return VOS_RTC_ERR_STEP_BUDGET_EXCEEDED;\n"
-                "    }",
-                "accept-step-budget-exceeded",
-            ),
+            "    if (act->steps_used > act->step_budget) {\n"
+            "        return VOS_RTC_ERR_STEP_BUDGET_EXCEEDED;\n"
+            "    }",
+            "    if (0 && act->steps_used > act->step_budget) {\n"
+            "        return VOS_RTC_ERR_STEP_BUDGET_EXCEEDED;\n"
+            "    }",
             "step budget exceeded accepted",
         ),
         (
             "ignore-artifact-divergence",
-            replaced(
-                "    if (!equal_hashes(&host->artifact_digest, &dev->artifact_digest)) {\n"
-                "        out_verdict->cause = VOS_RTC_CAUSE_ARTIFACT_MISMATCH;\n"
-                "        return VOS_RTC_ERR_BOOTSTRAP_DIVERGED;\n"
-                "    }",
-                "    if (0 && !equal_hashes(&host->artifact_digest, &dev->artifact_digest)) {\n"
-                "        out_verdict->cause = VOS_RTC_CAUSE_ARTIFACT_MISMATCH;\n"
-                "        return VOS_RTC_ERR_BOOTSTRAP_DIVERGED;\n"
-                "    }",
-                "ignore-artifact-divergence",
-            ),
+            "    if (!equal_hashes(&host->artifact_digest, &dev->artifact_digest)) {\n"
+            "        out_verdict->cause = VOS_RTC_CAUSE_ARTIFACT_MISMATCH;\n"
+            "        return VOS_RTC_ERR_BOOTSTRAP_DIVERGED;\n"
+            "    }",
+            "    if (0 && !equal_hashes(&host->artifact_digest, &dev->artifact_digest)) {\n"
+            "        out_verdict->cause = VOS_RTC_CAUSE_ARTIFACT_MISMATCH;\n"
+            "        return VOS_RTC_ERR_BOOTSTRAP_DIVERGED;\n"
+            "    }",
             "diverged bootstrap artifact accepted",
         ),
         (
             "accept-closed-debruijn-claim",
-            replaced(
-                "    if (host->root_status != VOS_RTC_ROOT_RELOCATED ||\n"
-                "        dev->root_status != VOS_RTC_ROOT_RELOCATED) {\n"
-                "        out_verdict->cause = VOS_RTC_CAUSE_CLOSED_BOOTSTRAP_CLAIMED;\n"
-                "        out_verdict->root_status = VOS_RTC_ROOT_CLOSED;\n"
-                "        return VOS_RTC_ERR_CLOSED_DEBRUIJN_CLAIM;\n"
-                "    }",
-                "    if (0 && (host->root_status != VOS_RTC_ROOT_RELOCATED ||\n"
-                "              dev->root_status != VOS_RTC_ROOT_RELOCATED)) {\n"
-                "        out_verdict->cause = VOS_RTC_CAUSE_CLOSED_BOOTSTRAP_CLAIMED;\n"
-                "        out_verdict->root_status = VOS_RTC_ROOT_CLOSED;\n"
-                "        return VOS_RTC_ERR_CLOSED_DEBRUIJN_CLAIM;\n"
-                "    }",
-                "accept-closed-debruijn-claim",
-            ),
+            "    if (host->root_status != VOS_RTC_ROOT_RELOCATED ||\n"
+            "        dev->root_status != VOS_RTC_ROOT_RELOCATED) {\n"
+            "        out_verdict->cause = VOS_RTC_CAUSE_CLOSED_BOOTSTRAP_CLAIMED;\n"
+            "        out_verdict->root_status = VOS_RTC_ROOT_CLOSED;\n"
+            "        return VOS_RTC_ERR_CLOSED_DEBRUIJN_CLAIM;\n"
+            "    }",
+            "    if (0 && (host->root_status != VOS_RTC_ROOT_RELOCATED ||\n"
+            "              dev->root_status != VOS_RTC_ROOT_RELOCATED)) {\n"
+            "        out_verdict->cause = VOS_RTC_CAUSE_CLOSED_BOOTSTRAP_CLAIMED;\n"
+            "        out_verdict->root_status = VOS_RTC_ROOT_CLOSED;\n"
+            "        return VOS_RTC_ERR_CLOSED_DEBRUIJN_CLAIM;\n"
+            "    }",
             "closed De Bruijn root claim accepted",
         ),
-    ]
+    ])
 
 
 def _native_c_and_mutation_controls() -> None:
@@ -821,19 +772,7 @@ def _native_c_and_mutation_controls() -> None:
     if sys.platform == "win32":
         return
 
-    clang = shutil.which("clang")
-    gcc = shutil.which("gcc")
-    ensure(clang is not None, "clang is required in Linux guest")
-    ensure(gcc is not None, "gcc is required in Linux guest")
-    if clang is None or gcc is None:
-        return
-
-    work = toolenv.environment(ROOT, sys.platform).parent / "c-tests"
-    work.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="rtc-", dir=work) as td:
-        tmp = Path(td)
-        ensure(supports_flags(gcc, SANITIZER_FLAGS, tmp),
-               "gcc ASan/UBSan runtime required")
+    with c17_workspace(prefix="rtc-") as (tmp, clang, gcc):
         check_c17_controls(
             tmp, clang, gcc, source=RTC_C, include_dirs=(RTC_H.parent, CRYPTO_INCLUDE),
             supporting_sources=(CRYPTO_SOURCE, RTC_TEST_C),

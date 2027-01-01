@@ -4,15 +4,12 @@
 import hashlib
 import hmac
 import re
-import shutil
 import sys
-import tempfile
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from tests.harness import Case, ensure
-from tests.host_c import SANITIZER_FLAGS, check_c17_controls, supports_flags
-from vos import toolenv
+from tests.host_c import c17_workspace, check_c17_controls, replacement_mutants
 from vos.proofs import strip_comments
 
 INDEPENDENT_CASES = True
@@ -555,208 +552,165 @@ def _surface_and_proof_contract() -> None:
 
 
 def _mutants(source: str) -> list[tuple[str, str, str]]:
-    def replaced(before: str, after: str, label: str) -> str:
-        ensure(source.count(before) == 1, f"mutant anchor missing or non-unique ({label}): {before!r}")
-        return source.replace(before, after, 1)
-
-    return [
+    return replacement_mutants(source, [
         (
             "mint-without-consent",
-            replaced(
-                "    if (consent == NULL || consent->user_consented == 0u) {\n"
-                "        return VOS_DGEN_ERR_NO_CONSENT;\n"
-                "    }",
-                "    if (consent == NULL) {\n"
-                "        return VOS_DGEN_ERR_NO_CONSENT;\n"
-                "    }\n"
-                "    if (0 && consent->user_consented == 0u) {\n"
-                "        return VOS_DGEN_ERR_NO_CONSENT;\n"
-                "    }",
-                "mint-without-consent",
-            ),
+            "    if (consent == NULL || consent->user_consented == 0u) {\n"
+            "        return VOS_DGEN_ERR_NO_CONSENT;\n"
+            "    }",
+            "    if (consent == NULL) {\n"
+            "        return VOS_DGEN_ERR_NO_CONSENT;\n"
+            "    }\n"
+            "    if (0 && consent->user_consented == 0u) {\n"
+            "        return VOS_DGEN_ERR_NO_CONSENT;\n"
+            "    }",
             "mint",
         ),
         (
             "mint-with-null-consent",
-            replaced(
-                "    if (consent == NULL || consent->user_consented == 0u) {\n"
-                "        return VOS_DGEN_ERR_NO_CONSENT;\n"
-                "    }",
-                "    if (consent == NULL) {\n"
-                "        memset(out_sig, 0, sizeof(*out_sig));\n"
-                "        return VOS_DGEN_OK;\n"
-                "    }",
-                "mint-with-null-consent",
-            ),
+            "    if (consent == NULL || consent->user_consented == 0u) {\n"
+            "        return VOS_DGEN_ERR_NO_CONSENT;\n"
+            "    }",
+            "    if (consent == NULL) {\n"
+            "        memset(out_sig, 0, sizeof(*out_sig));\n"
+            "        return VOS_DGEN_OK;\n"
+            "    }",
             "mint without consent",
         ),
         (
             "mint-altered-root",
-            replaced(
-                "    if (!equal_hashes(&consent->prompt.roster_hash, roster_hash) ||\n"
-                "        !equal_hashes(&consent->prompt.gen_root, gen_root)) {\n"
-                "        return VOS_DGEN_ERR_CONSENT_MISMATCH;\n"
-                "    }",
-                "    if (!equal_hashes(&consent->prompt.roster_hash, roster_hash)) {\n"
-                "        return VOS_DGEN_ERR_CONSENT_MISMATCH;\n"
-                "    }",
-                "mint-altered-root",
-            ),
+            "    if (!equal_hashes(&consent->prompt.roster_hash, roster_hash) ||\n"
+            "        !equal_hashes(&consent->prompt.gen_root, gen_root)) {\n"
+            "        return VOS_DGEN_ERR_CONSENT_MISMATCH;\n"
+            "    }",
+            "    if (!equal_hashes(&consent->prompt.roster_hash, roster_hash)) {\n"
+            "        return VOS_DGEN_ERR_CONSENT_MISMATCH;\n"
+            "    }",
             "altered root",
         ),
         (
             "mint-absent-credential",
-            replaced(
-                "    if (consent->credential_present == 0u) {\n"
-                "        return VOS_DGEN_ERR_CREDENTIAL_ABSENT;\n"
-                "    }",
-                "    if (0 && consent->credential_present == 0u) {\n"
-                "        return VOS_DGEN_ERR_CREDENTIAL_ABSENT;\n"
-                "    }",
-                "mint-absent-credential",
-            ),
+            "    if (consent->credential_present == 0u) {\n"
+            "        return VOS_DGEN_ERR_CREDENTIAL_ABSENT;\n"
+            "    }",
+            "    if (0 && consent->credential_present == 0u) {\n"
+            "        return VOS_DGEN_ERR_CREDENTIAL_ABSENT;\n"
+            "    }",
             "absent credential",
         ),
         (
             "unlogged-fetched-offline",
-            replaced(
-                "            if (m->logged_in_checkpoint == 0u) {\n"
-                "                return VOS_DGEN_ERR_UNLOGGED_FETCH;\n"
-                "            }",
-                "            if (0 && m->logged_in_checkpoint == 0u) {\n"
-                "                return VOS_DGEN_ERR_UNLOGGED_FETCH;\n"
-                "            }",
-                "unlogged-fetched-offline",
-            ),
+            "            if (m->logged_in_checkpoint == 0u) {\n"
+            "                return VOS_DGEN_ERR_UNLOGGED_FETCH;\n"
+            "            }",
+            "            if (0 && m->logged_in_checkpoint == 0u) {\n"
+            "                return VOS_DGEN_ERR_UNLOGGED_FETCH;\n"
+            "            }",
             "unlogged fetched",
         ),
         (
             "skip-fresh-tal-check",
-            replaced(
-                "    if (req->tal_layout_fresh_ok == 0u) {\n"
-                "        vos_dgen_mode_exit(&dev->mode_guard);\n"
-                "        return VOS_DGEN_ERR_TAL_STALE;\n"
-                "    }",
-                "    if (0 && req->tal_layout_fresh_ok == 0u) {\n"
-                "        vos_dgen_mode_exit(&dev->mode_guard);\n"
-                "        return VOS_DGEN_ERR_TAL_STALE;\n"
-                "    }",
-                "skip-fresh-tal-check",
-            ),
+            "    if (req->tal_layout_fresh_ok == 0u) {\n"
+            "        vos_dgen_mode_exit(&dev->mode_guard);\n"
+            "        return VOS_DGEN_ERR_TAL_STALE;\n"
+            "    }",
+            "    if (0 && req->tal_layout_fresh_ok == 0u) {\n"
+            "        vos_dgen_mode_exit(&dev->mode_guard);\n"
+            "        return VOS_DGEN_ERR_TAL_STALE;\n"
+            "    }",
             "stale TAL",
         ),
         (
             "skip-global-check",
-            replaced(
-                "    if (req->wiring_fresh_ok == 0u || req->global_resource_ok == 0u) {\n"
-                "        vos_dgen_mode_exit(&dev->mode_guard);\n"
-                "        return VOS_DGEN_ERR_GLOBAL_CHECK_FAILED;\n"
-                "    }",
-                "    if (0 && (req->wiring_fresh_ok == 0u || req->global_resource_ok == 0u)) {\n"
-                "        vos_dgen_mode_exit(&dev->mode_guard);\n"
-                "        return VOS_DGEN_ERR_GLOBAL_CHECK_FAILED;\n"
-                "    }",
-                "skip-global-check",
-            ),
+            "    if (req->wiring_fresh_ok == 0u || req->global_resource_ok == 0u) {\n"
+            "        vos_dgen_mode_exit(&dev->mode_guard);\n"
+            "        return VOS_DGEN_ERR_GLOBAL_CHECK_FAILED;\n"
+            "    }",
+            "    if (0 && (req->wiring_fresh_ok == 0u || req->global_resource_ok == 0u)) {\n"
+            "        vos_dgen_mode_exit(&dev->mode_guard);\n"
+            "        return VOS_DGEN_ERR_GLOBAL_CHECK_FAILED;\n"
+            "    }",
             "global resource",
         ),
         (
             "exceed-proof-budget",
-            replaced(
-                "            if (pkg->proof_steps > dev->step_budget ||\n"
-                "                total_steps > dev->step_budget - pkg->proof_steps ||\n"
-                "                pkg->proof_workset_bytes > dev->workset_budget) {\n"
-                "                vos_dgen_mode_exit(&dev->mode_guard);\n"
-                "                return VOS_DGEN_ERR_BUDGET_EXCEEDED;\n"
-                "            }",
-                "            if (0 && (pkg->proof_steps > dev->step_budget ||\n"
-                "                      total_steps > dev->step_budget - pkg->proof_steps ||\n"
-                "                      pkg->proof_workset_bytes > dev->workset_budget)) {\n"
-                "                vos_dgen_mode_exit(&dev->mode_guard);\n"
-                "                return VOS_DGEN_ERR_BUDGET_EXCEEDED;\n"
-                "            }",
-                "exceed-proof-budget",
-            ),
+            "            if (pkg->proof_steps > dev->step_budget ||\n"
+            "                total_steps > dev->step_budget - pkg->proof_steps ||\n"
+            "                pkg->proof_workset_bytes > dev->workset_budget) {\n"
+            "                vos_dgen_mode_exit(&dev->mode_guard);\n"
+            "                return VOS_DGEN_ERR_BUDGET_EXCEEDED;\n"
+            "            }",
+            "            if (0 && (pkg->proof_steps > dev->step_budget ||\n"
+            "                      total_steps > dev->step_budget - pkg->proof_steps ||\n"
+            "                      pkg->proof_workset_bytes > dev->workset_budget)) {\n"
+            "                vos_dgen_mode_exit(&dev->mode_guard);\n"
+            "                return VOS_DGEN_ERR_BUDGET_EXCEEDED;\n"
+            "            }",
             "budget exceeded",
         ),
         (
             "leak-composition-mode-on-failure",
-            replaced(
-                "    if (req->tal_layout_fresh_ok == 0u) {\n"
-                "        vos_dgen_mode_exit(&dev->mode_guard);\n"
-                "        return VOS_DGEN_ERR_TAL_STALE;\n"
-                "    }",
-                "    if (req->tal_layout_fresh_ok == 0u) {\n"
-                "        return VOS_DGEN_ERR_TAL_STALE;\n"
-                "    }",
-                "leak-composition-mode-on-failure",
-            ),
+            "    if (req->tal_layout_fresh_ok == 0u) {\n"
+            "        vos_dgen_mode_exit(&dev->mode_guard);\n"
+            "        return VOS_DGEN_ERR_TAL_STALE;\n"
+            "    }",
+            "    if (req->tal_layout_fresh_ok == 0u) {\n"
+            "        return VOS_DGEN_ERR_TAL_STALE;\n"
+            "    }",
             "composition mode leaked",
         ),
         (
             "allow-key-export",
-            replaced(
-                "    if (out_key != NULL) {\n"
-                "        zero_bytes(out_key, VOS_DGEN_KEY_BYTES);\n"
-                "    }\n"
-                "    return VOS_DGEN_ERR_EXPORT_FORBIDDEN;",
-                "    if (core != NULL && out_key != NULL) {\n"
-                "        memcpy(out_key, core->signing_key, VOS_DGEN_KEY_BYTES);\n"
-                "        return VOS_DGEN_OK;\n"
-                "    }\n"
-                "    return VOS_DGEN_ERR_EXPORT_FORBIDDEN;",
-                "allow-key-export",
-            ),
+            "    if (out_key != NULL) {\n"
+            "        zero_bytes(out_key, VOS_DGEN_KEY_BYTES);\n"
+            "    }\n"
+            "    return VOS_DGEN_ERR_EXPORT_FORBIDDEN;",
+            "    if (core != NULL && out_key != NULL) {\n"
+            "        memcpy(out_key, core->signing_key, VOS_DGEN_KEY_BYTES);\n"
+            "        return VOS_DGEN_OK;\n"
+            "    }\n"
+            "    return VOS_DGEN_ERR_EXPORT_FORBIDDEN;",
             "key export",
         ),
         (
             "accept-tampered-checked-set",
-            replaced(
-                "    st = vos_dgen_checked_set_verify(&dev->core, &dev->checked_set);\n"
-                "    if (st != VOS_DGEN_OK) {\n"
-                "        vos_dgen_mode_exit(&dev->mode_guard);\n"
-                "        return st;\n"
-                "    }",
-                "    st = vos_dgen_checked_set_verify(&dev->core, &dev->checked_set);\n"
-                "    (void)st;",
-                "accept-tampered-checked-set",
-            ),
+            "    st = vos_dgen_checked_set_verify(&dev->core, &dev->checked_set);\n"
+            "    if (st != VOS_DGEN_OK) {\n"
+            "        vos_dgen_mode_exit(&dev->mode_guard);\n"
+            "        return st;\n"
+            "    }",
+            "    st = vos_dgen_checked_set_verify(&dev->core, &dev->checked_set);\n"
+            "    (void)st;",
             "tampered checked set",
         ),
         (
             "skip-health-rollback",
-            replaced(
-                "    dev->ab.live_is_b = (dev->ab.live_is_b != 0u) ? 0u : 1u;\n"
-                "    dev->ab.has_retained = 0u;\n"
-                "    dev->ab.staged = 0u;\n"
-                "    dev->ab.admitted = 0u;\n"
-                "    return VOS_DGEN_ERR_UNHEALTHY_ROLLBACK;",
-                "    dev->ab.has_retained = 0u;\n"
-                "    dev->ab.staged = 0u;\n"
-                "    dev->ab.admitted = 0u;\n"
-                "    return VOS_DGEN_ERR_UNHEALTHY_ROLLBACK;",
-                "skip-health-rollback",
-            ),
+            "    dev->ab.live_is_b = (dev->ab.live_is_b != 0u) ? 0u : 1u;\n"
+            "    dev->ab.has_retained = 0u;\n"
+            "    dev->ab.staged = 0u;\n"
+            "    dev->ab.admitted = 0u;\n"
+            "    return VOS_DGEN_ERR_UNHEALTHY_ROLLBACK;",
+            "    dev->ab.has_retained = 0u;\n"
+            "    dev->ab.staged = 0u;\n"
+            "    dev->ab.admitted = 0u;\n"
+            "    return VOS_DGEN_ERR_UNHEALTHY_ROLLBACK;",
             "health rollback did not restore",
         ),
         (
             "allow-nonreproducible-base",
-            replaced(
-                "        if (pkg->is_base_image != 0u &&\n"
-                "            !equal_hashes(&pkg->expected_base_digest, &pkg->code_digest)) {\n"
-                "            vos_dgen_mode_exit(&dev->mode_guard);\n"
-                "            return VOS_DGEN_ERR_BASE_NOT_REPRODUCIBLE;\n"
-                "        }",
-                "        if (0 && pkg->is_base_image != 0u &&\n"
-                "            !equal_hashes(&pkg->expected_base_digest, &pkg->code_digest)) {\n"
-                "            vos_dgen_mode_exit(&dev->mode_guard);\n"
-                "            return VOS_DGEN_ERR_BASE_NOT_REPRODUCIBLE;\n"
-                "        }",
-                "allow-nonreproducible-base",
-            ),
+            "        if (pkg->is_base_image != 0u &&\n"
+            "            !equal_hashes(&pkg->expected_base_digest, &pkg->code_digest)) {\n"
+            "            vos_dgen_mode_exit(&dev->mode_guard);\n"
+            "            return VOS_DGEN_ERR_BASE_NOT_REPRODUCIBLE;\n"
+            "        }",
+            "        if (0 && pkg->is_base_image != 0u &&\n"
+            "            !equal_hashes(&pkg->expected_base_digest, &pkg->code_digest)) {\n"
+            "            vos_dgen_mode_exit(&dev->mode_guard);\n"
+            "            return VOS_DGEN_ERR_BASE_NOT_REPRODUCIBLE;\n"
+            "        }",
             "non-reproducible base",
         ),
-    ]
+    ])
 
 
 def _native_c_and_mutation_controls() -> None:
@@ -764,19 +718,7 @@ def _native_c_and_mutation_controls() -> None:
     if sys.platform == "win32":
         return
 
-    clang = shutil.which("clang")
-    gcc = shutil.which("gcc")
-    ensure(clang is not None, "clang is required in Linux guest")
-    ensure(gcc is not None, "gcc is required in Linux guest")
-    if clang is None or gcc is None:
-        return
-
-    work = toolenv.environment(ROOT, sys.platform).parent / "device-generation-c-tests"
-    work.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="dgen-", dir=work) as td:
-        tmp = Path(td)
-        ensure(supports_flags(gcc, SANITIZER_FLAGS, tmp),
-               "gcc ASan/UBSan runtime required")
+    with c17_workspace(prefix="dgen-", directory="device-generation-c-tests") as (tmp, clang, gcc):
         check_c17_controls(
             tmp, clang, gcc, source=DGEN_C, include_dirs=(DGEN_H.parent, CRYPTO_INCLUDE),
             supporting_sources=(CRYPTO_SOURCE, DGEN_TEST_C),

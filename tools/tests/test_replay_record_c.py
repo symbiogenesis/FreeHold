@@ -5,17 +5,14 @@ import hashlib
 import hmac
 import json
 import re
-import shutil
 import sys
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from tests.harness import Case, ensure
-from tests.host_c import SANITIZER_FLAGS, check_c17_controls, supports_flags
+from tests.host_c import c17_workspace, check_c17_controls, replacement_mutants
 from vos import replay_record as rr
-from vos import toolenv
 from vos.proofs import strip_comments
 
 INDEPENDENT_CASES = True
@@ -324,197 +321,157 @@ def _surface_and_proof_contract() -> None:
 
 
 def _mutants(source: str) -> list[tuple[str, str, str]]:
-    def replaced(before: str, after: str, label: str) -> str:
-        ensure(source.count(before) == 1, f"mutant anchor missing or non-unique ({label}): {before!r}")
-        return source.replace(before, after, 1)
-
-    return [
+    return replacement_mutants(source, [
         (
             "caller-selected-classification",
-            replaced(
-                "        if (ev->payload_class != (uint32_t)expected_cls) {\n"
-                "            return VOS_RR_ERR_CLASS_MISMATCH;\n"
-                "        }",
-                "        if (0 && ev->payload_class != (uint32_t)expected_cls) {\n"
-                "            return VOS_RR_ERR_CLASS_MISMATCH;\n"
-                "        }",
-                "caller-selected-classification",
-            ),
+            "        if (ev->payload_class != (uint32_t)expected_cls) {\n"
+            "            return VOS_RR_ERR_CLASS_MISMATCH;\n"
+            "        }",
+            "        if (0 && ev->payload_class != (uint32_t)expected_cls) {\n"
+            "            return VOS_RR_ERR_CLASS_MISMATCH;\n"
+            "        }",
             "caller-selected classification",
         ),
         (
             "raw-entropy-leak-in-commitment",
-            replaced(
-                "    if (entry->profile.source == (uint32_t)VOS_RR_SRC_ENTROPY) {\n"
-                "        const enum vos_rr_status seal_st = vos_rr_seal_entropy_draw(\n"
-                "            recorder->seal_key, &recorder->binding, point,\n"
-                "            entry->profile.id, scratch, produced_len, ev.payload);\n"
-                "        secure_zero(scratch, sizeof(scratch));\n"
-                "        if (seal_st != VOS_RR_OK) {\n"
-                "            secure_zero((uint8_t *)&ev, sizeof(ev));\n"
-                "            return recorder_fail(recorder, seal_st);\n"
-                "        }\n"
-                "        ev.payload_len = VOS_RR_DIGEST_BYTES;",
-                "    if (entry->profile.source == (uint32_t)VOS_RR_SRC_ENTROPY) {\n"
-                "        memcpy(ev.payload, scratch, produced_len);\n"
-                "        secure_zero(scratch, sizeof(scratch));\n"
-                "        ev.payload_len = (uint32_t)produced_len;",
-                "raw-entropy-leak-in-commitment",
-            ),
+            "    if (entry->profile.source == (uint32_t)VOS_RR_SRC_ENTROPY) {\n"
+            "        const enum vos_rr_status seal_st = vos_rr_seal_entropy_draw(\n"
+            "            recorder->seal_key, &recorder->binding, point,\n"
+            "            entry->profile.id, scratch, produced_len, ev.payload);\n"
+            "        secure_zero(scratch, sizeof(scratch));\n"
+            "        if (seal_st != VOS_RR_OK) {\n"
+            "            secure_zero((uint8_t *)&ev, sizeof(ev));\n"
+            "            return recorder_fail(recorder, seal_st);\n"
+            "        }\n"
+            "        ev.payload_len = VOS_RR_DIGEST_BYTES;",
+            "    if (entry->profile.source == (uint32_t)VOS_RR_SRC_ENTROPY) {\n"
+            "        memcpy(ev.payload, scratch, produced_len);\n"
+            "        secure_zero(scratch, sizeof(scratch));\n"
+            "        ev.payload_len = (uint32_t)produced_len;",
             "raw entropy draw leaked into commitment",
         ),
         (
             "coordinate-regression-accepted",
-            replaced(
-                "    if (recorder->event_count > 0u &&\n"
-                "        !vos_rr_point_lt(&recorder->events[recorder->event_count - 1u].point, point)) {\n"
-                "        return recorder_fail(recorder, VOS_RR_ERR_COORD_REGRESSION);\n"
-                "    }",
-                "    if (0 && recorder->event_count > 0u &&\n"
-                "        !vos_rr_point_lt(&recorder->events[recorder->event_count - 1u].point, point)) {\n"
-                "        return recorder_fail(recorder, VOS_RR_ERR_COORD_REGRESSION);\n"
-                "    }",
-                "coordinate-regression-accepted",
-            ),
+            "    if (recorder->event_count > 0u &&\n"
+            "        !vos_rr_point_lt(&recorder->events[recorder->event_count - 1u].point, point)) {\n"
+            "        return recorder_fail(recorder, VOS_RR_ERR_COORD_REGRESSION);\n"
+            "    }",
+            "    if (0 && recorder->event_count > 0u &&\n"
+            "        !vos_rr_point_lt(&recorder->events[recorder->event_count - 1u].point, point)) {\n"
+            "        return recorder_fail(recorder, VOS_RR_ERR_COORD_REGRESSION);\n"
+            "    }",
             "coordinate regression accepted in recorder",
         ),
         (
             "retire-regression-accepted",
-            replaced(
-                "    if (!check_core_retire_monotonic(recorder->events, recorder->event_count, point)) {\n"
-                "        return recorder_fail(recorder, VOS_RR_ERR_RETIRE_REGRESSION);\n"
-                "    }",
-                "    if (0 && !check_core_retire_monotonic(recorder->events, recorder->event_count, point)) {\n"
-                "        return recorder_fail(recorder, VOS_RR_ERR_RETIRE_REGRESSION);\n"
-                "    }",
-                "retire-regression-accepted",
-            ),
+            "    if (!check_core_retire_monotonic(recorder->events, recorder->event_count, point)) {\n"
+            "        return recorder_fail(recorder, VOS_RR_ERR_RETIRE_REGRESSION);\n"
+            "    }",
+            "    if (0 && !check_core_retire_monotonic(recorder->events, recorder->event_count, point)) {\n"
+            "        return recorder_fail(recorder, VOS_RR_ERR_RETIRE_REGRESSION);\n"
+            "    }",
             "local retire regression accepted in recorder",
         ),
         (
             "seq-gap-accepted",
-            replaced(
-                "        if (ev->seq != (uint64_t)i) {\n"
-                "            return VOS_RR_ERR_SEQ_GAP;\n"
-                "        }",
-                "        if (0 && ev->seq != (uint64_t)i) {\n"
-                "            return VOS_RR_ERR_SEQ_GAP;\n"
-                "        }",
-                "seq-gap-accepted",
-            ),
+            "        if (ev->seq != (uint64_t)i) {\n"
+            "            return VOS_RR_ERR_SEQ_GAP;\n"
+            "        }",
+            "        if (0 && ev->seq != (uint64_t)i) {\n"
+            "            return VOS_RR_ERR_SEQ_GAP;\n"
+            "        }",
             "seq gap accepted on wire",
         ),
         (
             "post-invocation-capacity-check",
-            replaced(
-                "    const size_t worst_event_bytes =\n"
-                "        (size_t)VOS_RR_WIRE_EVENT_FIXED_BYTES +\n"
-                "        (size_t)entry->profile.max_payload_bytes;\n"
-                "    if (worst_event_bytes > (size_t)recorder->limits.max_body_bytes - recorder->wire_bytes_used) {\n"
-                "        return recorder_fail(recorder, VOS_RR_ERR_OVER_CAPACITY);\n"
-                "    }",
-                "    (void)entry;",
-                "post-invocation-capacity-check",
-            ),
+            "    const size_t worst_event_bytes =\n"
+            "        (size_t)VOS_RR_WIRE_EVENT_FIXED_BYTES +\n"
+            "        (size_t)entry->profile.max_payload_bytes;\n"
+            "    if (worst_event_bytes > (size_t)recorder->limits.max_body_bytes - recorder->wire_bytes_used) {\n"
+            "        return recorder_fail(recorder, VOS_RR_ERR_OVER_CAPACITY);\n"
+            "    }",
+            "    (void)entry;",
             "post-invocation capacity check",
         ),
         (
             "missing-sticky-failure-latch",
-            replaced(
-                "    if (recorder == NULL) {\n"
-                "        return VOS_RR_ERR_INVALID_ARG;\n"
-                "    }\n"
-                "    const enum vos_rr_status ready = recorder_check_ready(recorder);\n"
-                "    if (ready != VOS_RR_OK) {\n"
-                "        return ready;\n"
-                "    }\n"
-                "    if (expected_binding == NULL || out_wire == NULL || out_wire_len == NULL) {",
-                "    if (recorder == NULL) {\n"
-                "        return VOS_RR_ERR_INVALID_ARG;\n"
-                "    }\n"
-                "    if (recorder->busy != 0u) {\n"
-                "        return VOS_RR_ERR_REENTRANT;\n"
-                "    }\n"
-                "    if (recorder->finished != 0u) {\n"
-                "        return VOS_RR_ERR_ALREADY_FINISHED;\n"
-                "    }\n"
-                "    if (expected_binding == NULL || out_wire == NULL || out_wire_len == NULL) {",
-                "missing-sticky-failure-latch",
-            ),
+            "    if (recorder == NULL) {\n"
+            "        return VOS_RR_ERR_INVALID_ARG;\n"
+            "    }\n"
+            "    const enum vos_rr_status ready = recorder_check_ready(recorder);\n"
+            "    if (ready != VOS_RR_OK) {\n"
+            "        return ready;\n"
+            "    }\n"
+            "    if (expected_binding == NULL || out_wire == NULL || out_wire_len == NULL) {",
+            "    if (recorder == NULL) {\n"
+            "        return VOS_RR_ERR_INVALID_ARG;\n"
+            "    }\n"
+            "    if (recorder->busy != 0u) {\n"
+            "        return VOS_RR_ERR_REENTRANT;\n"
+            "    }\n"
+            "    if (recorder->finished != 0u) {\n"
+            "        return VOS_RR_ERR_ALREADY_FINISHED;\n"
+            "    }\n"
+            "    if (expected_binding == NULL || out_wire == NULL || out_wire_len == NULL) {",
             "missing sticky failure latch allowed finish",
         ),
         (
             "reentrancy-allowed",
-            replaced(
-                "    if (recorder->busy != 0u) {\n"
-                "        recorder->failed = 1u;\n"
-                "        recorder->fault_routed = 1u;\n"
-                "        return VOS_RR_ERR_REENTRANT;\n"
-                "    }",
-                "    if (0 && recorder->busy != 0u) {\n"
-                "        recorder->failed = 1u;\n"
-                "        recorder->fault_routed = 1u;\n"
-                "        return VOS_RR_ERR_REENTRANT;\n"
-                "    }",
-                "reentrancy-allowed",
-            ),
+            "    if (recorder->busy != 0u) {\n"
+            "        recorder->failed = 1u;\n"
+            "        recorder->fault_routed = 1u;\n"
+            "        return VOS_RR_ERR_REENTRANT;\n"
+            "    }",
+            "    if (0 && recorder->busy != 0u) {\n"
+            "        recorder->failed = 1u;\n"
+            "        recorder->fault_routed = 1u;\n"
+            "        return VOS_RR_ERR_REENTRANT;\n"
+            "    }",
             "reentrancy allowed inside record",
         ),
         (
             "self-declared-binding-accepted",
-            replaced(
-                "    if (!bindings_equal(&record->binding, expected_binding)) {\n"
-                "        return VOS_RR_ERR_BINDING_MISMATCH;\n"
-                "    }",
-                "    if (0 && !bindings_equal(&record->binding, expected_binding)) {\n"
-                "        return VOS_RR_ERR_BINDING_MISMATCH;\n"
-                "    }",
-                "self-declared-binding-accepted",
-            ),
+            "    if (!bindings_equal(&record->binding, expected_binding)) {\n"
+            "        return VOS_RR_ERR_BINDING_MISMATCH;\n"
+            "    }",
+            "    if (0 && !bindings_equal(&record->binding, expected_binding)) {\n"
+            "        return VOS_RR_ERR_BINDING_MISMATCH;\n"
+            "    }",
             "self-declared binding accepted",
         ),
         (
             "trailing-event-ignored-by-cursor",
-            replaced(
-                "    if (cursor->next != cursor->record.event_count) {\n"
-                "        cursor->failed = 1u;\n"
-                "        return VOS_RR_ERR_TRAILING_EVENTS;\n"
-                "    }",
-                "    if (0 && cursor->next != cursor->record.event_count) {\n"
-                "        cursor->failed = 1u;\n"
-                "        return VOS_RR_ERR_TRAILING_EVENTS;\n"
-                "    }",
-                "trailing-event-ignored-by-cursor",
-            ),
+            "    if (cursor->next != cursor->record.event_count) {\n"
+            "        cursor->failed = 1u;\n"
+            "        return VOS_RR_ERR_TRAILING_EVENTS;\n"
+            "    }",
+            "    if (0 && cursor->next != cursor->record.event_count) {\n"
+            "        cursor->failed = 1u;\n"
+            "        return VOS_RR_ERR_TRAILING_EVENTS;\n"
+            "    }",
             "trailing event ignored by cursor",
         ),
         (
             "premature-cursor-exhaustion-ignored",
-            replaced(
-                "    if (cursor->next >= cursor->record.event_count) {\n"
-                "        cursor->failed = 1u;\n"
-                "        return VOS_RR_ERR_EXHAUSTED;\n"
-                "    }",
-                "    if (cursor->next >= cursor->record.event_count) {\n"
-                "        return VOS_RR_OK;\n"
-                "    }",
-                "premature-cursor-exhaustion-ignored",
-            ),
+            "    if (cursor->next >= cursor->record.event_count) {\n"
+            "        cursor->failed = 1u;\n"
+            "        return VOS_RR_ERR_EXHAUSTED;\n"
+            "    }",
+            "    if (cursor->next >= cursor->record.event_count) {\n"
+            "        return VOS_RR_OK;\n"
+            "    }",
             "premature cursor exhaustion ignored",
         ),
         (
             "public-validator-bypassed",
-            replaced(
-                "        if (valid_pub == 0) {\n"
-                "            secure_zero(scratch, sizeof(scratch));\n"
-                "            return recorder_fail(recorder, VOS_RR_ERR_PUBLIC_VALIDATION);\n"
-                "        }",
-                "        (void)valid_pub;",
-                "public-validator-bypassed",
-            ),
+            "        if (valid_pub == 0) {\n"
+            "            secure_zero(scratch, sizeof(scratch));\n"
+            "            return recorder_fail(recorder, VOS_RR_ERR_PUBLIC_VALIDATION);\n"
+            "        }",
+            "        (void)valid_pub;",
             "public validator bypassed",
         ),
-    ]
+    ])
 
 
 def _native_c_and_mutation_controls() -> None:
@@ -522,19 +479,7 @@ def _native_c_and_mutation_controls() -> None:
     if sys.platform == "win32":
         return
 
-    clang = shutil.which("clang")
-    gcc = shutil.which("gcc")
-    ensure(clang is not None, "clang is required in Linux guest")
-    ensure(gcc is not None, "gcc is required in Linux guest")
-    if clang is None or gcc is None:
-        return
-
-    work = toolenv.environment(ROOT, sys.platform).parent / "replay-c-tests"
-    work.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="rr-", dir=work) as td:
-        tmp = Path(td)
-        ensure(supports_flags(gcc, SANITIZER_FLAGS, tmp),
-               "gcc ASan/UBSan runtime required")
+    with c17_workspace(prefix="rr-", directory="replay-c-tests") as (tmp, clang, gcc):
         check_c17_controls(
             tmp, clang, gcc, source=REPLAY_C, include_dirs=(REPLAY_H.parent, CRYPTO_INCLUDE),
             supporting_sources=(CRYPTO_SOURCE, REPLAY_TEST_C),
