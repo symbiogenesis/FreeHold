@@ -236,6 +236,39 @@ Combine these patterns on one producer and one consumer of the [copy ring](../..
 
 Require a safety result on every related trace, including withheld notification, and a separate response bound under named visit, service and fault premises under R-12-096 and R-11-006. Model enqueue after arm, enqueue before arm, batch backlog across a release, and fault or refusal before terminal publication. Provide concrete inhabitation for each stated progress premise. Dropping the pending hint or the index recheck must falsify the corresponding handoff property on a reachable history, even where a later periodic visit still drains the queue. A deferred visit or absent service withholds the response conclusion explicitly. Count visits from the signed table and get execution cost from the admitted timing model. An unbounded Rocq argument over the eventual multicore Sail semantics remains work for the local proof owner.
 
+#### Checking each scheduled request
+
+For Q49e-ii run an independent host monitor on the checked development
+captures behind the [request timelines](../../implementation/contracts/roster-measurement.md#inspecting-a-request-offline).
+Bind each event to the image, interface, schedule and observation window
+of its run. Index by ring, session, generation, request ID and publication
+position. Reconstruct transitions from executed effects, including
+validation, commitment, cancellation, terminal publication, client
+observation and reclamation where applicable. Check the
+[capacity invariant](../../implementation/contracts/service-authoring.md#completion-capacity-at-saturation)
+across all requests. Reject a missing, duplicate or impossible edge in
+a complete capture. Preserve the first divergent event and identity.
+Use no production trace, payload log or extra shared counter.
+
+Check visits independently of request events. Expand the signed table
+through the whole response window, including idle visits and the final
+deadline even if the producer falls silent. Match actual dispatch,
+eligibility and [charged work](../../implementation/contracts/roster-measurement.md#response-accounting-across-overlapping-requests)
+against it. Keep separate clocks for the operation's terminal bound and
+the client's end-to-end response. Include queueing, cleanup, backoff
+and the first fresh transfer in their applicable intervals. Instruction
+order alone gives no duration.
+
+Require distinct diagnoses on matched controls. A second terminal result
+breaks safety even if a visit was missed. Remove the only timely visit to
+break the schedule premise. Keep every promised visit and device response
+but withhold a due completion to expose stalled service. Exercise success
+on the last permitted visit and failure one tick late. Truncate a capture
+before the deadline or omit a required clock sample to leave timing
+unresolved. Missing evidence cannot earn a pass or establish a missed
+visit. Report each verdict only for the edges and premises the capture
+can witness. A finite replay leaves the general proof open.
+
 ### SYS-Actual source rings bounded concurrency evidence
 
 Indan Zupancic's [seL4 commit `9636eac`](https://github.com/seL4/seL4/commit/9636eacfd0dc446cb44d35e192100b1c60dd45e2), committed 2026-11-23, compiles real SMP lock and IPI C sources inside [GenMC](https://plv.mpi-sws.org/genmc/) harnesses with a bounded set of logical CPUs and shared-state assertions. The IPI fixture replaces physical sending with a pending-state loop and uses a simple model handler. The result concerns locking and its modeled handoff. The [separate sDDF release](https://trustworthy.systems/news/index.html) reports applying GenMC to serial-queue memory barriers. Use this actual-source feedback pattern on the local share-nothing design.

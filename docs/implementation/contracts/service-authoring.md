@@ -235,6 +235,48 @@ Acceptance for the authorable scope:
 
 The frame synthesizer is not needed to state and prove these predicates over symbolic records. It is required to close Q23d's one-production-composition-act emission and admission, with the Q23b constants, Q23e traffic, real digest binding and all four attested outputs. Independent owner decisions about units or unresolved schema interpretations remain explicit and may not be chosen merely to make a fixture pass.
 
+## Completion capacity at saturation
+
+For each [declared ring](../../../interfaces/ring-reference.json), check
+[IDL-058](../../languages/idl-profile.md#434-capacity-notification-and-batching)
+at every reachable prefix, including wrap and every member of a partial
+batch. Let `C` be completion capacity. Count each published request still
+owed a terminal result once, including submissions awaiting validation,
+refusals awaiting publication and outstanding cleanup. Add every published
+reply whose storage the producer cannot yet reuse. The sum must fit `C`.
+Publication of a reply moves one obligation between those sets. It frees
+no space. Check request slots, accepted work and reader and device holds
+independently.
+
+At composition exhibit distinct backing for these obligations. For example,
+pair request and reply slots and withhold reuse until the client returns
+the reply slot and all holders release the request slot. Check the physical
+slot mapping and acquired indices against the proof even when one peer
+stops draining. Keep the counts in the proof and replay. The
+[fixed protocol](../../spec.md#r-12-095) has no runtime credit exchange.
+Refuse a composition that relies on eventual client reads to prevent
+overwrite. State the client visits required for progress separately.
+
+Generate histories at the last slot. With `C - 1` unread replies,
+publish one valid request and hold it live. Try the next submission with
+malformed fields. A full request ring returns `would_block` without a
+partial enqueue. Reject any history that incurs an uncovered reply.
+Repeat with a malformed last publication. With `C - 2` unread replies,
+publish a valid request and a duplicate of its live identifier in a
+mixed batch. For each malformed publication require the direct
+[Submitted to Terminal refusal](../../spec.md#r-12-094) with no device
+authority or payload effect. Distinguish that reply from the original by
+the actual slot and publication order. A proof-only identity cannot
+resolve an ambiguous client delivery. Drain and match every result once,
+then reuse the returned space. In separate test copies, release space at
+terminal publication, omit a refusal or overwrite an unread reply.
+Require each change to fail at its first inconsistent prefix.
+
+The [copy core](../../../components/copy-service/README.md#executable-boundary)
+checks the request side. Its tail store alone supplies no completion-ring
+evidence. Join the generated client, parser, server and completion adapter
+under [per-interface conformance](../../spec.md#r-18-037).
+
 ## Typed DMA reply pilot
 
 The host [DMA service](../../../components/dma-service/README.md) pilots generated
