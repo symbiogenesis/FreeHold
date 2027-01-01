@@ -227,7 +227,7 @@ def compare(view: dict[str, Any], baseline: bytes) -> dict[str, Any]:
             if row.get(key) != value:
                 result["first_difference"] = {"request": index, "field": key}
                 return result
-        events = cast(list[Json], row["events"])
+        events = cast(list[Event], row["events"])
         for number, (before, after) in enumerate(zip_longest(events, right["events"]), start=1):
             if before != after:
                 result["first_difference"] = {"request": index, "event": number, "observed": after}
