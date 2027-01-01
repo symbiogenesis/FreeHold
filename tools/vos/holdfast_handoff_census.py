@@ -1268,6 +1268,11 @@ def requires_packet_owner(revision: str) -> bool:
     return requires_packet_storage(revision) and revision != STORAGE_REVISION
 
 
+def requires_control_expressions(revision: str) -> bool:
+    """The combined pilot adds native expression nodes to each control operand."""
+    return requires_packet_owner(revision) and revision not in (OWNER_REVISION, INSPECTION_REVISION)
+
+
 def uses_loan_saturation(revision: str) -> bool:
     """Include the region replay module in package fingerprints from the combined pilot onward."""
     return requires_packet_owner(revision) and revision not in (OWNER_REVISION, INSPECTION_REVISION)
