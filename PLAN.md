@@ -3318,6 +3318,21 @@ and release acceptance checks.
 
 ### Dependency consolidation and qualification
 
+**Install dependencies by consumer.** **Start** from the locked Python groups,
+the Ubuntu bootstrap recipes and the [focused simulator contract](docs/implementation/contained-compiler-port-decisions.md#focused-simulator-dependency-for-compiler-replay).
+**Own** the launcher, qualification workflows, package discovery and model
+input selection. **Check** that runtime commands omit development wheels,
+development commands keep their pinned tools, and concurrent or nested
+launches cannot remove a sibling's tools. Run model preparation with its
+own group alone. Keep Wasmtime for execution and omit it when joining
+receipts. Compare Ubuntu prerequisite lists and reject missing or ambiguous
+installations. Exercise offline simulator preparation without the test
+archive and require it for the full build. **Join** focused launcher,
+workflow, bootstrap and model controls with Host CI, cold Guest CI and
+the affected qualification jobs. **Execute** reuse the lock, package
+identities and existing receipt checks. Preserve independent oracles and
+the full model sweep.
+
 The [ARM64 dependency comparisons](docs/implementation/retained-evidence/dependencies-20261227/arm64/manifest.json),
 SHA256 `35ad8d170060db76fe053c6fe82175511f4d956e7179a965bd6107da81f47620`,
 cover the qualified CertiRocq lock on a private installation. The import
