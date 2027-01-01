@@ -825,6 +825,18 @@ for an idle refresh. Check that each publication ends the supervisor
 reaction before the timer trap. Only the installed record retains the
 complete batch words and publication positions for all three requests.
 
+Compare the static supervisor grants, the saved entry, the kernel
+manifest grant and both root generations by role. Check their bounds,
+cursors, permissions and sealing in both captures. Use the installed
+kernel bytes to check each recorded destination register and store
+offset, then the supervisor guard and publication instructions. Keep
+the construction sites distinct and the dynamic holder checks separate.
+Require every observed return to the installed supervisor to span the
+padded boundary. Locate each acknowledgment sample within that handler's
+measured work. For the two start boundaries, and separately the two idle
+boundaries, compare the measured distance from sample to publication.
+These checks use this execution's single-step clock and call paths.
+
 Reject incomplete observations, altered clocks, grants, sequence or
 epoch, changed batch order, stale snapshots and mismatched policy or
 sources before emitting either view. Keep supervisor sequences and
