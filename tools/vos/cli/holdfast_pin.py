@@ -371,6 +371,13 @@ def _cmd_native_ir(root: Path, args: argparse.Namespace) -> int:
             root, _resolve_holdfast_path(root, args.holdfast), prepared_pilot=args.prepared_pilot,
             prepared_native=args.prepared_native, prepared_native_sha256=args.prepared_native_sha256,
         )
+    if args.writer_simulator is not None:
+        from vos import holdfast_native_ir, holdfast_native_writer
+
+        work = args.ir_dir or Path(str(staged["native_work"]))
+        optimizer = holdfast_native_ir._json((work / "native-opt.json").read_bytes(), "optimizer")
+        links = optimizer["translation_validation"]["probes"]["copy_service"]["pipeline"]["relocations"]
+        staged["writer_traces_sha256"] = holdfast_native_writer.compare(root, args.writer_simulator, links["write_u32"])
     print(json.dumps(staged, indent=2, sort_keys=True))
     return 0
 
@@ -634,6 +641,7 @@ def main(argv: list[str] | None = None) -> int:
                       help="reuse reviewed Stage 0 qualifications and exact frame proofs alongside --prepared-pilot")
     p_ir.add_argument("--prepared-native-sha256",
                       help="reviewed SHA-256 of the revision and ordered native file checksums")
+    p_ir.add_argument("--writer-simulator", type=Path, help="execute the linked Stage 0 word writer on qualified Sail")
 
     p_sync = sub.add_parser("sync", help="rewrite pinned HoldFast URLs and pin lines in pinned docs")
     p_sync.add_argument("--revision", help="override target HoldFast commit/ref")
