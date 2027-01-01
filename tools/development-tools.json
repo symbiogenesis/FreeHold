@@ -1131,7 +1131,7 @@
       "tool": "jsonschema, with `attrs`, `referencing`, `rpds-py` and `jsonschema-specifications`",
       "subject": "rpds-py's locked release",
       "reviewed": [
-        "2026.9.1"
+        "2026.12.2"
       ],
       "owners": [
         {
@@ -1161,7 +1161,7 @@
       "tool": "Hypothesis and Sorted Containers",
       "subject": "Hypothesis's locked release",
       "reviewed": [
-        "6.178.0"
+        "6.179.0"
       ],
       "owners": [
         {
@@ -2452,7 +2452,7 @@
       "id": "jsonschema, with `attrs`, `referencing`, `rpds-py` and `jsonschema-specifications`",
       "tool": "jsonschema, with `attrs`, `referencing`, `rpds-py` and `jsonschema-specifications`",
       "license": "`MIT`",
-      "standing": "The JSON Schema compatibility fallback and independent validation oracle use this dependency closure, including the directly declared referencing package for offline references. [tools/uv.lock](tools/uv.lock) fixes the releases. The locked releases carry these license instruments: jsonschema `v${jsonschema_with_attrs_referencing_r_66_0}` `COPYING`, blob `af9cfbdb134f42e5205ecbad597421d778826481`, copyright 2013 Julian Berman; attrs `${jsonschema_with_attrs_referencing_r_67_0}` `LICENSE`, blob `2bd6453d255e19b973f19b128596a8b6dd65b2c3`, copyright 2015 Hynek Schlawack and the attrs contributors; referencing `v${jsonschema_with_attrs_referencing_r_68_0}` and jsonschema-specifications `v${jsonschema_with_attrs_referencing_r_69_0}` `COPYING`, both blob `a9f853e43069b8e3f8a156a4af2b1198a004230d`, copyright 2022 Julian Berman; rpds-py `v${jsonschema_with_attrs_referencing_r_70_0}` `LICENSE`, blob `9a3970a75793bcf642507d42ffafaf2986e84075`, copyright 2023 Julian Berman. No package source is redistributed here.",
+      "standing": "The JSON Schema compatibility fallback and independent validation oracle use this dependency closure, including the directly declared referencing package for offline references. [tools/uv.lock](tools/uv.lock) fixes the releases. The jsonschema `v${jsonschema_with_attrs_referencing_r_66_0}` `COPYING` (blob `af9cfbdb134f42e5205ecbad597421d778826481`) credits Julian Berman, 2013. The attrs `${jsonschema_with_attrs_referencing_r_67_0}` `LICENSE` (blob `2bd6453d255e19b973f19b128596a8b6dd65b2c3`) credits Hynek Schlawack and the attrs contributors, 2015. The referencing `v${jsonschema_with_attrs_referencing_r_68_0}` and jsonschema-specifications `v${jsonschema_with_attrs_referencing_r_69_0}` `COPYING` files (both blob `a9f853e43069b8e3f8a156a4af2b1198a004230d`) credit Julian Berman, 2022. The rpds-py `v${jsonschema_with_attrs_referencing_r_70_0}` `LICENSE` credits Julian Berman, 2023. The tag and both ARM64 and x86-64 glibc Linux wheels carry blob `119a1f205aa85f584e0dbc04d7b34deaebe9199d`. Windows wheels for the same architectures use CRLF (blob `9a3970a75793bcf642507d42ffafaf2986e84075`). No package source is redistributed here.",
       "reviews": [
         "jsonschema_with_attrs_referencing_r_66",
         "jsonschema_with_attrs_referencing_r_67",

@@ -234,9 +234,13 @@ native guest lane; their individual licenses and pinned dependency closure
 remain applicable. This is an untrusted candidate producer, not code installed
 in a FreeHold image.
 
-The 2026-12-24 review checked the changed idealloc crates against the
-[Cargo lock](tools/memory-planner/idealloc.Cargo.lock). `byteorder` and
-`memchr` offer MIT or the Unlicense. The other updates offer MIT or Apache-2.0.
+The 2026-12-31 review checked the changed idealloc archives against the
+[Cargo lock](tools/memory-planner/idealloc.Cargo.lock) and read their license
+files. `dlib`, `libredox` and `yeslogic-fontconfig-sys` use MIT. `walkdir`
+offers MIT or the Unlicense and `ryu` offers Apache-2.0 or BSL-1.0. The other
+updates offer MIT or Apache-2.0. The locked aarch64 Linux release build passed
+the [fixed bridge checks](docs/implementation/static-memory/candidates.md#qualified-cargo-overrides)
+for a valid placement, malformed inputs, incorrect identities and overlapping buffers.
 `pathfinder_simd` omits its license files from the archive. The selected
 revision supplies the [MIT](https://github.com/servo/pathfinder/blob/c1baff34ca00e0fa77d9f5ca015dbbdc0b5268c0/LICENSE-MIT)
 and [Apache](https://github.com/servo/pathfinder/blob/c1baff34ca00e0fa77d9f5ca015dbbdc0b5268c0/LICENSE-APACHE)
@@ -1505,11 +1509,13 @@ files' LGPL-2.1 linking-exception notices are identified in the
 [license receipt](docs/implementation/retained-evidence/dependencies-20261019/licenses/ppxlib.json).
 Only the lock and qualification metadata are conveyed here.
 
-The 2026-12-24 review checked each changed standalone Isla and driver crate
-against the Cargo checksum. Their licenses offer MIT or Apache-2.0, except
-Tokio (MIT) and r-efi (MIT, Apache-2.0 or LGPL-2.1-or-later). The
-[r-efi AUTHORS file](https://github.com/r-efi/r-efi/blob/c0371abfefa6e779867c378f62f750747e320ca9/AUTHORS)
-contains its MIT grant. These packages remain private development inputs.
+The 2026-12-31 review checked each changed archive against the
+[standalone Isla lock](tools/sail-isla/isla.Cargo.lock) or the
+[driver lock](tools/sail-isla/driver/Cargo.lock) and read its license files.
+Tokio and `libredox` use MIT. The other updates offer MIT or Apache-2.0.
+The unchanged `r-efi` package offers MIT, Apache-2.0 or LGPL-2.1-or-later.
+Its [AUTHORS file](https://github.com/r-efi/r-efi/blob/c0371abfefa6e779867c378f62f750747e320ca9/AUTHORS)
+contains the MIT grant. These packages remain private development inputs.
 The October readings below describe their respective earlier locks.
 
 The [license census](docs/implementation/retained-evidence/dependencies-20261019/licenses/cargo.json)
