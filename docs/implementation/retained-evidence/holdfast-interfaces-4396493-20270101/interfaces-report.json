@@ -1,0 +1,143 @@
+{
+  "assumptions": [],
+  "claims": [
+    "copy_bounds",
+    "slot_modulo",
+    "block_direction",
+    "packet_extent"
+  ],
+  "copy_source_sha256": "1f89990759f24146a54f180fa31cd7b5b0ddd8f76e5af8ea7451953c51b6f620",
+  "inputs_sha256": {
+    "FreeHold.Packet": "75de0e4f2531e678deca358708e4e086984c332f37082b444369d1f864c382b0",
+    "FreeHold.Registers": "32a09b40ff22d17f991064487f6cfb619a724cc968f3a9035675f2449290438c",
+    "FreeHold.Ring": "96e0d8fc6993846ba43ea85d497132bf4852181a3a48800ba3a94d8c95cd74f0"
+  },
+  "lock_sha256": "dfde99a53843a0d2ef519d258fb3fe4a13d7e317d569ef0749f9c1de09e2a61b",
+  "reviewer_sha256": {
+    "copy_live_id_binding.py": "09e80468a8ac5e750bb29d1f70567ee1a2f521bf6c69c1f6c5283a743853caa5",
+    "interface_review.py": "2c235b1a75dd47559d12f180b981d5ca5dce1f73b363c2b0c32a0f62a21ba91d",
+    "verification_site.py": "11e41ecc9eda81f3c388335d927e833d8e163a74847659e53d33fc3df6d86ab3"
+  },
+  "scope": "development interface comparison",
+  "status": "kernel-checked",
+  "units_sha256": {
+    "HoldFastPreludeV1.v": "05b27a6c7c40568053cb019d5eb583c7df997503f6d325680d5a19272103cbf3",
+    "HoldFastUnit_3c30eee6c46a42610999a3c62a04d6c5fa87a97334dfcd2b0c91d93561c2b3e8.v": "8cbbcc200952a8231dc5b086b17f6585de2b6f2ea24c5103061d31c5ffbe09cc",
+    "HoldFastUnit_8ac4e376b5bc8363adc1ddb6ac85b314634eed58e3f1f3bffc5872d76f53c0ae.v": "3278b3618ce9280c1f181990aba4d84c2e8e61fa8d52a7d2010229354543a26d",
+    "HoldFastUnit_fe0cc2ce455d8df0f0c9bdf9a945cdfaa1ee9d3378436602c23998be3e900402.v": "ce779fa9bccaa8c0329b7f038bf991168d0f76c9aa450eda83f5770a808530c6",
+    "InterfaceReview.v": "bb80b9335eba69544811db0f7896d36d2e467b8e3633f03be66c23987d16269e",
+    "copy_service_laws.v": "4398bf03392aed6387207cece74fd481ec38cac52aea7ae6014cbf1b92d81c8c"
+  },
+  "utf8_byte_links": {
+    "CAPACITY": {
+      "copy_span": [
+        279,
+        284
+      ],
+      "ring_span": [
+        193,
+        195
+      ]
+    },
+    "INDEX_SPAN": {
+      "copy_span": [
+        316,
+        322
+      ],
+      "ring_span": [
+        251,
+        254
+      ]
+    },
+    "LIMIT_FLUSH": {
+      "copy_span": [
+        579,
+        585
+      ],
+      "ring_span": [
+        3642,
+        3643
+      ]
+    },
+    "LIMIT_POLL_STATUS": {
+      "copy_span": [
+        677,
+        683
+      ],
+      "ring_span": [
+        5004,
+        5005
+      ]
+    },
+    "LIMIT_QUERY_GEOMETRY": {
+      "copy_span": [
+        629,
+        636
+      ],
+      "ring_span": [
+        4411,
+        4413
+      ]
+    },
+    "LIMIT_READ_EXTENT": {
+      "copy_span": [
+        484,
+        493
+      ],
+      "ring_span": [
+        2102,
+        2106
+      ]
+    },
+    "LIMIT_WRITE_EXTENT": {
+      "copy_span": [
+        535,
+        544
+      ],
+      "ring_span": [
+        2966,
+        2970
+      ]
+    },
+    "MAX_BATCH": {
+      "copy_span": [
+        353,
+        357
+      ],
+      "ring_span": [
+        427,
+        428
+      ]
+    },
+    "MAX_PAYLOAD": {
+      "copy_span": [
+        434,
+        443
+      ],
+      "ring_span": [
+        2102,
+        2106
+      ]
+    },
+    "OPERATION_COUNT": {
+      "copy_span": [
+        394,
+        398
+      ],
+      "ring_span": [
+        1667,
+        5251
+      ]
+    },
+    "SlotIndex": {
+      "copy_span": [
+        1713,
+        1726
+      ],
+      "ring_span": [
+        193,
+        195
+      ]
+    }
+  }
+}

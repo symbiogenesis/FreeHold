@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Host checks for the [offline interface export](../README.md#offline-holdfast-interface-export)."""
 
+import gzip
 import json
 import tempfile
 import tomllib
@@ -16,6 +17,7 @@ from vos import (
     composition_packet,
     copy_service,
     device_registers,
+    holdfast_copy,
     holdfast_handoff_census,
     holdfast_interface_review,
     holdfast_interfaces,
@@ -39,6 +41,7 @@ _VERDICT = TOOLS.parent / EVIDENCE / "holdfast-interfaces-5827a8a-20261231"
 _STORAGE = TOOLS.parent / EVIDENCE / "holdfast-interfaces-d1c0dda-20261231"
 _OWNER = TOOLS.parent / EVIDENCE / "holdfast-interfaces-a756d08-20261231"
 _INSPECTION = TOOLS.parent / EVIDENCE / "holdfast-interfaces-4004a2d-20261231"
+_LOAN_REPLAY = TOOLS.parent / EVIDENCE / "holdfast-interfaces-4396493-20270101"
 _BUNDLED = TOOLS.parent / EVIDENCE / "holdfast-interfaces-fd5e173-20261229"
 
 
@@ -472,6 +475,7 @@ def _bundled_comparison() -> None:
     _compare_bundle(_STORAGE, _VERDICT, "out/", holdfast_handoff_census.STORAGE_REVISION)
     _compare_bundle(_OWNER, _STORAGE, "out/", holdfast_handoff_census.OWNER_REVISION)
     _compare_bundle(_INSPECTION, _OWNER, "out/", holdfast_handoff_census.INSPECTION_REVISION)
+    _compare_bundle(_LOAN_REPLAY, _INSPECTION, "out/", holdfast_handoff_census.BUNDLE_REVISION)
 
 
 def _compare_bundle(directory: Path, prior: Path, prefix: str, revision: str | None = None) -> None:
@@ -544,6 +548,8 @@ def _reviewed_sources() -> None:
                             _STORAGE, holdfast_handoff_census.STORAGE_REVISION)
     _check_reviewed_sources(_INSPECTION, holdfast_handoff_census.INSPECTION_REVISION,
                             _OWNER, holdfast_handoff_census.OWNER_REVISION)
+    _check_reviewed_sources(_LOAN_REPLAY, holdfast_handoff_census.BUNDLE_REVISION,
+                            _INSPECTION, holdfast_handoff_census.INSPECTION_REVISION)
 
 
 def _check_reviewed_sources(directory: Path, revision: str, previous: Path, previous_revision: str) -> None:
@@ -587,6 +593,27 @@ def _check_reviewed_sources(directory: Path, revision: str, previous: Path, prev
     refuse("package frontend", producer=producer | {"frontend_sha256": prior["frontend_sha256"]})
     for name in producer["parser_inputs"]:
         refuse("parser inputs", producer=producer | {"parser_inputs": producer["parser_inputs"] | {name: other}})
+    if directory == _LOAN_REPLAY:
+        bundle = TOOLS.parent / EVIDENCE / "holdfast-q25ba-4396493-20270101"
+        handoff = read_record(bundle / "verifiedos-handoff.json.gz")
+        closure = json.loads(gzip.decompress(handoff), object_pairs_hook=unique_object)["source_closure"]
+        # Hold the parser and every other frontend input fixed. Both changed
+        # locks agree with their rehashed standalone reports before review.
+        key = "toolchain/loan_saturation.py"
+        inputs = holdfast_copy.frontend_inputs(revision, closure)
+        omitted = {name: value for name, value in inputs.items() if name != key}
+        stale = inputs | {key: holdfast_handoff_census.INSPECTION_SOURCES["tools/" + key]}
+        for changed in (omitted, stale):
+            digest = receipts.digest_bytes(holdfast_interface_review._encoded(changed))
+            refuse("package frontend", producer=producer | {"frontend_sha256": digest})
+        for field in ("parser_sha256", "parser_runtime_sha256", "python_sha256"):
+            refuse("package tools", producer=producer | {field: other})
+        toolchain = producer["parser_toolchain"]
+        for tool in toolchain["binary_sha256"]:
+            changed_tools = toolchain | {"binary_sha256": toolchain["binary_sha256"] | {tool: other}}
+            refuse("package tools", producer=producer | {"parser_toolchain": changed_tools})
+        with patch.object(holdfast_interface_review.retained_evidence, "read_record", side_effect=(handoff, raw)):
+            refuse("packet receipt digest")
     with patch.object(holdfast_interface_review.retained_evidence, "read_record", return_value=raw):
         refuse("inventory digest")
 

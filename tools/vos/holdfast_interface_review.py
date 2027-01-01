@@ -343,18 +343,22 @@ def _producer(value: object) -> Document:
 
 # The census covers selected source files. Each retained handoff supplies
 # the complete inventory for its package frontend, independently of the
-# current pilot pin. Require the stored identity before decompression.
-_REVIEW_HANDOFFS: Final = {
+# current pilot pin. Require the stored identities before decompression.
+# Earlier reviews did not bind the built tools to the packet receipt.
+_REVIEW_HANDOFFS: Final[dict[str, tuple[str, str, str | None]]] = {
     holdfast_handoff_census.SCHEDULE_REVISION: (
-        "holdfast-q25ba-76297bf-20261230", "c85d6d90cd6cdbaceb40c03b6eba0a041a5de1240a3fe8830cdc3eeaa4fb7703"),
+        "holdfast-q25ba-76297bf-20261230", "c85d6d90cd6cdbaceb40c03b6eba0a041a5de1240a3fe8830cdc3eeaa4fb7703", None),
     holdfast_handoff_census.VERDICT_REVISION: (
-        "holdfast-q25ba-5827a8a-20261231", "6fef8474b7473ef991a424e7568c6516c07f7b33ab131e0a6fbffafb9ecc6857"),
+        "holdfast-q25ba-5827a8a-20261231", "6fef8474b7473ef991a424e7568c6516c07f7b33ab131e0a6fbffafb9ecc6857", None),
     holdfast_handoff_census.STORAGE_REVISION: (
-        "holdfast-q25ba-d1c0dda-20261231", "671f3a6387f31efc8a3796d47614798af7f75b62cb24ae1c74e4c67ca642d2cd"),
+        "holdfast-q25ba-d1c0dda-20261231", "671f3a6387f31efc8a3796d47614798af7f75b62cb24ae1c74e4c67ca642d2cd", None),
     holdfast_handoff_census.OWNER_REVISION: (
-        "holdfast-q25ba-a756d08-20261231", "186440dd69b294877dffa1e47b4cc647e5049b5b504f361751b3badfe9cff5db"),
+        "holdfast-q25ba-a756d08-20261231", "186440dd69b294877dffa1e47b4cc647e5049b5b504f361751b3badfe9cff5db", None),
     holdfast_handoff_census.INSPECTION_REVISION: (
-        "holdfast-q25ba-4004a2d-20261231", "7984c8a9ec0d4bcfd99dc6db1628d8ad9467877d3cf9bb817b787e2f6da12ad9"),
+        "holdfast-q25ba-4004a2d-20261231", "7984c8a9ec0d4bcfd99dc6db1628d8ad9467877d3cf9bb817b787e2f6da12ad9", None),
+    holdfast_handoff_census.BUNDLE_REVISION: (
+        "holdfast-q25ba-4396493-20270101", "4e4d1f1aa425c279353c3c515d4c95cccd2184a275fb81b6dc981423786d3754",
+        "d43ae4a1bab50dd59f5989dd910d8ba071b84eaafb50422e721b32f41afb3194"),
 }
 
 
@@ -363,7 +367,7 @@ def _reviewed_producer(revision: str, producer: Document, report: Document,
     """Check source identities against a revision selected outside the returned reports."""
     if revision not in _REVIEW_HANDOFFS:
         raise ValueError("unknown reviewed interface revision")
-    bundle, digest = _REVIEW_HANDOFFS[revision]
+    bundle, digest, packet_digest = _REVIEW_HANDOFFS[revision]
     path = corpus.find_root() / retained_evidence.EVIDENCE / bundle / "verifiedos-handoff.json.gz"
     raw = retained_evidence.read_record(path)
     if digest_bytes(raw) != digest:
@@ -373,10 +377,25 @@ def _reviewed_producer(revision: str, producer: Document, report: Document,
     sources = holdfast_handoff_census.reviewed_sources(revision)
     if handoff["git_revision"] != revision or any(closure.get(path) != sha for path, sha in sources.items()):
         raise ValueError("reviewed source inventory differs from census")
-    if producer["frontend_sha256"] != holdfast_copy.frontend_digest(revision, closure):
+    if packet_digest is None:
+        expected: Document = {"frontend_sha256": holdfast_copy.frontend_digest(revision, closure)}
+    else:
+        stored = retained_evidence.read_record(path.with_name("qualification.json.gz"))
+        if digest_bytes(stored) != packet_digest:
+            raise ValueError("reviewed packet receipt digest differs")
+        receipt = gzip.decompress(stored)
+        if digest_bytes(receipt) != handoff["packet_replay"]["receipt_sha256"]:
+            raise ValueError("reviewed packet receipt differs from handoff")
+        packet = json.loads(receipt, object_pairs_hook=unique_object)
+        if packet["producer_revision"] != revision:
+            raise ValueError("reviewed packet receipt revision differs")
+        expected = holdfast_copy._producer(packet, closure, {"producer": producer})
+    if producer["frontend_sha256"] != expected["frontend_sha256"]:
         raise ValueError("package frontend differs from reviewed sources")
     if producer["parser_inputs"] != {name: sources[name] for name in holdfast_frontend.parser_inputs(native=True)}:
         raise ValueError("parser inputs differ from reviewed sources")
+    if packet_digest is not None and producer != expected:
+        raise ValueError("package tools differ from reviewed packet receipt")
     if report["reviewer_sha256"] != {name: sources["tools/toolchain/" + name] for name in _REVIEWERS}:
         raise ValueError("interface reviewers differ from reviewed sources")
     if report["copy_source_sha256"] != sources["examples/copy_service.hf"]:
