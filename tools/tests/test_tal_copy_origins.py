@@ -40,7 +40,7 @@ class _Trial:
         pc, = (pc for pc, w in self.words.items() if pc >= floor and (w.op, w.args) == (op, args))
         return pc
 
-    def check(self, *changes: tuple[int, str, list[int]], visit_delta: int = 0
+    def check(self, *changes: tuple[int, str, list[int]], visit_delta: int = 0, charge_delta: int = 0
               ) -> tuple[dict[str, dict[str, int | str]], tal_copy_induction.AffineBound]:
         data = bytearray(self.body)
         for pc, op, args in changes:
@@ -55,6 +55,10 @@ class _Trial:
         with patch.object(encoding_sites, "inspect_text", side_effect=AssertionError), patch.object(dialect, "TABLE", {}):
             costs = tal_copy_cost.check(body, self.base, self.entries, proof, plan, visits,
                                         copy_activation.STACK_BYTES, require_aliases=True)
+            if charge_delta:
+                # Keep the decoded loop and certificate intact. Only the
+                # cost reader's reported staging charge changes.
+                costs.header_visits[plan.loops[1].header] += charge_delta
             result = tal_copy_origins.check(costs, proof, plan, self.config)
             tal_copy_window.interrupts(costs.code, proof, self.identities)
             return result
@@ -158,9 +162,9 @@ def _decisions() -> None:
 def _staging() -> None:
     trial = _Trial(copy_replay._load(TOOLS.parent, {}), "upper")
     load = trial.site("lbu", (15, 0, 15))
-    # Change both the cost premise and the certificate coherently.
     for delta in (-1, 1):
         _refused(partial(trial.check, visit_delta=delta), "staging visit charge")
+        _refused(partial(trial.check, charge_delta=delta), "staging visit charge")
     guard = load - 28
     ensure(trial.words[guard].op == "bgeu", "missing staging index comparison")
     for pc, op, args, reason in (
