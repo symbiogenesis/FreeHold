@@ -256,6 +256,16 @@ healthy peer. Reject premature journal release, wrong destinations, changed
 bytes, missing barriers and incorrect readback. This fixed-geometry run
 does not qualify the installed writer, general recovery or Fresh seals.
 
+Check the transition to the home copy independently in the native
+[two-volume recovery fixture](../../../components/storage/host/typed_device.c).
+After each repair command, change the last ciphertext byte of the
+affected leaf on separate copies of the medium. Before journal release,
+a sound frame must restore a damaged home leaf and a damaged active
+frame must stop reopen even if the home leaf is complete. After release,
+require the reverse outcomes. On success check both versions on both
+volumes and the reservation. On failure check the exact reopen refusal
+before either value is reported for the affected volume.
+
 ## Acceptance boundary
 
 A successful qualification establishes the stated no-common-write path and its
