@@ -829,8 +829,15 @@ the linked calls in operand evaluation order. It reconciles each caller's
 targets with the checked frames. The [word writer](tools/vos/holdfast_native_writer.py#compare)
 matched Sail for zero, a mixed-byte word and all ones. This caller supplies
 the stack and destination capabilities and retains the data root for exit.
-[HoldFast native IR, frame and relocation review at `4004a2d`](docs/implementation/retained-evidence/holdfast-native-ir-4004a2d-20261231/manifest.json), SHA256 `62594288e6049eedab9a7b7e298061df966288bc38f68513094d57381c92843b`.
-[HoldFast native development execution at `4004a2d`](docs/implementation/retained-evidence/holdfast-native-execution-4004a2d-20261231/manifest.json), SHA256 `88644ff8731cc19872529964c31b0e4d4ea77816a7ccd6c3a43efded33b09c12`.
+The [two-level call](tools/vos/holdfast_native_writer.py#_predict_nested)
+matched both returns on Sail, including the sentries, frame cursors,
+pointer result and erased slots. The caller exits at the fragment's
+stop PC. The [nested trace](tools/tests/test_holdfast_native_writer.py#_nested)
+binds only the original linked retirements.
+[HoldFast native IR, frame and relocation review at `4396493`](docs/implementation/retained-evidence/holdfast-native-ir-4396493-20270101/manifest.json), SHA256 `05fb9b15a8d5838b0a244353384f1a37796ccafea97c6a732ff79a1a62271d54`.
+[HoldFast native development execution at `4396493`](docs/implementation/retained-evidence/holdfast-native-execution-4396493-20270101/manifest.json), SHA256 `602bdc65fb5dfb833d4aa364f88851e4320fb19752242857b7255d0b20af2c47`.
+[Prior HoldFast native IR, frame and relocation review at `4004a2d`](docs/implementation/retained-evidence/holdfast-native-ir-4004a2d-20261231/manifest.json), SHA256 `62594288e6049eedab9a7b7e298061df966288bc38f68513094d57381c92843b`.
+[Prior HoldFast native development execution at `4004a2d`](docs/implementation/retained-evidence/holdfast-native-execution-4004a2d-20261231/manifest.json), SHA256 `88644ff8731cc19872529964c31b0e4d4ea77816a7ccd6c3a43efded33b09c12`.
 [Prior HoldFast native IR, frame and relocation review at `a756d08`](docs/implementation/retained-evidence/holdfast-native-ir-a756d08-20261231/manifest.json), SHA256 `135e7a1f0d700d630b694dcc0c1ca85af5b386f11a06fc0ddc80615417c9ef37`.
 [Prior HoldFast native development execution at `a756d08`](docs/implementation/retained-evidence/holdfast-native-execution-a756d08-20261231/manifest.json), SHA256 `cae20c9da9d238181d54b8037c54b54dad0cc99e1f74953b4c7a27b6a143efc6`.
 [Prior HoldFast native IR, frame and relocation review at `d1c0dda`](docs/implementation/retained-evidence/holdfast-native-ir-d1c0dda-20261231/manifest.json), SHA256 `5cb25e18786f133c0c8aa26aade63961db87156c2f9af038073aeea22d14723a`.
@@ -873,8 +880,9 @@ checks partial drains, refills and request identifier reuse while unrelated
 slots remain live. The [refusal checks](tools/vos/holdfast_native_copy.py#_authority)
 compare ordered accesses for denied rights, aliasing and short spans.
 The native copy tests reject a stale payload and a store on refusal.
-In the same interpreter, check when descriptor reads and scalar writes
-occur relative to the byte transfers. On success require staging before
+The [live order check](tools/vos/holdfast_native_copy.py#_check_order) records
+when descriptor reads and scalar writes occur relative to the byte
+transfers in the interpreter. On success require staging before
 publication and delivery before reclamation. On refusal check the exact
 prefix and caller outputs. Require `run.py test --only test_holdfast_native_copy`
 to reject early publication or reclamation even if the separate sequences
@@ -1103,7 +1111,8 @@ and reject an alternative abort or uncharged loop. Measure switcher
 cycles separately. For Q25aq require the installed cursor and live stack
 ranges and check every suspended caller's saved link bytes, tag and
 capability across switches.
-As a development check, interrupt the local packet interpreter before every
+The [development switch](tools/vos/holdfast_packet_switch.py#Switch)
+interrupts the local packet interpreter before every
 retirement in the protected histories, including the final host store.
 Exercise HoldFast's [register blocks](https://github.com/symbiogenesis/HoldFast/blob/4396493280e7a85b9b16ce11cc636bf7fb37e1dd/tools/rocq/packet_registers.v)
 and [window scrub](https://github.com/symbiogenesis/HoldFast/blob/4396493280e7a85b9b16ce11cc636bf7fb37e1dd/tools/rocq/packet_scrub.v)
@@ -1112,8 +1121,9 @@ Require exact saves, no exposed registers, restoration after clobbering,
 intact live frames and zero bytes and tags in every slot. Refuse a lost
 tag, a skipped clear, a shortened window or a changed continuation even
 if the exit status agrees. Account for these instructions separately.
-Run the same switch blocks under a development caller on the packet's
-qualified Sail simulator. Exercise both transfer forms for each saved
+The [Sail comparison](tools/vos/holdfast_switch_sail.py#compare) runs
+the same blocks under a privileged development caller on the packet's
+qualified simulator. Exercise both transfer forms for each saved
 register and include a tagged return. Require the complete instruction
 and effect trace to match the local prediction. Reread every scrubbed
 slot as a capability, including the two unused slots. Reject a changed

@@ -822,8 +822,13 @@ Pass `--writer-simulator <sail_riscv_sim>` to `holdfast-pin native-ir` to
 compare the writer's actual instructions and effects with the
 [development caller](vos/holdfast_native_writer.py#compare). It uses the
 simulator and profile identities in the packet histories. The output
-includes one trace digest per input. The [writer controls](tests/test_holdfast_native_writer.py#_writer)
-compare the predictions with the original Sail digests offline.
+includes one trace digest per writer input and a separate digest for
+the [two-level call](vos/holdfast_native_writer.py#_predict_nested).
+That digest covers the linked instructions up to the stop PC. The
+development caller replaces the unused stop word with a host exit.
+The [writer](tests/test_holdfast_native_writer.py#_writer) and
+[nested call](tests/test_holdfast_native_writer.py#_nested) controls
+compare the predictions with the recorded Sail digests offline.
 
 Fresh qualifications request `--frames-output` for each schema 2 client.
 The [native reader](vos/holdfast_native_ir.py#verify_active) checks the
@@ -831,8 +836,12 @@ canonical annotated and erased bytes embedded in the frame proofs against
 the export. It reconstructs the erasure sites from the source and checks
 the erased program used by the interpreter. It compares the packet access
 proof with the ordered arena effects and the extracted service evaluator
-with both the frozen caller and refusal
-controls. The [helper probes](vos/holdfast_native_history.py#exercise) also
+with both the frozen caller and refusal controls. During live execution
+the [copy order check](vos/holdfast_native_copy.py#_check_order) records
+the number of arena accesses before each descriptor read and scalar
+store. It checks short-circuit refusals and requires the staging or
+delivery and metadata writes to finish before the cursor moves.
+The [helper probes](vos/holdfast_native_history.py#exercise) also
 check the last stored value of each byte after a trap. The
 [successive packet trial](vos/holdfast_stream.py#exercise) runs the
 erased validator repeatedly on one arena. It checks the unread suffix,
@@ -859,9 +868,11 @@ and copy workloads.
   source read changes the access log even when it preserves every byte.
   For the native surface index, match both writable element bindings, the
   second loop's index, both conditions and each exit to the exact source
-  bytes. Bind the parser inputs to the reviewed revision. Require the
-  readiness tests to reject a moved operand, a dropped exit, a changed
-  binding or an index produced from different inputs.
+  bytes. The [expression check](vos/holdfast_stage.py#verify_index) also
+  matches the negation, comparison, child order and Boolean returns.
+  Bind the parser inputs to the reviewed revision. Require the readiness
+  tests to reject a moved operand, a dropped exit, a changed binding or
+  an index produced from different inputs.
 - The [pool comparison](vos/holdfast_pool.py#specs) projects the host
   allocator's transitions onto `check-pool --rocq`. It checks the state
   at refusal, the retained copy and peak and final memory charges. The host
