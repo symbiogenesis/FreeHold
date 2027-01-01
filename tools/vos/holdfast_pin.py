@@ -223,7 +223,7 @@ def inspect_holdfast(
     q35_producers = sorted(set(changed_files) & (q35_source_producers(current) | q35_source_producers(resolved)))
     q25ba_touched = sorted(
         path for path in changed_files
-        if path in holdfast_handoff_census.STORAGE_SOURCES or path.startswith(Q25BA_IMPACT_PREFIXES)
+        if path in holdfast_handoff_census.reviewed_sources(resolved) or path.startswith(Q25BA_IMPACT_PREFIXES)
     )
     q25bb_touched = sorted(
         path for path in changed_files if path.startswith(Q25BB_IMPACT_PREFIXES)

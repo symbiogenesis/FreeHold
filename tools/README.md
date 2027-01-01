@@ -833,6 +833,11 @@ and copy workloads.
   an instrumented copy and each defect separately. It compares the result,
   entire arena and ordered accesses with an independent model. A duplicate
   source read changes the access log even when it preserves every byte.
+  For the native surface index, match both writable element bindings, the
+  second loop's index, both conditions and each exit to the exact source
+  bytes. Bind the parser inputs to the reviewed revision. Require the
+  readiness tests to reject a moved operand, a dropped exit, a changed
+  binding or an index produced from different inputs.
 - The [pool comparison](vos/holdfast_pool.py#specs) projects the host
   allocator's transitions onto `check-pool --rocq`. It checks the state
   at refusal, the retained copy and peak and final memory charges. The host

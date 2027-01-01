@@ -881,6 +881,12 @@ The `d1c0dda` handoff reconstructs the protected component from the checked lowe
 
 The [packet-replay validator](tools/vos/holdfast_q25ba.py) uses the [`f594585f` fixture from the broader 159-case run](docs/implementation/retained-evidence/holdfast-q25ba-f594585-20261127/manifest.json), SHA256 `eced82532d3ad3ffa0f8535b9e3b46ba6f17dd4534e9a81c496aa10ce264c6e1`.
 
+Check the [indexed staging client](tools/README.md#native-ir-checks)
+against the same source for lowering and native parsing. Match the two
+loops and the ordered tests and exits to their byte ranges. Require
+`run.py test --only test_holdfast_readiness` to reject a changed range
+or parser input even if the compiled host observations still agree.
+
 For the protected histories, reconstruct the number of retirements of each
 linked word from Sail. Match the observation and byte and capability
 storage laws to every exit, including the refusal prefix. Require
