@@ -40,6 +40,30 @@ def _frames() -> None:
     ensure(not buffer, "the decoder must consume exactly two frames")
 
 
+def _frame_consumption() -> None:
+    """An incomplete frame stays pending. A complete body consumes only its own bytes."""
+    following = saillsp.frame({"jsonrpc": "2.0", "id": 8, "result": None})
+    message = {"jsonrpc": "2.0", "result": "λ"}
+    valid = json.dumps(message, ensure_ascii=False).encode()
+    for body in (valid, b"{", b"[]"):
+        header = f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n".encode()
+        wire = header + body
+        buffer = bytearray(wire[:-1])
+        ensure(saillsp.decode_frame(buffer) is None and buffer == wire[:-1],
+               "a partial body must keep its header and all received bytes")
+        buffer.extend(wire[-1:] + following)
+        if body == valid:
+            ensure(saillsp.decode_frame(buffer) == message, "use the byte count for UTF-8")
+        else:
+            try:
+                saillsp.decode_frame(buffer)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("a malformed JSON-RPC body was accepted")
+        ensure(buffer == following, "consuming one complete body must preserve the next frame")
+
+
 def _bad_frames() -> None:
     for wire in (b"Content-Length: -1\r\n\r\n", b"Content-Length: 8388609\r\n\r\n",
                  b"Content-Length: 2\r\nContent-Length: 2\r\n\r\n{}",
@@ -488,6 +512,7 @@ def _shared_sail_source() -> None:
 
 def cases() -> list[Case]:
     return [Case("standard-framing-fragments-and-coalescing", _frames),
+            Case("consume-only-complete-frame-bodies", _frame_consumption),
             Case("malformed-and-unbounded-frames", _bad_frames),
             Case("optional-installation-provenance", _provenance),
             Case("archive-extraction-confinement", _archive_confinement),
